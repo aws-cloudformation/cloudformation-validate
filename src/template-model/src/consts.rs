@@ -213,9 +213,10 @@ pub const MAX_SCENARIO_COMBINATIONS: usize = 262_144;
 /// (here 128x the per-value cap).
 pub const MAX_TOTAL_SCENARIO_COMBINATIONS: u64 = 33_554_432;
 
-/// Largest joint product of a container's member scenarios that is enumerated in
-/// full. A list or map whose members are gated by N independent conditions has
-/// 2^N joint assignments; past this many, the product is replaced by an
+/// Largest compatible joint product of a container's member scenarios that is
+/// enumerated in full. A list or map whose members are gated by N independent
+/// conditions has 2^N joint assignments; raw products above this bound receive
+/// one bounded conflict-pruning probe before they are replaced by an
 /// alternative-covering set (see `resolved_value::cover_cartesian_scenarios`).
 /// The covering set includes every member scenario and pair of condition states
 /// while growing linearly in the sum of member alternatives. Matches
@@ -228,6 +229,19 @@ pub const MAX_COMPLETE_SCENARIO_PRODUCT: usize = 4_096;
 /// one expansion by size rather than count: a product of large member values
 /// switches to the covering set before `MAX_COMPLETE_SCENARIO_PRODUCT` would.
 pub const MAX_SCENARIO_PRODUCT_NODES: usize = 1 << 20;
+
+/// Maximum member-scenario edges one pass of a conflict-pruned exactness probe
+/// may test. A successful probe uses a counting pass and an enumeration pass,
+/// each independently subject to this bound. Matching the materialized-node cap
+/// bounds each traversal's compatibility work relative to the exact product it
+/// is trying to avoid.
+pub const MAX_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS: usize = MAX_SCENARIO_PRODUCT_NODES;
+
+/// Cumulative compatibility-check budget across all passes of every
+/// scenario-product probe in one validation. A template may contain many
+/// products that each fall back to covering, so the per-pass bound alone does
+/// not cap total validation time.
+pub const MAX_TOTAL_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS: u64 = MAX_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS as u64 * 32;
 
 pub const MAX_RESOLVE_DEPTH: u32 = 512;
 
