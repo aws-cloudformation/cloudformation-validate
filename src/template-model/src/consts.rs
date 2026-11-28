@@ -230,6 +230,16 @@ pub const MAX_COMPLETE_SCENARIO_PRODUCT: usize = 4_096;
 /// switches to the covering set before `MAX_COMPLETE_SCENARIO_PRODUCT` would.
 pub const MAX_SCENARIO_PRODUCT_NODES: usize = 1 << 20;
 
+/// Maximum member-scenario edges one conflict-pruned exactness probe may test.
+/// Matching the materialized-node cap prevents a failed probe from doing more
+/// compatibility work than the exact product it is trying to avoid.
+pub const MAX_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS: usize = MAX_SCENARIO_PRODUCT_NODES;
+
+/// Cumulative compatibility-check budget across every scenario-product probe in
+/// one validation. A template may contain many products that each fall back to
+/// covering, so the per-probe bound alone does not cap total validation time.
+pub const MAX_TOTAL_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS: u64 = MAX_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS as u64 * 32;
+
 pub const MAX_RESOLVE_DEPTH: u32 = 512;
 
 /// Maximum structural nesting depth the YAML loader permits before rejecting

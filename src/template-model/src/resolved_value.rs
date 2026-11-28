@@ -281,6 +281,34 @@ pub fn collect_scenarios(
     collect_scenarios_with_covering(val, assumptions, limit, results, &mut used_covering)
 }
 
+pub(crate) struct ScenarioProductCompatibilityBudget {
+    initial_remaining: u64,
+    remaining: u64,
+}
+
+impl ScenarioProductCompatibilityBudget {
+    pub(crate) fn new(remaining: u64) -> Self {
+        Self { initial_remaining: remaining, remaining }
+    }
+
+    fn unbounded() -> Self {
+        Self::new(u64::MAX)
+    }
+
+    fn charge(&mut self) -> bool {
+        if self.remaining == 0 {
+            false
+        } else {
+            self.remaining -= 1;
+            true
+        }
+    }
+
+    pub(crate) fn consumed(&self) -> u64 {
+        self.initial_remaining - self.remaining
+    }
+}
+
 pub fn collect_scenarios_with_covering(
     val: &ResolvedValue,
     assumptions: &HashMap<String, bool>,
@@ -288,7 +316,16 @@ pub fn collect_scenarios_with_covering(
     results: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
     used_covering: &mut bool,
 ) -> bool {
-    collect_scenarios_reachable_with_covering(val, assumptions, limit, results, &|_| true, used_covering)
+    let mut compatibility_budget = ScenarioProductCompatibilityBudget::unbounded();
+    collect_scenarios_reachable_with_covering(
+        val,
+        assumptions,
+        limit,
+        results,
+        &|_| true,
+        used_covering,
+        &mut compatibility_budget,
+    )
 }
 
 #[cfg(test)]
@@ -300,7 +337,16 @@ pub(crate) fn collect_scenarios_reachable(
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
 ) -> bool {
     let mut used_covering = false;
-    collect_scenarios_reachable_with_covering(val, assumptions, limit, results, is_reachable, &mut used_covering)
+    let mut compatibility_budget = ScenarioProductCompatibilityBudget::unbounded();
+    collect_scenarios_reachable_with_covering(
+        val,
+        assumptions,
+        limit,
+        results,
+        is_reachable,
+        &mut used_covering,
+        &mut compatibility_budget,
+    )
 }
 
 pub(crate) fn collect_scenarios_reachable_with_covering(
@@ -310,6 +356,7 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
     results: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
     used_covering: &mut bool,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
 ) -> bool {
     match val {
         ResolvedValue::Conditional { condition: cond, if_true: t, if_false: f } => {
@@ -322,6 +369,7 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
                         results,
                         is_reachable,
                         used_covering,
+                        compatibility_budget,
                     )
                 } else {
                     collect_scenarios_reachable_with_covering(
@@ -331,6 +379,7 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
                         results,
                         is_reachable,
                         used_covering,
+                        compatibility_budget,
                     )
                 }
             } else {
@@ -343,6 +392,7 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
                     results,
                     is_reachable,
                     used_covering,
+                    compatibility_budget,
                 );
                 if true_curtailed && results.len() >= limit {
                     return true;
@@ -356,6 +406,7 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
                     results,
                     is_reachable,
                     used_covering,
+                    compatibility_budget,
                 );
                 true_curtailed || false_curtailed
             }
@@ -370,6 +421,7 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
                     results,
                     is_reachable,
                     used_covering,
+                    compatibility_budget,
                 );
                 if curtailed && results.len() >= limit {
                     break;
@@ -380,7 +432,15 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
         ResolvedValue::List { items } => {
             let has_branching = items.iter().any(contains_scenario_branching);
             if has_branching {
-                expand_list_scenarios(items, assumptions, limit, results, is_reachable, used_covering)
+                expand_list_scenarios(
+                    items,
+                    assumptions,
+                    limit,
+                    results,
+                    is_reachable,
+                    used_covering,
+                    compatibility_budget,
+                )
             } else {
                 push_scenario(val, assumptions, limit, results)
             }
@@ -388,7 +448,15 @@ pub(crate) fn collect_scenarios_reachable_with_covering(
         ResolvedValue::Map { entries } => {
             let has_branching = entries.iter().any(|entry| contains_scenario_branching(&entry.value));
             if has_branching {
-                expand_map_scenarios(entries, assumptions, limit, results, is_reachable, used_covering)
+                expand_map_scenarios(
+                    entries,
+                    assumptions,
+                    limit,
+                    results,
+                    is_reachable,
+                    used_covering,
+                    compatibility_budget,
+                )
             } else {
                 push_scenario(val, assumptions, limit, results)
             }
@@ -615,14 +683,19 @@ fn expand_cartesian_scenarios<T: Clone>(
     results: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
     used_covering: &mut bool,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
 ) -> bool {
     if limit == 0 {
         return !items.is_empty();
     }
     if !product_is_enumerable(items) {
-        if let Some(combinations) =
-            enumerate_compatible_product_within_bounds(items, base_assumptions, limit, is_reachable)
-        {
+        if let Some(combinations) = enumerate_compatible_product_within_bounds(
+            items,
+            base_assumptions,
+            limit,
+            is_reachable,
+            compatibility_budget,
+        ) {
             results.extend(
                 combinations.into_iter().map(|(collected, assumptions)| (build_result(collected), assumptions)),
             );
@@ -663,89 +736,177 @@ fn enumerate_compatible_product_within_bounds<T: Clone>(
     base_assumptions: &HashMap<String, bool>,
     limit: usize,
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
 ) -> Option<Vec<(Vec<(T, ResolvedValue)>, HashMap<String, bool>)>> {
     let nodes_per_combination = maximum_nodes_per_combination(items).max(1);
     let maximum_compatible_combinations =
         limit.min(MAX_COMPLETE_SCENARIO_PRODUCT).min(MAX_SCENARIO_PRODUCT_NODES / nodes_per_combination);
-    // A failed exactness probe must not spend more work than the materialization it is trying to avoid.
-    let mut remaining_count_checks = MAX_SCENARIO_PRODUCT_NODES;
+    if independent_condition_product_exceeds_bound(items, base_assumptions, maximum_compatible_combinations) {
+        return None;
+    }
+    let selection_order = compatible_selection_order(items, base_assumptions)?;
+    let mut remaining_count_checks = MAX_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS;
     let compatible_count = count_compatible_product(
         items,
+        &selection_order,
         base_assumptions,
         maximum_compatible_combinations,
         &mut remaining_count_checks,
+        compatibility_budget,
     )?;
-    let mut remaining_enumeration_checks = MAX_SCENARIO_PRODUCT_NODES;
+    let mut remaining_enumeration_checks = MAX_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS;
     enumerate_compatible_selections(
         items,
+        &selection_order,
         base_assumptions,
         compatible_count,
         maximum_compatible_combinations,
         is_reachable,
         &mut remaining_enumeration_checks,
+        compatibility_budget,
     )
 }
 
-#[derive(Clone, Copy)]
-struct ScenarioSelectionFrame {
-    next_scenario_index: usize,
-    selected_scenario_index: usize,
-    insertion_start: usize,
-}
-
-fn count_compatible_product<T>(
+fn independent_condition_product_exceeds_bound<T>(
     items: &[(T, Vec<(ResolvedValue, HashMap<String, bool>)>)],
     base_assumptions: &HashMap<String, bool>,
     maximum_count: usize,
-    remaining_compatibility_checks: &mut usize,
-) -> Option<usize> {
-    if !has_condition_shared_across_items(items, base_assumptions) {
-        return None;
-    }
-    let mut count = 0;
-    visit_compatible_selections(items, base_assumptions, remaining_compatibility_checks, |_, _| {
-        if count == maximum_count {
+) -> bool {
+    let mut independent_conditions = HashSet::new();
+    for (_, scenarios) in items {
+        if scenarios.is_empty() {
             return false;
         }
-        count += 1;
-        true
-    })
-    .then_some(count)
-}
-
-fn has_condition_shared_across_items<T>(
-    items: &[(T, Vec<(ResolvedValue, HashMap<String, bool>)>)],
-    base_assumptions: &HashMap<String, bool>,
-) -> bool {
-    let mut first_item_by_condition: HashMap<&str, usize> = HashMap::new();
-    for (item_index, (_, scenarios)) in items.iter().enumerate() {
-        for condition in scenarios
-            .iter()
-            .flat_map(|(_, assumptions)| assumptions.keys())
-            .filter(|condition| !base_assumptions.contains_key(condition.as_str()))
-        {
-            if first_item_by_condition
-                .insert(condition.as_str(), item_index)
-                .is_some_and(|first_item_index| first_item_index != item_index)
-            {
-                return true;
+        let mut item_condition = None;
+        let mut has_true = false;
+        let mut has_false = false;
+        for (_, assumptions) in scenarios {
+            let mut relevant =
+                assumptions.iter().filter(|(condition, _)| !base_assumptions.contains_key(condition.as_str()));
+            let Some((condition, value)) = relevant.next() else {
+                continue;
+            };
+            if relevant.next().is_some() || item_condition.is_some_and(|known| known != condition.as_str()) {
+                return false;
             }
+            item_condition = Some(condition.as_str());
+            if *value {
+                has_true = true;
+            } else {
+                has_false = true;
+            }
+        }
+        if let Some(condition) = item_condition {
+            if !has_true || !has_false {
+                return false;
+            }
+            independent_conditions.insert(condition);
+        }
+    }
+
+    let mut minimum_combinations = 1usize;
+    for _ in independent_conditions {
+        minimum_combinations = minimum_combinations.saturating_mul(2);
+        if minimum_combinations > maximum_count {
+            return true;
         }
     }
     false
 }
 
+fn compatible_selection_order<T>(
+    items: &[(T, Vec<(ResolvedValue, HashMap<String, bool>)>)],
+    base_assumptions: &HashMap<String, bool>,
+) -> Option<Vec<usize>> {
+    let mut conditions_by_item = Vec::with_capacity(items.len());
+    let mut condition_frequencies: HashMap<&str, usize> = HashMap::new();
+    for (_, scenarios) in items {
+        let mut conditions: Vec<&str> = scenarios
+            .iter()
+            .flat_map(|(_, assumptions)| assumptions.keys())
+            .filter(|condition| !base_assumptions.contains_key(condition.as_str()))
+            .map(String::as_str)
+            .collect();
+        conditions.sort_unstable();
+        conditions.dedup();
+        for condition in &conditions {
+            *condition_frequencies.entry(condition).or_default() += 1;
+        }
+        conditions_by_item.push(conditions);
+    }
+    if condition_frequencies.values().all(|frequency| *frequency < 2) {
+        return None;
+    }
+
+    let condition_score = |item_index: usize| {
+        conditions_by_item[item_index].iter().fold(0usize, |score, condition| {
+            score.saturating_add(condition_frequencies.get(condition).copied().unwrap_or_default())
+        })
+    };
+    let mut selection_order: Vec<usize> = (0..items.len()).collect();
+    selection_order.sort_by(|left, right| {
+        let left_has_unconditioned_alternatives = conditions_by_item[*left].is_empty() && items[*left].1.len() > 1;
+        let right_has_unconditioned_alternatives = conditions_by_item[*right].is_empty() && items[*right].1.len() > 1;
+        right_has_unconditioned_alternatives
+            .cmp(&left_has_unconditioned_alternatives)
+            .then_with(|| condition_score(*right).cmp(&condition_score(*left)))
+            .then_with(|| conditions_by_item[*left].cmp(&conditions_by_item[*right]))
+            .then_with(|| items[*right].1.len().cmp(&items[*left].1.len()))
+            .then_with(|| left.cmp(right))
+    });
+    Some(selection_order)
+}
+
+#[derive(Clone, Copy)]
+struct ScenarioSelectionFrame {
+    next_scenario_index: usize,
+    insertion_start: usize,
+}
+
+fn count_compatible_product<T>(
+    items: &[(T, Vec<(ResolvedValue, HashMap<String, bool>)>)],
+    selection_order: &[usize],
+    base_assumptions: &HashMap<String, bool>,
+    maximum_count: usize,
+    remaining_compatibility_checks: &mut usize,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
+) -> Option<usize> {
+    let mut count = 0;
+    visit_compatible_selections(
+        items,
+        selection_order,
+        base_assumptions,
+        remaining_compatibility_checks,
+        compatibility_budget,
+        |_, _| {
+            if count == maximum_count {
+                return false;
+            }
+            count += 1;
+            true
+        },
+    )
+    .then_some(count)
+}
+
 fn enumerate_compatible_selections<T: Clone>(
     items: &[(T, Vec<(ResolvedValue, HashMap<String, bool>)>)],
+    selection_order: &[usize],
     base_assumptions: &HashMap<String, bool>,
     compatible_count: usize,
     maximum_count: usize,
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
     remaining_compatibility_checks: &mut usize,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
 ) -> Option<Vec<(Vec<(T, ResolvedValue)>, HashMap<String, bool>)>> {
     let mut combinations = Vec::with_capacity(compatible_count);
-    let complete =
-        visit_compatible_selections(items, base_assumptions, remaining_compatibility_checks, |assumptions, frames| {
+    let complete = visit_compatible_selections(
+        items,
+        selection_order,
+        base_assumptions,
+        remaining_compatibility_checks,
+        compatibility_budget,
+        |assumptions, selected_scenarios| {
             if !is_reachable(assumptions) {
                 return true;
             }
@@ -754,9 +915,9 @@ fn enumerate_compatible_selections<T: Clone>(
             }
             let collected: Option<Vec<(T, ResolvedValue)>> = items
                 .iter()
-                .zip(frames.iter().skip(1))
-                .map(|((key, scenarios), frame)| {
-                    scenarios.get(frame.selected_scenario_index).map(|(value, _)| (key.clone(), value.clone()))
+                .zip(selected_scenarios)
+                .map(|((key, scenarios), scenario_index)| {
+                    scenarios.get(*scenario_index).map(|(value, _)| (key.clone(), value.clone()))
                 })
                 .collect();
             let Some(collected) = collected else {
@@ -764,38 +925,43 @@ fn enumerate_compatible_selections<T: Clone>(
             };
             combinations.push((collected, assumptions.clone()));
             true
-        });
+        },
+    );
     complete.then_some(combinations)
 }
 
 fn visit_compatible_selections<'a, T>(
     items: &'a [(T, Vec<(ResolvedValue, HashMap<String, bool>)>)],
+    selection_order: &[usize],
     base_assumptions: &HashMap<String, bool>,
     remaining_compatibility_checks: &mut usize,
-    mut visit: impl FnMut(&HashMap<String, bool>, &[ScenarioSelectionFrame]) -> bool,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
+    mut visit: impl FnMut(&HashMap<String, bool>, &[usize]) -> bool,
 ) -> bool {
     let mut assumptions = base_assumptions.clone();
     let mut inserted_conditions: Vec<&'a str> = Vec::new();
+    let mut selected_scenarios = vec![0; items.len()];
     let mut frames = Vec::with_capacity(items.len().saturating_add(1));
-    frames.push(ScenarioSelectionFrame { next_scenario_index: 0, selected_scenario_index: 0, insertion_start: 0 });
+    frames.push(ScenarioSelectionFrame { next_scenario_index: 0, insertion_start: 0 });
 
-    while let Some(item_index) = frames.len().checked_sub(1) {
-        if item_index == items.len() {
-            if !visit(&assumptions, &frames) {
+    while let Some(selection_depth) = frames.len().checked_sub(1) {
+        if selection_depth == selection_order.len() {
+            if !visit(&assumptions, &selected_scenarios) {
                 return false;
             }
-            backtrack_compatible_selection(item_index, &mut frames, &mut assumptions, &mut inserted_conditions);
+            backtrack_compatible_selection(selection_depth, &mut frames, &mut assumptions, &mut inserted_conditions);
             continue;
         }
 
-        let scenario_index = frames[item_index].next_scenario_index;
+        let scenario_index = frames[selection_depth].next_scenario_index;
+        let item_index = selection_order[selection_depth];
         let item_scenarios = &items[item_index].1;
         if scenario_index >= item_scenarios.len() {
-            backtrack_compatible_selection(item_index, &mut frames, &mut assumptions, &mut inserted_conditions);
+            backtrack_compatible_selection(selection_depth, &mut frames, &mut assumptions, &mut inserted_conditions);
             continue;
         }
-        frames[item_index].next_scenario_index += 1;
-        if *remaining_compatibility_checks == 0 {
+        frames[selection_depth].next_scenario_index += 1;
+        if *remaining_compatibility_checks == 0 || !compatibility_budget.charge() {
             return false;
         }
         *remaining_compatibility_checks -= 1;
@@ -803,11 +969,8 @@ fn visit_compatible_selections<'a, T>(
         let insertion_start = inserted_conditions.len();
         let scenario_assumptions = &item_scenarios[scenario_index].1;
         if extend_scenario_assumptions(&mut assumptions, scenario_assumptions, &mut inserted_conditions) {
-            frames.push(ScenarioSelectionFrame {
-                next_scenario_index: 0,
-                selected_scenario_index: scenario_index,
-                insertion_start,
-            });
+            selected_scenarios[item_index] = scenario_index;
+            frames.push(ScenarioSelectionFrame { next_scenario_index: 0, insertion_start });
         } else {
             rollback_scenario_assumptions(&mut assumptions, &mut inserted_conditions, insertion_start);
         }
@@ -816,14 +979,14 @@ fn visit_compatible_selections<'a, T>(
 }
 
 fn backtrack_compatible_selection(
-    item_index: usize,
+    selection_depth: usize,
     frames: &mut Vec<ScenarioSelectionFrame>,
     assumptions: &mut HashMap<String, bool>,
     inserted_conditions: &mut Vec<&str>,
 ) {
-    let insertion_start = frames[item_index].insertion_start;
-    frames.truncate(item_index);
-    if item_index > 0 {
+    let insertion_start = frames[selection_depth].insertion_start;
+    frames.truncate(selection_depth);
+    if selection_depth > 0 {
         rollback_scenario_assumptions(assumptions, inserted_conditions, insertion_start);
     }
 }
@@ -1008,6 +1171,7 @@ fn expand_list_scenarios(
     results: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
     used_covering: &mut bool,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
 ) -> bool {
     let remaining = limit.saturating_sub(results.len());
     if remaining == 0 {
@@ -1025,6 +1189,7 @@ fn expand_list_scenarios(
             &mut scenarios,
             is_reachable,
             used_covering,
+            compatibility_budget,
         );
         if scenarios.is_empty() {
             scenarios.push((item.clone(), base_assumptions.clone()));
@@ -1039,6 +1204,7 @@ fn expand_list_scenarios(
         results,
         is_reachable,
         used_covering,
+        compatibility_budget,
     );
     nested_curtailed || product_curtailed
 }
@@ -1050,6 +1216,7 @@ fn expand_map_scenarios(
     results: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
     is_reachable: &dyn Fn(&HashMap<String, bool>) -> bool,
     used_covering: &mut bool,
+    compatibility_budget: &mut ScenarioProductCompatibilityBudget,
 ) -> bool {
     let remaining = limit.saturating_sub(results.len());
     if remaining == 0 {
@@ -1067,6 +1234,7 @@ fn expand_map_scenarios(
             &mut scenarios,
             is_reachable,
             used_covering,
+            compatibility_budget,
         );
         if scenarios.is_empty() {
             scenarios.push((entry.value.clone(), base_assumptions.clone()));
@@ -1083,6 +1251,7 @@ fn expand_map_scenarios(
         results,
         is_reachable,
         used_covering,
+        compatibility_budget,
     );
     nested_curtailed || product_curtailed
 }
@@ -1769,6 +1938,7 @@ mod tests {
         ];
         let mut results = Vec::new();
         let mut used_covering = false;
+        let mut compatibility_budget = ScenarioProductCompatibilityBudget::unbounded();
         let curtailed = expand_cartesian_scenarios(
             &items,
             &HashMap::new(),
@@ -1777,6 +1947,7 @@ mod tests {
             &mut results,
             &|_| true,
             &mut used_covering,
+            &mut compatibility_budget,
         );
         assert!(!curtailed, "4 combos with limit=4 must not be curtailed");
         assert!(!used_covering);
@@ -1795,6 +1966,7 @@ mod tests {
         ];
         let mut results = Vec::new();
         let mut used_covering = false;
+        let mut compatibility_budget = ScenarioProductCompatibilityBudget::unbounded();
         let curtailed = expand_cartesian_scenarios(
             &items,
             &HashMap::new(),
@@ -1803,6 +1975,7 @@ mod tests {
             &mut results,
             &|_| true,
             &mut used_covering,
+            &mut compatibility_budget,
         );
         assert!(curtailed, "8 combos with limit=4 must be curtailed");
         assert!(!used_covering);
@@ -1983,6 +2156,7 @@ mod tests {
         };
         let mut scenarios = Vec::new();
         let mut used_covering = false;
+        let mut compatibility_budget = ScenarioProductCompatibilityBudget::unbounded();
 
         let curtailed = collect_scenarios_reachable_with_covering(
             &list,
@@ -1991,6 +2165,7 @@ mod tests {
             &mut scenarios,
             &is_reachable,
             &mut used_covering,
+            &mut compatibility_budget,
         );
 
         assert!(!curtailed);

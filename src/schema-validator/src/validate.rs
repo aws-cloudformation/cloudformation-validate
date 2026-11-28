@@ -21,8 +21,7 @@ use template_model::message::{render_str_list, render_value, render_value_list};
 use template_model::model::ResolvedResource;
 use template_model::region_enums;
 use template_model::resolved_value::{
-    collect_scenarios_with_covering, contains_dynamic_resolved, effective_path_from_scenario_source_path,
-    is_resolved_null,
+    contains_dynamic_resolved, effective_path_from_scenario_source_path, is_resolved_null,
 };
 use template_model::resolver::{RefKind, ResolvedValue};
 use template_model::{
@@ -4190,7 +4189,7 @@ fn validate_member_uniqueness(
     members: &[ContainerMember<'_>],
     outer_conditions: &HashMap<String, bool>,
 ) {
-    let alternative_groups = equal_value_alternative_groups(members, outer_conditions);
+    let alternative_groups = equal_value_alternative_groups(m, members, outer_conditions);
     if alternative_groups.was_incomplete {
         m.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
     }
@@ -4232,6 +4231,7 @@ struct MemberAlternative {
 /// contiguously and in member order. Members beyond the exact expansion bound
 /// contribute their safe partial alternatives while marking the result incomplete.
 fn equal_value_alternative_groups(
+    m: &Arc<SemanticModel>,
     members: &[ContainerMember<'_>],
     outer_conditions: &HashMap<String, bool>,
 ) -> EqualValueAlternativeGroups {
@@ -4243,15 +4243,8 @@ fn equal_value_alternative_groups(
         if member.presence == MemberPresence::Never {
             continue;
         }
-        let mut member_used_covering = false;
-        let mut scenarios = Vec::new();
-        let member_was_curtailed = collect_scenarios_with_covering(
-            member.value,
-            outer_conditions,
-            MAX_GROUP_PROPERTY_SCENARIOS,
-            &mut scenarios,
-            &mut member_used_covering,
-        );
+        let (scenarios, member_was_curtailed, member_used_covering) =
+            m.expand_resolved_value_scenarios(member.value, outer_conditions, MAX_GROUP_PROPERTY_SCENARIOS);
         was_incomplete |= member_was_curtailed || member_used_covering;
         used_covering |= member_used_covering;
         let mut seen = HashSet::new();

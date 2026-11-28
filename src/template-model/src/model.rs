@@ -355,6 +355,10 @@ pub struct SemanticModel {
     /// Bounds total scenario-expansion work the way `ConditionModel`'s
     /// `sat_iterations_used` bounds total satisfiability work.
     scenario_combinations_used: AtomicU64,
+    /// Cumulative member-scenario compatibility checks performed before exact
+    /// products fall back to covering. This accounts work that produces no
+    /// scenarios and therefore is not charged by `scenario_combinations_used`.
+    scenario_product_compatibility_checks_used: AtomicU64,
     /// Deterministic, deduplicating tracker for all validation-budget
     /// exhaustions across model construction and downstream validation.
     budget_tracker: Arc<BudgetTracker>,
@@ -1166,6 +1170,7 @@ impl SemanticModel {
                 scenario_memo: Mutex::new(HashMap::new()),
                 lifecycle_policy_scenario_cache: Mutex::new(HashMap::new()),
                 scenario_combinations_used: AtomicU64::new(0),
+                scenario_product_compatibility_checks_used: AtomicU64::new(0),
                 budget_tracker,
                 scenario_expansion_lock: Mutex::new(()),
                 scenario_expansion_curtailed: AtomicBool::new(false),
@@ -2155,6 +2160,45 @@ impl SemanticModel {
         self.scenario_expansion_curtailed.load(Ordering::Relaxed)
     }
 
+    fn scenario_product_compatibility_budget(&self) -> ScenarioProductCompatibilityBudget {
+        let used = self.scenario_product_compatibility_checks_used.load(Ordering::Relaxed);
+        ScenarioProductCompatibilityBudget::new(MAX_TOTAL_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS.saturating_sub(used))
+    }
+
+    fn finish_scenario_product_compatibility_checks(&self, budget: ScenarioProductCompatibilityBudget) {
+        self.scenario_product_compatibility_checks_used.fetch_add(budget.consumed(), Ordering::Relaxed);
+    }
+
+    /// Expands an already resolved value for downstream validators while charging
+    /// conflict-pruning work to this model's cumulative scenario-product budget.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn expand_resolved_value_scenarios(
+        &self,
+        value: &ResolvedValue,
+        assumptions: &HashMap<String, bool>,
+        limit: usize,
+    ) -> (Vec<(ResolvedValue, HashMap<String, bool>)>, bool, bool) {
+        let _expansion_guard = self.scenario_expansion_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut scenarios = Vec::new();
+        let mut used_covering = false;
+        let mut compatibility_budget = self.scenario_product_compatibility_budget();
+        let was_curtailed = collect_scenarios_reachable_with_covering(
+            value,
+            assumptions,
+            limit,
+            &mut scenarios,
+            &|_| true,
+            &mut used_covering,
+            &mut compatibility_budget,
+        );
+        self.finish_scenario_product_compatibility_checks(compatibility_budget);
+        if used_covering {
+            self.budget_tracker.record(BudgetKind::ScenarioProductCovering);
+        }
+        (scenarios, was_curtailed, used_covering)
+    }
+
     fn collect_scenarios_with_budget_status(
         &self,
         value: &ResolvedValue,
@@ -2191,6 +2235,7 @@ impl SemanticModel {
             self.conditions.is_satisfiable(&assumptions)
         };
         let mut used_covering = false;
+        let mut compatibility_budget = self.scenario_product_compatibility_budget();
         let was_curtailed = collect_scenarios_reachable_with_covering(
             value,
             assumptions,
@@ -2198,7 +2243,9 @@ impl SemanticModel {
             &mut scenarios,
             &is_reachable,
             &mut used_covering,
+            &mut compatibility_budget,
         );
+        self.finish_scenario_product_compatibility_checks(compatibility_budget);
         if used_covering {
             self.budget_tracker.record(BudgetKind::ScenarioProductCovering);
         }
@@ -2231,6 +2278,12 @@ impl SemanticModel {
     pub(crate) fn add_scenario_combinations_for_test(&self, count: u64) {
         let _expansion_guard = self.scenario_expansion_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         self.scenario_combinations_used.fetch_add(count, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    fn add_scenario_product_compatibility_checks_for_test(&self, count: u64) {
+        let _expansion_guard = self.scenario_expansion_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        self.scenario_product_compatibility_checks_used.fetch_add(count, Ordering::Relaxed);
     }
 
     /// Test-only: set the curtailment flag directly without needing to
@@ -4471,6 +4524,28 @@ Resources:
             if_true: Box::new(ResolvedValue::Concrete { value: serde_json::json!("yes").into() }),
             if_false: Box::new(ResolvedValue::Concrete { value: serde_json::json!("no").into() }),
         }
+    }
+
+    #[test]
+    fn cumulative_scenario_product_check_budget_forces_covering() {
+        let model = SemanticModel::from_bytes(br#"{"Resources":{"R":{"Type":"T"}}}"#).unwrap();
+        model.add_scenario_product_compatibility_checks_for_test(MAX_TOTAL_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS - 1);
+        let value = ResolvedValue::List { items: (0..13).map(|_| two_scenario_value()).collect() };
+
+        let (scenarios, was_curtailed, used_covering) =
+            model.expand_resolved_value_scenarios(&value, &HashMap::new(), MAX_SCENARIO_COMBINATIONS);
+
+        assert_eq!(scenarios.len(), 2, "covering retains both assignments of the shared condition");
+        assert!(!was_curtailed, "the covering set fits the caller limit");
+        assert!(used_covering, "exhausted compatibility work must fall back to covering");
+        assert_eq!(
+            model.scenario_product_compatibility_checks_used.load(Ordering::Relaxed),
+            MAX_TOTAL_SCENARIO_PRODUCT_COMPATIBILITY_CHECKS
+        );
+        assert!(
+            model.exhausted_budget_kinds().contains(&BudgetKind::ScenarioProductCovering),
+            "the budget-driven covering fallback must be visible in the validation report"
+        );
     }
 
     #[test]
