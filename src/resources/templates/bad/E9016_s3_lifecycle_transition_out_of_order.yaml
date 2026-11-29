@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  S3 rejects a lifecycle rule that reaches a storage class no later than a
-  class above it in the waterfall: GLACIER one day before STANDARD_IA,
-  ONEZONE_IA on the same day as INTELLIGENT_TIERING, GLACIER before
-  STANDARD_IA with day counts whose strings sort in ascending order, and
-  GLACIER before STANDARD_IA when GLACIER is listed first.
+  S3 rejects current and noncurrent lifecycle rules that reach a lower
+  storage class no later than a class above it. Cases cover numeric and date
+  schedules, the documented Glacier alias, equal days, numeric strings, a
+  lower class listed first, disabled rules, and noncurrent version
+  transitions.
 Resources:
   Bucket:
     Type: AWS::S3::Bucket
@@ -47,3 +47,26 @@ Resources:
                 TransitionInDays: 90
               - StorageClass: GLACIER
                 TransitionInDays: 89
+          - Id: GlacierAlias
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 90
+              - StorageClass: Glacier
+                TransitionInDays: 89
+          - Id: DateOrder
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionDate: "2035-03-01T00:00:00.000Z"
+              - StorageClass: GLACIER
+                TransitionDate: "2035-02-28T00:00:00.000Z"
+          - Id: NoncurrentOrder
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 90
+              - StorageClass: GLACIER
+                TransitionInDays: 89
+      VersioningConfiguration:
+        Status: Enabled

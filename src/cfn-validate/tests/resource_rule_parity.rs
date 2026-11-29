@@ -2428,12 +2428,13 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
     let cel_findings = selected_findings_with_spans(&cel, template, &["E9016", "E9017"]);
     assert_eq!(rego_findings, cel_findings, "transition order diagnostics must be identical across engines");
 
-    let expected_findings: Vec<String> = [
+    let mut expected_findings: Vec<String> = [
         (0, 1, "GLACIER", 89, "STANDARD_IA", 90),
         (1, 1, "ONEZONE_IA", 60, "INTELLIGENT_TIERING", 60),
         (2, 1, "GLACIER", 99, "STANDARD_IA", 100),
         (3, 0, "GLACIER", 89, "STANDARD_IA", 90),
         (4, 1, "GLACIER", 89, "STANDARD_IA", 90),
+        (5, 1, "Glacier", 89, "STANDARD_IA", 90),
     ]
     .iter()
     .map(|(rule_index, transition_index, later_class, later_days, earlier_class, earlier_days)| {
@@ -2445,6 +2446,19 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
         )
     })
     .collect();
+    expected_findings.push(
+        "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.6.Transitions.1.TransitionDate|\
+         Transition to GLACIER on 2035-02-28 must come after the transition to STANDARD_IA on 2035-03-01|\
+         Set TransitionDate for GLACIER after 2035-03-01"
+            .to_string(),
+    );
+    expected_findings.push(
+        "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.7.NoncurrentVersionTransitions.1.\
+         TransitionInDays|\
+         Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days|\
+         Set TransitionInDays for GLACIER greater than 90"
+            .to_string(),
+    );
     assert_eq!(selected_findings(&rego, template, &["E9016", "E9017"]), expected_findings);
 
     let expected_anchors = [
@@ -2453,6 +2467,9 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
         "Bucket|Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays|34:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.0.TransitionInDays|39:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays|49:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.5.Transitions.1.TransitionInDays|56:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.6.Transitions.1.TransitionDate|63:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.7.NoncurrentVersionTransitions.1.TransitionInDays|70:17",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9016", "E9017"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9016", "E9017"]), expected_anchors);
@@ -2468,16 +2485,23 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
     assert_eq!(rego_findings, cel_findings, "storage duration diagnostics must be identical across engines");
 
     let expected_findings: Vec<String> = [
-        (0, "GLACIER", 59, 30, "STANDARD_IA", 30),
-        (1, "DEEP_ARCHIVE", 93, 90, "GLACIER_IR", 4),
-        (2, "DEEP_ARCHIVE", 129, 30, "ONEZONE_IA", 100),
-        (3, "DEEP_ARCHIVE", 189, 90, "GLACIER", 100),
-        (4, "GLACIER", 59, 30, "STANDARD_IA", 30),
+        (0, "Transitions", "GLACIER", 59_i128, 30_i128, "STANDARD_IA", 30_i128),
+        (1, "Transitions", "DEEP_ARCHIVE", 93, 90, "GLACIER_IR", 4),
+        (10, "Transitions", "GLACIER", 9_223_372_036_854_775_807, 30, "STANDARD_IA", 9_223_372_036_854_775_797),
+        (2, "Transitions", "DEEP_ARCHIVE", 129, 30, "ONEZONE_IA", 100),
+        (3, "Transitions", "DEEP_ARCHIVE", 189, 90, "GLACIER", 100),
+        (4, "Transitions", "GLACIER", 59, 30, "STANDARD_IA", 30),
+        (5, "Transitions", "INTELLIGENT_TIERING", 59, 30, "STANDARD_IA", 30),
+        (6, "Transitions", "ONEZONE_IA", 59, 30, "STANDARD_IA", 30),
+        (7, "Transitions", "GLACIER_IR", 59, 30, "STANDARD_IA", 30),
+        (8, "Transitions", "DEEP_ARCHIVE", 189, 90, "Glacier", 100),
+        (9, "NoncurrentVersionTransitions", "GLACIER", 59, 30, "STANDARD_IA", 30),
     ]
     .iter()
-    .map(|(rule_index, later_class, later_days, gap, earlier_class, earlier_days)| {
+    .map(|(rule_index, transitions_property, later_class, later_days, gap, earlier_class, earlier_days)| {
         format!(
-            "E9017|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.Transitions.1.TransitionInDays|\
+            "E9017|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.{transitions_property}.1.\
+             TransitionInDays|\
              Transition to {later_class} at {later_days} days must be at least {gap} days after the transition to \
              {earlier_class} at {earlier_days} days|Set TransitionInDays for {later_class} to at least {}",
             earlier_days + gap
@@ -2489,9 +2513,15 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
     let expected_anchors = [
         "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.1.TransitionInDays|20:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.1.Transitions.1.TransitionInDays|27:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|91:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays|34:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.1.TransitionInDays|41:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays|49:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.5.Transitions.1.TransitionInDays|56:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.6.Transitions.1.TransitionInDays|63:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.7.Transitions.1.TransitionInDays|70:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.8.Transitions.1.TransitionInDays|77:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.9.NoncurrentVersionTransitions.1.TransitionInDays|84:17",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9016", "E9017"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9016", "E9017"]), expected_anchors);

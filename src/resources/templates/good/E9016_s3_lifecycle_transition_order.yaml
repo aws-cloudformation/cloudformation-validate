@@ -1,11 +1,11 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  Lifecycle transitions that move down the storage-class waterfall and keep
-  objects in each class for exactly its minimum storage duration or longer,
-  adjacent classes one day apart, ascending day counts whose strings sort in
-  descending order, mixed string and number day counts, transitions listed in
-  reverse order, date-based transitions, and values, transitions or whole
-  rules that are only known at deployment.
+  Lifecycle transitions that move current and noncurrent objects down the
+  storage-class waterfall and keep them in each class for exactly its minimum
+  duration or longer, including the documented Glacier alias, adjacent classes,
+  numeric strings, mixed numeric types, date schedules, integer boundaries,
+  transitions listed in reverse order, and values, transitions, or whole rules
+  that are known only at deployment.
 Parameters:
   ArchiveDays:
     Type: Number
@@ -112,3 +112,54 @@ Resources:
                 - StorageClass: GLACIER
                   TransitionInDays: 89
             - !Ref AWS::NoValue
+          - Id: InfrequentAccessToIntelligentTieringAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: INTELLIGENT_TIERING
+                TransitionInDays: 60
+          - Id: StandardInfrequentAccessToOneZoneAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: 60
+          - Id: InfrequentAccessToInstantRetrievalAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 60
+          - Id: GlacierAliasToDeepArchiveAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: Glacier
+                TransitionInDays: 90
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 180
+          - Id: DateGapBelowDayMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionDate: "2035-01-01T00:00:00.000Z"
+              - StorageClass: GLACIER
+                TransitionDate: "2035-01-30T00:00:00.000Z"
+          - Id: NoncurrentAtMinimum
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 60
+          - Id: IntegerBoundaryAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 9223372036854775777
+              - StorageClass: GLACIER
+                TransitionInDays: 9223372036854775807
+      VersioningConfiguration:
+        Status: Enabled
