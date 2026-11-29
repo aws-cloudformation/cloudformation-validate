@@ -103,3 +103,23 @@ Resources:
             DaysLessThan: 30
         - MatchObjectAge:
             DaysGreaterThan: 1
+  AndAscendingGroup:
+    Type: AWS::S3::StorageLensGroup
+    Properties:
+      Name: and-ascending-group
+      Filter:
+        And:
+          MatchAnyPrefix: [logs/]
+          MatchObjectAge:
+            DaysGreaterThan: 29
+            DaysLessThan: 30
+  OrAscendingGroup:
+    Type: AWS::S3::StorageLensGroup
+    Properties:
+      Name: or-ascending-group
+      Filter:
+        Or:
+          MatchAnyPrefix: [logs/]
+          MatchObjectSize:
+            BytesGreaterThan: 999
+            BytesLessThan: 1000

@@ -940,6 +940,34 @@ fn s3_property_is_literal(m: &SemanticModel, name: &str, path: &str) -> bool {
 /// Why a bucket in the same template cannot be a replication destination, or
 /// `None` when its versioning is enabled or only known at deployment (its
 /// Properties are built by an intrinsic, or its status is not a literal).
+/// The template resource whose ARN a `Fn::Sub` or `Fn::Join` destination
+/// builds, such as `arn:${AWS::Partition}:s3:::${Bucket}`. The value must
+/// reference exactly one resource and contain no condition or selection, so
+/// the destination does not change at deployment.
+fn s3_replication_destination_in_arn<'a>(m: &'a SemanticModel, name: &str, bucket_path: &str) -> Option<&'a str> {
+    let prefix = format!("{}.", bucket_path);
+    let edges: Vec<_> = m
+        .graph
+        .outgoing(name)
+        .into_iter()
+        .filter(|edge| edge.source_path == bucket_path || edge.source_path.starts_with(&prefix))
+        .collect();
+    let is_dynamic = |path: &str| S3_DYNAMIC_DESTINATION_FUNCTIONS.iter().any(|function| path.contains(function));
+    if edges.iter().any(|edge| edge.condition_context.is_some() || is_dynamic(&edge.source_path)) {
+        return None;
+    }
+    let mut targets: Vec<&str> =
+        edges.iter().filter(|edge| m.resources.contains_key(&edge.target)).map(|edge| edge.target.as_str()).collect();
+    targets.sort_unstable();
+    targets.dedup();
+    match targets.as_slice() {
+        [target] => Some(target),
+        _ => None,
+    }
+}
+
+const S3_DYNAMIC_DESTINATION_FUNCTIONS: [&str; 4] = ["Fn::If", "Fn::Select", "Fn::FindInMap", "Fn::ImportValue"];
+
 fn s3_bucket_versioning_not_enabled(properties: &serde_json::Value) -> Option<String> {
     let properties = properties.as_object()?;
     if properties.keys().any(|key| key.starts_with("Fn::")) {
@@ -1155,36 +1183,49 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         else {
             continue;
         };
-        for (match_name, greater_than_name, less_than_name) in S3_STORAGE_LENS_GROUP_RANGES {
-            let Some(range) = filter.get(match_name).filter(|range| range.is_object()) else {
+        // A range is empty wherever it appears: directly in the filter or inside
+        // its And/Or combination.
+        let scopes = [
+            ("Properties.Filter".to_string(), Some(filter)),
+            ("Properties.Filter.And".to_string(), filter.get("And")),
+            ("Properties.Filter.Or".to_string(), filter.get("Or")),
+        ];
+        for (scope_path, scope) in scopes {
+            let Some(scope) = scope.filter(|scope| scope.is_object()) else {
                 continue;
             };
-            let greater_than_path = format!("Properties.Filter.{}.{}", match_name, greater_than_name);
-            let less_than_path = format!("Properties.Filter.{}.{}", match_name, less_than_name);
-            // A bound supplied by a parameter or another intrinsic is only known
-            // at deployment, so its default is not folded into the comparison.
-            if !s3_property_is_literal(m, name, &greater_than_path) || !s3_property_is_literal(m, name, &less_than_path)
-            {
-                continue;
-            }
-            let (Some(greater_than), Some(less_than)) = (
-                range.get(greater_than_name).and_then(coerce_to_integer),
-                range.get(less_than_name).and_then(coerce_to_integer),
-            ) else {
-                continue;
-            };
-            if greater_than >= less_than {
-                out.push(make_resource_diagnostic(
-                    "E9018",
-                    &format!(
-                        "{} {} must be greater than {} {}",
-                        less_than_name, less_than, greater_than_name, greater_than
-                    ),
-                    m,
-                    name,
-                    &less_than_path,
-                    Some(&format!("Set {} to a value greater than {}", less_than_name, greater_than_name)),
-                ));
+            for (match_name, greater_than_name, less_than_name) in S3_STORAGE_LENS_GROUP_RANGES {
+                let Some(range) = scope.get(match_name).filter(|range| range.is_object()) else {
+                    continue;
+                };
+                let greater_than_path = format!("{}.{}.{}", scope_path, match_name, greater_than_name);
+                let less_than_path = format!("{}.{}.{}", scope_path, match_name, less_than_name);
+                // A bound supplied by a parameter or another intrinsic is only known
+                // at deployment, so its default is not folded into the comparison.
+                if !s3_property_is_literal(m, name, &greater_than_path)
+                    || !s3_property_is_literal(m, name, &less_than_path)
+                {
+                    continue;
+                }
+                let (Some(greater_than), Some(less_than)) = (
+                    range.get(greater_than_name).and_then(coerce_to_integer),
+                    range.get(less_than_name).and_then(coerce_to_integer),
+                ) else {
+                    continue;
+                };
+                if greater_than >= less_than {
+                    out.push(make_resource_diagnostic(
+                        "E9018",
+                        &format!(
+                            "{} {} must be greater than {} {}",
+                            less_than_name, less_than, greater_than_name, greater_than
+                        ),
+                        m,
+                        name,
+                        &less_than_path,
+                        Some(&format!("Set {} to a value greater than {}", less_than_name, greater_than_name)),
+                    ));
+                }
             }
         }
     }
@@ -1254,7 +1295,9 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 continue;
             }
             let bucket_path = format!("Properties.ReplicationConfiguration.Rules.{}.Destination.Bucket", rule_idx);
-            let Some(destination) = m.follow_ref(name, &bucket_path) else {
+            let Some(destination) =
+                m.follow_ref(name, &bucket_path).or_else(|| s3_replication_destination_in_arn(m, name, &bucket_path))
+            else {
                 continue;
             };
             if m.resources.get(destination).map(|res| res.resource_type.as_str()) != Some("AWS::S3::Bucket") {

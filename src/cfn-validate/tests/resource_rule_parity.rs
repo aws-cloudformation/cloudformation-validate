@@ -2429,11 +2429,13 @@ fn empty_s3_storage_lens_group_ranges_are_reported_identically() {
     assert_eq!(rego_findings, cel_findings, "E9018 diagnostics must be identical across engines");
 
     let expected_findings: Vec<String> = [
+        ("AndEqualAgeGroup", "And.MatchObjectAge", "DaysGreaterThan", 30, "DaysLessThan", 30),
         ("EqualAgeGroup", "MatchObjectAge", "DaysGreaterThan", 30, "DaysLessThan", 30),
         ("InvertedSizeGroup", "MatchObjectSize", "BytesGreaterThan", 2048, "BytesLessThan", 1024),
         ("InvertedStringSizeGroup", "MatchObjectSize", "BytesGreaterThan", 1000, "BytesLessThan", 999),
         ("MinimumEqualAgeGroup", "MatchObjectAge", "DaysGreaterThan", 1, "DaysLessThan", 1),
         ("MixedTypeEqualSizeGroup", "MatchObjectSize", "BytesGreaterThan", 1024, "BytesLessThan", 1024),
+        ("OrEqualSizeGroup", "Or.MatchObjectSize", "BytesGreaterThan", 1000, "BytesLessThan", 1000),
     ]
     .iter()
     .map(|(resource, filter, greater_than_name, greater_than, less_than_name, less_than)| {
@@ -2447,11 +2449,13 @@ fn empty_s3_storage_lens_group_ranges_are_reported_identically() {
     assert_eq!(selected_findings(&rego, template, &["E9018"]), expected_findings);
 
     let expected_anchors = [
+        "AndEqualAgeGroup|Properties.Filter.And.MatchObjectAge.DaysLessThan|58:13",
         "EqualAgeGroup|Properties.Filter.MatchObjectAge.DaysLessThan|15:11",
         "InvertedSizeGroup|Properties.Filter.MatchObjectSize.BytesLessThan|23:11",
         "InvertedStringSizeGroup|Properties.Filter.MatchObjectSize.BytesLessThan|31:11",
         "MinimumEqualAgeGroup|Properties.Filter.MatchObjectAge.DaysLessThan|39:11",
         "MixedTypeEqualSizeGroup|Properties.Filter.MatchObjectSize.BytesLessThan|47:11",
+        "OrEqualSizeGroup|Properties.Filter.Or.MatchObjectSize.BytesLessThan|68:13",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9018"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9018"]), expected_anchors);
@@ -2527,6 +2531,8 @@ fn s3_replication_destinations_without_versioning_are_reported_identically() {
         (2, "TaggedDestination", "has no VersioningConfiguration"),
         (3, "UnversionedDestination", "has no VersioningConfiguration"),
         (4, "UnversionedDestination", "has no VersioningConfiguration"),
+        (5, "UnversionedDestination", "has no VersioningConfiguration"),
+        (6, "SuspendedDestination", "has versioning status Suspended"),
     ]
     .iter()
     .map(|(rule_index, destination, reason)| {
@@ -2545,6 +2551,8 @@ fn s3_replication_destinations_without_versioning_are_reported_identically() {
         "SourceBucket|Properties.ReplicationConfiguration.Rules.2.Destination.Bucket|53:15",
         "SourceBucket|Properties.ReplicationConfiguration.Rules.3.Destination.Bucket|58:15",
         "SourceBucket|Properties.ReplicationConfiguration.Rules.4.Destination.Bucket|65:15",
+        "SourceBucket|Properties.ReplicationConfiguration.Rules.5.Destination.Bucket|71:15",
+        "SourceBucket|Properties.ReplicationConfiguration.Rules.6.Destination.Bucket|76:15",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9020"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9020"]), expected_anchors);

@@ -9801,12 +9801,12 @@
     "filePath": "bad/E9018_s3_storage_lens_group_empty_ranges.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 5,
+      "resourcesScanned": 7,
       "counts": {
         "fatal": 0,
-        "errors": 5,
+        "errors": 7,
         "warnings": 3,
-        "informational": 10,
+        "informational": 14,
         "debug": 0
       },
       "suppressed": 0,
@@ -9911,6 +9911,46 @@
         "startColumn": 11,
         "endLine": 47,
         "endColumn": 24,
+        "ruleDescription": "S3 Storage Lens group object age and size ranges must not be empty",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9018",
+        "severity": "ERROR",
+        "message": "DaysLessThan 30 must be greater than DaysGreaterThan 30",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "AndEqualAgeGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::StorageLensGroup"
+        },
+        "propertyPath": "Properties.Filter.And.MatchObjectAge.DaysLessThan",
+        "suggestedFix": "Set DaysLessThan to a value greater than DaysGreaterThan",
+        "category": "Resource",
+        "startLine": 58,
+        "startColumn": 13,
+        "endLine": 58,
+        "endColumn": 25,
+        "ruleDescription": "S3 Storage Lens group object age and size ranges must not be empty",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9018",
+        "severity": "ERROR",
+        "message": "BytesLessThan 1000 must be greater than BytesGreaterThan 1000",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "OrEqualSizeGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::StorageLensGroup"
+        },
+        "propertyPath": "Properties.Filter.Or.MatchObjectSize.BytesLessThan",
+        "suggestedFix": "Set BytesLessThan to a value greater than BytesGreaterThan",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 13,
+        "endLine": 68,
+        "endColumn": 26,
         "ruleDescription": "S3 Storage Lens group object age and size ranges must not be empty",
         "phase": "LINT"
       },
@@ -10090,6 +10130,52 @@
         }
       },
       {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Name' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "AndEqualAgeGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::StorageLensGroup"
+        },
+        "propertyPath": "Properties.Name",
+        "category": "Best Practice",
+        "startLine": 52,
+        "startColumn": 7,
+        "endLine": 52,
+        "endColumn": 11,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-s3-storagelensgroup",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Name' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "OrEqualSizeGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::StorageLensGroup"
+        },
+        "propertyPath": "Properties.Name",
+        "category": "Best Practice",
+        "startLine": 62,
+        "startColumn": 7,
+        "endLine": 62,
+        "endColumn": 11,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-s3-storagelensgroup",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
         "ruleId": "I9040",
         "severity": "INFO",
         "message": "Resource 'EqualAgeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured",
@@ -10185,6 +10271,46 @@
         "startLine": 42,
         "startColumn": 5,
         "endLine": 42,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'AndEqualAgeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "AndEqualAgeGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::StorageLensGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 51,
+        "startColumn": 5,
+        "endLine": 51,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'OrEqualSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "OrEqualSizeGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::StorageLensGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 61,
+        "startColumn": 5,
+        "endLine": 61,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -10414,9 +10540,9 @@
       "resourcesScanned": 5,
       "counts": {
         "fatal": 0,
-        "errors": 5,
+        "errors": 7,
         "warnings": 0,
-        "informational": 4,
+        "informational": 5,
         "debug": 0
       },
       "suppressed": 0,
@@ -10522,6 +10648,65 @@
         "endLine": 65,
         "endColumn": 21,
         "ruleDescription": "S3 replication destination bucket in the template must have versioning enabled",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9020",
+        "severity": "ERROR",
+        "message": "Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SourceBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.5.Destination.Bucket",
+        "suggestedFix": "Set VersioningConfiguration.Status to Enabled on 'UnversionedDestination'",
+        "category": "Resource",
+        "startLine": 71,
+        "startColumn": 15,
+        "endLine": 71,
+        "endColumn": 21,
+        "ruleDescription": "S3 replication destination bucket in the template must have versioning enabled",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9020",
+        "severity": "ERROR",
+        "message": "Replication destination bucket 'SuspendedDestination' has versioning status Suspended; S3 replicates only into a bucket with versioning enabled",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SourceBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.6.Destination.Bucket",
+        "suggestedFix": "Set VersioningConfiguration.Status to Enabled on 'SuspendedDestination'",
+        "category": "Resource",
+        "startLine": 76,
+        "startColumn": 15,
+        "endLine": 76,
+        "endColumn": 21,
+        "ruleDescription": "S3 replication destination bucket in the template must have versioning enabled",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I1022",
+        "severity": "INFO",
+        "message": "Prefer using Fn::Sub over Fn::Join with an empty delimiter",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SourceBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.6.Destination.Bucket.Fn::Join",
+        "category": "Intrinsic Function",
+        "startLine": 76,
+        "startColumn": 15,
+        "endLine": 76,
+        "endColumn": 23,
+        "ruleDescription": "Use Sub instead of Join",
         "phase": "LINT"
       },
       {

@@ -11,6 +11,24 @@ _s3_storage_lens_group_ranges := [
     {"filter": "MatchObjectSize", "greater_than": "BytesGreaterThan", "less_than": "BytesLessThan"},
 ]
 
+# A range is empty wherever it appears: directly in the filter or inside its
+# And/Or combination.
+_s3_storage_lens_group_scopes(name) := [scope |
+    some key in ["", "And", "Or"]
+    filter := input.resources[name].properties.Filter
+    scope_filter := _s3_storage_lens_group_scope_filter(filter, key)
+    is_object(scope_filter)
+    scope := {"path": _s3_storage_lens_group_scope_path(key), "filter": scope_filter}
+]
+
+_s3_storage_lens_group_scope_filter(filter, "") := filter
+
+_s3_storage_lens_group_scope_filter(filter, key) := filter[key] if key != ""
+
+_s3_storage_lens_group_scope_path("") := "Properties.Filter"
+
+_s3_storage_lens_group_scope_path(key) := concat(".", ["Properties.Filter", key]) if key != ""
+
 _s3_storage_lens_group_bound_is_literal(name, path) if {
     not is_from_parameter(name, path)
     not is_from_intrinsic(name, path)
@@ -23,11 +41,12 @@ violation contains make_diag_full("E9018", "ERROR", name,
     "") if {
     cfn_rule_active("E9018")
     some name in resources_of_type("AWS::S3::StorageLensGroup")
+    some scope in _s3_storage_lens_group_scopes(name)
     some range in _s3_storage_lens_group_ranges
-    match := input.resources[name].properties.Filter[range.filter]
+    match := scope.filter[range.filter]
     is_object(match)
-    greater_than_path := sprintf("Properties.Filter.%s.%s", [range.filter, range.greater_than])
-    less_than_path := sprintf("Properties.Filter.%s.%s", [range.filter, range.less_than])
+    greater_than_path := sprintf("%s.%s.%s", [scope.path, range.filter, range.greater_than])
+    less_than_path := sprintf("%s.%s.%s", [scope.path, range.filter, range.less_than])
     _s3_storage_lens_group_bound_is_literal(name, greater_than_path)
     _s3_storage_lens_group_bound_is_literal(name, less_than_path)
     greater_than := coerce_to_integer(object.get(match, range.greater_than, null))

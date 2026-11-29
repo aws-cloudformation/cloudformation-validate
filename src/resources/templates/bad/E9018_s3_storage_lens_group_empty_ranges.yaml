@@ -45,3 +45,24 @@ Resources:
         MatchObjectSize:
           BytesGreaterThan: "1024"
           BytesLessThan: 1024
+  # The same ranges are rejected inside And and Or combinations.
+  AndEqualAgeGroup:
+    Type: AWS::S3::StorageLensGroup
+    Properties:
+      Name: and-equal-age-group
+      Filter:
+        And:
+          MatchAnyPrefix: [logs/]
+          MatchObjectAge:
+            DaysGreaterThan: 30
+            DaysLessThan: 30
+  OrEqualSizeGroup:
+    Type: AWS::S3::StorageLensGroup
+    Properties:
+      Name: or-equal-size-group
+      Filter:
+        Or:
+          MatchAnyPrefix: [logs/]
+          MatchObjectSize:
+            BytesGreaterThan: 1000
+            BytesLessThan: 1000

@@ -85,3 +85,15 @@ Resources:
             Prefix: conditional-destination/
             Destination:
               Bucket: !If [IsProd, !GetAtt ConditionalDestination.Arn, !GetAtt VersionedDestination.Arn]
+          - Id: ToVersionedSub
+            Status: Enabled
+            Prefix: versioned-sub/
+            Destination:
+              Bucket: !Sub "arn:${AWS::Partition}:s3:::${VersionedDestination}"
+          - Id: ToConditionalSub
+            Status: Enabled
+            Prefix: conditional-sub/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Name}"
+                - Name: !If [IsProd, !Ref ConditionalDestination, !Ref VersionedDestination]

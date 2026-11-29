@@ -63,3 +63,14 @@ Resources:
             Prefix: disabled/
             Destination:
               Bucket: !GetAtt UnversionedDestination.Arn
+          # A destination ARN built with Fn::Sub or Fn::Join names the same bucket.
+          - Id: ToUnversionedSub
+            Status: Enabled
+            Prefix: unversioned-sub/
+            Destination:
+              Bucket: !Sub "arn:${AWS::Partition}:s3:::${UnversionedDestination}"
+          - Id: ToSuspendedJoin
+            Status: Enabled
+            Prefix: suspended-join/
+            Destination:
+              Bucket: !Join ["", ["arn:aws:s3:::", !Ref SuspendedDestination]]
