@@ -1639,7 +1639,7 @@ impl SemanticModel {
                     if left_container == right_container
                         && left_index != right_index
                         && let Some(conditions) =
-                            self.merge_reachable_conditions(resource_id, left_conditions, right_conditions)
+                            self.merge_provably_reachable_conditions(resource_id, left_conditions, right_conditions)
                     {
                         return Some(conditions);
                     }
@@ -1728,7 +1728,7 @@ impl SemanticModel {
                 continue;
             };
             let Some(base_and_container) =
-                self.merge_reachable_conditions(resource_id, base_conditions, &container.container_conditions)
+                self.merge_provably_reachable_conditions(resource_id, base_conditions, &container.container_conditions)
             else {
                 continue;
             };
@@ -1737,7 +1737,7 @@ impl SemanticModel {
                     continue;
                 }
                 let Some(base_and_left) =
-                    self.merge_reachable_conditions(resource_id, &base_and_container, &left.conditions)
+                    self.merge_provably_reachable_conditions(resource_id, &base_and_container, &left.conditions)
                 else {
                     continue;
                 };
@@ -1752,7 +1752,7 @@ impl SemanticModel {
                         continue;
                     }
                     if let Some(conditions) =
-                        self.merge_reachable_conditions(resource_id, &base_and_left, &right.conditions)
+                        self.merge_provably_reachable_conditions(resource_id, &base_and_left, &right.conditions)
                     {
                         let source_path = self
                             .scenario_source_path(resource_id, path, &conditions)
@@ -1771,7 +1771,27 @@ impl SemanticModel {
         source_paths
     }
 
-    fn merge_reachable_conditions(
+    /// Whether the cross-rank candidate pairs of one lifecycle transition list
+    /// stay within [`MAX_TRANSITION_PAIR_COMPARISONS`]. A list over the budget
+    /// is recorded as exhausted so skipping its pairs is reported rather than
+    /// silently narrowing the analysis.
+    #[must_use]
+    pub fn transition_pair_comparisons_within_budget(&self, transition_pair_comparison_count: usize) -> bool {
+        let within_budget = transition_pair_comparison_count <= MAX_TRANSITION_PAIR_COMPARISONS;
+        if !within_budget {
+            self.budget_tracker.record(BudgetKind::TransitionPairComparisons);
+        }
+        within_budget
+    }
+
+    /// Merges two condition assignments for `resource_id` and returns the merge
+    /// only when a deployment of the resource provably satisfies it. Unlike a
+    /// conservative reachability guard, an assignment whose satisfiability is
+    /// unknown because a search budget was spent is rejected, so callers that
+    /// emit a finding on the merge never report an unproven scenario. An empty
+    /// merge needs no search and stays reachable after the budget is spent.
+    #[must_use]
+    pub fn merge_provably_reachable_conditions(
         &self,
         resource_id: &str,
         left: &HashMap<String, bool>,
@@ -1791,6 +1811,9 @@ impl SemanticModel {
                 return None;
             }
             merged.insert(resource_condition.clone(), true);
+        }
+        if merged.is_empty() {
+            return Some(merged);
         }
         let assumptions: Vec<(String, bool)> =
             merged.iter().map(|(condition, value)| (condition.clone(), *value)).collect();
@@ -4239,6 +4262,46 @@ Resources:
         assert_ne!(json.get("outputs"), None, "expected 'outputs' key in diagnostic JSON");
         assert_ne!(json.get("mappings"), None, "expected 'mappings' key in diagnostic JSON");
         assert_eq!(json["mappings"]["M"]["k1"]["k2"], "val");
+    }
+
+    #[test]
+    fn provably_reachable_merge_rejects_assignments_left_unknown_by_a_spent_budget() {
+        let input = b"Parameters:\n  Env:\n    Type: String\n    AllowedValues: [prod, dev]\n\
+                      Conditions:\n  IsProd: !Equals [!Ref Env, prod]\n\
+                      Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n";
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let unconditional = HashMap::new();
+        let prod = HashMap::from([("IsProd".to_string(), true)]);
+        let dev = HashMap::from([("IsProd".to_string(), false)]);
+        assert_eq!(model.merge_provably_reachable_conditions("Bucket", &unconditional, &prod), Some(prod.clone()));
+        assert_eq!(model.merge_provably_reachable_conditions("Bucket", &prod, &dev), None);
+
+        model.conditions.add_sat_iterations_for_test(MAX_TOTAL_SAT_ITERATIONS);
+
+        assert_eq!(
+            model.merge_provably_reachable_conditions("Bucket", &unconditional, &prod),
+            None,
+            "an assignment whose satisfiability is unknown must not be proven reachable"
+        );
+        assert_eq!(
+            model.merge_provably_reachable_conditions("Bucket", &unconditional, &unconditional),
+            Some(unconditional.clone()),
+            "an empty assignment needs no search and stays reachable"
+        );
+    }
+
+    #[test]
+    fn transition_pair_comparisons_over_the_budget_are_recorded() {
+        let model = SemanticModel::from_bytes(b"Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n").unwrap();
+
+        assert!(model.transition_pair_comparisons_within_budget(MAX_TRANSITION_PAIR_COMPARISONS));
+        assert!(model.exhausted_budget_kinds().is_empty(), "a list within the budget records nothing");
+        assert!(!model.transition_pair_comparisons_within_budget(MAX_TRANSITION_PAIR_COMPARISONS + 1));
+        assert_eq!(
+            model.exhausted_budget_kinds().into_iter().collect::<Vec<_>>(),
+            [BudgetKind::TransitionPairComparisons]
+        );
+        assert!(model.budget_analysis_incomplete());
     }
 
     #[test]

@@ -38,6 +38,18 @@ _s3_lifecycle_transition_minimum_gap(from_class, to_class) := 90 if {
     to_class == "DEEP_ARCHIVE"
 }
 
+# A later transition must land at least one day after the one before it when
+# the class it leaves has no minimum storage duration.
+_s3_lifecycle_transition_default_gap := 1
+
+_s3_lifecycle_earliest_valid_days(earlier, later) := earlier.days + gap if {
+    gap := _s3_lifecycle_transition_minimum_gap(earlier.storage_class, later.storage_class)
+}
+
+_s3_lifecycle_earliest_valid_days(earlier, later) := earlier.days + _s3_lifecycle_transition_default_gap if {
+    not _s3_lifecycle_transition_minimum_gap(earlier.storage_class, later.storage_class)
+}
+
 # Expand each transition member independently. Conditions on a sibling must not
 # make an otherwise unconditional pair conditional or multiply its scenarios.
 _s3_lifecycle_transition_scenarios contains transition if {
@@ -105,6 +117,7 @@ _s3_lifecycle_date_transitions contains transition if {
         "name": scenario.name,
         "rule": scenario.rule,
         "rule_container_scenario": scenario.rule_container_scenario,
+        "transitions_property": scenario.transitions_property,
         "transitions_container_scenario": scenario.transitions_container_scenario,
         "storage_class": scenario.storage_class,
         "rank": scenario.rank,
@@ -114,25 +127,54 @@ _s3_lifecycle_date_transitions contains transition if {
     }
 }
 
+# Transitions pair only within one alternative of one transition list, then
+# only across increasing storage-class ranks. Each alternative is grouped and
+# budgeted on the candidate pairs it can actually compare. An array key keeps
+# distinct alternatives from colliding.
+_s3_lifecycle_transition_group_key(transition) := [
+    transition.name,
+    transition.rule,
+    transition.rule_container_scenario,
+    transition.transitions_property,
+    transition.transitions_container_scenario,
+]
+
+_s3_lifecycle_day_transition_rank_groups[key][transition.rank] contains transition if {
+    some transition in _s3_lifecycle_day_transitions
+    key := _s3_lifecycle_transition_group_key(transition)
+}
+
+_s3_lifecycle_date_transition_rank_groups[key][transition.rank] contains transition if {
+    some transition in _s3_lifecycle_date_transitions
+    key := _s3_lifecycle_transition_group_key(transition)
+}
+
+_s3_lifecycle_budgeted_day_transition_rank_groups contains rank_groups if {
+    some rank_groups in _s3_lifecycle_day_transition_rank_groups
+    transition_rank_groups_within_budget(rank_groups)
+}
+
+_s3_lifecycle_budgeted_date_transition_rank_groups contains rank_groups if {
+    some rank_groups in _s3_lifecycle_date_transition_rank_groups
+    transition_rank_groups_within_budget(rank_groups)
+}
+
 violation contains make_diag_at_source_conditional("E9016", "ERROR", later.name,
     later.days_path,
     source_path,
     sprintf("Transition to %s at %v days must come after the transition to %s at %v days", [later.storage_class, later.days, earlier.storage_class, earlier.days]),
-    sprintf("Set TransitionInDays for %s greater than %v", [later.storage_class, earlier.days]),
+    sprintf("Set TransitionInDays for %s to at least %v", [later.storage_class, _s3_lifecycle_earliest_valid_days(earlier, later)]),
     conditions,
 ) if {
     cfn_rule_active("E9016")
-    some earlier in _s3_lifecycle_day_transitions
-    some later in _s3_lifecycle_day_transitions
-    earlier.name == later.name
-    earlier.rule == later.rule
-    earlier.rule_container_scenario == later.rule_container_scenario
-    earlier.transitions_property == later.transitions_property
-    earlier.transitions_container_scenario == later.transitions_container_scenario
-    _scenario_conditions_compatible(later.name, earlier.conditions, later.conditions)
-    conditions := object.union(earlier.conditions, later.conditions)
-    later.rank > earlier.rank
+    some rank_groups in _s3_lifecycle_budgeted_day_transition_rank_groups
+    some earlier_rank, earlier_group in rank_groups
+    some later_rank, later_group in rank_groups
+    later_rank > earlier_rank
+    some earlier in earlier_group
+    some later in later_group
     later.days <= earlier.days
+    conditions := _scenario_conditions_provably_merged(later.name, earlier.conditions, later.conditions)
     source_path := scenario_source_path(later.name, later.days_path, conditions)
 }
 
@@ -144,16 +186,14 @@ violation contains make_diag_at_source_conditional("E9016", "ERROR", later.name,
     conditions,
 ) if {
     cfn_rule_active("E9016")
-    some earlier in _s3_lifecycle_date_transitions
-    some later in _s3_lifecycle_date_transitions
-    earlier.name == later.name
-    earlier.rule == later.rule
-    earlier.rule_container_scenario == later.rule_container_scenario
-    earlier.transitions_container_scenario == later.transitions_container_scenario
-    _scenario_conditions_compatible(later.name, earlier.conditions, later.conditions)
-    conditions := object.union(earlier.conditions, later.conditions)
-    later.rank > earlier.rank
+    some rank_groups in _s3_lifecycle_budgeted_date_transition_rank_groups
+    some earlier_rank, earlier_group in rank_groups
+    some later_rank, later_group in rank_groups
+    later_rank > earlier_rank
+    some earlier in earlier_group
+    some later in later_group
     later.date <= earlier.date
+    conditions := _scenario_conditions_provably_merged(later.name, earlier.conditions, later.conditions)
     source_path := scenario_source_path(later.name, later.date_path, conditions)
 }
 
@@ -165,18 +205,15 @@ violation contains make_diag_at_source_conditional("E9017", "ERROR", later.name,
     conditions,
 ) if {
     cfn_rule_active("E9017")
-    some earlier in _s3_lifecycle_day_transitions
-    some later in _s3_lifecycle_day_transitions
-    earlier.name == later.name
-    earlier.rule == later.rule
-    earlier.rule_container_scenario == later.rule_container_scenario
-    earlier.transitions_property == later.transitions_property
-    earlier.transitions_container_scenario == later.transitions_container_scenario
-    _scenario_conditions_compatible(later.name, earlier.conditions, later.conditions)
-    conditions := object.union(earlier.conditions, later.conditions)
-    later.rank > earlier.rank
+    some rank_groups in _s3_lifecycle_budgeted_day_transition_rank_groups
+    some earlier_rank, earlier_group in rank_groups
+    some later_rank, later_group in rank_groups
+    later_rank > earlier_rank
+    some earlier in earlier_group
+    some later in later_group
     later.days > earlier.days
     gap := _s3_lifecycle_transition_minimum_gap(earlier.storage_class, later.storage_class)
     later.days - earlier.days < gap
+    conditions := _scenario_conditions_provably_merged(later.name, earlier.conditions, later.conditions)
     source_path := scenario_source_path(later.name, later.days_path, conditions)
 }

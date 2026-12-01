@@ -323,6 +323,13 @@ pub struct EvalContext<'a> {
     pub input: &'a serde_json::Value,
     pub region: &'a Option<String>,
     pub cached_data: &'a CachedData,
+    pub suppressed_builtin_rules: &'a HashSet<String>,
+}
+
+impl EvalContext<'_> {
+    pub fn builtin_rule_active(&self, rule_id: &str) -> bool {
+        !self.suppressed_builtin_rules.contains(rule_id)
+    }
 }
 
 pub type NativeRuleFn = fn(&EvalContext) -> Vec<Diagnostic>;

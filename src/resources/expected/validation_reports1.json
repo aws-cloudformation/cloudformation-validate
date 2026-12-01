@@ -9804,7 +9804,7 @@
       "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 13,
+        "errors": 15,
         "warnings": 2,
         "informational": 1,
         "debug": 0
@@ -9825,7 +9825,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.0.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 20,
         "startColumn": 17,
@@ -9845,7 +9845,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.1.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for ONEZONE_IA greater than 60",
+        "suggestedFix": "Set TransitionInDays for ONEZONE_IA to at least 61",
         "category": "Resource",
         "startLine": 27,
         "startColumn": 17,
@@ -9865,7 +9865,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 100",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 130",
         "category": "Resource",
         "startLine": 34,
         "startColumn": 17,
@@ -9885,7 +9885,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.3.Transitions.0.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 39,
         "startColumn": 17,
@@ -9905,7 +9905,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 49,
         "startColumn": 17,
@@ -9925,7 +9925,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.5.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for Glacier greater than 90",
+        "suggestedFix": "Set TransitionInDays for Glacier to at least 120",
         "category": "Resource",
         "startLine": 56,
         "startColumn": 17,
@@ -9965,7 +9965,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.7.NoncurrentVersionTransitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 70,
         "startColumn": 17,
@@ -9985,7 +9985,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.8.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 77,
         "startColumn": 48,
@@ -10008,7 +10008,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.9.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 86,
         "startColumn": 19,
@@ -10031,7 +10031,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 95,
         "startColumn": 19,
@@ -10054,7 +10054,7 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 108,
         "startColumn": 19,
@@ -10077,12 +10077,55 @@
           "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays",
-        "suggestedFix": "Set TransitionInDays for GLACIER greater than 90",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
         "category": "Resource",
         "startLine": 116,
         "startColumn": 17,
         "endLine": 116,
         "endColumn": 33,
+        "ruleDescription": "S3 lifecycle transitions must reach each storage class after the classes above it",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9016",
+        "severity": "ERROR",
+        "message": "Transition to GLACIER on 2035-03-01 must come after the transition to STANDARD_IA on 2035-03-01",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionDate",
+        "suggestedFix": "Set TransitionDate for GLACIER after 2035-03-01",
+        "category": "Resource",
+        "startLine": 128,
+        "startColumn": 17,
+        "endLine": 128,
+        "endColumn": 31,
+        "ruleDescription": "S3 lifecycle transitions must reach each storage class after the classes above it",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9016",
+        "severity": "ERROR",
+        "message": "Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.14.Transitions.1.TransitionInDays",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
+        "category": "Resource",
+        "startLine": 135,
+        "startColumn": 48,
+        "endLine": 135,
+        "endColumn": 49,
+        "conditionScenario": {
+          "IsProd": true
+        },
         "ruleDescription": "S3 lifecycle transitions must reach each storage class after the classes above it",
         "phase": "LINT"
       },
@@ -10153,7 +10196,7 @@
       "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 13,
+        "errors": 16,
         "warnings": 3,
         "informational": 1,
         "debug": 0
@@ -10429,6 +10472,66 @@
         "conditionScenario": {
           "IsProd": true
         },
+        "ruleDescription": "S3 lifecycle transitions must keep objects in a class for its minimum storage duration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9017",
+        "severity": "ERROR",
+        "message": "Transition to DEEP_ARCHIVE at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays",
+        "suggestedFix": "Set TransitionInDays for DEEP_ARCHIVE to at least 60",
+        "category": "Resource",
+        "startLine": 105,
+        "startColumn": 17,
+        "endLine": 105,
+        "endColumn": 33,
+        "ruleDescription": "S3 lifecycle transitions must keep objects in a class for its minimum storage duration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9017",
+        "severity": "ERROR",
+        "message": "Transition to GLACIER at 59 days must be at least 30 days after the transition to ONEZONE_IA at 30 days",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionInDays",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 60",
+        "category": "Resource",
+        "startLine": 112,
+        "startColumn": 17,
+        "endLine": 112,
+        "endColumn": 33,
+        "ruleDescription": "S3 lifecycle transitions must keep objects in a class for its minimum storage duration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9017",
+        "severity": "ERROR",
+        "message": "Transition to GLACIER at 119 days must be at least 90 days after the transition to GLACIER_IR at 30 days",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.14.Transitions.1.TransitionInDays",
+        "suggestedFix": "Set TransitionInDays for GLACIER to at least 120",
+        "category": "Resource",
+        "startLine": 119,
+        "startColumn": 17,
+        "endLine": 119,
+        "endColumn": 33,
         "ruleDescription": "S3 lifecycle transitions must keep objects in a class for its minimum storage duration",
         "phase": "LINT"
       },

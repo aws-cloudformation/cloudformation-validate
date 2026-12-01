@@ -5,7 +5,8 @@ Description: >-
   duration or longer, including the documented Glacier alias, adjacent classes,
   numeric strings, mixed numeric types, date schedules, independent current and
   noncurrent schedules, transitions listed in reverse order, an unresolved
-  parameter, and valid conditional days, transitions, lists, and whole rules.
+  parameter, valid conditional days, transitions, lists, and whole rules, and
+  days on both sides chosen by one condition, whose branches never pair.
 Parameters:
   ArchiveDays:
     Type: Number
@@ -174,5 +175,40 @@ Resources:
             NoncurrentVersionTransitions:
               - StorageClass: STANDARD_IA
                 TransitionInDays: 90
+          - Id: InfrequentAccessToDeepArchiveAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 60
+          - Id: OneZoneToGlacierAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 60
+          - Id: OneZoneToDeepArchiveAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: 30
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 60
+          - Id: InstantRetrievalToGlacierAtMinimum
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 120
+          - Id: SharedConditionDays
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: !If [IsProd, 30, 90]
+              - StorageClass: GLACIER
+                TransitionInDays: !If [IsProd, 60, 120]
       VersioningConfiguration:
         Status: Enabled

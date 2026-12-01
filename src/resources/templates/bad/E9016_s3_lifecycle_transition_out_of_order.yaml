@@ -1,10 +1,10 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  S3 rejects current and noncurrent lifecycle rules that reach a lower
-  storage class no later than a class above it. Cases cover numeric and date
-  schedules, the documented Glacier alias, equal days, numeric strings, a
-  lower class listed first, disabled rules, noncurrent version transitions,
-  and conditional days, transitions, lists, whole rules, and unrelated sibling transitions.
+  S3 rejects current and noncurrent lifecycle rules that reach a lower storage class no later than
+  a class above it. Cases cover numeric and date schedules, the documented Glacier alias, equal
+  days and dates, numeric strings, a lower class listed first, disabled rules, noncurrent version
+  transitions, conditional days, transitions, lists, whole rules, unrelated sibling transitions,
+  and days on both sides chosen by one condition.
 Resources:
   Bucket:
     Type: AWS::S3::Bucket
@@ -119,6 +119,20 @@ Resources:
                 - StorageClass: DEEP_ARCHIVE
                   TransitionInDays: 400
                 - !Ref AWS::NoValue
+          - Id: SameDate
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionDate: "2035-03-01T00:00:00.000Z"
+              - StorageClass: GLACIER
+                TransitionDate: "2035-03-01T00:00:00.000Z"
+          - Id: SharedConditionDays
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: !If [IsProd, 90, 30]
+              - StorageClass: GLACIER
+                TransitionInDays: !If [IsProd, 89, 60]
       VersioningConfiguration:
         Status: Enabled
 Conditions:

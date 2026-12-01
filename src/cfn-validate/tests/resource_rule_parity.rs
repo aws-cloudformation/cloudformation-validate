@@ -1,6 +1,7 @@
 use cel_engine::CelEngine;
 use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
+use rules::{FilterConfig, RuleFilterConfig};
 use schema_validator::SchemaValidator;
 use template_model::PseudoParameterOverrides;
 use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
@@ -2438,20 +2439,20 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
     assert_eq!(rego_findings, cel_findings, "transition order diagnostics must be identical across engines");
 
     let mut expected_findings: Vec<String> = [
-        (0, 1, "GLACIER", 89, "STANDARD_IA", 90),
-        (1, 1, "ONEZONE_IA", 60, "INTELLIGENT_TIERING", 60),
-        (2, 1, "GLACIER", 99, "STANDARD_IA", 100),
-        (3, 0, "GLACIER", 89, "STANDARD_IA", 90),
-        (4, 1, "GLACIER", 89, "STANDARD_IA", 90),
-        (5, 1, "Glacier", 89, "STANDARD_IA", 90),
+        (0, 1, "GLACIER", 89, "STANDARD_IA", 90, 120),
+        (1, 1, "ONEZONE_IA", 60, "INTELLIGENT_TIERING", 60, 61),
+        (2, 1, "GLACIER", 99, "STANDARD_IA", 100, 130),
+        (3, 0, "GLACIER", 89, "STANDARD_IA", 90, 120),
+        (4, 1, "GLACIER", 89, "STANDARD_IA", 90, 120),
+        (5, 1, "Glacier", 89, "STANDARD_IA", 90, 120),
     ]
     .iter()
-    .map(|(rule_index, transition_index, later_class, later_days, earlier_class, earlier_days)| {
+    .map(|(rule_index, transition_index, later_class, later_days, earlier_class, earlier_days, earliest_valid_days)| {
         format!(
             "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.Transitions.{transition_index}.\
              TransitionInDays|\
              Transition to {later_class} at {later_days} days must come after the transition to {earlier_class} at \
-             {earlier_days} days|Set TransitionInDays for {later_class} greater than {earlier_days}"
+             {earlier_days} days|Set TransitionInDays for {later_class} to at least {earliest_valid_days}"
         )
     })
     .collect();
@@ -2465,14 +2466,20 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
         "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.7.NoncurrentVersionTransitions.1.\
          TransitionInDays|\
          Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days|\
-         Set TransitionInDays for GLACIER greater than 90"
+         Set TransitionInDays for GLACIER to at least 120"
             .to_string(),
     );
-    for rule_index in 8..=12 {
+    expected_findings.push(
+        "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionDate|\
+         Transition to GLACIER on 2035-03-01 must come after the transition to STANDARD_IA on 2035-03-01|\
+         Set TransitionDate for GLACIER after 2035-03-01"
+            .to_string(),
+    );
+    for rule_index in (8..=12).chain([14]) {
         expected_findings.push(format!(
             "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.Transitions.1.TransitionInDays|\
              Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days|\
-             Set TransitionInDays for GLACIER greater than 90"
+             Set TransitionInDays for GLACIER to at least 120"
         ));
     }
     expected_findings.sort();
@@ -2492,6 +2499,8 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
         "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|95:19",
         "Bucket|Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays|108:19",
         "Bucket|Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays|116:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionDate|128:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.14.Transitions.1.TransitionInDays|135:48",
     ];
     expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9016", "E9017"]), expected_anchors);
@@ -2510,7 +2519,7 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
         assert_eq!(unrelated_sibling.condition_scenario, None);
         let conditional: Vec<&Diagnostic> =
             diagnostics.iter().filter(|diagnostic| diagnostic.condition_scenario.is_some()).collect();
-        assert_eq!(conditional.len(), 4, "each invalid conditional shape must be reported: {conditional:?}");
+        assert_eq!(conditional.len(), 5, "each invalid conditional shape must be reported: {conditional:?}");
         assert!(conditional.iter().all(|diagnostic| diagnostic.condition_scenario == expected_condition));
     }
 }
@@ -2538,6 +2547,9 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
         (10, "Transitions", "DEEP_ARCHIVE", 40, 30, "STANDARD_IA", 30),
         (10, "Transitions", "GLACIER", 40, 30, "STANDARD_IA", 30),
         (11, "Transitions", "GLACIER", 59, 30, "STANDARD_IA", 30),
+        (12, "Transitions", "DEEP_ARCHIVE", 59, 30, "STANDARD_IA", 30),
+        (13, "Transitions", "GLACIER", 59, 30, "ONEZONE_IA", 30),
+        (14, "Transitions", "GLACIER", 119, 90, "GLACIER_IR", 30),
     ]
     .iter()
     .map(|(rule_index, transitions_property, later_class, later_days, gap, earlier_class, earlier_days)| {
@@ -2567,6 +2579,9 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
         "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|91:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|91:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays|98:48",
+        "Bucket|Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays|105:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionInDays|112:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.14.Transitions.1.TransitionInDays|119:17",
     ];
     expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9016", "E9017"]), expected_anchors);
@@ -2685,6 +2700,207 @@ Resources:
     assert!(rego_findings[0].contains("to at least 9223372036854775827"));
 }
 
+/// One rule whose STANDARD_IA transition at 1,000 days is followed by
+/// `out_of_order_count` distinct GLACIER transitions scheduled before it.
+fn s3_lifecycle_out_of_order_transition_list(out_of_order_count: usize) -> String {
+    let out_of_order_transitions: String = (1..=out_of_order_count)
+        .map(|days| format!("              - StorageClass: GLACIER\n                TransitionInDays: {days}\n"))
+        .collect();
+    format!(
+        r#"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: LargeTransitionList
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 1000
+{out_of_order_transitions}"#
+    )
+}
+
+fn s3_lifecycle_same_rank_transition_list(transition_count: usize) -> String {
+    let transitions: String = (1..=transition_count)
+        .map(|days| format!("              - StorageClass: GLACIER\n                TransitionInDays: {days}\n"))
+        .collect();
+    format!(
+        r#"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: LargeSameRankList
+            Status: Enabled
+            Transitions:
+{transitions}"#
+    )
+}
+
+fn s3_lifecycle_out_of_order_date_transition_list(out_of_order_count: usize) -> String {
+    let transitions: String = (0..out_of_order_count)
+        .map(|offset| {
+            format!(
+                "              - StorageClass: GLACIER\n                TransitionDate: \"{:04}-01-01T00:00:00.000Z\"\n",
+                1000 + offset
+            )
+        })
+        .collect();
+    format!(
+        r#"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: LargeDateTransitionList
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionDate: "9999-01-01T00:00:00.000Z"
+{transitions}"#
+    )
+}
+
+fn s3_lifecycle_config_excluding(rule_ids: &[&str]) -> ValidateConfig {
+    ValidateConfig {
+        filters: FilterConfig::new(
+            RuleFilterConfig::default(),
+            RuleFilterConfig {
+                ids: rule_ids.iter().map(|rule_id| (*rule_id).to_string()).collect(),
+                ..Default::default()
+            },
+        ),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn s3_lifecycle_transition_list_at_pair_budget_is_fully_compared() {
+    let template = s3_lifecycle_out_of_order_transition_list(256);
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        let out_of_order = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9016").count();
+        assert_eq!(out_of_order, 256, "{engine_name}: every pair within the comparison budget is checked");
+        assert!(
+            report.diagnostics.iter().all(|diagnostic| diagnostic.rule_id != "W9052"),
+            "{engine_name}: no budget may be exhausted"
+        );
+    }
+}
+
+#[test]
+fn same_rank_s3_lifecycle_transitions_do_not_consume_the_pair_budget() {
+    let template = s3_lifecycle_same_rank_transition_list(300);
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        assert_eq!(report.status, ReportStatus::Ok, "{engine_name}: same-rank transitions need no pair analysis");
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .all(|diagnostic| { !["E9016", "E9017", "W9052"].contains(&diagnostic.rule_id.as_str()) }),
+            "{engine_name}: same-rank transitions must not produce order, duration, or budget findings"
+        );
+    }
+}
+
+#[test]
+fn s3_lifecycle_transition_list_over_pair_budget_is_reported_as_incomplete_analysis() {
+    let template = s3_lifecycle_out_of_order_transition_list(257);
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        let rule_ids: Vec<&str> = report
+            .diagnostics
+            .iter()
+            .map(|diagnostic| diagnostic.rule_id.as_str())
+            .filter(|rule_id| ["E9016", "E9017", "W9052"].contains(rule_id))
+            .collect();
+        assert_eq!(
+            rule_ids,
+            ["W9052"],
+            "{engine_name}: over-budget candidate pairs skip pairing and report the budget"
+        );
+        assert_eq!(report.status, ReportStatus::AnalysisIncomplete, "{engine_name}");
+        let exhaustions = report.metadata.budget_exhaustions.expect("budget metadata must be present");
+        assert!(
+            exhaustions.iter().any(|record| record.kind == "transitionPairComparisons" && record.analysis_incomplete),
+            "{engine_name}: {exhaustions:?}"
+        );
+    }
+}
+
+#[test]
+fn suppressed_s3_lifecycle_transition_rules_do_not_consume_the_pair_budget() {
+    let template = s3_lifecycle_out_of_order_transition_list(257);
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report =
+            validate_bytes(engine, &validator, template.as_bytes(), s3_lifecycle_config_excluding(&["E9016", "E9017"]))
+                .unwrap();
+        assert_eq!(report.status, ReportStatus::Ok, "{engine_name}: filtered rules leave the analysis complete");
+        assert!(
+            report.metadata.budget_exhaustions.as_ref().is_none_or(|exhaustions| {
+                exhaustions.iter().all(|record| record.kind != "transitionPairComparisons")
+            }),
+            "{engine_name}: a suppressed rule must not consume its work budget"
+        );
+    }
+}
+
+#[test]
+fn active_order_rule_reports_pair_budget_when_minimum_duration_rule_is_suppressed() {
+    let template = s3_lifecycle_out_of_order_transition_list(257);
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report =
+            validate_bytes(engine, &validator, template.as_bytes(), s3_lifecycle_config_excluding(&["E9017"])).unwrap();
+        assert_eq!(report.status, ReportStatus::AnalysisIncomplete, "{engine_name}");
+        assert!(
+            report.diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "W9052"),
+            "{engine_name}: active order validation must report its exhausted pair budget"
+        );
+    }
+}
+
+#[test]
+fn suppressed_order_rule_does_not_budget_date_transitions_for_minimum_duration_rule() {
+    let template = s3_lifecycle_out_of_order_date_transition_list(257);
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report =
+            validate_bytes(engine, &validator, template.as_bytes(), s3_lifecycle_config_excluding(&["E9016"])).unwrap();
+        assert_eq!(report.status, ReportStatus::Ok, "{engine_name}: E9017 does not analyze date transitions");
+        assert!(
+            report.metadata.budget_exhaustions.as_ref().is_none_or(|exhaustions| {
+                exhaustions.iter().all(|record| record.kind != "transitionPairComparisons")
+            }),
+            "{engine_name}: suppressed date ordering must not consume the pair budget"
+        );
+    }
+}
+
 #[test]
 fn s3_lifecycle_transition_dates_use_the_same_ascii_shape_in_both_engines() {
     let template = r#"
@@ -2708,6 +2924,40 @@ Resources:
 
     assert_eq!(rego_findings, cel_findings, "date shape handling must match across engines");
     assert!(rego_findings.is_empty(), "a non-ASCII date is not comparable by the ordering rule: {rego_findings:?}");
+}
+
+#[test]
+fn s3_lifecycle_resource_condition_is_part_of_each_engine_scenario_witness() {
+    let template = r#"
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [prod, dev]
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Condition: IsProd
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: ConditionalBucketOrder
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 90
+              - StorageClass: GLACIER
+                TransitionInDays: 89
+"#;
+    let expected_scenario = Some(std::collections::HashMap::from([("IsProd".to_string(), true)]));
+    let (rego, cel) = engines();
+
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["E9016"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1, "{engine_name}: the reachable invalid deployment must be reported once");
+        assert_eq!(diagnostics[0].condition_scenario, expected_scenario, "{engine_name}: resource condition witness");
+    }
 }
 
 #[test]

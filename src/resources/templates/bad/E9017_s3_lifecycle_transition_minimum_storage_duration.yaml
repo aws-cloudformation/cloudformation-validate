@@ -96,6 +96,27 @@ Resources:
                 TransitionInDays: 30
               - StorageClass: GLACIER
                 TransitionInDays: !If [IsProd, 59, 60]
+          - Id: InfrequentAccessToDeepArchive
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 59
+          - Id: OneZoneToGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 59
+          - Id: InstantRetrievalToGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 119
       VersioningConfiguration:
         Status: Enabled
 Conditions:

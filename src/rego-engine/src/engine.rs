@@ -1786,6 +1786,42 @@ violation contains v if {
     }
 
     #[test]
+    fn builtin_is_provably_satisfiable_with_compatible_assumptions() {
+        let diags = eval_builtin_policy(
+            r#"
+package builtin_test
+import rego.v1
+violation contains v if {
+    is_provably_satisfiable({})
+    is_provably_satisfiable({"IsProd": true})
+    v := {"rule_id": "B_PSAT", "severity": "error", "message": "ok", "resource_id": ""}
+}
+"#,
+            "B_PSAT",
+        );
+        assert_eq!(diags.len(), 1, "empty and IsProd=true assumptions should be provably satisfiable");
+    }
+
+    #[test]
+    fn builtin_transition_rank_groups_within_budget_counts_cross_rank_pairs() {
+        let diags = eval_builtin_policy(
+            r#"
+package builtin_test
+import rego.v1
+violation contains v if {
+    sixteen := {i | some i in numbers.range(1, 16)}
+    seventeen := {i | some i in numbers.range(1, 17)}
+    transition_rank_groups_within_budget({1: sixteen, 2: sixteen})
+    not transition_rank_groups_within_budget({1: seventeen, 2: sixteen})
+    v := {"rule_id": "B_TPB", "severity": "error", "message": "ok", "resource_id": ""}
+}
+"#,
+            "B_TPB",
+        );
+        assert_eq!(diags.len(), 1, "256 candidate pairs fit the comparison budget and 272 do not");
+    }
+
+    #[test]
     fn builtin_make_diag_produces_diagnostic() {
         let diags = eval_builtin_policy(
             r#"
