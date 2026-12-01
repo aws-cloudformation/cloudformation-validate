@@ -4,7 +4,7 @@ use data_source::rule_data::{PathSegment, ResourcePropertyPath};
 use diagnostics::Diagnostic;
 use diagnostics::RelatedResource;
 use diagnostics::ResourceRef;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, LazyLock};
 use template_model::coercion::{coerce_port_to_string, coerce_to_integer, coerce_to_string, scalar_eq};
@@ -928,6 +928,352 @@ fn s3_lifecycle_object_size_is_literal(model: &SemanticModel, resource_id: &str,
     !model.is_from_parameter(resource_id, path) && !model.is_from_intrinsic(resource_id, path)
 }
 
+const S3_LIFECYCLE_RULES_PATH: &str = "Properties.LifecycleConfiguration.Rules";
+const S3_CURRENT_TRANSITIONS: &str = "Transitions";
+const S3_NONCURRENT_TRANSITIONS: &str = "NoncurrentVersionTransitions";
+
+/// S3 moves objects down a fixed storage-class waterfall and never back up, so
+/// a lifecycle rule must reach each class later than the classes above it.
+fn s3_lifecycle_transition_rank(storage_class: &str) -> Option<u8> {
+    match storage_class {
+        "STANDARD_IA" => Some(1),
+        "INTELLIGENT_TIERING" => Some(2),
+        "ONEZONE_IA" => Some(3),
+        "GLACIER_IR" => Some(4),
+        "GLACIER" | "Glacier" => Some(5),
+        "DEEP_ARCHIVE" => Some(6),
+        _ => None,
+    }
+}
+
+/// A later transition must land at least one day after the one before it when
+/// the class it leaves has no minimum storage duration.
+const S3_LIFECYCLE_TRANSITION_DEFAULT_GAP: i128 = 1;
+
+/// Objects must stay in the class they leave for its minimum storage duration
+/// before S3 moves them to another supported lower-cost class.
+fn s3_lifecycle_transition_minimum_gap(from_class: &str, to_class: &str) -> Option<i128> {
+    match (from_class, to_class) {
+        (
+            "STANDARD_IA",
+            "INTELLIGENT_TIERING" | "ONEZONE_IA" | "GLACIER_IR" | "GLACIER" | "Glacier" | "DEEP_ARCHIVE",
+        ) => Some(30),
+        ("ONEZONE_IA", "GLACIER" | "Glacier" | "DEEP_ARCHIVE") => Some(30),
+        ("GLACIER_IR", "GLACIER" | "Glacier" | "DEEP_ARCHIVE") => Some(90),
+        ("GLACIER" | "Glacier", "DEEP_ARCHIVE") => Some(90),
+        _ => None,
+    }
+}
+
+struct S3LifecycleTransitionScenario {
+    container_scenario: usize,
+    storage_class: String,
+    rank: u8,
+    transition: serde_json::Value,
+    transition_path: String,
+    conditions: HashMap<String, bool>,
+}
+
+struct S3LifecycleDayTransition {
+    container_scenario: usize,
+    storage_class: String,
+    rank: u8,
+    days: i128,
+    days_path: String,
+    conditions: HashMap<String, bool>,
+}
+
+struct S3LifecycleDateTransition {
+    container_scenario: usize,
+    storage_class: String,
+    rank: u8,
+    date: String,
+    date_path: String,
+    conditions: HashMap<String, bool>,
+}
+
+fn s3_lifecycle_transition_date(value: &serde_json::Value) -> Option<String> {
+    let timestamp = value.as_str()?;
+    let date = timestamp.get(..10)?;
+    let has_date_shape = date.bytes().enumerate().all(|(index, byte)| match index {
+        4 | 7 => byte == b'-',
+        _ => byte.is_ascii_digit(),
+    });
+    (has_date_shape && timestamp.as_bytes().get(10) == Some(&b'T')).then(|| date.to_string())
+}
+
+/// Concrete alternatives for each member of one transition list. Expanding
+/// members independently prevents a conditional sibling from making every
+/// other pair conditional or multiplying unrelated scenarios.
+fn s3_lifecycle_transition_scenarios(
+    model: &SemanticModel,
+    resource_id: &str,
+    rule_index: usize,
+    rule_conditions: &HashMap<String, bool>,
+    transitions_property: &str,
+) -> Vec<S3LifecycleTransitionScenario> {
+    let transitions_path = format!("{S3_LIFECYCLE_RULES_PATH}.{rule_index}.{transitions_property}");
+    let mut transition_scenarios = Vec::new();
+    for member in model.resolve_list_member_scenarios_shared(resource_id, &transitions_path).iter() {
+        let Some(rule_and_member_conditions) =
+            merge_reachable_scenario_conditions(model, resource_id, rule_conditions, &member.conditions)
+        else {
+            continue;
+        };
+        let transition_path = format!("{transitions_path}.{}", member.index);
+        for (transition, value_conditions) in model.resolve_scenarios_json_shared(resource_id, &transition_path).iter()
+        {
+            let Some(conditions) =
+                merge_reachable_scenario_conditions(model, resource_id, &rule_and_member_conditions, value_conditions)
+            else {
+                continue;
+            };
+            let storage_class_path = format!("{transition_path}.StorageClass");
+            if model.scenario_uses_unresolved_parameter(resource_id, &storage_class_path, &conditions) {
+                continue;
+            }
+            let Some(storage_class) = transition.get("StorageClass").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(rank) = s3_lifecycle_transition_rank(storage_class) else {
+                continue;
+            };
+            transition_scenarios.push(S3LifecycleTransitionScenario {
+                container_scenario: member.container_scenario,
+                storage_class: storage_class.to_string(),
+                rank,
+                transition: transition.clone(),
+                transition_path: transition_path.clone(),
+                conditions,
+            });
+        }
+    }
+    transition_scenarios
+}
+
+/// Day-based transitions from concrete member scenarios. Parameter defaults
+/// and allowed values are not deployment values, but an explicit caller
+/// override is concrete and participates in the comparison.
+fn s3_lifecycle_day_transitions(
+    model: &SemanticModel,
+    resource_id: &str,
+    transition_scenarios: &[S3LifecycleTransitionScenario],
+) -> Vec<S3LifecycleDayTransition> {
+    let mut distinct_transitions = BTreeSet::new();
+    transition_scenarios
+        .iter()
+        .filter_map(|scenario| {
+            let days_path = format!("{}.TransitionInDays", scenario.transition_path);
+            if model.scenario_uses_unresolved_parameter(resource_id, &days_path, &scenario.conditions) {
+                return None;
+            }
+            let days = i128::from(scenario.transition.get("TransitionInDays").and_then(coerce_to_integer)?);
+            Some(S3LifecycleDayTransition {
+                container_scenario: scenario.container_scenario,
+                storage_class: scenario.storage_class.clone(),
+                rank: scenario.rank,
+                days,
+                days_path,
+                conditions: scenario.conditions.clone(),
+            })
+        })
+        // Scenarios that resolve to the same transition are one transition, so
+        // they are compared, and counted against the pair budget, once.
+        .filter(|transition| {
+            distinct_transitions.insert((
+                transition.container_scenario,
+                transition.days_path.clone(),
+                transition.storage_class.clone(),
+                transition.days,
+                sorted_scenario_conditions(&transition.conditions),
+            ))
+        })
+        .collect()
+}
+
+fn s3_lifecycle_date_transitions(
+    model: &SemanticModel,
+    resource_id: &str,
+    transition_scenarios: &[S3LifecycleTransitionScenario],
+) -> Vec<S3LifecycleDateTransition> {
+    let mut distinct_transitions = BTreeSet::new();
+    transition_scenarios
+        .iter()
+        .filter_map(|scenario| {
+            let date_path = format!("{}.TransitionDate", scenario.transition_path);
+            if model.scenario_uses_unresolved_parameter(resource_id, &date_path, &scenario.conditions) {
+                return None;
+            }
+            let date = scenario.transition.get("TransitionDate").and_then(s3_lifecycle_transition_date)?;
+            Some(S3LifecycleDateTransition {
+                container_scenario: scenario.container_scenario,
+                storage_class: scenario.storage_class.clone(),
+                rank: scenario.rank,
+                date,
+                date_path,
+                conditions: scenario.conditions.clone(),
+            })
+        })
+        .filter(|transition| {
+            distinct_transitions.insert((
+                transition.container_scenario,
+                transition.date_path.clone(),
+                transition.storage_class.clone(),
+                transition.date.clone(),
+                sorted_scenario_conditions(&transition.conditions),
+            ))
+        })
+        .collect()
+}
+
+fn sorted_scenario_conditions(conditions: &HashMap<String, bool>) -> Vec<(String, bool)> {
+    let mut sorted: Vec<(String, bool)> = conditions.iter().map(|(name, value)| (name.clone(), *value)).collect();
+    sorted.sort_unstable();
+    sorted
+}
+
+/// Transitions pair only within one alternative of one transition list: the
+/// rule index, the rule list alternative, and the transition list alternative.
+/// Each list alternative is compared, and budgeted, on its own.
+type S3LifecycleTransitionListKey = (usize, usize, usize);
+
+#[derive(Clone, Copy)]
+struct S3LifecycleRuleActivity {
+    order: bool,
+    minimum_duration: bool,
+}
+
+fn s3_lifecycle_transitions_by_rank<T>(transitions: &[T], rank_of: impl Fn(&T) -> u8) -> BTreeMap<u8, Vec<&T>> {
+    let mut transitions_by_rank = BTreeMap::new();
+    for transition in transitions {
+        transitions_by_rank.entry(rank_of(transition)).or_insert_with(Vec::new).push(transition);
+    }
+    transitions_by_rank
+}
+
+fn s3_lifecycle_cross_rank_pair_count<T>(transitions_by_rank: &BTreeMap<u8, Vec<&T>>) -> usize {
+    let mut pair_count = 0usize;
+    for (earlier_rank, earlier_transitions) in transitions_by_rank {
+        for (later_rank, later_transitions) in transitions_by_rank {
+            if later_rank > earlier_rank {
+                pair_count =
+                    pair_count.saturating_add(earlier_transitions.len().saturating_mul(later_transitions.len()));
+            }
+        }
+    }
+    pair_count
+}
+
+fn push_s3_lifecycle_day_transition_diagnostics(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    name: &str,
+    transitions_by_rank: &BTreeMap<u8, Vec<&S3LifecycleDayTransition>>,
+    active_rules: S3LifecycleRuleActivity,
+) {
+    for (earlier_rank, earlier_transitions) in transitions_by_rank {
+        for (later_rank, later_transitions) in transitions_by_rank {
+            if later_rank <= earlier_rank {
+                continue;
+            }
+            for earlier in earlier_transitions {
+                for later in later_transitions {
+                    let minimum_gap = s3_lifecycle_transition_minimum_gap(&earlier.storage_class, &later.storage_class);
+                    let (rule_id, message) = if later.days <= earlier.days {
+                        if !active_rules.order {
+                            continue;
+                        }
+                        (
+                            "E9016",
+                            format!(
+                                "Transition to {} at {} days must come after the transition to {} at {} days",
+                                later.storage_class, later.days, earlier.storage_class, earlier.days
+                            ),
+                        )
+                    } else {
+                        if !active_rules.minimum_duration {
+                            continue;
+                        }
+                        match minimum_gap {
+                            Some(gap) if later.days - earlier.days < gap => (
+                                "E9017",
+                                format!(
+                                    "Transition to {} at {} days must be at least {} days after the transition to {} at {} days",
+                                    later.storage_class, later.days, gap, earlier.storage_class, earlier.days
+                                ),
+                            ),
+                            _ => continue,
+                        }
+                    };
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(name, &earlier.conditions, &later.conditions)
+                    else {
+                        continue;
+                    };
+                    let earliest_valid_days = earlier.days + minimum_gap.unwrap_or(S3_LIFECYCLE_TRANSITION_DEFAULT_GAP);
+                    let source_path = scenario_source_path_or_effective(m, name, &later.days_path, &conditions);
+                    let mut diagnostic = make_resource_diagnostic_at_source(
+                        rule_id,
+                        &message,
+                        m,
+                        name,
+                        &later.days_path,
+                        &source_path,
+                        Some(&format!(
+                            "Set TransitionInDays for {} to at least {}",
+                            later.storage_class, earliest_valid_days
+                        )),
+                    );
+                    diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                    out.push(diagnostic);
+                }
+            }
+        }
+    }
+}
+
+fn push_s3_lifecycle_date_transition_diagnostics(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    name: &str,
+    transitions_by_rank: &BTreeMap<u8, Vec<&S3LifecycleDateTransition>>,
+) {
+    for (earlier_rank, earlier_transitions) in transitions_by_rank {
+        for (later_rank, later_transitions) in transitions_by_rank {
+            if later_rank <= earlier_rank {
+                continue;
+            }
+            for earlier in earlier_transitions {
+                for later in later_transitions {
+                    if later.date > earlier.date {
+                        continue;
+                    }
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(name, &earlier.conditions, &later.conditions)
+                    else {
+                        continue;
+                    };
+                    let source_path = scenario_source_path_or_effective(m, name, &later.date_path, &conditions);
+                    let mut diagnostic = make_resource_diagnostic_at_source(
+                        "E9016",
+                        &format!(
+                            "Transition to {} on {} must come after the transition to {} on {}",
+                            later.storage_class, later.date, earlier.storage_class, earlier.date
+                        ),
+                        m,
+                        name,
+                        &later.date_path,
+                        &source_path,
+                        Some(&format!("Set TransitionDate for {} after {}", later.storage_class, earlier.date)),
+                    );
+                    diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                    out.push(diagnostic);
+                }
+            }
+        }
+    }
+}
+
 /// A Storage Lens group matches objects strictly inside each
 /// greater-than/less-than pair: (filter, greater-than bound, less-than bound).
 const S3_STORAGE_LENS_GROUP_RANGES: [(&str, &str, &str); 2] =
@@ -1169,6 +1515,62 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                         &less_than_path,
                         Some(S3_LIFECYCLE_EMPTY_OBJECT_SIZE_RANGE_FIX),
                     ));
+                }
+            }
+        }
+    }
+
+    let s3_lifecycle_active_rules = S3LifecycleRuleActivity {
+        order: ctx.builtin_rule_active("E9016"),
+        minimum_duration: ctx.builtin_rule_active("E9017"),
+    };
+    if s3_lifecycle_active_rules.order || s3_lifecycle_active_rules.minimum_duration {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            let rule_members = m.resolve_list_member_scenarios_shared(name, S3_LIFECYCLE_RULES_PATH);
+            for transitions_property in [S3_CURRENT_TRANSITIONS, S3_NONCURRENT_TRANSITIONS] {
+                let mut day_transition_groups: BTreeMap<S3LifecycleTransitionListKey, Vec<S3LifecycleDayTransition>> =
+                    BTreeMap::new();
+                let mut date_transition_groups: BTreeMap<S3LifecycleTransitionListKey, Vec<S3LifecycleDateTransition>> =
+                    BTreeMap::new();
+                for rule_member in rule_members.iter() {
+                    let transition_scenarios = s3_lifecycle_transition_scenarios(
+                        m,
+                        name,
+                        rule_member.index,
+                        &rule_member.conditions,
+                        transitions_property,
+                    );
+                    for transition in s3_lifecycle_day_transitions(m, name, &transition_scenarios) {
+                        let key = (rule_member.index, rule_member.container_scenario, transition.container_scenario);
+                        day_transition_groups.entry(key).or_default().push(transition);
+                    }
+                    if s3_lifecycle_active_rules.order && transitions_property == S3_CURRENT_TRANSITIONS {
+                        for transition in s3_lifecycle_date_transitions(m, name, &transition_scenarios) {
+                            let key =
+                                (rule_member.index, rule_member.container_scenario, transition.container_scenario);
+                            date_transition_groups.entry(key).or_default().push(transition);
+                        }
+                    }
+                }
+                for group in day_transition_groups.values() {
+                    let transitions_by_rank = s3_lifecycle_transitions_by_rank(group, |transition| transition.rank);
+                    let pair_count = s3_lifecycle_cross_rank_pair_count(&transitions_by_rank);
+                    if m.transition_pair_comparisons_within_budget(pair_count) {
+                        push_s3_lifecycle_day_transition_diagnostics(
+                            &mut out,
+                            m,
+                            name,
+                            &transitions_by_rank,
+                            s3_lifecycle_active_rules,
+                        );
+                    }
+                }
+                for group in date_transition_groups.values() {
+                    let transitions_by_rank = s3_lifecycle_transitions_by_rank(group, |transition| transition.rank);
+                    let pair_count = s3_lifecycle_cross_rank_pair_count(&transitions_by_rank);
+                    if m.transition_pair_comparisons_within_budget(pair_count) {
+                        push_s3_lifecycle_date_transition_diagnostics(&mut out, m, name, &transitions_by_rank);
+                    }
                 }
             }
         }

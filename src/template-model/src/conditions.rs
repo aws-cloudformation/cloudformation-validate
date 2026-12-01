@@ -397,7 +397,7 @@ impl ConditionModel {
     /// pointless seconds of computation). Charged through the same path as real
     /// work so the reporting that accompanies exhaustion is exercised too.
     #[cfg(test)]
-    fn add_sat_iterations_for_test(&self, count: u64) {
+    pub(crate) fn add_sat_iterations_for_test(&self, count: u64) {
         self.charge_satisfiability_work(count);
     }
 

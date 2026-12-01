@@ -1,4 +1,68 @@
 {
+  "bad/core/parse_malformed_core_tag.yaml": {
+    "filePath": "bad/core/parse_malformed_core_tag.yaml",
+    "status": "ERROR",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 1,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F1101",
+        "severity": "FATAL",
+        "message": "YAML parse error: 'not_a_number' is not a valid value for !!int",
+        "source": "SCHEMA",
+        "category": "Structure",
+        "startLine": 8,
+        "startColumn": 25,
+        "endLine": 8,
+        "endColumn": 25,
+        "ruleDescription": "Invalid YAML/JSON syntax",
+        "phase": "PARSE"
+      }
+    ]
+  },
+  "bad/core/parse_multiple_documents.yaml": {
+    "filePath": "bad/core/parse_multiple_documents.yaml",
+    "status": "ERROR",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 1,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F1101",
+        "severity": "FATAL",
+        "message": "expected a single document in the stream but found another document",
+        "source": "SCHEMA",
+        "category": "Structure",
+        "startLine": 7,
+        "startColumn": 1,
+        "endLine": 7,
+        "endColumn": 1,
+        "ruleDescription": "Invalid YAML/JSON syntax",
+        "phase": "PARSE"
+      }
+    ]
+  },
   "bad/core/parse_null_key.yaml": {
     "filePath": "bad/core/parse_null_key.yaml",
     "status": "ERROR",
@@ -82643,118 +82707,5 @@
         "phase": "LINT"
       }
     ]
-  },
-  "bad/resource_policy_no_statement.yaml": {
-    "filePath": "bad/resource_policy_no_statement.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 3,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E3512",
-        "severity": "ERROR",
-        "message": "Resource-based policy must have a Statement property",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Policy",
-          "entityType": "Resource",
-          "resourceType": "AWS::KMS::Key"
-        },
-        "propertyPath": "Properties.KeyPolicy",
-        "suggestedFix": "Add a Statement array to the policy document",
-        "category": "Resource",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 16,
-        "ruleDescription": "Validate resource based IAM policies",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Policy",
-          "entityType": "Resource",
-          "resourceType": "AWS::KMS::Key"
-        },
-        "category": "Best Practice",
-        "startLine": 3,
-        "startColumn": 3,
-        "endLine": 3,
-        "endColumn": 9,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Policy",
-          "entityType": "Resource",
-          "resourceType": "AWS::KMS::Key"
-        },
-        "category": "Best Practice",
-        "startLine": 3,
-        "startColumn": 3,
-        "endLine": 3,
-        "endColumn": 9,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Policy' of type 'AWS::KMS::Key' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Policy",
-          "entityType": "Resource",
-          "resourceType": "AWS::KMS::Key"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/resources/backup/test_backup_plan_lifecycle_rule.yml": {
-    "filePath": "bad/resources/backup/test_backup_plan_lifecycle_rule.yml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": []
   }
 }

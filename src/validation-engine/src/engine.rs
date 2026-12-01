@@ -1003,6 +1003,16 @@ pub(crate) fn finalize_diagnostics(diagnostics: &mut Vec<Diagnostic>, config: &V
     fn resource_id(d: &Diagnostic) -> &str {
         d.entity.as_ref().map(|e| e.logical_id.as_str()).unwrap_or_default()
     }
+    fn condition_scenario_key(d: &Diagnostic) -> Vec<(&str, bool)> {
+        let mut assignment: Vec<(&str, bool)> = d
+            .condition_scenario
+            .as_ref()
+            .into_iter()
+            .flat_map(|scenario| scenario.iter().map(|(condition, value)| (condition.as_str(), *value)))
+            .collect();
+        assignment.sort_unstable();
+        assignment
+    }
     diagnostics.sort_by(|a, b| {
         b.severity
             .cmp(&a.severity)
@@ -1013,6 +1023,7 @@ pub(crate) fn finalize_diagnostics(diagnostics: &mut Vec<Diagnostic>, config: &V
             .then_with(|| resource_id(a).cmp(resource_id(b)))
             .then_with(|| a.property_path.cmp(&b.property_path))
             .then_with(|| a.message.cmp(&b.message))
+            .then_with(|| condition_scenario_key(a).cmp(&condition_scenario_key(b)))
     });
     diagnostics.dedup_by(|a, b| {
         a.location.as_ref().map(|l| l.start_line).unwrap_or(0) == b.location.as_ref().map(|l| l.start_line).unwrap_or(0)
@@ -2297,6 +2308,24 @@ Resources:
         assert_eq!(total_before, 2);
         assert_eq!(suppressed, 1);
         assert_eq!(diags.len(), 1);
+    }
+
+    #[test]
+    fn finalize_deduplicates_condition_scenarios_deterministically() {
+        let config = ValidateConfig::default();
+        let mut first = make_diag("E3012", Severity::Error, 5, 1);
+        first.condition_scenario = Some(HashMap::from([("CondB".into(), true)]));
+        let mut second = make_diag("E3012", Severity::Error, 5, 1);
+        let canonical_scenario = HashMap::from([("CondA".into(), true), ("CondB".into(), false)]);
+        second.condition_scenario = Some(canonical_scenario.clone());
+        let mut diags = vec![first, second];
+
+        let (total_before, suppressed) = finalize_diagnostics(&mut diags, &config);
+
+        assert_eq!(total_before, 2);
+        assert_eq!(suppressed, 1);
+        assert_eq!(diags.len(), 1, "equivalent findings retain one condition scenario witness");
+        assert_eq!(diags[0].condition_scenario.as_ref(), Some(&canonical_scenario));
     }
 
     #[test]
