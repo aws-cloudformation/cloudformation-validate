@@ -3,8 +3,8 @@ Description: >-
   S3 rejects current and noncurrent lifecycle rules that leave a storage class
   before its minimum duration. Cases cover every supported destination after
   STANDARD_IA, ONEZONE_IA, GLACIER_IR, the documented Glacier alias, disabled
-  rules, mixed numeric representations, and arithmetic at integer
-  boundaries.
+  rules, mixed numeric representations, and conditional storage classes and
+  day counts.
 Resources:
   Bucket:
     Type: AWS::S3::Bucket
@@ -82,12 +82,21 @@ Resources:
                 TransitionInDays: 30
               - StorageClass: GLACIER
                 TransitionInDays: 59
-          - Id: IntegerBoundary
+          - Id: ConditionalStorageClass
             Status: Enabled
             Transitions:
               - StorageClass: STANDARD_IA
-                TransitionInDays: 9223372036854775797
+                TransitionInDays: 30
+              - StorageClass: !If [IsProd, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 40
+          - Id: ConditionalDays
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
               - StorageClass: GLACIER
-                TransitionInDays: 9223372036854775807
+                TransitionInDays: !If [IsProd, 59, 60]
       VersioningConfiguration:
         Status: Enabled
+Conditions:
+  IsProd: !Equals [!Ref AWS::Region, us-east-1]

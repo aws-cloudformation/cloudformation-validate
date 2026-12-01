@@ -15,16 +15,25 @@ fn selected_findings_with_config(
     rule_ids: &[&str],
     config: ValidateConfig,
 ) -> Vec<String> {
-    let validator = SchemaValidator::default();
-    let report = validate_bytes(engine, &validator, template.as_bytes(), config).unwrap();
-    let mut findings: Vec<String> = report
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| rule_ids.contains(&diagnostic.rule_id.as_str()))
-        .map(diagnostic_identity)
-        .collect();
+    let mut findings: Vec<String> =
+        selected_diagnostics_with_config(engine, template, rule_ids, config).iter().map(diagnostic_identity).collect();
     findings.sort();
     findings
+}
+
+fn selected_diagnostics_with_config(
+    engine: &dyn ValidationEngine,
+    template: &str,
+    rule_ids: &[&str],
+    config: ValidateConfig,
+) -> Vec<Diagnostic> {
+    let validator = SchemaValidator::default();
+    validate_bytes(engine, &validator, template.as_bytes(), config)
+        .unwrap()
+        .diagnostics
+        .into_iter()
+        .filter(|diagnostic| rule_ids.contains(&diagnostic.rule_id.as_str()))
+        .collect()
 }
 
 fn selected_findings_with_spans(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
@@ -2459,9 +2468,17 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
          Set TransitionInDays for GLACIER greater than 90"
             .to_string(),
     );
+    for rule_index in 8..=12 {
+        expected_findings.push(format!(
+            "E9016|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.Transitions.1.TransitionInDays|\
+             Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days|\
+             Set TransitionInDays for GLACIER greater than 90"
+        ));
+    }
+    expected_findings.sort();
     assert_eq!(selected_findings(&rego, template, &["E9016", "E9017"]), expected_findings);
 
-    let expected_anchors = [
+    let mut expected_anchors = vec![
         "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.1.TransitionInDays|20:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.1.Transitions.1.TransitionInDays|27:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays|34:17",
@@ -2470,9 +2487,32 @@ fn out_of_order_s3_lifecycle_transitions_are_reported_at_the_later_class() {
         "Bucket|Properties.LifecycleConfiguration.Rules.5.Transitions.1.TransitionInDays|56:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.6.Transitions.1.TransitionDate|63:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.7.NoncurrentVersionTransitions.1.TransitionInDays|70:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.8.Transitions.1.TransitionInDays|77:48",
+        "Bucket|Properties.LifecycleConfiguration.Rules.9.Transitions.1.TransitionInDays|86:19",
+        "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|95:19",
+        "Bucket|Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays|108:19",
+        "Bucket|Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays|116:17",
     ];
+    expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9016", "E9017"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9016", "E9017"]), expected_anchors);
+
+    let expected_condition = Some(std::collections::HashMap::from([("IsProd".to_string(), true)]));
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["E9016"], ValidateConfig::default());
+        let unrelated_sibling = diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.property_path.as_deref()
+                    == Some("Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays")
+            })
+            .expect("the unconditional pair beside a conditional sibling must be reported");
+        assert_eq!(unrelated_sibling.condition_scenario, None);
+        let conditional: Vec<&Diagnostic> =
+            diagnostics.iter().filter(|diagnostic| diagnostic.condition_scenario.is_some()).collect();
+        assert_eq!(conditional.len(), 4, "each invalid conditional shape must be reported: {conditional:?}");
+        assert!(conditional.iter().all(|diagnostic| diagnostic.condition_scenario == expected_condition));
+    }
 }
 
 #[test]
@@ -2484,10 +2524,9 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
     let cel_findings = selected_findings_with_spans(&cel, template, &["E9016", "E9017"]);
     assert_eq!(rego_findings, cel_findings, "storage duration diagnostics must be identical across engines");
 
-    let expected_findings: Vec<String> = [
+    let mut expected_findings: Vec<String> = [
         (0, "Transitions", "GLACIER", 59_i128, 30_i128, "STANDARD_IA", 30_i128),
         (1, "Transitions", "DEEP_ARCHIVE", 93, 90, "GLACIER_IR", 4),
-        (10, "Transitions", "GLACIER", 9_223_372_036_854_775_807, 30, "STANDARD_IA", 9_223_372_036_854_775_797),
         (2, "Transitions", "DEEP_ARCHIVE", 129, 30, "ONEZONE_IA", 100),
         (3, "Transitions", "DEEP_ARCHIVE", 189, 90, "GLACIER", 100),
         (4, "Transitions", "GLACIER", 59, 30, "STANDARD_IA", 30),
@@ -2496,6 +2535,9 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
         (7, "Transitions", "GLACIER_IR", 59, 30, "STANDARD_IA", 30),
         (8, "Transitions", "DEEP_ARCHIVE", 189, 90, "Glacier", 100),
         (9, "NoncurrentVersionTransitions", "GLACIER", 59, 30, "STANDARD_IA", 30),
+        (10, "Transitions", "DEEP_ARCHIVE", 40, 30, "STANDARD_IA", 30),
+        (10, "Transitions", "GLACIER", 40, 30, "STANDARD_IA", 30),
+        (11, "Transitions", "GLACIER", 59, 30, "STANDARD_IA", 30),
     ]
     .iter()
     .map(|(rule_index, transitions_property, later_class, later_days, gap, earlier_class, earlier_days)| {
@@ -2508,12 +2550,12 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
         )
     })
     .collect();
+    expected_findings.sort();
     assert_eq!(selected_findings(&rego, template, &["E9016", "E9017"]), expected_findings);
 
-    let expected_anchors = [
+    let mut expected_anchors = vec![
         "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.1.TransitionInDays|20:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.1.Transitions.1.TransitionInDays|27:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|91:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays|34:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.1.TransitionInDays|41:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays|49:17",
@@ -2522,9 +2564,35 @@ fn short_s3_lifecycle_storage_durations_are_reported_at_the_later_class() {
         "Bucket|Properties.LifecycleConfiguration.Rules.7.Transitions.1.TransitionInDays|70:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.8.Transitions.1.TransitionInDays|77:17",
         "Bucket|Properties.LifecycleConfiguration.Rules.9.NoncurrentVersionTransitions.1.TransitionInDays|84:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|91:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays|91:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays|98:48",
     ];
+    expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9016", "E9017"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9016", "E9017"]), expected_anchors);
+
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let conditional: Vec<Diagnostic> =
+            selected_diagnostics_with_config(engine, template, &["E9017"], ValidateConfig::default())
+                .into_iter()
+                .filter(|diagnostic| diagnostic.condition_scenario.is_some())
+                .collect();
+        assert_eq!(conditional.len(), 3, "each invalid conditional deployment must be reported: {conditional:?}");
+        let prod = conditional
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.condition_scenario.as_ref().and_then(|scenario| scenario.get("IsProd")) == Some(&true)
+            })
+            .count();
+        let dev = conditional
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.condition_scenario.as_ref().and_then(|scenario| scenario.get("IsProd")) == Some(&false)
+            })
+            .count();
+        assert_eq!((prod, dev), (2, 1));
+    }
 }
 
 #[test]
@@ -2535,6 +2603,164 @@ fn ordered_and_deployment_s3_lifecycle_transitions_are_not_reported() {
     let cel_findings = selected_findings(&cel, template, &["E9016", "E9017"]);
     assert_eq!(rego_findings, cel_findings);
     assert!(rego_findings.is_empty(), "every transition here is in order: {rego_findings:?}");
+}
+
+#[test]
+fn s3_lifecycle_parameter_overrides_are_validated_as_deployment_values() {
+    let template = r#"
+Parameters:
+  ArchiveDays:
+    Type: Number
+    Default: 31
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: ParameterDays
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: !Ref ArchiveDays
+"#;
+    let invalid_config = ValidateConfig {
+        parameter_overrides: [("ArchiveDays".into(), "31".into())].into_iter().collect(),
+        ..Default::default()
+    };
+    let valid_config = ValidateConfig {
+        parameter_overrides: [("ArchiveDays".into(), "60".into())].into_iter().collect(),
+        ..Default::default()
+    };
+    let (rego, cel) = engines();
+    let rego_unresolved = selected_findings(&rego, template, &["E9016", "E9017"]);
+    let cel_unresolved = selected_findings(&cel, template, &["E9016", "E9017"]);
+    let rego_invalid = selected_findings_with_config(&rego, template, &["E9016", "E9017"], invalid_config.clone());
+    let cel_invalid = selected_findings_with_config(&cel, template, &["E9016", "E9017"], invalid_config);
+    let rego_valid = selected_findings_with_config(&rego, template, &["E9016", "E9017"], valid_config.clone());
+    let cel_valid = selected_findings_with_config(&cel, template, &["E9016", "E9017"], valid_config);
+
+    assert_eq!(rego_unresolved, cel_unresolved);
+    assert!(rego_unresolved.is_empty(), "an unresolved parameter is not a deployment value: {rego_unresolved:?}");
+    assert_eq!(rego_invalid, cel_invalid, "invalid overrides must match across engines");
+    assert_eq!(rego_invalid.len(), 1, "the supplied short gap must be reported: {rego_invalid:?}");
+    assert!(rego_invalid[0].starts_with("E9017|"));
+    assert_eq!(rego_valid, cel_valid, "valid overrides must match across engines");
+    assert!(rego_valid.is_empty(), "the supplied minimum gap is valid: {rego_valid:?}");
+}
+
+#[test]
+fn s3_lifecycle_duration_arithmetic_handles_signed_64_bit_boundaries() {
+    let template = r#"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: SyntheticShortGap
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 9223372036854775797
+              - StorageClass: GLACIER
+                TransitionInDays: 9223372036854775807
+          - Id: SyntheticExactGap
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 9223372036854775777
+              - StorageClass: GLACIER
+                TransitionInDays: 9223372036854775807
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9016", "E9017"]);
+    let cel_findings = selected_findings(&cel, template, &["E9016", "E9017"]);
+
+    assert_eq!(rego_findings, cel_findings, "boundary arithmetic must match across engines");
+    assert_eq!(rego_findings.len(), 1, "only the synthetic ten-day gap must be reported: {rego_findings:?}");
+    assert!(rego_findings[0].starts_with("E9017|"));
+    assert!(rego_findings[0].contains("to at least 9223372036854775827"));
+}
+
+#[test]
+fn s3_lifecycle_transition_dates_use_the_same_ascii_shape_in_both_engines() {
+    let template = r#"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: UnicodeDate
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionDate: "２０３５-03-01T00:00:00.000Z"
+              - StorageClass: GLACIER
+                TransitionDate: "2035-02-28T00:00:00.000Z"
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9016", "E9017"]);
+    let cel_findings = selected_findings(&cel, template, &["E9016", "E9017"]);
+
+    assert_eq!(rego_findings, cel_findings, "date shape handling must match across engines");
+    assert!(rego_findings.is_empty(), "a non-ASCII date is not comparable by the ordering rule: {rego_findings:?}");
+}
+
+#[test]
+fn equivalent_condition_scenarios_select_the_same_witness_across_engines() {
+    let template = r#"
+Parameters:
+  A:
+    Type: String
+    AllowedValues: [yes, no]
+  B:
+    Type: String
+    AllowedValues: [yes, no]
+Conditions:
+  CondA: !Equals [!Ref A, yes]
+  CondB: !Equals [!Ref B, yes]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: DuplicateConditionalFinding
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: !If [CondB, 90, !If [CondA, 90, 30]]
+              - StorageClass: GLACIER
+                TransitionInDays: 89
+"#;
+    let (rego, cel) = engines();
+    let condition_scenarios = |engine: &dyn ValidationEngine| {
+        let mut scenarios: Vec<Vec<(String, bool)>> =
+            selected_diagnostics_with_config(engine, template, &["E9016", "E9017"], ValidateConfig::default())
+                .into_iter()
+                .map(|diagnostic| {
+                    let mut scenario: Vec<(String, bool)> = diagnostic
+                        .condition_scenario
+                        .expect("each conditional finding must identify its deployment scenario")
+                        .into_iter()
+                        .collect();
+                    scenario.sort();
+                    scenario
+                })
+                .collect();
+        scenarios.sort();
+        scenarios
+    };
+    let expected = vec![vec![("CondA".to_string(), true), ("CondB".to_string(), false)]];
+    let rego_scenarios = condition_scenarios(&rego);
+    let cel_scenarios = condition_scenarios(&cel);
+
+    assert_eq!(rego_scenarios, expected);
+    assert_eq!(cel_scenarios, expected);
 }
 
 #[test]

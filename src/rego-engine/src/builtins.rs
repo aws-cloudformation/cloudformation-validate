@@ -831,6 +831,7 @@ fn register_list_member_scenarios(rego: &mut regorus::Engine) {
                 .iter()
                 .map(|scenario| {
                     json_to_value(&serde_json::json!({
+                        "container_scenario": scenario.container_scenario,
                         "index": scenario.index,
                         "value": resolved_value_to_json(&scenario.value),
                         "conditions": &scenario.conditions,

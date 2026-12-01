@@ -1969,8 +1969,8 @@
         "endLine": 36,
         "endColumn": 26,
         "conditionScenario": {
-          "isPrimary": true,
-          "isPrimaryAndProduction": true
+          "isDevelopment": false,
+          "isPrimaryAndProduction": false
         },
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Exactly one of properties required (requiredXor)",

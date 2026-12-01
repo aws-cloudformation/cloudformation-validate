@@ -3,13 +3,13 @@ Description: >-
   Lifecycle transitions that move current and noncurrent objects down the
   storage-class waterfall and keep them in each class for exactly its minimum
   duration or longer, including the documented Glacier alias, adjacent classes,
-  numeric strings, mixed numeric types, date schedules, integer boundaries,
-  transitions listed in reverse order, and values, transitions, or whole rules
-  that are known only at deployment.
+  numeric strings, mixed numeric types, date schedules, independent current and
+  noncurrent schedules, transitions listed in reverse order, an unresolved
+  parameter, and valid conditional days, transitions, lists, and whole rules.
 Parameters:
   ArchiveDays:
     Type: Number
-    Default: 31
+    Default: 60
   Stage:
     Type: String
     AllowedValues: [prod, dev]
@@ -84,14 +84,14 @@ Resources:
               - StorageClass: STANDARD_IA
                 TransitionInDays: 30
               - StorageClass: GLACIER
-                TransitionInDays: !If [IsProd, 10, 365]
+                TransitionInDays: !If [IsProd, 60, 365]
           - Id: ConditionalStorageClass
             Status: Enabled
             Transitions:
               - StorageClass: STANDARD_IA
                 TransitionInDays: 30
               - StorageClass: !If [IsProd, GLACIER, DEEP_ARCHIVE]
-                TransitionInDays: 40
+                TransitionInDays: 60
           - Id: ConditionalTransition
             Status: Enabled
             Transitions:
@@ -100,8 +100,20 @@ Resources:
               - !If
                 - IsProd
                 - StorageClass: GLACIER
-                  TransitionInDays: 89
+                  TransitionInDays: 120
                 - !Ref AWS::NoValue
+          - Id: ConditionalTransitions
+            Status: Enabled
+            Transitions: !If
+              - IsProd
+              - - StorageClass: STANDARD_IA
+                  TransitionInDays: 90
+                - StorageClass: GLACIER
+                  TransitionInDays: 120
+              - - StorageClass: STANDARD_IA
+                  TransitionInDays: 30
+                - StorageClass: GLACIER
+                  TransitionInDays: 60
           - !If
             - IsProd
             - Id: ConditionalRule
@@ -110,7 +122,7 @@ Resources:
                 - StorageClass: STANDARD_IA
                   TransitionInDays: 90
                 - StorageClass: GLACIER
-                  TransitionInDays: 89
+                  TransitionInDays: 120
             - !Ref AWS::NoValue
           - Id: InfrequentAccessToIntelligentTieringAtMinimum
             Status: Enabled
@@ -154,12 +166,13 @@ Resources:
                 TransitionInDays: 30
               - StorageClass: GLACIER
                 TransitionInDays: 60
-          - Id: IntegerBoundaryAtMinimum
+          - Id: IndependentCurrentAndNoncurrent
             Status: Enabled
             Transitions:
-              - StorageClass: STANDARD_IA
-                TransitionInDays: 9223372036854775777
               - StorageClass: GLACIER
-                TransitionInDays: 9223372036854775807
+                TransitionInDays: 30
+            NoncurrentVersionTransitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 90
       VersioningConfiguration:
         Status: Enabled

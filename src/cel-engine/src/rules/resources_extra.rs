@@ -928,6 +928,7 @@ fn s3_lifecycle_object_size_is_literal(model: &SemanticModel, resource_id: &str,
     !model.is_from_parameter(resource_id, path) && !model.is_from_intrinsic(resource_id, path)
 }
 
+const S3_LIFECYCLE_RULES_PATH: &str = "Properties.LifecycleConfiguration.Rules";
 const S3_CURRENT_TRANSITIONS: &str = "Transitions";
 const S3_NONCURRENT_TRANSITIONS: &str = "NoncurrentVersionTransitions";
 
@@ -960,18 +961,34 @@ fn s3_lifecycle_transition_minimum_gap(from_class: &str, to_class: &str) -> Opti
     }
 }
 
+struct S3LifecycleTransitionScenario {
+    rule_container_scenario: usize,
+    container_scenario: usize,
+    storage_class: String,
+    rank: u8,
+    transition: serde_json::Value,
+    transition_path: String,
+    conditions: HashMap<String, bool>,
+}
+
 struct S3LifecycleDayTransition {
+    rule_container_scenario: usize,
+    container_scenario: usize,
     storage_class: String,
     rank: u8,
     days: i128,
     days_path: String,
+    conditions: HashMap<String, bool>,
 }
 
 struct S3LifecycleDateTransition {
+    rule_container_scenario: usize,
+    container_scenario: usize,
     storage_class: String,
     rank: u8,
     date: String,
     date_path: String,
+    conditions: HashMap<String, bool>,
 }
 
 fn s3_lifecycle_transition_date(value: &serde_json::Value) -> Option<String> {
@@ -984,71 +1001,108 @@ fn s3_lifecycle_transition_date(value: &serde_json::Value) -> Option<String> {
     (has_date_shape && timestamp.as_bytes().get(10) == Some(&b'T')).then(|| date.to_string())
 }
 
-/// Day-based transitions of one lifecycle rule whose storage class and day
-/// count are both authored literally. A value supplied by a parameter or
-/// another intrinsic is only known at deployment, so its default is not folded
-/// into the comparison.
-fn s3_lifecycle_literal_day_transitions(
-    m: &SemanticModel,
-    name: &str,
-    rule_idx: usize,
-    rule: &serde_json::Value,
+/// Concrete alternatives for each member of one transition list. Expanding
+/// members independently prevents a conditional sibling from making every
+/// other pair conditional or multiplying unrelated scenarios.
+fn s3_lifecycle_transition_scenarios(
+    model: &SemanticModel,
+    resource_id: &str,
+    rule_index: usize,
+    rule_container_scenario: usize,
+    rule_conditions: &HashMap<String, bool>,
     transitions_property: &str,
+) -> Vec<S3LifecycleTransitionScenario> {
+    let transitions_path = format!("{S3_LIFECYCLE_RULES_PATH}.{rule_index}.{transitions_property}");
+    let mut transition_scenarios = Vec::new();
+    for member in model.resolve_list_member_scenarios_shared(resource_id, &transitions_path).iter() {
+        let Some(rule_and_member_conditions) =
+            merge_reachable_scenario_conditions(model, resource_id, rule_conditions, &member.conditions)
+        else {
+            continue;
+        };
+        let transition_path = format!("{transitions_path}.{}", member.index);
+        for (transition, value_conditions) in model.resolve_scenarios_json_shared(resource_id, &transition_path).iter()
+        {
+            let Some(conditions) =
+                merge_reachable_scenario_conditions(model, resource_id, &rule_and_member_conditions, value_conditions)
+            else {
+                continue;
+            };
+            let storage_class_path = format!("{transition_path}.StorageClass");
+            if model.scenario_uses_unresolved_parameter(resource_id, &storage_class_path, &conditions) {
+                continue;
+            }
+            let Some(storage_class) = transition.get("StorageClass").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(rank) = s3_lifecycle_transition_rank(storage_class) else {
+                continue;
+            };
+            transition_scenarios.push(S3LifecycleTransitionScenario {
+                rule_container_scenario,
+                container_scenario: member.container_scenario,
+                storage_class: storage_class.to_string(),
+                rank,
+                transition: transition.clone(),
+                transition_path: transition_path.clone(),
+                conditions,
+            });
+        }
+    }
+    transition_scenarios
+}
+
+/// Day-based transitions from concrete member scenarios. Parameter defaults
+/// and allowed values are not deployment values, but an explicit caller
+/// override is concrete and participates in the comparison.
+fn s3_lifecycle_day_transitions(
+    model: &SemanticModel,
+    resource_id: &str,
+    transition_scenarios: &[S3LifecycleTransitionScenario],
 ) -> Vec<S3LifecycleDayTransition> {
-    let Some(transitions) = rule.get(transitions_property).and_then(|transitions| transitions.as_array()) else {
-        return Vec::new();
-    };
-    transitions
+    transition_scenarios
         .iter()
-        .enumerate()
-        .filter_map(|(transition_idx, transition)| {
-            let transition_path = format!(
-                "Properties.LifecycleConfiguration.Rules.{}.{}.{}",
-                rule_idx, transitions_property, transition_idx
-            );
-            let storage_class_path = format!("{}.StorageClass", transition_path);
-            let days_path = format!("{}.TransitionInDays", transition_path);
-            let is_literal = [&storage_class_path, &days_path]
-                .iter()
-                .all(|path| !m.is_from_parameter(name, path) && !m.is_from_intrinsic(name, path));
-            if !is_literal {
+        .filter_map(|scenario| {
+            let days_path = format!("{}.TransitionInDays", scenario.transition_path);
+            if model.scenario_uses_unresolved_parameter(resource_id, &days_path, &scenario.conditions) {
                 return None;
             }
-            let storage_class = transition.get("StorageClass")?.as_str()?;
-            let rank = s3_lifecycle_transition_rank(storage_class)?;
-            let days = i128::from(transition.get("TransitionInDays").and_then(coerce_to_integer)?);
-            Some(S3LifecycleDayTransition { storage_class: storage_class.to_string(), rank, days, days_path })
+            let days = i128::from(scenario.transition.get("TransitionInDays").and_then(coerce_to_integer)?);
+            Some(S3LifecycleDayTransition {
+                rule_container_scenario: scenario.rule_container_scenario,
+                container_scenario: scenario.container_scenario,
+                storage_class: scenario.storage_class.clone(),
+                rank: scenario.rank,
+                days,
+                days_path,
+                conditions: scenario.conditions.clone(),
+            })
         })
         .collect()
 }
 
-fn s3_lifecycle_literal_date_transitions(
-    m: &SemanticModel,
-    name: &str,
-    rule_idx: usize,
-    rule: &serde_json::Value,
+fn s3_lifecycle_date_transitions(
+    model: &SemanticModel,
+    resource_id: &str,
+    transition_scenarios: &[S3LifecycleTransitionScenario],
 ) -> Vec<S3LifecycleDateTransition> {
-    let Some(transitions) = rule.get(S3_CURRENT_TRANSITIONS).and_then(|transitions| transitions.as_array()) else {
-        return Vec::new();
-    };
-    transitions
+    transition_scenarios
         .iter()
-        .enumerate()
-        .filter_map(|(transition_idx, transition)| {
-            let transition_path =
-                format!("Properties.LifecycleConfiguration.Rules.{}.Transitions.{}", rule_idx, transition_idx);
-            let storage_class_path = format!("{}.StorageClass", transition_path);
-            let date_path = format!("{}.TransitionDate", transition_path);
-            let is_literal = [&storage_class_path, &date_path]
-                .iter()
-                .all(|path| !m.is_from_parameter(name, path) && !m.is_from_intrinsic(name, path));
-            if !is_literal {
+        .filter_map(|scenario| {
+            let date_path = format!("{}.TransitionDate", scenario.transition_path);
+            if model.scenario_uses_unresolved_parameter(resource_id, &date_path, &scenario.conditions) {
                 return None;
             }
-            let storage_class = transition.get("StorageClass")?.as_str()?;
-            let rank = s3_lifecycle_transition_rank(storage_class)?;
-            let date = transition.get("TransitionDate").and_then(s3_lifecycle_transition_date)?;
-            Some(S3LifecycleDateTransition { storage_class: storage_class.to_string(), rank, date, date_path })
+            let date = scenario.transition.get("TransitionDate").and_then(s3_lifecycle_transition_date)?;
+            Some(S3LifecycleDateTransition {
+                rule_container_scenario: scenario.rule_container_scenario,
+                container_scenario: scenario.container_scenario,
+                storage_class: scenario.storage_class.clone(),
+                rank: scenario.rank,
+                date,
+                date_path,
+                conditions: scenario.conditions.clone(),
+            })
         })
         .collect()
 }
@@ -1248,23 +1302,35 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     }
 
     for name in m.resources_of_type("AWS::S3::Bucket") {
-        let Some(rules) = input
-            .get(FIELD_RESOURCES)
-            .and_then(|resources| resources.get(name.as_str()))
-            .and_then(|r| r.get(FIELD_PROPERTIES))
-            .and_then(|properties| properties.get("LifecycleConfiguration"))
-            .and_then(|configuration| configuration.get("Rules"))
-            .and_then(|rules| rules.as_array())
-        else {
-            continue;
-        };
-        for (rule_idx, rule) in rules.iter().enumerate() {
+        let rule_members = m.resolve_list_member_scenarios_shared(name, S3_LIFECYCLE_RULES_PATH);
+        for rule_member in rule_members.iter() {
+            let rule_index = rule_member.index;
             for transitions_property in [S3_CURRENT_TRANSITIONS, S3_NONCURRENT_TRANSITIONS] {
-                let transitions = s3_lifecycle_literal_day_transitions(m, name, rule_idx, rule, transitions_property);
+                let transition_scenarios = s3_lifecycle_transition_scenarios(
+                    m,
+                    name,
+                    rule_index,
+                    rule_member.container_scenario,
+                    &rule_member.conditions,
+                    transitions_property,
+                );
+                let transitions = s3_lifecycle_day_transitions(m, name, &transition_scenarios);
                 for earlier in &transitions {
-                    for later in transitions.iter().filter(|later| later.rank > earlier.rank) {
+                    for later in &transitions {
+                        if later.rank <= earlier.rank
+                            || later.rule_container_scenario != earlier.rule_container_scenario
+                            || later.container_scenario != earlier.container_scenario
+                        {
+                            continue;
+                        }
+                        let Some(conditions) =
+                            merge_reachable_scenario_conditions(m, name, &earlier.conditions, &later.conditions)
+                        else {
+                            continue;
+                        };
                         if later.days <= earlier.days {
-                            out.push(make_resource_diagnostic(
+                            let source_path = scenario_source_path_or_effective(m, name, &later.days_path, &conditions);
+                            let mut diagnostic = make_resource_diagnostic_at_source(
                                 "E9016",
                                 &format!(
                                     "Transition to {} at {} days must come after the transition to {} at {} days",
@@ -1273,11 +1339,14 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                                 m,
                                 name,
                                 &later.days_path,
+                                &source_path,
                                 Some(&format!(
                                     "Set TransitionInDays for {} greater than {}",
                                     later.storage_class, earlier.days
                                 )),
-                            ));
+                            );
+                            diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                            out.push(diagnostic);
                             continue;
                         }
                         let Some(gap) =
@@ -1286,7 +1355,8 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                             continue;
                         };
                         if later.days - earlier.days < gap {
-                            out.push(make_resource_diagnostic(
+                            let source_path = scenario_source_path_or_effective(m, name, &later.days_path, &conditions);
+                            let mut diagnostic = make_resource_diagnostic_at_source(
                                 "E9017",
                                 &format!(
                                     "Transition to {} at {} days must be at least {} days after the transition to {} at {} days",
@@ -1295,32 +1365,53 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                                 m,
                                 name,
                                 &later.days_path,
+                                &source_path,
                                 Some(&format!(
                                     "Set TransitionInDays for {} to at least {}",
                                     later.storage_class,
                                     earlier.days + gap
                                 )),
-                            ));
+                            );
+                            diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                            out.push(diagnostic);
                         }
                     }
                 }
-            }
 
-            let date_transitions = s3_lifecycle_literal_date_transitions(m, name, rule_idx, rule);
-            for earlier in &date_transitions {
-                for later in date_transitions.iter().filter(|later| later.rank > earlier.rank) {
-                    if later.date <= earlier.date {
-                        out.push(make_resource_diagnostic(
-                            "E9016",
-                            &format!(
-                                "Transition to {} on {} must come after the transition to {} on {}",
-                                later.storage_class, later.date, earlier.storage_class, earlier.date
-                            ),
-                            m,
-                            name,
-                            &later.date_path,
-                            Some(&format!("Set TransitionDate for {} after {}", later.storage_class, earlier.date)),
-                        ));
+                if transitions_property != S3_CURRENT_TRANSITIONS {
+                    continue;
+                }
+                let date_transitions = s3_lifecycle_date_transitions(m, name, &transition_scenarios);
+                for earlier in &date_transitions {
+                    for later in &date_transitions {
+                        if later.rank <= earlier.rank
+                            || later.rule_container_scenario != earlier.rule_container_scenario
+                            || later.container_scenario != earlier.container_scenario
+                        {
+                            continue;
+                        }
+                        let Some(conditions) =
+                            merge_reachable_scenario_conditions(m, name, &earlier.conditions, &later.conditions)
+                        else {
+                            continue;
+                        };
+                        if later.date <= earlier.date {
+                            let source_path = scenario_source_path_or_effective(m, name, &later.date_path, &conditions);
+                            let mut diagnostic = make_resource_diagnostic_at_source(
+                                "E9016",
+                                &format!(
+                                    "Transition to {} on {} must come after the transition to {} on {}",
+                                    later.storage_class, later.date, earlier.storage_class, earlier.date
+                                ),
+                                m,
+                                name,
+                                &later.date_path,
+                                &source_path,
+                                Some(&format!("Set TransitionDate for {} after {}", later.storage_class, earlier.date)),
+                            );
+                            diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                            out.push(diagnostic);
+                        }
                     }
                 }
             }
