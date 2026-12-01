@@ -1,5 +1,5 @@
 use log::info;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use diagnostics::{Diagnostic, Entity, PhaseMetric, phase_metric};
@@ -157,6 +157,22 @@ impl CelEngine {
             init_metric,
         })
     }
+
+    fn globally_suppressed_builtin_rules(&self, config: &ValidateConfig) -> HashSet<String> {
+        self.registry_metadata
+            .iter()
+            .filter(|(rule_id, entry)| {
+                config.filters.globally_suppresses_builtin_rule(
+                    rule_id,
+                    entry.category.as_deref(),
+                    entry.severity,
+                    config.strict,
+                    config.severity_level,
+                )
+            })
+            .map(|(rule_id, _)| rule_id.clone())
+            .collect()
+    }
 }
 
 impl ValidationEngine for CelEngine {
@@ -171,12 +187,19 @@ impl ValidationEngine for CelEngine {
     ) -> Result<Vec<Diagnostic>, ValidationError> {
         let input_json = semantic_model_to_input_json(model)?;
         let excluded_cats = config.filters.excluded_categories();
+        let suppressed_builtin_rules = self.globally_suppressed_builtin_rules(config);
         let region = config.pseudo_parameter_overrides.region.clone();
 
         let mut diagnostics = if config.disable_builtin_rules {
             Vec::new()
         } else {
-            let ctx = EvalContext { model, input: &input_json, region: &region, cached_data: &self.cached_data };
+            let ctx = EvalContext {
+                model,
+                input: &input_json,
+                region: &region,
+                cached_data: &self.cached_data,
+                suppressed_builtin_rules: &suppressed_builtin_rules,
+            };
             let mut diags = self.native_rules.evaluate(&ctx, &excluded_cats);
             let gen_diags = self.generated_rules.evaluate(model, &input_json, &excluded_cats);
             diags.extend(gen_diags);

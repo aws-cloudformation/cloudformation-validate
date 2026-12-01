@@ -11,6 +11,7 @@ use template_model::SemanticModel;
 use template_model::coercion::{
     coerce_port_to_string, coerce_to_bool, coerce_to_integer, coerce_to_number, coerce_to_string, type_compatible,
 };
+use template_model::conditions::Satisfiability;
 use template_model::consts::{
     FIELD_CONDITION, FIELD_DEPENDS_ON, FIELD_KIND, FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_SOURCE,
     FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, KEY_PROPERTIES, effective_deployed_resource_type,
@@ -97,6 +98,8 @@ pub(crate) fn register_all(
     register_property_absence_scenarios(rego);
     register_dynamodb_scenario_analysis(rego);
     register_is_satisfiable(rego);
+    register_is_provably_satisfiable(rego);
+    register_transition_rank_groups_within_budget(rego);
     register_get_resource(rego);
     register_resolve_ref_target(rego);
     register_matching_property_paths(rego);
@@ -831,6 +834,7 @@ fn register_list_member_scenarios(rego: &mut regorus::Engine) {
                 .iter()
                 .map(|scenario| {
                     json_to_value(&serde_json::json!({
+                        "container_scenario": scenario.container_scenario,
                         "index": scenario.index,
                         "value": resolved_value_to_json(&scenario.value),
                         "conditions": &scenario.conditions,
@@ -960,6 +964,54 @@ fn register_is_satisfiable(rego: &mut regorus::Engine) {
         }),
     );
 }
+/// `is_provably_satisfiable(conditions)`: like `is_satisfiable`, but false when
+/// a spent search budget leaves satisfiability unknown, so a rule that emits a
+/// finding on the assignment never reports an unproven scenario.
+fn register_is_provably_satisfiable(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "is_provably_satisfiable".into(),
+        1,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let assumptions = condition_assumptions(&params[0]);
+            if assumptions.is_empty() {
+                return Ok(Value::from(true));
+            }
+            Ok(Value::from(model.conditions.satisfiability(&assumptions) == Satisfiability::Satisfiable))
+        }),
+    );
+}
+
+/// `transition_rank_groups_within_budget(groups)`: whether all cross-rank
+/// transition pairs in one grouped lifecycle list stay within the shared
+/// comparison budget; an over-budget list is recorded as exhausted.
+fn register_transition_rank_groups_within_budget(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "transition_rank_groups_within_budget".into(),
+        1,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rank_groups = params[0].as_object()?;
+            let mut transition_pair_comparison_count = 0usize;
+            for (earlier_rank, earlier_group) in rank_groups {
+                let earlier_rank = earlier_rank.as_i64()?;
+                let earlier_count = earlier_group.as_set()?.len();
+                for (later_rank, later_group) in rank_groups {
+                    if later_rank.as_i64()? > earlier_rank {
+                        transition_pair_comparison_count = transition_pair_comparison_count
+                            .saturating_add(earlier_count.saturating_mul(later_group.as_set()?.len()));
+                    }
+                }
+            }
+            Ok(Value::from(model.transition_pair_comparisons_within_budget(transition_pair_comparison_count)))
+        }),
+    );
+}
+
 fn register_follow_ref(rego: &mut regorus::Engine) {
     let _ = rego.add_extension(
         "follow_ref".into(),

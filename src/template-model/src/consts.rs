@@ -309,6 +309,13 @@ pub const MAX_SCHEMA_MATCH_DEPTH: usize = 16;
 /// to bound the cross-product of requiredXor/requiredOr groups.
 pub const MAX_REQUIRED_PROPERTY_COMBINATIONS: usize = 256;
 
+/// Largest number of cross-rank candidate pairs a rule may compare within one
+/// lifecycle transition list. A deployable list reaches at most six distinct
+/// storage classes, so an unconditional list needs at most 15 comparisons. The
+/// additional headroom covers conditional alternatives while keeping a
+/// pathological list from driving quadratic work and unbounded findings.
+pub const MAX_TRANSITION_PAIR_COMPARISONS: usize = 256;
+
 /// Per-query budget for a single satisfiability search: the maximum number of
 /// evaluation steps `ConditionModel::is_satisfiable` performs before returning a
 /// conservative `true`. This is the *effective* per-query work bound -

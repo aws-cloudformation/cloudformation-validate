@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  S3 rejects current and noncurrent lifecycle rules that leave a storage class
+  before its minimum duration. Cases cover every supported destination after
+  STANDARD_IA, ONEZONE_IA, GLACIER_IR, the documented Glacier alias, disabled
+  rules, mixed numeric representations, and conditional storage classes and
+  day counts.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: InfrequentAccessToGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 59
+          - Id: InstantRetrievalToDeepArchive
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 4
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 93
+          - Id: OneZoneToDeepArchiveAsStrings
+            Status: Enabled
+            Transitions:
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: "100"
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: "129"
+          - Id: GlacierToDeepArchiveMixedTypes
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionInDays: "100"
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 189
+          # S3 validates a disabled rule as well.
+          - Id: DisabledRule
+            Status: Disabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 59
+          - Id: InfrequentAccessToIntelligentTiering
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: INTELLIGENT_TIERING
+                TransitionInDays: 59
+          - Id: StandardInfrequentAccessToOneZone
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: 59
+          - Id: InfrequentAccessToInstantRetrieval
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 59
+          - Id: GlacierAliasToDeepArchive
+            Status: Enabled
+            Transitions:
+              - StorageClass: Glacier
+                TransitionInDays: 100
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 189
+          - Id: NoncurrentMinimumDuration
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 59
+          - Id: ConditionalStorageClass
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: !If [IsProd, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 40
+          - Id: ConditionalDays
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: !If [IsProd, 59, 60]
+          - Id: InfrequentAccessToDeepArchive
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 59
+          - Id: OneZoneToGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: ONEZONE_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 59
+          - Id: InstantRetrievalToGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 119
+      VersioningConfiguration:
+        Status: Enabled
+Conditions:
+  IsProd: !Equals [!Ref AWS::Region, us-east-1]
