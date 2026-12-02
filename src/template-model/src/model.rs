@@ -2031,6 +2031,23 @@ impl SemanticModel {
         }
     }
 
+    /// Whether the `Fn::Sub` authored exactly at `path` carries a variable map,
+    /// or `None` when no `Fn::Sub` is authored there.
+    ///
+    /// Without a map, every `${Name}` is the resource or parameter of that name,
+    /// so each reference edge recorded at the path belongs to a placeholder. A
+    /// map can rebind a placeholder to any value, including one derived from the
+    /// resource whose name it shadows, so a rule that attributes the value to a
+    /// template resource must stop at `Some(true)`.
+    #[must_use]
+    pub fn authored_sub_has_variable_map(&self, resource_id: &str, path: &str) -> Option<bool> {
+        let node_ref = self.value_nodes.get(&(resource_id.to_string(), path.to_string()))?;
+        match self.arena.node(*node_ref) {
+            Node::Intrinsic(IntrinsicFn::Sub(_, variables)) => Some(variables.is_some()),
+            _ => None,
+        }
+    }
+
     /// The parameter whose declaration stood in for the value at `path`, or `None`
     /// when the value came from somewhere else. A value that is only known at
     /// deployment is not necessarily a parameter - a cross-stack import and a
@@ -4997,6 +5014,39 @@ Resources:
         let input = r#"{"Resources":{"R":{"Type":"T","Properties":{"V":"hello"}}}}"#;
         let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
         assert_eq!(model.follow_ref("R", "Properties.V"), None, "non-reference value should return None");
+    }
+
+    #[test]
+    fn authored_sub_has_variable_map_distinguishes_sub_forms() {
+        let input = r#"
+Resources:
+  Dest:
+    Type: AWS::S3::Bucket
+  R:
+    Type: T
+    Properties:
+      StringForm: !Sub "arn:${AWS::Partition}:s3:::${Dest}"
+      ListWithoutMap: !Sub ["arn:${AWS::Partition}:s3:::${Dest}"]
+      EmptyMap: !Sub ["arn:${AWS::Partition}:s3:::${Dest}", {}]
+      ShadowingMap: !Sub
+        - "arn:${AWS::Partition}:s3:::${Dest}"
+        - Dest: !Sub "${Dest}-backup"
+      Reference: !Ref Dest
+      Literal: arn:aws:s3:::literal
+"#;
+        let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+        assert_eq!(model.authored_sub_has_variable_map("R", "Properties.StringForm"), Some(false));
+        assert_eq!(model.authored_sub_has_variable_map("R", "Properties.ListWithoutMap"), Some(false));
+        assert_eq!(model.authored_sub_has_variable_map("R", "Properties.EmptyMap"), Some(true));
+        assert_eq!(
+            model.authored_sub_has_variable_map("R", "Properties.ShadowingMap"),
+            Some(true),
+            "the outer Sub owns the path even though its map value is also a Sub"
+        );
+        assert_eq!(model.authored_sub_has_variable_map("R", "Properties.Reference"), None);
+        assert_eq!(model.authored_sub_has_variable_map("R", "Properties.Literal"), None);
+        assert_eq!(model.authored_sub_has_variable_map("R", "Properties.Missing"), None);
+        assert_eq!(model.authored_sub_has_variable_map("Unknown", "Properties.StringForm"), None);
     }
 
     #[test]

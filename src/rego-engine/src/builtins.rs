@@ -56,6 +56,7 @@ pub(crate) fn register_all(
     register_referenced_resource_or_value_identity(rego);
     register_follow_ref(rego);
     register_authored_form(rego);
+    register_authored_sub_has_variable_map(rego);
     register_resources_of_type(rego);
     register_effective_resource_type(rego);
     register_duplicate_subnet_associations(rego);
@@ -1073,6 +1074,25 @@ fn authored_ref_form(target: &str, kind: &RefKind) -> Option<serde_json::Value> 
         RefKind::GetAtt { attr } => Some(serde_json::json!({ "Fn::GetAtt": [target, attr] })),
         _ => None,
     }
+}
+
+/// `authored_sub_has_variable_map(rid, path)`: whether the `Fn::Sub` authored
+/// exactly at `path` carries a variable map. Undefined when no `Fn::Sub` is
+/// authored there, so a rule that requires the string form skips rather than
+/// guesses.
+fn register_authored_sub_has_variable_map(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "authored_sub_has_variable_map".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            Ok(model.authored_sub_has_variable_map(rid, path).map(Value::from).unwrap_or(Value::Undefined))
+        }),
+    );
 }
 
 fn register_effective_resource_type(rego: &mut regorus::Engine) {

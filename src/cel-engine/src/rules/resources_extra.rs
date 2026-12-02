@@ -10,8 +10,9 @@ use std::sync::{Arc, LazyLock};
 use template_model::coercion::{coerce_port_to_string, coerce_to_integer, coerce_to_string, scalar_eq};
 use template_model::consts::{
     EDGE_KIND_GET_ATT, EDGE_KIND_REF, EDGE_KIND_SELECT, FIELD_ATTR, FIELD_KIND, FIELD_MAPPINGS, FIELD_OUTGOING_REFS,
-    FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_RESOURCES, FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, FN_REF,
-    KEY_CREATION_POLICY, KEY_PROPERTIES, KEY_UPDATE_POLICY, PARAM_TYPE_STRING, TRANSFORM_SERVERLESS,
+    FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_RESOURCES, FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, FN_JOIN, FN_REF,
+    JOIN_PARTIAL_PREFIX, KEY_CREATION_POLICY, KEY_PROPERTIES, KEY_UPDATE_POLICY, PARAM_TYPE_STRING, SUB_PARTIAL_PREFIX,
+    TRANSFORM_SERVERLESS, UNRESOLVED_REF_PLACEHOLDER_PREFIX,
 };
 use template_model::dynamodb::analyze_dynamodb_table_scenarios;
 use template_model::event_pattern::event_pattern_violations;
@@ -1274,6 +1275,143 @@ fn push_s3_lifecycle_date_transition_diagnostics(
     }
 }
 
+/// A Storage Lens group matches objects strictly inside each
+/// greater-than/less-than pair: (filter, greater-than bound, less-than bound).
+const S3_STORAGE_LENS_GROUP_RANGES: [(&str, &str, &str); 2] =
+    [("MatchObjectAge", "DaysGreaterThan", "DaysLessThan"), ("MatchObjectSize", "BytesGreaterThan", "BytesLessThan")];
+
+fn s3_property_is_literal(m: &SemanticModel, name: &str, path: &str) -> bool {
+    !m.is_from_parameter(name, path) && !m.is_from_intrinsic(name, path)
+}
+
+#[derive(Clone, Copy)]
+enum S3ReplicationDestinationReference {
+    Arn,
+    BucketName,
+}
+
+#[derive(Clone, Copy)]
+enum S3ReplicationDestinationIntrinsic {
+    Sub,
+    Join,
+}
+
+/// The placeholder name when `value` is exactly one `<prefix>name}` placeholder;
+/// an escaped `${!name}` is literal text, not a placeholder.
+fn s3_replication_exact_placeholder<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
+    let name = value.strip_prefix(prefix)?.strip_suffix('}')?;
+    (!name.is_empty() && !name.starts_with('!') && !name.contains('{') && !name.contains('}')).then_some(name)
+}
+
+/// The bucket-name component of `arn:<partition>:s3:::<bucket name>`, where the
+/// partition is exactly one non-empty, colon-free segment.
+fn s3_arn_bucket_component(rendered: &str) -> Option<&str> {
+    let (partition, bucket_component) = rendered.strip_prefix("arn:")?.split_once(":s3:::")?;
+    (!partition.is_empty() && !partition.contains(':')).then_some(bucket_component)
+}
+
+/// The single resource placeholder a partially rendered `Fn::Sub` or `Fn::Join`
+/// destination keeps: the whole ARN, or the bucket name inside an S3 ARN.
+struct S3ReplicationDestinationPlaceholder<'a> {
+    intrinsic: S3ReplicationDestinationIntrinsic,
+    reference: S3ReplicationDestinationReference,
+    name: &'a str,
+}
+
+fn s3_replication_destination_placeholder(reason: &str) -> Option<S3ReplicationDestinationPlaceholder<'_>> {
+    let (intrinsic, rendered, placeholder_prefix) = if let Some(rendered) = reason.strip_prefix(SUB_PARTIAL_PREFIX) {
+        (S3ReplicationDestinationIntrinsic::Sub, rendered, "${")
+    } else if let Some(rendered) = reason.strip_prefix(JOIN_PARTIAL_PREFIX) {
+        (S3ReplicationDestinationIntrinsic::Join, rendered, UNRESOLVED_REF_PLACEHOLDER_PREFIX)
+    } else {
+        return None;
+    };
+
+    if let Some(name) = s3_replication_exact_placeholder(rendered, placeholder_prefix) {
+        return Some(S3ReplicationDestinationPlaceholder {
+            intrinsic,
+            reference: S3ReplicationDestinationReference::Arn,
+            name,
+        });
+    }
+    let name = s3_replication_exact_placeholder(s3_arn_bucket_component(rendered)?, placeholder_prefix)?;
+    Some(S3ReplicationDestinationPlaceholder {
+        intrinsic,
+        reference: S3ReplicationDestinationReference::BucketName,
+        name,
+    })
+}
+
+/// Whether the resolver rendered `placeholder` for a `kind` edge to `target`: a
+/// Sub writes `${Bucket.Arn}` or `${Bucket}`, a Join writes `{ref:Bucket}` for both.
+fn s3_replication_placeholder_names_edge(
+    placeholder: &S3ReplicationDestinationPlaceholder<'_>,
+    target: &str,
+    kind: &RefKind,
+) -> bool {
+    match (placeholder.reference, kind) {
+        (S3ReplicationDestinationReference::Arn, RefKind::GetAtt { attr }) if attr == "Arn" => {
+            match placeholder.intrinsic {
+                S3ReplicationDestinationIntrinsic::Sub => placeholder.name.strip_suffix(".Arn") == Some(target),
+                S3ReplicationDestinationIntrinsic::Join => placeholder.name == target,
+            }
+        }
+        (S3ReplicationDestinationReference::BucketName, RefKind::Ref) => placeholder.name == target,
+        _ => false,
+    }
+}
+
+/// The template bucket that is provably the complete destination represented by
+/// an `Fn::Sub` or `Fn::Join` expression.
+fn s3_replication_destination_in_arn<'a>(
+    model: &'a SemanticModel,
+    resource_id: &str,
+    bucket_path: &str,
+    bucket: &serde_json::Value,
+) -> Option<&'a str> {
+    let reason = bucket.get(MARKER_DYNAMIC)?.as_str()?;
+    let placeholder = s3_replication_destination_placeholder(reason)?;
+    // A variable map resolves its values at the Sub's own path and can bind the
+    // placeholder to a value merely derived from the bucket whose name it shadows,
+    // so only the string form proves that an edge here belongs to its placeholder.
+    // shortcut: a map whose key maps to its own bucket is skipped as well; expand
+    // when authored map entries can be compared structurally.
+    let is_string_form_sub = model.authored_sub_has_variable_map(resource_id, bucket_path) == Some(false);
+    if matches!(placeholder.intrinsic, S3ReplicationDestinationIntrinsic::Sub) && !is_string_form_sub {
+        return None;
+    }
+    let join_item_prefix = format!("{}.{}.1.", bucket_path, FN_JOIN);
+    model.graph.outgoing(resource_id).into_iter().find_map(|edge| {
+        if edge.condition_context.is_some() || !model.resources.contains_key(&edge.target) {
+            return None;
+        }
+        let has_direct_source_path = match placeholder.intrinsic {
+            S3ReplicationDestinationIntrinsic::Sub => edge.source_path == bucket_path,
+            S3ReplicationDestinationIntrinsic::Join => edge
+                .source_path
+                .strip_prefix(&join_item_prefix)
+                .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())),
+        };
+        (has_direct_source_path && s3_replication_placeholder_names_edge(&placeholder, &edge.target, &edge.kind))
+            .then_some(edge.target.as_str())
+    })
+}
+
+/// Why a bucket in the same template cannot be a replication destination, or
+/// `None` when its versioning is enabled or only known at deployment (its
+/// Properties are built by an intrinsic, or its status is not a literal).
+fn s3_bucket_versioning_not_enabled(properties: &serde_json::Value) -> Option<String> {
+    let properties = properties.as_object()?;
+    if properties.keys().any(|key| key.starts_with("Fn::")) {
+        return None;
+    }
+    let Some(versioning) = properties.get("VersioningConfiguration") else {
+        return Some("has no VersioningConfiguration".to_string());
+    };
+    let status = versioning.get("Status")?.as_str()?;
+    (status != "Enabled").then(|| format!("has versioning status {}", status))
+}
+
 /// Protocols whose FromPort/ToPort must be present: TCP and UDP take a port
 /// range and ICMP takes a type/code pair. ICMPv6 is deliberately absent - its
 /// type/code are optional, and omitting them allows every type and code.
@@ -1521,6 +1659,159 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     }
                 }
             }
+        }
+    }
+
+    for name in m.resources_of_type("AWS::S3::StorageLensGroup") {
+        let Some(filter) = input
+            .get(FIELD_RESOURCES)
+            .and_then(|resources| resources.get(name.as_str()))
+            .and_then(|r| r.get(FIELD_PROPERTIES))
+            .and_then(|properties| properties.get("Filter"))
+        else {
+            continue;
+        };
+        // A range is empty wherever it appears: directly in the filter or inside
+        // its And/Or combination.
+        let scopes = [
+            ("Properties.Filter".to_string(), Some(filter)),
+            ("Properties.Filter.And".to_string(), filter.get("And")),
+            ("Properties.Filter.Or".to_string(), filter.get("Or")),
+        ];
+        for (scope_path, scope) in scopes {
+            let Some(scope) = scope.filter(|scope| scope.is_object()) else {
+                continue;
+            };
+            for (match_name, greater_than_name, less_than_name) in S3_STORAGE_LENS_GROUP_RANGES {
+                let Some(range) = scope.get(match_name).filter(|range| range.is_object()) else {
+                    continue;
+                };
+                let greater_than_path = format!("{}.{}.{}", scope_path, match_name, greater_than_name);
+                let less_than_path = format!("{}.{}.{}", scope_path, match_name, less_than_name);
+                // A bound supplied by a parameter or another intrinsic is only known
+                // at deployment, so its default is not folded into the comparison.
+                if !s3_property_is_literal(m, name, &greater_than_path)
+                    || !s3_property_is_literal(m, name, &less_than_path)
+                {
+                    continue;
+                }
+                let (Some(greater_than), Some(less_than)) = (
+                    range.get(greater_than_name).and_then(coerce_to_integer),
+                    range.get(less_than_name).and_then(coerce_to_integer),
+                ) else {
+                    continue;
+                };
+                if greater_than >= less_than {
+                    out.push(make_resource_diagnostic(
+                        "E9018",
+                        &format!(
+                            "{} {} must be greater than {} {}",
+                            less_than_name, less_than, greater_than_name, greater_than
+                        ),
+                        m,
+                        name,
+                        &less_than_path,
+                        Some(&format!("Set {} to a value greater than {}", less_than_name, greater_than_name)),
+                    ));
+                }
+            }
+        }
+    }
+
+    for name in m.resources_of_type("AWS::S3::Bucket") {
+        let Some(properties) = input
+            .get(FIELD_RESOURCES)
+            .and_then(|resources| resources.get(name.as_str()))
+            .and_then(|r| r.get(FIELD_PROPERTIES))
+        else {
+            continue;
+        };
+        // Intelligent-Tiering moves objects to the Archive Access tier before the
+        // Deep Archive Access tier, so the deep archive day count must be greater.
+        let configs = properties.get("IntelligentTieringConfigurations").and_then(|configs| configs.as_array());
+        for (config_idx, config) in configs.into_iter().flatten().enumerate() {
+            let Some(tierings) = config.get("Tierings").and_then(|tierings| tierings.as_array()) else {
+                continue;
+            };
+            let literal_days = |access_tier: &str| -> Vec<(i64, String)> {
+                tierings
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, tiering)| {
+                        tiering.get("AccessTier").and_then(|tier| tier.as_str()) == Some(access_tier)
+                    })
+                    .filter_map(|(tiering_idx, tiering)| {
+                        let days_path = format!(
+                            "Properties.IntelligentTieringConfigurations.{}.Tierings.{}.Days",
+                            config_idx, tiering_idx
+                        );
+                        if !s3_property_is_literal(m, name, &days_path) {
+                            return None;
+                        }
+                        let days = tiering.get("Days").and_then(coerce_to_integer)?;
+                        Some((days, days_path))
+                    })
+                    .collect()
+            };
+            let archive_tiers = literal_days("ARCHIVE_ACCESS");
+            for (deep_archive_days, deep_archive_path) in literal_days("DEEP_ARCHIVE_ACCESS") {
+                for (archive_days, _) in &archive_tiers {
+                    if deep_archive_days <= *archive_days {
+                        out.push(make_resource_diagnostic(
+                            "E9019",
+                            &format!(
+                                "DEEP_ARCHIVE_ACCESS Days {} must be greater than ARCHIVE_ACCESS Days {}",
+                                deep_archive_days, archive_days
+                            ),
+                            m,
+                            name,
+                            &deep_archive_path,
+                            Some("Set DEEP_ARCHIVE_ACCESS Days to a value greater than ARCHIVE_ACCESS Days"),
+                        ));
+                    }
+                }
+            }
+        }
+        // S3 replicates only into a bucket with versioning enabled; a destination
+        // in the same template shows that through its authored configuration.
+        let rules = properties
+            .get("ReplicationConfiguration")
+            .and_then(|configuration| configuration.get("Rules"))
+            .and_then(|rules| rules.as_array());
+        for (rule_idx, rule) in rules.into_iter().flatten().enumerate() {
+            if !rule.is_object() {
+                continue;
+            }
+            let bucket_path = format!("Properties.ReplicationConfiguration.Rules.{}.Destination.Bucket", rule_idx);
+            let bucket = rule.get("Destination").and_then(|destination| destination.get("Bucket"));
+            let Some(destination) = m
+                .follow_ref(name, &bucket_path)
+                .or_else(|| bucket.and_then(|bucket| s3_replication_destination_in_arn(m, name, &bucket_path, bucket)))
+            else {
+                continue;
+            };
+            if m.resources.get(destination).map(|res| res.resource_type.as_str()) != Some("AWS::S3::Bucket") {
+                continue;
+            }
+            let Some(reason) = input
+                .get(FIELD_RESOURCES)
+                .and_then(|resources| resources.get(destination))
+                .and_then(|r| r.get(FIELD_PROPERTIES))
+                .and_then(s3_bucket_versioning_not_enabled)
+            else {
+                continue;
+            };
+            out.push(make_resource_diagnostic(
+                "E9020",
+                &format!(
+                    "Replication destination bucket '{}' {}; S3 replicates only into a bucket with versioning enabled",
+                    destination, reason
+                ),
+                m,
+                name,
+                &bucket_path,
+                Some(&format!("Set VersioningConfiguration.Status to Enabled on '{}'", destination)),
+            ));
         }
     }
 

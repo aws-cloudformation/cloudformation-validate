@@ -1,0 +1,152 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Replication destinations that are not provably unversioned: a versioned
+  bucket in the template, a bucket outside the template, a bucket whose
+  versioning is only known at deployment, a destination chosen by a condition,
+  and names derived from a template bucket without being that bucket.
+Parameters:
+  DestinationVersioning:
+    Type: String
+    Default: Enabled
+    AllowedValues: [Enabled, Suspended]
+  Stage:
+    Type: String
+    AllowedValues: [prod, dev]
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  ReplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sts:AssumeRole
+  VersionedDestination:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+  ParameterDestination:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: !Ref DestinationVersioning
+  ConditionalDestination:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: !If [IsProd, Enabled, Suspended]
+  ConditionalConfigurationDestination:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: !If
+        - IsProd
+        - Status: Enabled
+        - !Ref AWS::NoValue
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Id: ToVersioned
+            Status: Enabled
+            Prefix: versioned/
+            Destination:
+              Bucket: !GetAtt VersionedDestination.Arn
+          - Id: ToExternal
+            Status: Enabled
+            Prefix: external/
+            Destination:
+              Bucket: arn:aws:s3:::external-destination-bucket
+          - Id: ToParameter
+            Status: Enabled
+            Prefix: parameter/
+            Destination:
+              Bucket: !GetAtt ParameterDestination.Arn
+          - Id: ToConditional
+            Status: Enabled
+            Prefix: conditional/
+            Destination:
+              Bucket: !GetAtt ConditionalDestination.Arn
+          - Id: ToConditionalConfiguration
+            Status: Enabled
+            Prefix: conditional-configuration/
+            Destination:
+              Bucket: !GetAtt ConditionalConfigurationDestination.Arn
+          - Id: ToConditionalDestination
+            Status: Enabled
+            Prefix: conditional-destination/
+            Destination:
+              Bucket: !If [IsProd, !GetAtt ConditionalDestination.Arn, !GetAtt VersionedDestination.Arn]
+          - Id: ToVersionedSub
+            Status: Enabled
+            Prefix: versioned-sub/
+            Destination:
+              Bucket: !Sub "arn:${AWS::Partition}:s3:::${VersionedDestination}"
+          - Id: ToConditionalSub
+            Status: Enabled
+            Prefix: conditional-sub/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Name}"
+                - Name: !If [IsProd, !Ref ConditionalDestination, !Ref VersionedDestination]
+          - Id: ToVersionedJoin
+            Status: Enabled
+            Prefix: versioned-join/
+            Destination:
+              Bucket: !Join [":", [arn, aws, s3, "", "", !Ref VersionedDestination]]
+          - Id: ToDerivedExternalSub
+            Status: Enabled
+            Prefix: derived-external-sub/
+            Destination:
+              Bucket: !Sub "arn:${AWS::Partition}:s3:::${NameSource}-backup"
+          - Id: ToDerivedExternalJoin
+            Status: Enabled
+            Prefix: derived-external-join/
+            Destination:
+              Bucket: !Join ["-", ["arn:aws:s3:::archive", !Ref NameSource]]
+          # The alias maps to a name derived from NameSource, not to the bucket itself.
+          - Id: ToDerivedExternalAlias
+            Status: Enabled
+            Prefix: derived-external-alias/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Name}"
+                - Name: !Sub "${NameSource}-backup"
+          # NameSource is referenced only by an unused map key; the destination is the imported name.
+          - Id: ToExternalWithUnusedKey
+            Status: Enabled
+            Prefix: external-unused-key/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Name}"
+                - Name: !ImportValue ExternalDestinationName
+                  Unused: !Ref NameSource
+          # The map key shadows the NameSource logical ID and binds it to a derived name.
+          - Id: ToShadowedDerivedSub
+            Status: Enabled
+            Prefix: shadowed-derived-sub/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${NameSource}"
+                - NameSource: !Sub "${NameSource}-backup"
+          - Id: ToShadowedDerivedSelect
+            Status: Enabled
+            Prefix: shadowed-derived-select/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${NameSource}"
+                - NameSource: !Select [0, !Split ["-", !Ref NameSource]]
+  NameSource:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags:
+        - Key: test
+          Value: derived-external-name
