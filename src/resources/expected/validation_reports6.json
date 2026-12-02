@@ -3,11 +3,11 @@
     "filePath": "good/E9020_s3_replication_destination_versioning.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 6,
+      "resourcesScanned": 7,
       "counts": {
         "fatal": 0,
         "errors": 0,
-        "warnings": 0,
+        "warnings": 1,
         "informational": 6,
         "debug": 0
       },
@@ -16,6 +16,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "W1019",
+        "severity": "WARN",
+        "message": "Parameter 'Unused' not used in Fn::Sub template string",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SourceBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.12.Destination.Bucket",
+        "suggestedFix": "Remove the unused key from the Fn::Sub variable map or reference it in the template string",
+        "category": "Intrinsic Function",
+        "startLine": 128,
+        "startColumn": 15,
+        "endLine": 128,
+        "endColumn": 21,
+        "ruleDescription": "Parameter in Fn::Sub variable map is not used in the template string",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9040",
         "severity": "INFO",

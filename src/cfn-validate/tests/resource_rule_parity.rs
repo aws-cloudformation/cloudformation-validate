@@ -3126,6 +3126,7 @@ fn s3_replication_destinations_without_versioning_are_reported_identically() {
         (4, "UnversionedDestination", "has no VersioningConfiguration"),
         (5, "UnversionedDestination", "has no VersioningConfiguration"),
         (6, "SuspendedDestination", "has versioning status Suspended"),
+        (7, "UnversionedDestination", "has no VersioningConfiguration"),
     ]
     .iter()
     .map(|(rule_index, destination, reason)| {
@@ -3146,6 +3147,7 @@ fn s3_replication_destinations_without_versioning_are_reported_identically() {
         "SourceBucket|Properties.ReplicationConfiguration.Rules.4.Destination.Bucket|65:15",
         "SourceBucket|Properties.ReplicationConfiguration.Rules.5.Destination.Bucket|71:15",
         "SourceBucket|Properties.ReplicationConfiguration.Rules.6.Destination.Bucket|76:15",
+        "SourceBucket|Properties.ReplicationConfiguration.Rules.7.Destination.Bucket|81:15",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9020"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9020"]), expected_anchors);
@@ -3159,6 +3161,139 @@ fn valid_s3_replication_destination_versioning_are_not_reported() {
     let cel_findings = selected_findings(&cel, template, &["E9020"]);
     assert_eq!(rego_findings, cel_findings);
     assert!(rego_findings.is_empty(), "nothing here is provably invalid: {rego_findings:?}");
+}
+
+#[test]
+fn s3_replication_destinations_with_malformed_partitions_are_skipped_identically() {
+    let template = r#"
+Parameters:
+  EmptyPartition:
+    Type: String
+    Default: ""
+  ColonPartition:
+    Type: String
+    Default: "a:b"
+Resources:
+  Destination:
+    Type: AWS::S3::Bucket
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: arn:aws:iam::123456789012:role/replication
+        Rules:
+          - Id: EmptyPartitionSub
+            Status: Enabled
+            Destination:
+              Bucket: !Sub "arn:${EmptyPartition}:s3:::${Destination}"
+          - Id: ColonPartitionSub
+            Status: Enabled
+            Destination:
+              Bucket: !Sub "arn:${ColonPartition}:s3:::${Destination}"
+          - Id: EmptyPartitionJoin
+            Status: Enabled
+            Destination:
+              Bucket: !Join ["", ["arn::s3:::", !Ref Destination]]
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9020"]);
+    let cel_findings = selected_findings(&cel, template, &["E9020"]);
+    assert_eq!(rego_findings, cel_findings, "malformed partitions must be skipped by both engines");
+    assert!(rego_findings.is_empty(), "a malformed ARN is not provably a template bucket: {rego_findings:?}");
+}
+
+#[test]
+fn s3_replication_destination_shadowed_by_unused_sub_key_is_skipped_identically() {
+    let template = r#"
+Resources:
+  Destination:
+    Type: AWS::S3::Bucket
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: arn:aws:iam::123456789012:role/replication
+        Rules:
+          - Id: ShadowedKey
+            Status: Enabled
+            Destination:
+              Bucket: !Sub
+                - "arn:aws:s3:::${Destination}"
+                - Destination: !ImportValue ExternalDestinationName
+                  Unused: !Ref Destination
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9020"]);
+    let cel_findings = selected_findings(&cel, template, &["E9020"]);
+    assert_eq!(rego_findings, cel_findings, "the unused key must be ignored by both engines");
+    assert!(rego_findings.is_empty(), "the placeholder is the imported name, not the bucket: {rego_findings:?}");
+}
+
+#[test]
+fn s3_replication_destination_sub_variable_maps_are_skipped_identically() {
+    let template = r#"
+Resources:
+  Destination:
+    Type: AWS::S3::Bucket
+  SourceBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: arn:aws:iam::123456789012:role/replication
+        Rules:
+          - Id: StringForm
+            Status: Enabled
+            Destination:
+              Bucket: !Sub "arn:${AWS::Partition}:s3:::${Destination}"
+          - Id: ShadowedNestedSub
+            Status: Enabled
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Destination}"
+                - Destination: !Sub "${Destination}-backup"
+          - Id: ShadowedSelectSplit
+            Status: Enabled
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Destination}"
+                - Destination: !Select [0, !Split ["-", !Ref Destination]]
+          - Id: ShadowedNestedJoin
+            Status: Enabled
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Destination}"
+                - Destination: !Join ["", [!Ref Destination, "-backup"]]
+          - Id: SelfNamedRef
+            Status: Enabled
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Destination}"
+                - Destination: !Ref Destination
+          - Id: SelfNamedNestedSub
+            Status: Enabled
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Destination}"
+                - Destination: !Sub "${Destination}"
+          - Id: EmptyMap
+            Status: Enabled
+            Destination:
+              Bucket: !Sub ["arn:${AWS::Partition}:s3:::${Destination}", {}]
+"#;
+    let (rego, cel) = engines();
+    let expected_anchors = ["SourceBucket|Properties.ReplicationConfiguration.Rules.0.Destination.Bucket|16:15"];
+    assert_eq!(
+        selected_finding_anchors(&rego, template, &["E9020"]),
+        expected_anchors,
+        "only the string form proves that the placeholder is the template bucket"
+    );
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9020"]), expected_anchors);
 }
 
 #[test]

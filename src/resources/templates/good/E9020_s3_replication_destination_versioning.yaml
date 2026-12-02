@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   Replication destinations that are not provably unversioned: a versioned
-  bucket in the template, a bucket outside the template, and a bucket whose
-  versioning status or whole versioning configuration is only known at
-  deployment, and a destination chosen by a condition.
+  bucket in the template, a bucket outside the template, a bucket whose
+  versioning is only known at deployment, a destination chosen by a condition,
+  and names derived from a template bucket without being that bucket.
 Parameters:
   DestinationVersioning:
     Type: String
@@ -97,3 +97,56 @@ Resources:
               Bucket: !Sub
                 - "arn:${AWS::Partition}:s3:::${Name}"
                 - Name: !If [IsProd, !Ref ConditionalDestination, !Ref VersionedDestination]
+          - Id: ToVersionedJoin
+            Status: Enabled
+            Prefix: versioned-join/
+            Destination:
+              Bucket: !Join [":", [arn, aws, s3, "", "", !Ref VersionedDestination]]
+          - Id: ToDerivedExternalSub
+            Status: Enabled
+            Prefix: derived-external-sub/
+            Destination:
+              Bucket: !Sub "arn:${AWS::Partition}:s3:::${NameSource}-backup"
+          - Id: ToDerivedExternalJoin
+            Status: Enabled
+            Prefix: derived-external-join/
+            Destination:
+              Bucket: !Join ["-", ["arn:aws:s3:::archive", !Ref NameSource]]
+          # The alias maps to a name derived from NameSource, not to the bucket itself.
+          - Id: ToDerivedExternalAlias
+            Status: Enabled
+            Prefix: derived-external-alias/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Name}"
+                - Name: !Sub "${NameSource}-backup"
+          # NameSource is referenced only by an unused map key; the destination is the imported name.
+          - Id: ToExternalWithUnusedKey
+            Status: Enabled
+            Prefix: external-unused-key/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${Name}"
+                - Name: !ImportValue ExternalDestinationName
+                  Unused: !Ref NameSource
+          # The map key shadows the NameSource logical ID and binds it to a derived name.
+          - Id: ToShadowedDerivedSub
+            Status: Enabled
+            Prefix: shadowed-derived-sub/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${NameSource}"
+                - NameSource: !Sub "${NameSource}-backup"
+          - Id: ToShadowedDerivedSelect
+            Status: Enabled
+            Prefix: shadowed-derived-select/
+            Destination:
+              Bucket: !Sub
+                - "arn:${AWS::Partition}:s3:::${NameSource}"
+                - NameSource: !Select [0, !Split ["-", !Ref NameSource]]
+  NameSource:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags:
+        - Key: test
+          Value: derived-external-name

@@ -11357,7 +11357,7 @@
       "resourcesScanned": 5,
       "counts": {
         "fatal": 0,
-        "errors": 7,
+        "errors": 8,
         "warnings": 0,
         "informational": 5,
         "debug": 0
@@ -11503,6 +11503,26 @@
         "startLine": 76,
         "startColumn": 15,
         "endLine": 76,
+        "endColumn": 21,
+        "ruleDescription": "S3 replication destination bucket in the template must have versioning enabled",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9020",
+        "severity": "ERROR",
+        "message": "Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SourceBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.7.Destination.Bucket",
+        "suggestedFix": "Set VersioningConfiguration.Status to Enabled on 'UnversionedDestination'",
+        "category": "Resource",
+        "startLine": 81,
+        "startColumn": 15,
+        "endLine": 81,
         "endColumn": 21,
         "ruleDescription": "S3 replication destination bucket in the template must have versioning enabled",
         "phase": "LINT"

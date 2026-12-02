@@ -1,9 +1,9 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  S3 replicates only into a bucket with versioning enabled. Both destinations
-  in this template fail that: one has no Properties (referenced with both the
-  short and the long Fn::GetAtt form), one has Properties but no
-  VersioningConfiguration, and one has versioning suspended.
+  S3 replicates only into a bucket with versioning enabled. Every destination
+  here fails that: a bucket with no Properties (referenced by short and long
+  Fn::GetAtt, from a disabled rule, and by Fn::Sub as a name and as an ARN),
+  one without VersioningConfiguration, and a suspended one (also via Fn::Join).
 Resources:
   ReplicationRole:
     Type: AWS::IAM::Role
@@ -74,3 +74,8 @@ Resources:
             Prefix: suspended-join/
             Destination:
               Bucket: !Join ["", ["arn:aws:s3:::", !Ref SuspendedDestination]]
+          - Id: ToUnversionedSubArn
+            Status: Enabled
+            Prefix: unversioned-sub-arn/
+            Destination:
+              Bucket: !Sub "${UnversionedDestination.Arn}"

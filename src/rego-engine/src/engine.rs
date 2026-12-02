@@ -1719,6 +1719,55 @@ violation contains v if {
     }
 
     #[test]
+    fn builtin_authored_sub_has_variable_map_reports_each_sub_form() {
+        let engine = RegoEngine::new(EngineConfig {
+            custom_rules: vec![ExternalRuleSource {
+                name: "builtin_test.rego".into(),
+                content: r#"
+package builtin_test
+import rego.v1
+violation contains v if {
+    some path in ["StringForm", "MappedForm", "Reference", "Missing"]
+    has_map := authored_sub_has_variable_map("Source", sprintf("Properties.%s", [path]))
+    v := {"rule_id": "B_SUB_MAP", "severity": "error", "message": sprintf("%s:%v", [path, has_map]), "resource_id": "Source"}
+}
+"#
+                .into(),
+            }],
+            guard_rules: vec![],
+            ..Default::default()
+        })
+        .unwrap();
+        let model = make_model_from_yaml(
+            r#"
+AWSTemplateFormatVersion: "2010-09-09"
+Resources:
+  Dest:
+    Type: AWS::S3::Bucket
+  Source:
+    Type: AWS::S3::Bucket
+    Properties:
+      StringForm: !Sub "arn:${AWS::Partition}:s3:::${Dest}"
+      MappedForm: !Sub
+        - "arn:${AWS::Partition}:s3:::${Dest}"
+        - Dest: !Sub "${Dest}-backup"
+      Reference: !Ref Dest
+"#,
+        );
+
+        let diags = engine.evaluate_rules(&model, &ValidateConfig::default()).unwrap();
+
+        let mut messages: Vec<&str> =
+            diags.iter().filter(|d| d.rule_id == "B_SUB_MAP").map(|d| d.message.as_str()).collect();
+        messages.sort_unstable();
+        assert_eq!(
+            messages,
+            vec!["MappedForm:true", "StringForm:false"],
+            "a Ref and a missing property leave the builtin undefined"
+        );
+    }
+
+    #[test]
     fn builtin_is_from_parameter_true_for_ref_param() {
         let diags = eval_builtin_policy(
             r#"

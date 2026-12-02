@@ -10,8 +10,9 @@ use std::sync::{Arc, LazyLock};
 use template_model::coercion::{coerce_port_to_string, coerce_to_integer, coerce_to_string, scalar_eq};
 use template_model::consts::{
     EDGE_KIND_GET_ATT, EDGE_KIND_REF, EDGE_KIND_SELECT, FIELD_ATTR, FIELD_KIND, FIELD_MAPPINGS, FIELD_OUTGOING_REFS,
-    FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_RESOURCES, FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, FN_REF,
-    KEY_CREATION_POLICY, KEY_PROPERTIES, KEY_UPDATE_POLICY, PARAM_TYPE_STRING, TRANSFORM_SERVERLESS,
+    FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_RESOURCES, FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, FN_JOIN, FN_REF,
+    JOIN_PARTIAL_PREFIX, KEY_CREATION_POLICY, KEY_PROPERTIES, KEY_UPDATE_POLICY, PARAM_TYPE_STRING, SUB_PARTIAL_PREFIX,
+    TRANSFORM_SERVERLESS, UNRESOLVED_REF_PLACEHOLDER_PREFIX,
 };
 use template_model::dynamodb::analyze_dynamodb_table_scenarios;
 use template_model::event_pattern::event_pattern_violations;
@@ -1283,37 +1284,122 @@ fn s3_property_is_literal(m: &SemanticModel, name: &str, path: &str) -> bool {
     !m.is_from_parameter(name, path) && !m.is_from_intrinsic(name, path)
 }
 
-/// Why a bucket in the same template cannot be a replication destination, or
-/// `None` when its versioning is enabled or only known at deployment (its
-/// Properties are built by an intrinsic, or its status is not a literal).
-/// The template resource whose ARN a `Fn::Sub` or `Fn::Join` destination
-/// builds, such as `arn:${AWS::Partition}:s3:::${Bucket}`. The value must
-/// reference exactly one resource and contain no condition or selection, so
-/// the destination does not change at deployment.
-fn s3_replication_destination_in_arn<'a>(m: &'a SemanticModel, name: &str, bucket_path: &str) -> Option<&'a str> {
-    let prefix = format!("{}.", bucket_path);
-    let edges: Vec<_> = m
-        .graph
-        .outgoing(name)
-        .into_iter()
-        .filter(|edge| edge.source_path == bucket_path || edge.source_path.starts_with(&prefix))
-        .collect();
-    let is_dynamic = |path: &str| S3_DYNAMIC_DESTINATION_FUNCTIONS.iter().any(|function| path.contains(function));
-    if edges.iter().any(|edge| edge.condition_context.is_some() || is_dynamic(&edge.source_path)) {
+#[derive(Clone, Copy)]
+enum S3ReplicationDestinationReference {
+    Arn,
+    BucketName,
+}
+
+#[derive(Clone, Copy)]
+enum S3ReplicationDestinationIntrinsic {
+    Sub,
+    Join,
+}
+
+/// The placeholder name when `value` is exactly one `<prefix>name}` placeholder;
+/// an escaped `${!name}` is literal text, not a placeholder.
+fn s3_replication_exact_placeholder<'a>(value: &'a str, prefix: &str) -> Option<&'a str> {
+    let name = value.strip_prefix(prefix)?.strip_suffix('}')?;
+    (!name.is_empty() && !name.starts_with('!') && !name.contains('{') && !name.contains('}')).then_some(name)
+}
+
+/// The bucket-name component of `arn:<partition>:s3:::<bucket name>`, where the
+/// partition is exactly one non-empty, colon-free segment.
+fn s3_arn_bucket_component(rendered: &str) -> Option<&str> {
+    let (partition, bucket_component) = rendered.strip_prefix("arn:")?.split_once(":s3:::")?;
+    (!partition.is_empty() && !partition.contains(':')).then_some(bucket_component)
+}
+
+/// The single resource placeholder a partially rendered `Fn::Sub` or `Fn::Join`
+/// destination keeps: the whole ARN, or the bucket name inside an S3 ARN.
+struct S3ReplicationDestinationPlaceholder<'a> {
+    intrinsic: S3ReplicationDestinationIntrinsic,
+    reference: S3ReplicationDestinationReference,
+    name: &'a str,
+}
+
+fn s3_replication_destination_placeholder(reason: &str) -> Option<S3ReplicationDestinationPlaceholder<'_>> {
+    let (intrinsic, rendered, placeholder_prefix) = if let Some(rendered) = reason.strip_prefix(SUB_PARTIAL_PREFIX) {
+        (S3ReplicationDestinationIntrinsic::Sub, rendered, "${")
+    } else if let Some(rendered) = reason.strip_prefix(JOIN_PARTIAL_PREFIX) {
+        (S3ReplicationDestinationIntrinsic::Join, rendered, UNRESOLVED_REF_PLACEHOLDER_PREFIX)
+    } else {
         return None;
+    };
+
+    if let Some(name) = s3_replication_exact_placeholder(rendered, placeholder_prefix) {
+        return Some(S3ReplicationDestinationPlaceholder {
+            intrinsic,
+            reference: S3ReplicationDestinationReference::Arn,
+            name,
+        });
     }
-    let mut targets: Vec<&str> =
-        edges.iter().filter(|edge| m.resources.contains_key(&edge.target)).map(|edge| edge.target.as_str()).collect();
-    targets.sort_unstable();
-    targets.dedup();
-    match targets.as_slice() {
-        [target] => Some(target),
-        _ => None,
+    let name = s3_replication_exact_placeholder(s3_arn_bucket_component(rendered)?, placeholder_prefix)?;
+    Some(S3ReplicationDestinationPlaceholder {
+        intrinsic,
+        reference: S3ReplicationDestinationReference::BucketName,
+        name,
+    })
+}
+
+/// Whether the resolver rendered `placeholder` for a `kind` edge to `target`: a
+/// Sub writes `${Bucket.Arn}` or `${Bucket}`, a Join writes `{ref:Bucket}` for both.
+fn s3_replication_placeholder_names_edge(
+    placeholder: &S3ReplicationDestinationPlaceholder<'_>,
+    target: &str,
+    kind: &RefKind,
+) -> bool {
+    match (placeholder.reference, kind) {
+        (S3ReplicationDestinationReference::Arn, RefKind::GetAtt { attr }) if attr == "Arn" => {
+            match placeholder.intrinsic {
+                S3ReplicationDestinationIntrinsic::Sub => placeholder.name.strip_suffix(".Arn") == Some(target),
+                S3ReplicationDestinationIntrinsic::Join => placeholder.name == target,
+            }
+        }
+        (S3ReplicationDestinationReference::BucketName, RefKind::Ref) => placeholder.name == target,
+        _ => false,
     }
 }
 
-const S3_DYNAMIC_DESTINATION_FUNCTIONS: [&str; 4] = ["Fn::If", "Fn::Select", "Fn::FindInMap", "Fn::ImportValue"];
+/// The template bucket that is provably the complete destination represented by
+/// an `Fn::Sub` or `Fn::Join` expression.
+fn s3_replication_destination_in_arn<'a>(
+    model: &'a SemanticModel,
+    resource_id: &str,
+    bucket_path: &str,
+    bucket: &serde_json::Value,
+) -> Option<&'a str> {
+    let reason = bucket.get(MARKER_DYNAMIC)?.as_str()?;
+    let placeholder = s3_replication_destination_placeholder(reason)?;
+    // A variable map resolves its values at the Sub's own path and can bind the
+    // placeholder to a value merely derived from the bucket whose name it shadows,
+    // so only the string form proves that an edge here belongs to its placeholder.
+    // shortcut: a map whose key maps to its own bucket is skipped as well; expand
+    // when authored map entries can be compared structurally.
+    let is_string_form_sub = model.authored_sub_has_variable_map(resource_id, bucket_path) == Some(false);
+    if matches!(placeholder.intrinsic, S3ReplicationDestinationIntrinsic::Sub) && !is_string_form_sub {
+        return None;
+    }
+    let join_item_prefix = format!("{}.{}.1.", bucket_path, FN_JOIN);
+    model.graph.outgoing(resource_id).into_iter().find_map(|edge| {
+        if edge.condition_context.is_some() || !model.resources.contains_key(&edge.target) {
+            return None;
+        }
+        let has_direct_source_path = match placeholder.intrinsic {
+            S3ReplicationDestinationIntrinsic::Sub => edge.source_path == bucket_path,
+            S3ReplicationDestinationIntrinsic::Join => edge
+                .source_path
+                .strip_prefix(&join_item_prefix)
+                .is_some_and(|index| !index.is_empty() && index.bytes().all(|byte| byte.is_ascii_digit())),
+        };
+        (has_direct_source_path && s3_replication_placeholder_names_edge(&placeholder, &edge.target, &edge.kind))
+            .then_some(edge.target.as_str())
+    })
+}
 
+/// Why a bucket in the same template cannot be a replication destination, or
+/// `None` when its versioning is enabled or only known at deployment (its
+/// Properties are built by an intrinsic, or its status is not a literal).
 fn s3_bucket_versioning_not_enabled(properties: &serde_json::Value) -> Option<String> {
     let properties = properties.as_object()?;
     if properties.keys().any(|key| key.starts_with("Fn::")) {
@@ -1697,8 +1783,10 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 continue;
             }
             let bucket_path = format!("Properties.ReplicationConfiguration.Rules.{}.Destination.Bucket", rule_idx);
-            let Some(destination) =
-                m.follow_ref(name, &bucket_path).or_else(|| s3_replication_destination_in_arn(m, name, &bucket_path))
+            let bucket = rule.get("Destination").and_then(|destination| destination.get("Bucket"));
+            let Some(destination) = m
+                .follow_ref(name, &bucket_path)
+                .or_else(|| bucket.and_then(|bucket| s3_replication_destination_in_arn(m, name, &bucket_path, bucket)))
             else {
                 continue;
             };
