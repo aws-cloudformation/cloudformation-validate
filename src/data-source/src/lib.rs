@@ -18,6 +18,8 @@ pub mod codegen_cel;
 pub mod codegen_schema_validator;
 pub mod compiled_schema;
 #[cfg(feature = "maintenance")]
+pub mod extension_ownership;
+#[cfg(feature = "maintenance")]
 pub mod extensions;
 #[cfg(feature = "maintenance")]
 pub mod process;
@@ -122,6 +124,16 @@ pub(crate) fn write_source_versions(path: &Path, versions: source_versions::Sour
 
 #[cfg(feature = "maintenance")]
 pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Result<()> {
+    let handwritten_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("handwritten");
+    sync_upstream_with_handwritten(upstream_dir, &handwritten_dir, rule_source_root)
+}
+
+#[cfg(feature = "maintenance")]
+pub fn sync_upstream_with_handwritten(
+    upstream_dir: &Path,
+    handwritten_dir: &Path,
+    rule_source_root: &str,
+) -> anyhow::Result<()> {
     info!("=== Sync phase ===");
 
     let generated_root = upstream_dir
@@ -140,8 +152,9 @@ pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Res
     regions::sync_regions(&schema::providers_dir(upstream_dir), &generated_data)?.fail_on_errors("Regions")?;
 
     info!("Step 3: Syncing extensions from {}", rule_source_dir.display());
-    extensions::sync_extensions(&rule_source_dir, &upstream_dir.join("extensions"), &generated_data)?
-        .fail_on_errors("Extensions")?;
+    let (extension_stats, synced_fragments) =
+        extensions::sync_extensions(&rule_source_dir, &upstream_dir.join("extensions"), &generated_data)?;
+    extension_stats.fail_on_errors("Extensions")?;
 
     info!("Step 4: Syncing additional specs from {}", rule_source_dir.display());
     additional_specs::sync_additional_specs(&rule_source_dir, &generated_data, upstream_dir)?
@@ -151,6 +164,10 @@ pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Res
     let (table_stats, cfn_lint_version) =
         cfnlint_tables::sync_cfnlint_tables(&rule_source_dir, &generated_data, upstream_dir)?;
     table_stats.fail_on_errors("CfnLintTables")?;
+
+    info!("Step 6: Checking extension fragment ownership against the reviewed decisions");
+    extension_ownership::sync_extension_ownership(upstream_dir, handwritten_dir, &generated_data, &synced_fragments)?
+        .fail_on_errors("ExtensionOwnership")?;
 
     verify_files_exist_and_populated(REQUIRED_SYNC_FILES, &generated_data, "Sync")?;
     verify_files_exist_and_populated(REQUIRED_UPSTREAM_FILES, upstream_dir, "Sync")?;
@@ -220,13 +237,16 @@ const REQUIRED_SYNC_FILES: &[&str] = &[
     "retention_period_requirements",
     "codepipeline_action_artifact_counts",
     "cfnlint_rule_tables",
+    // Extension fragment ownership resolved against the reviewed decisions
+    extension_ownership::EXTENSION_OWNERSHIP_NAME,
 ];
 
-/// Raw intermediates produced by sync_upstream into the upstream directory. They
-/// are consumed only by generate_all and are never embedded, so they are not
-/// committed with the generated data.
+/// Raw intermediates produced by sync_upstream into the upstream directory.
+/// They are consumed only by the sync and generate phases and are never
+/// embedded, so they are not committed with the generated data.
 #[cfg(feature = "maintenance")]
-const REQUIRED_UPSTREAM_FILES: &[&str] = &[cfnlint_tables::GETATT_ADDITIONS_NAME];
+const REQUIRED_UPSTREAM_FILES: &[&str] =
+    &[cfnlint_tables::GETATT_ADDITIONS_NAME, cfnlint_tables::EXTENSION_OWNERS_NAME];
 
 /// Data files produced by generate_all schema processing.
 #[cfg(feature = "maintenance")]
@@ -243,6 +263,7 @@ const REQUIRED_CEL_RULE_FILES: &[&str] = &["generated_rules"];
 #[cfg(feature = "maintenance")]
 const REQUIRED_HANDWRITTEN_FILES: &[&str] = &[
     "deprecated_resource_types",
+    extension_ownership::OWNERSHIP_DECISIONS_NAME,
     "getatt_return_type_overrides",
     "schema_dependent_excluded_overrides",
     "secretsmanager_arn_fields",
@@ -253,6 +274,9 @@ const REQUIRED_HANDWRITTEN_FILES: &[&str] = &[
 fn verify_sync_outputs(upstream_dir: &Path, data_dir: &Path) -> anyhow::Result<()> {
     source_versions::SourceVersions::read(&data_dir.join(source_versions::SOURCE_VERSIONS_FILE))
         .map_err(anyhow::Error::msg)?;
+    extension_ownership::ExtensionOwnershipPlan::read(
+        &data_dir.join(format!("{}.json", extension_ownership::EXTENSION_OWNERSHIP_NAME)),
+    )?;
     verify_files_exist_and_populated(REQUIRED_SYNC_FILES, data_dir, "Sync")?;
     verify_files_exist_and_populated(REQUIRED_UPSTREAM_FILES, upstream_dir, "Sync")
 }

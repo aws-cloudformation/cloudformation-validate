@@ -127,12 +127,26 @@ impl ResourcePropertyPath {
     /// - First segment after the type must be `Properties`
     /// - No literal segment may be empty
     pub fn parse(raw: &str) -> Result<Self, String> {
+        Self::parse_with_shape(raw, "Resources/<type>/Properties/<segment>")
+    }
+
+    /// Parses like [`Self::parse`], but also accepts `Resources/<type>/Properties`,
+    /// which names the resource's `Properties` object itself: the location a
+    /// constraint on the resource as a whole applies to.
+    #[allow(dead_code)] // Used by the maintenance pipeline; unused in build.rs compilation context.
+    pub fn parse_including_properties_root(raw: &str) -> Result<Self, String> {
+        Self::parse_with_shape(raw, "Resources/<type>/Properties")
+    }
+
+    /// `shortest_shape` is the shortest path accepted, spelled out for the
+    /// error message; its segment count is the minimum the path must have.
+    fn parse_with_shape(raw: &str, shortest_shape: &str) -> Result<Self, String> {
         let parts: Vec<&str> = raw.split('/').collect();
         if parts.is_empty() || parts[0] != "Resources" {
             return Err(format!("path must start with 'Resources/': {raw}"));
         }
-        if parts.len() < 4 {
-            return Err(format!("path too short, expected at least Resources/<type>/Properties/<segment>: {raw}"));
+        if parts.len() < shortest_shape.split('/').count() {
+            return Err(format!("path too short, expected at least {shortest_shape}: {raw}"));
         }
         let resource_type = parts[1].to_string();
         if resource_type.is_empty() {
@@ -513,6 +527,35 @@ mod tests {
     fn rejects_path_too_short() {
         let err = ResourcePropertyPath::parse("Resources/AWS::S3::Bucket/Properties").unwrap_err();
         assert!(err.contains("too short"));
+    }
+
+    #[test]
+    fn properties_root_parses_only_with_the_root_accepting_parser() {
+        let root = ResourcePropertyPath::parse_including_properties_root("Resources/AWS::SQS::Queue/Properties")
+            .expect("the Properties object is a valid scope");
+
+        assert_eq!(root.resource_type, "AWS::SQS::Queue");
+        assert_eq!(root.segments, vec![PathSegment::Literal("Properties".into())]);
+        let error = ResourcePropertyPath::parse("Resources/AWS::SQS::Queue/Properties").unwrap_err();
+        assert!(error.contains("expected at least Resources/<type>/Properties/<segment>"), "{error}");
+    }
+
+    #[test]
+    fn root_accepting_parser_keeps_every_other_rule() {
+        let nested_path = "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs";
+        assert_eq!(
+            ResourcePropertyPath::parse_including_properties_root(nested_path),
+            ResourcePropertyPath::parse(nested_path)
+        );
+
+        let too_short = ResourcePropertyPath::parse_including_properties_root("Resources/AWS::S3::Bucket").unwrap_err();
+        assert!(too_short.contains("expected at least Resources/<type>/Properties:"), "{too_short}");
+        let not_properties =
+            ResourcePropertyPath::parse_including_properties_root("Resources/AWS::S3::Bucket/Metadata").unwrap_err();
+        assert!(not_properties.contains("must be 'Properties'"), "{not_properties}");
+        let custom_type =
+            ResourcePropertyPath::parse_including_properties_root("Resources/Custom::Thing/Properties").unwrap_err();
+        assert!(custom_type.contains("must start with 'AWS::'"), "{custom_type}");
     }
 
     #[test]

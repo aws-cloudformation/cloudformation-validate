@@ -1,8 +1,28 @@
 use crate::{SyncStats, rule_source_dir_to_name};
 use log::{debug, error, info};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
+
+/// How the extension sync carries a fragment into the generated data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtensionFragmentKind {
+    /// Extracted into its own data document for engine rules to read.
+    DataDocument,
+    /// Merged into its directory's extension file and compiled as a schema.
+    SchemaFragment,
+}
+
+/// A fragment as the extension sync read it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SyncedExtensionFragment {
+    pub kind: ExtensionFragmentKind,
+    pub content: serde_json::Value,
+}
+
+/// Every fragment the extension sync read, keyed by its `<directory>/<file>.json`
+/// path below the rule-source extensions directory.
+pub type SyncedExtensionFragments = BTreeMap<String, SyncedExtensionFragment>;
 
 /// Extension files that must be extracted as data documents for engine rules
 /// (CEL/Rego) to query at runtime. These contain per-region enum data or
@@ -24,7 +44,7 @@ const DATA_DOC_STEMS: &[&str] = &[
     "db_instance_class",
 ];
 
-fn is_data_document(file_stem: &str) -> bool {
+pub(crate) fn is_data_document(file_stem: &str) -> bool {
     DATA_DOC_STEMS.iter().any(|s| file_stem.ends_with(s))
 }
 
@@ -32,8 +52,9 @@ pub fn sync_extensions(
     rule_source_dir: &Path,
     ext_output_dir: &Path,
     data_output_dir: &Path,
-) -> anyhow::Result<SyncStats> {
+) -> anyhow::Result<(SyncStats, SyncedExtensionFragments)> {
     let mut stats = SyncStats::default();
+    let mut synced_fragments = SyncedExtensionFragments::new();
     let ext_src = rule_source_dir.join("src/cfnlint/data/schemas/extensions");
 
     if !ext_src.exists() {
@@ -85,11 +106,23 @@ pub fn sync_extensions(
 
         for file_entry in json_files {
             let path = file_entry.path();
-            let file_stem = path.file_stem().unwrap().to_string_lossy().to_string();
+            let file_name = file_entry.file_name().to_string_lossy().to_string();
+            let Some(file_stem) = path.file_stem().map(|stem| stem.to_string_lossy().to_string()) else {
+                stats.errors.push(format!("{}:{}: extension file has no name stem", dir_name, file_name));
+                continue;
+            };
+            let fragment = match read_fragment(&path) {
+                Ok(fragment) => fragment,
+                Err(e) => {
+                    error!("Failed to load extension {}/{}: {}", dir_name, file_stem, e);
+                    stats.errors.push(format!("{}:{}: {}", dir_name, file_stem, e));
+                    continue;
+                }
+            };
 
-            if is_data_document(&file_stem) {
+            let kind = if is_data_document(&file_stem) {
                 debug!("Extracting enum extension {}/{} as data document", dir_name, file_stem);
-                match extract_and_write_data_doc(&path, &out_name, &file_stem, data_output_dir) {
+                match write_data_doc(&fragment, &out_name, &file_stem, data_output_dir) {
                     Ok(()) => {
                         stats.files_written += 1;
                         data_doc_count += 1;
@@ -99,23 +132,13 @@ pub fn sync_extensions(
                         stats.errors.push(format!("{}:{}: {}", dir_name, file_stem, e));
                     }
                 }
+                ExtensionFragmentKind::DataDocument
             } else {
-                match fs::read_to_string(&path) {
-                    Ok(content) => match serde_json::from_str::<serde_json::Value>(&content) {
-                        Ok(fragment) => {
-                            codegen_fragments.entry(out_name.clone()).or_default().push(fragment);
-                        }
-                        Err(e) => {
-                            error!("Failed to parse extension {}/{}: {}", dir_name, file_stem, e);
-                            stats.errors.push(format!("{}:{}: parse error: {}", dir_name, file_stem, e));
-                        }
-                    },
-                    Err(e) => {
-                        error!("Failed to read extension {}/{}: {}", dir_name, file_stem, e);
-                        stats.errors.push(format!("{}:{}: read error: {}", dir_name, file_stem, e));
-                    }
-                }
-            }
+                codegen_fragments.entry(out_name.clone()).or_default().push(fragment.clone());
+                ExtensionFragmentKind::SchemaFragment
+            };
+            synced_fragments
+                .insert(format!("{dir_name}/{file_name}"), SyncedExtensionFragment { kind, content: fragment });
         }
     }
 
@@ -138,18 +161,21 @@ pub fn sync_extensions(
     }
 
     info!("Extensions complete: {} codegen, {} data documents", stats.files_written - data_doc_count, data_doc_count);
-    Ok(stats)
+    Ok((stats, synced_fragments))
 }
 
-fn extract_and_write_data_doc(
-    path: &Path,
+fn read_fragment(path: &Path) -> anyhow::Result<serde_json::Value> {
+    let content = fs::read_to_string(path).map_err(|e| anyhow::anyhow!("read error: {e}"))?;
+    serde_json::from_str(&content).map_err(|e| anyhow::anyhow!("parse error: {e}"))
+}
+
+fn write_data_doc(
+    fragment: &serde_json::Value,
     out_name: &str,
     file_stem: &str,
     data_output_dir: &Path,
 ) -> anyhow::Result<()> {
-    let content = fs::read_to_string(path)?;
-    let val: serde_json::Value = serde_json::from_str(&content)?;
-    let data = extract_enum_data(&val)?;
+    let data = extract_enum_data(fragment)?;
 
     let data_key = format!("{}_{}", out_name.replace('-', "_"), file_stem);
     let data_file = data_output_dir.join(format!("{}.json", data_key));
@@ -251,5 +277,77 @@ fn collect_enum_values(val: &serde_json::Value, out: &mut Vec<String>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use std::path::PathBuf;
+
+    const EXTENSIONS_BELOW_ROOT: &str = "src/cfnlint/data/schemas/extensions";
+
+    fn scratch_rule_source(name: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!("data_source_extensions_{}_{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let queue_directory = root.join("rule-source").join(EXTENSIONS_BELOW_ROOT).join("aws_test_queue");
+        fs::create_dir_all(&queue_directory).expect("scratch extensions directory");
+        (root, queue_directory)
+    }
+
+    #[test]
+    fn sync_records_every_fragment_by_source_with_its_kind_and_content() {
+        let (root, queue_directory) = scratch_rule_source("kinds");
+        let queue_dlq =
+            json!({ "if": { "required": ["RedrivePolicy"] }, "then": { "required": ["VisibilityTimeout"] } });
+        let instance_types = json!({
+            "allOf": [{
+                "if": { "cfn-lint": { "region": ["us-east-1"] } },
+                "then": { "properties": { "InstanceType": { "enum": ["t3.micro"] } } }
+            }]
+        });
+        fs::write(queue_directory.join("queue_dlq.json"), queue_dlq.to_string()).expect("fragment");
+        fs::write(queue_directory.join("instancetype_enum.json"), instance_types.to_string()).expect("fragment");
+        fs::write(queue_directory.join("README.md"), "not a fragment").expect("non-fragment file");
+
+        let (stats, synced) = sync_extensions(&root.join("rule-source"), &root.join("extensions"), &root.join("data"))
+            .expect("sync runs");
+
+        assert!(stats.errors.is_empty(), "unexpected errors: {:?}", stats.errors);
+        assert_eq!(
+            synced,
+            SyncedExtensionFragments::from([
+                (
+                    "aws_test_queue/instancetype_enum.json".to_string(),
+                    SyncedExtensionFragment { kind: ExtensionFragmentKind::DataDocument, content: instance_types },
+                ),
+                (
+                    "aws_test_queue/queue_dlq.json".to_string(),
+                    SyncedExtensionFragment { kind: ExtensionFragmentKind::SchemaFragment, content: queue_dlq.clone() },
+                ),
+            ])
+        );
+        let merged = fs::read_to_string(root.join("extensions/aws-test-queue.ext.json")).expect("merged extensions");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&merged).expect("JSON"), json!([queue_dlq]));
+        let data_document =
+            fs::read_to_string(root.join("data/aws_test_queue_instancetype_enum.json")).expect("data document");
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&data_document).expect("JSON"),
+            json!({ "aws_test_queue_instancetype_enum": { "us-east-1": ["t3.micro"] } })
+        );
+    }
+
+    #[test]
+    fn sync_reports_an_unparsable_fragment_and_does_not_record_it() {
+        let (root, queue_directory) = scratch_rule_source("unparsable");
+        fs::write(queue_directory.join("broken.json"), "{ not json").expect("fragment");
+
+        let (stats, synced) = sync_extensions(&root.join("rule-source"), &root.join("extensions"), &root.join("data"))
+            .expect("sync runs");
+
+        assert_eq!(stats.errors.len(), 1, "{:?}", stats.errors);
+        assert!(stats.errors[0].starts_with("aws_test_queue:broken: parse error"), "{}", stats.errors[0]);
+        assert!(synced.is_empty(), "an unreadable fragment must not reach the ownership gate");
     }
 }
