@@ -1,0 +1,1261 @@
+{
+  "extension_ownership": {
+    "aws_amazonmq_broker/instancetype_enum.json": {
+      "sha256": "309f8d4fba9d106c7be8cde1e70419dbc2eaf2758d683167e58a4660bf3cf7e4",
+      "owners": [
+        {
+          "rule_id": "E3670",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::AmazonMQ::Broker/Properties/HostInstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_apigateway_authorizer/ttl.json": {
+      "sha256": "18563a0d9f4c32e600f5de4b026ccbc608034e3b93e0778e489da14ad5dde1ac",
+      "owners": [
+        {
+          "rule_id": "E3718",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::ApiGateway::Authorizer/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_apigateway_method/method_authorizer_rest_api.json": {
+      "sha256": "c6eee7503a1aecd8b45545f294f66b47982d1d744282df682f8f9447a09d4621",
+      "owners": [
+        {
+          "rule_id": "E3699",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ApiGateway::Method/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_apigateway_method/method_authorizer_type.json": {
+      "sha256": "985010a548fa57e8873984e7af82dd8ef44d656097d5be769f12fa2b4f68febd",
+      "owners": [
+        {
+          "rule_id": "E3708",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ApiGateway::Method/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_apigateway_restapi/openapi_properties.json": {
+      "sha256": "a628fa5306d55d6837e438127af830f7aad15b5f0260b5ef70ea5f0b180f22c8",
+      "owners": [
+        {
+          "rule_id": "E3660",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ApiGateway::RestApi/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_apigateway_stage/method_settings_resource_path.json": {
+      "sha256": "1019c45ccf3172056eefea93ee5e7fbd37151e7c67d7f9dceee765a6f642a82f",
+      "owners": [
+        {
+          "rule_id": "E3723",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ApiGateway::Stage/Properties/MethodSettings/*"
+          ]
+        }
+      ]
+    },
+    "aws_apigateway_stage/stage_deployment_rest_api.json": {
+      "sha256": "79fe5438bee924ffa8068c5159ed943c33083d3af2aa399685e56f41e13177ea",
+      "owners": [
+        {
+          "rule_id": "E3698",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ApiGateway::Stage/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_appstream_fleet/instancetype_enum.json": {
+      "sha256": "19677181d62bc86b9187dbc6b5ada04665deb2b1d855e3e9fb725aab5e681c37",
+      "owners": [
+        {
+          "rule_id": "E3621",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::AppStream::Fleet/Properties/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_autoscaling_autoscalinggroup/min_max_size.json": {
+      "sha256": "e31e6938e627d2cc6831e4fd787ea4642a76b5a1bcc3dc6c7b8d387eed45fc2e",
+      "owners": [
+        {
+          "rule_id": "E3706",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::AutoScaling::AutoScalingGroup/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_autoscaling_launchconfiguration/blockdevicemappings.json": {
+      "sha256": "09a6da84f89c222aa64ea4b1af7c7cf0bc3f53a5fd976e6436e3ddc05b6b4427",
+      "owners": [
+        {
+          "rule_id": "E3671",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*/Ebs"
+          ]
+        }
+      ]
+    },
+    "aws_autoscaling_scalingpolicy/policy_target_tracking_asg.json": {
+      "sha256": "5aa44c5b4571d11ed800d91e0435c51d53c3f3e44f37c50844533507b627c12e",
+      "owners": [
+        {
+          "rule_id": "E3712",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::AutoScaling::ScalingPolicy/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_cloudfront_distribution/forward_enum.json": {
+      "sha256": "4ec68fff59ae3a6d51d9bcf03fd6b59f4d64cc33c7fd7425b90528dbc105da7a",
+      "owners": [
+        {
+          "rule_id": "E3722",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::CloudFront::Distribution/Properties/DistributionConfig/CacheBehaviors/*",
+            "Resources/AWS::CloudFront::Distribution/Properties/DistributionConfig/DefaultCacheBehavior"
+          ]
+        }
+      ]
+    },
+    "aws_cloudwatch_alarm/period.json": {
+      "sha256": "cc4b3706a92c6c9b14787966aa1f38b048cffbdcf0faa63f4fe1b4236b9123f7",
+      "owners": [
+        {
+          "rule_id": "E3615",
+          "disposition": "not_enforced",
+          "reason": "The fragment conditions on the Period number itself, which the conditional matcher cannot evaluate, and no hand-written rule reports E3615.",
+          "targets": [
+            "Resources/AWS::CloudWatch::Alarm/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_codebuild_project/s3_locations.json": {
+      "sha256": "b5cdb2c0714309eaf9d7c6910f6aec45aa3ffce18549fa58d0a9e69491c7c1aa",
+      "owners": [
+        {
+          "rule_id": "E3636",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::CodeBuild::Project/Properties/Artifacts",
+            "Resources/AWS::CodeBuild::Project/Properties/Source"
+          ]
+        }
+      ]
+    },
+    "aws_dax_cluster/nodetype_enum.json": {
+      "sha256": "e359f9af774335582bbaddb8496506a31a5f652437768898ba4bf691babd2c4e",
+      "owners": [
+        {
+          "rule_id": "E3672",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::DAX::Cluster/Properties/NodeType"
+          ]
+        }
+      ]
+    },
+    "aws_docdb_dbinstance/dbinstanceclass_enum.json": {
+      "sha256": "eb41776ae52abd429a2f9ef0c3b9f250dd5747c3341932cb27474c6590ee9dd3",
+      "owners": [
+        {
+          "rule_id": "E3620",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::DocDB::DBInstance/Properties/DBInstanceClass"
+          ]
+        }
+      ]
+    },
+    "aws_dynamodb_table/billingmode_exclusive.json": {
+      "sha256": "e51a3cc31580cc804cebbe9537ee6bdfef1464d0bd64dedb92fa080338fba57c",
+      "owners": [
+        {
+          "rule_id": "E3638",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::DynamoDB::Table/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_dynamodb_table/billingmode_provisioned_dependent.json": {
+      "sha256": "b6ef08f7d534ca41d7de8c9beff671783d5a48dd76dc10b2eb2bf6b7261cadb1",
+      "owners": [
+        {
+          "rule_id": "E3639",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::DynamoDB::Table/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_instance/blockdevicemappings.json": {
+      "sha256": "c3dfe13dd84a036673fc05a87b0ed0353e858b4cd5c7a1e45a7b4591e8ec141d",
+      "owners": [
+        {
+          "rule_id": "E3671",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs"
+          ]
+        },
+        {
+          "rule_id": "W3672",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::EC2::LaunchTemplate/Properties/LaunchTemplateData/BlockDeviceMappings/*/Ebs",
+            "Resources/AWS::EC2::SpotFleet/Properties/SpotFleetRequestConfigData/LaunchSpecifications/*/BlockDeviceMappings/*/Ebs"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_instance/blockdevicemappings_gp3_iops.json": {
+      "sha256": "e37dea3d099cae10fd1c2641122d60e92b79de34e82d2116414b7bec556cdc3e",
+      "owners": [
+        {
+          "rule_id": "W3673",
+          "disposition": "not_enforced",
+          "reason": "The fragment flags gp3 Iops through a not that states numeric bounds, which compiles only into excluded values, and no hand-written rule reports W3673.",
+          "targets": [
+            "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_instance/instancetype_enum.json": {
+      "sha256": "71e72cb1eabd529446fa4dc0f845a2108ee5f83723843e23eab9a2f8e9db319b",
+      "owners": [
+        {
+          "rule_id": "E3628",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::EC2::CapacityReservationFleet/Properties/InstanceTypeSpecifications/*/InstanceType",
+            "Resources/AWS::EC2::EC2Fleet/Properties/LaunchTemplateConfigs/*/Overrides/*/InstanceType",
+            "Resources/AWS::EC2::Instance/Properties/InstanceType",
+            "Resources/AWS::EC2::LaunchTemplate/Properties/LaunchTemplateData/InstanceType",
+            "Resources/AWS::GameLift::GameServerGroup/Properties/InstanceDefinitions/*/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_instance/privateipaddress.json": {
+      "sha256": "83d3e4f95a554b7cd960b46ea21af18f5163dd7172d77e59a369e4eec5f67f56",
+      "owners": [
+        {
+          "rule_id": "E3674",
+          "disposition": "not_enforced",
+          "reason": "The fragment excludes PrivateIpAddress inside network interfaces with a false property schema, which the compiled schema model cannot represent, and no hand-written rule reports E3674.",
+          "targets": [
+            "Resources/AWS::EC2::Instance/Properties",
+            "Resources/AWS::EC2::NetworkInterface/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_instance/virtualname_ephemeral.json": {
+      "sha256": "8a85d0dab291c45c71a4e639d0964917ee17bb384714beef3b3b7e235efdd04b",
+      "owners": [
+        {
+          "rule_id": "E3715",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*",
+            "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*",
+            "Resources/AWS::EC2::LaunchTemplate/Properties/LaunchTemplateData/BlockDeviceMappings/*",
+            "Resources/AWS::EC2::SpotFleet/Properties/SpotFleetRequestConfigData/LaunchSpecifications/*/BlockDeviceMappings/*",
+            "Resources/AWS::OpsWorks::Instance/Properties/BlockDeviceMappings/*"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_launchtemplate/launch_template_sg_subnet_vpc.json": {
+      "sha256": "dfc3853c32fc8cfc3bf07e48be98c4e4daf3bcc4db1a3b4796641c137431b1d9",
+      "owners": [
+        {
+          "rule_id": "E3714",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::EC2::LaunchTemplate/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_securitygroup/all_to_and_from_ports.json": {
+      "sha256": "dd988c4bfbf139de3fe0a9cec2084638cbf9b669aebd1487d014a363973a0277",
+      "owners": [
+        {
+          "rule_id": "E3688",
+          "disposition": "not_enforced",
+          "reason": "The fragment's condition combines IpProtocol alternatives with anyOf, which the conditional matcher does not evaluate, and no hand-written rule reports E3688.",
+          "targets": [
+            "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
+            "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupIngress/*",
+            "Resources/AWS::EC2::SecurityGroupEgress/Properties",
+            "Resources/AWS::EC2::SecurityGroupIngress/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_securitygroup/protocols_and_port_ranges_exclude.json": {
+      "sha256": "2ce6c6ada5cee6b486b90434e74f775d06ee7f0300ea03017e37aba32213651f",
+      "owners": [
+        {
+          "rule_id": "W3687",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
+            "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupIngress/*",
+            "Resources/AWS::EC2::SecurityGroupEgress/Properties",
+            "Resources/AWS::EC2::SecurityGroupIngress/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_securitygroup/protocols_and_port_ranges_include.json": {
+      "sha256": "724d6d23fdd3f515d81aca103871a6a821c2ee1b669c8b3ca70c90439cc92d33",
+      "owners": [
+        {
+          "rule_id": "E3687",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
+            "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupIngress/*",
+            "Resources/AWS::EC2::SecurityGroupEgress/Properties",
+            "Resources/AWS::EC2::SecurityGroupIngress/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ec2_vpngateway/type_enum.json": {
+      "sha256": "e293665a27b2be42c03939e1bcfaec03774082d4ff08560d615b303c74b35794",
+      "owners": [
+        {
+          "rule_id": "W3703",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::EC2::VPNGateway/Properties/Type"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_service/fargate.json": {
+      "sha256": "3530377c381864062ee05572879948c8b95dce54eb0b8381f69c4aacd90428d1",
+      "owners": [
+        {
+          "rule_id": "E3044",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::Service/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_service/service_fargate.json": {
+      "sha256": "b0417e8149af8feeb763c357f86764e98550c0522c40c5508e813d984a332d77",
+      "owners": [
+        {
+          "rule_id": "E3054",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::Service/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_service/service_fargate_log_driver.json": {
+      "sha256": "b06d9d2ff787a78a316baa4337c7ac0cdbc2cc1e8941d2ac399618798515d97d",
+      "owners": [
+        {
+          "rule_id": "E3713",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::Service/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_service/service_network_configuration.json": {
+      "sha256": "82733176548847d383abfe5099326b9b0bcea0e3da781099127b80a49e2c13d1",
+      "owners": [
+        {
+          "rule_id": "E3052",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::Service/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_taskdefinition/containerdefinitions_essential.json": {
+      "sha256": "73c04252d6be2329c04bc90f2f7f4d86e0e1b02b7059d3e9d210ebc697d54a66",
+      "owners": [
+        {
+          "rule_id": "E3042",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::TaskDefinition/Properties/ContainerDefinitions"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_taskdefinition/fargate_cpu_memory.json": {
+      "sha256": "4a18d4827b2436c2b9f83b9eced80a4b33da596dc7224748833a4b7b7c8f2cdb",
+      "owners": [
+        {
+          "rule_id": "E3047",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::TaskDefinition/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_taskdefinition/fargate_properties.json": {
+      "sha256": "78c4c56bf7d0557c5fe2f8841498f455fb762b3d793fb8d025903ebdb1922357",
+      "owners": [
+        {
+          "rule_id": "E3048",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ECS::TaskDefinition/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_ecs_taskdefinition/logging_configuration.json": {
+      "sha256": "eac00bdc2312cd62aa3e7a432be95d67ee4e86b0245b6b9eb3df3732598ec2fa",
+      "owners": [
+        {
+          "rule_id": "E3046",
+          "disposition": "not_enforced",
+          "reason": "The fragment validates log driver option names with propertyNames, which the compiled schema model cannot represent, and no hand-written rule reports E3046.",
+          "targets": [
+            "Resources/AWS::ECS::TaskDefinition/Properties/ContainerDefinitions/*/LogConfiguration"
+          ]
+        }
+      ]
+    },
+    "aws_elasticache_cachecluster/cachenodetype_enum.json": {
+      "sha256": "d0ac042628298f92b7674b2049b6dd22210ca83c65a2ab46b011a7c7eb7e7321",
+      "owners": [
+        {
+          "rule_id": "E3647",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::ElastiCache::CacheCluster/Properties/CacheNodeType"
+          ]
+        }
+      ]
+    },
+    "aws_elasticache_cachecluster/engine_version.json": {
+      "sha256": "af5161f4ea2d5d4c806fd3c5e1fd25294d697a39aab5e02f5f2240d355c285f9",
+      "owners": [
+        {
+          "rule_id": "E3695",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::ElastiCache::CacheCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticache_replicationgroup/transitencryptionenabled_valkey.json": {
+      "sha256": "bc2e51457a1f97342856a0abd0826ddc22d20f3736b0a2ca567ea77c85dab408",
+      "owners": [
+        {
+          "rule_id": "E3704",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ElastiCache::ReplicationGroup/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancing_loadbalancer/certificate.json": {
+      "sha256": "1a851c1f0ab63eb9ae641cc69f5697e62234f8aead60605f11c4f974bed2f7f5",
+      "owners": [
+        {
+          "rule_id": "E3679",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancing::LoadBalancer/Properties/Listeners/*"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancingv2_listener/certificate.json": {
+      "sha256": "11a6276ae159c8355457d0506450143fe9c80b2c4dc8712560c1ac78629f680f",
+      "owners": [
+        {
+          "rule_id": "E3676",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancingV2::Listener/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancingv2_listenerrule/listener_rule_target_group_protocol.json": {
+      "sha256": "7c555e2dfefc5177ff26929c73fe9e49f252bd1b7db7de03d40d13d92882b869",
+      "owners": [
+        {
+          "rule_id": "E3711",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancingV2::ListenerRule/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancingv2_loadbalancer/application_subnets.json": {
+      "sha256": "04d5c403e713521feba1b583fefa4be765cb0222f9cd100632d895d777e26cfd",
+      "owners": [
+        {
+          "rule_id": "E3680",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancingV2::LoadBalancer/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancingv2_targetgroup/healthcheckprotocol_restrictions.json": {
+      "sha256": "e673cdc5ed569631f3ad28b01dbddaefce877216592cf42fd074fe1d2f57a579",
+      "owners": [
+        {
+          "rule_id": "E3684",
+          "disposition": "not_enforced",
+          "reason": "The fragment conditions on the size of the Matcher object and excludes ProtocolVersion with a false property schema, neither of which the compiled schema model can represent, and no hand-written rule reports E3684.",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancingv2_targetgroup/protocol_restrictions.json": {
+      "sha256": "af987ecaf6c283bc6bfe43f3e7eace38296b806042eb3dea7d3e5a054eaeeae5",
+      "owners": [
+        {
+          "rule_id": "E3683",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticloadbalancingv2_targetgroup/targettype_restrictions.json": {
+      "sha256": "f657842ece097b2ac714592e14702524f8920b2d1e3ffc028deb576392451f22",
+      "owners": [
+        {
+          "rule_id": "E3681",
+          "disposition": "not_enforced",
+          "reason": "The fragment excludes properties of Lambda target groups with false property schemas, which the compiled schema model cannot represent, and no hand-written rule reports E3681.",
+          "targets": [
+            "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_elasticsearch_domain/elasticsearchclusterconfig_instancetype_enum.json": {
+      "sha256": "81a5974b2c8c1a0fa2c0dbbb2d600864e4ab61ed198f8066a12e70899a71f488",
+      "owners": [
+        {
+          "rule_id": "E3652",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::Elasticsearch::Domain/Properties/ElasticsearchClusterConfig/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_emr_cluster/instancetypeconfig_instancetype_enum.json": {
+      "sha256": "9938221252596abb06304efe523c10acdc86e79b6a23e23aa823e9de5542f856",
+      "owners": [
+        {
+          "rule_id": "E3675",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::EMR::Cluster/Properties/Instances/CoreInstanceFleet/InstanceTypeConfigs/*/InstanceType",
+            "Resources/AWS::EMR::Cluster/Properties/Instances/CoreInstanceGroup/InstanceType",
+            "Resources/AWS::EMR::Cluster/Properties/Instances/MasterInstanceFleet/InstanceTypeConfigs/*/InstanceType",
+            "Resources/AWS::EMR::Cluster/Properties/Instances/MasterInstanceGroup/InstanceType",
+            "Resources/AWS::EMR::Cluster/Properties/Instances/TaskInstanceFleets/*/InstanceTypeConfigs/*/InstanceType",
+            "Resources/AWS::EMR::Cluster/Properties/Instances/TaskInstanceGroups/*/InstanceType",
+            "Resources/AWS::EMR::InstanceFleetConfig/Properties/InstanceTypeConfigs/*/InstanceType",
+            "Resources/AWS::EMR::InstanceGroupConfig/Properties/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_fsx_filesystem/storage_capacity.json": {
+      "sha256": "ff0c7eaed0d1b344acbd5e35d5e0e1ec9f97bcdf2457b9a9daa41ca26b8502b3",
+      "owners": [
+        {
+          "rule_id": "E3725",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::FSx::FileSystem/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_gamelift_fleet/ec2instancetype_enum.json": {
+      "sha256": "be15e368317086c3e6e9bf73b289e6af988f00b64c2476c0d97ca38275f68f95",
+      "owners": [
+        {
+          "rule_id": "E3641",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::GameLift::Fleet/Properties/EC2InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_eventsourcemapping/event_source_sqs_fifo_batch_size.json": {
+      "sha256": "541d90b05bea0e5021ba9b84e2e2892e39c40c5d95cc779fd916dd5e44387ff8",
+      "owners": [
+        {
+          "rule_id": "E3705",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::EventSourceMapping/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_eventsourcemapping/event_source_sqs_timeout.json": {
+      "sha256": "51c80c5adf8feb8e11f609516b64e04a953fafed3d4f495a307e5d041cbb5888",
+      "owners": [
+        {
+          "rule_id": "E3505",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::EventSourceMapping/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_eventsourcemapping/eventsourcearn_sqs_exclusive.json": {
+      "sha256": "94c7a452227bba14ebfe8d370bcdbeb3293db31ec3f23138fc898de49f64dbc0",
+      "owners": [
+        {
+          "rule_id": "E3634",
+          "disposition": "not_enforced",
+          "reason": "The fragment excludes StartingPosition with a false property schema, which the compiled schema model cannot represent, and no hand-written rule reports E3634.",
+          "targets": [
+            "Resources/AWS::Lambda::EventSourceMapping/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_eventsourcemapping/eventsourcearn_stream_inclusive.json": {
+      "sha256": "b8b0e629676195859a5a9a0a16a636b4190a6aaff1e2114bd4c300af8b08c12f",
+      "owners": [
+        {
+          "rule_id": "E3633",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::Lambda::EventSourceMapping/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/awslayer.json": {
+      "sha256": "68b223ba9f574f3a07c07b6bd5bca5b1da040855ad72462be996c20696f17581",
+      "owners": [
+        {
+          "rule_id": "W3702",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties/Layers/*"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/capacity_provider_timeout.json": {
+      "sha256": "017a21890a33d7edec86f507ff1f952d29a6da16f008da7aef3c0d65a904c5cd",
+      "owners": [
+        {
+          "rule_id": "E3717",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties",
+            "Resources/AWS::Serverless::Function/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/environment_variable_keys.json": {
+      "sha256": "a9969a4dbbf20d6f99d4b88f5ba32679ab04b71ab2b59c43f05e7a72121488ad",
+      "owners": [
+        {
+          "rule_id": "E3663",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties/Environment/Variables",
+            "Resources/AWS::Serverless::Function/Properties/Environment/Variables"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/loglevel_logformat.json": {
+      "sha256": "e19068daefe19c5a1932ec1d19cea78c255d026309fa157fc5dbf5da6f1f187e",
+      "owners": [
+        {
+          "rule_id": "E3696",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties",
+            "Resources/AWS::Serverless::Function/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/packagetype_image_exclusions.json": {
+      "sha256": "78c06c139f68927e553ff06d207628a8cfc6f1a5a1ef4b5780a901ec5ab61818",
+      "owners": [
+        {
+          "rule_id": "E3685",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties",
+            "Resources/AWS::Serverless::Function/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/zipfile_runtime_enum.json": {
+      "sha256": "397fe5617ed2c0a712845fb3dd4d7d19f64a20cfb9f04cf4ac30ae1e89958256",
+      "owners": [
+        {
+          "rule_id": "E3677",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties",
+            "Resources/AWS::Serverless::Function/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_function/zipfile_runtime_exists.json": {
+      "sha256": "c2e141e757f839f02ee7317b8d9c9b56aba80b03f232d28e86aa0128e9473491",
+      "owners": [
+        {
+          "rule_id": "E3678",
+          "disposition": "not_enforced",
+          "reason": "The fragment's condition inspects properties nested inside Code, which the conditional matcher cannot evaluate, and no hand-written rule reports E3678.",
+          "targets": [
+            "Resources/AWS::Lambda::Function/Properties",
+            "Resources/AWS::Serverless::Function/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_permission/permission_principal.json": {
+      "sha256": "a25fff78a4155de4614f1d0af0d245181e2b2c4f360e2a15a94c6025506f5302",
+      "owners": [
+        {
+          "rule_id": "W3664",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Permission/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_lambda_permission/permission_source_account.json": {
+      "sha256": "bff66fec28925fc15e63f9726a37659a43c653955781f78bfea2d5ca06bed43b",
+      "owners": [
+        {
+          "rule_id": "W3663",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Lambda::Permission/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_managedblockchain_node/nodeconfiguration_instancetype_enum.json": {
+      "sha256": "8b85024df07835023f31d9b9504633099d577b67362f42aa868d05c22d732f40",
+      "owners": [
+        {
+          "rule_id": "E3617",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::ManagedBlockchain::Node/Properties/NodeConfiguration/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_neptune_dbinstance/dbinstanceclass_enum.json": {
+      "sha256": "0fb79139ec363e90d3fc54015db0a034947bc03ee1c1a2202b5bb53a75a38eff",
+      "owners": [
+        {
+          "rule_id": "E3635",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::Neptune::DBInstance/Properties/DBInstanceClass"
+          ]
+        }
+      ]
+    },
+    "aws_opensearchservice_domain/clusterconfig_instancetype_enum.json": {
+      "sha256": "ba42d076f4d45b5bcd22e14ce271fd336b862ee0b7173c4a0963d0a2672ede20",
+      "owners": [
+        {
+          "rule_id": "E3653",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::OpenSearchService::Domain/Properties/ClusterConfig/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/aurora.json": {
+      "sha256": "a5d833f991701546c9f6a1c6ae6aa4c2dcbcebe685f72adbea82b92152ce958d",
+      "owners": [
+        {
+          "rule_id": "E3693",
+          "disposition": "not_enforced",
+          "reason": "The fragment excludes properties Aurora clusters reject with false property schemas and conditions on the StorageType string itself, neither of which the compiled schema model can represent, and no hand-written rule reports E3693.",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/aurora_warning.json": {
+      "sha256": "20cc806e9fcfd5aa919302a348463364b692386afd165b2025ebcce854695794",
+      "owners": [
+        {
+          "rule_id": "W3693",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/dbclusterinstanceclass_enum.json": {
+      "sha256": "c611b1b62eabf065e43eb4ea77cfaa7e97c6eacc8ed7d7bf2e88cadb67e478f7",
+      "owners": [
+        {
+          "rule_id": "E3694",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/engine_version.json": {
+      "sha256": "50cad89f924ad432de98a3a35a9e3ff60c5e02bb96b708677edf814ca59d72c4",
+      "owners": [
+        {
+          "rule_id": "E3690",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/engine_version_deprecated.json": {
+      "sha256": "7113641308be7bbdc6b0cfcc1fee22fec9f04bf55c98a3ed744636ce98c2b4c4",
+      "owners": [
+        {
+          "rule_id": "W3690",
+          "disposition": "not_enforced",
+          "reason": "The fragment rejects deprecated engine versions with false then branches, which the compiled schema model cannot represent, and no hand-written rule reports W3690.",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/monitoring.json": {
+      "sha256": "b7967859fa7a2a74d0a91326ee227678b54963f96166178920ba222ee5545c85",
+      "owners": [
+        {
+          "rule_id": "E3689",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/multiaz.json": {
+      "sha256": "cdfac54d3e37c20366be0ed91e4b767e0adf7a21242331db537f8952432dbb5c",
+      "owners": [
+        {
+          "rule_id": "E3692",
+          "disposition": "not_enforced",
+          "reason": "The fragment excludes properties Multi-AZ clusters reject with false property schemas and conditions on the StorageType string itself, neither of which the compiled schema model can represent, and no hand-written rule reports E3692.",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/serverless_exclusive.json": {
+      "sha256": "c070fe0987e6463e01a53a84c13f520937f4b0a5cf37bed3d20179e1d44d7b71",
+      "owners": [
+        {
+          "rule_id": "E3686",
+          "disposition": "not_enforced",
+          "reason": "The fragment excludes the serverless scaling configurations with false property schemas, which the compiled schema model cannot represent, and no hand-written rule reports E3686.",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/snapshotidentifier.json": {
+      "sha256": "dece43e6cfbda431f3227a726a01d8b1763906db71704aa87fbe8f8ed415296d",
+      "owners": [
+        {
+          "rule_id": "W3688",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbcluster/sourcedbclusteridentifier.json": {
+      "sha256": "ef343d6f0dbfd84f4712edcd1eedf8ec61293ab5925991173119aa4bece6d95b",
+      "owners": [
+        {
+          "rule_id": "W3689",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBCluster/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/aurora_exclusive.json": {
+      "sha256": "96f8bbc26857872d200e4af3341c828dd19ac05c9d833546265bfd5148b09129",
+      "owners": [
+        {
+          "rule_id": "E3682",
+          "disposition": "not_enforced",
+          "reason": "The fragment rejects a property combination through a not that states anyOf and properties, which compiles only into excluded values, and no hand-written rule reports E3682.",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/backupretentionperiod.json": {
+      "sha256": "edfd48838948f1cc91cd7ee1ace26b35030e29e2534dacca2dc01cbccf977f95",
+      "owners": [
+        {
+          "rule_id": "I3013",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::DocDB::DBCluster/Properties",
+            "Resources/AWS::Kinesis::Stream/Properties",
+            "Resources/AWS::RDS::DBCluster/Properties",
+            "Resources/AWS::RDS::DBInstance/Properties",
+            "Resources/AWS::Redshift::Cluster/Properties",
+            "Resources/AWS::SQS::Queue/Properties",
+            "Resources/AWS::Synthetics::Canary/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/backupretentionperiod_maximum.json": {
+      "sha256": "d0eb60c76fedb22f31b937e18205e4e64e0be613fada3612f679320578dbe92e",
+      "owners": [
+        {
+          "rule_id": "E3719",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/db_instance_class.json": {
+      "sha256": "f66b1d944bf379ffa043d03f4da74692a2866941ffd65dba45db2684011a2824",
+      "owners": [
+        {
+          "rule_id": "E3062",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/dbinstanceclass_enum.json": {
+      "sha256": "4df428fb9c2ebefc2af5bbc3f623db0c398724c5dd638bb02d9bd1a46cefe009",
+      "owners": [
+        {
+          "rule_id": "E3025",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/engine_version.json": {
+      "sha256": "20f6afe266a56f8e89b3a00254ca670d31cd20d8183ce882fbfb38328cff87d1",
+      "owners": [
+        {
+          "rule_id": "E3691",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/engine_version_deprecated.json": {
+      "sha256": "8043c58c3c4f88ae0e599c80b837d650344567a6621ff2607ee42ed9a159a67b",
+      "owners": [
+        {
+          "rule_id": "W3691",
+          "disposition": "not_enforced",
+          "reason": "The fragment rejects deprecated engine versions with false then branches, which the compiled schema model cannot represent, and no hand-written rule reports W3691.",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/instance_cluster_engine.json": {
+      "sha256": "0e0a70cde77512f5d0729189dac20db6386c90c1b7c8abbec2c1544fb96e3935",
+      "owners": [
+        {
+          "rule_id": "E3707",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/instance_cluster_storage_encrypted.json": {
+      "sha256": "5ede2b434bb31b0e0eff6757996b3d5df5d6b9946918e59e8cf5617d856385cf",
+      "owners": [
+        {
+          "rule_id": "E3709",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/kmskey_storageencrypted.json": {
+      "sha256": "cf787e904ed1543b93d9db9f08e243f0a066b56982221f705ca65f124c8c4dad",
+      "owners": [
+        {
+          "rule_id": "E3720",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_rds_dbinstance/replicamode_enum.json": {
+      "sha256": "d3d30b6b1a5646ad2f18f22612b96e061cf8b727acde683b548b62eb068fdb7f",
+      "owners": [
+        {
+          "rule_id": "E3721",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::RDS::DBInstance/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_redshift_cluster/nodetype_enum.json": {
+      "sha256": "2d7ec6c1de02bb9fe383ba8346043cad0d2c434cb56ad28f7aa4b9834fdea858",
+      "owners": [
+        {
+          "rule_id": "E3667",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::Redshift::Cluster/Properties/NodeType"
+          ]
+        }
+      ]
+    },
+    "aws_route53_healthcheck/healthcheckconfig_type_inclusive.json": {
+      "sha256": "242e7474bb2842b9926e8069249a7f1891063b00eff6b474afe802db0afe8b84",
+      "owners": [
+        {
+          "rule_id": "E3661",
+          "disposition": "schema_evaluated",
+          "targets": [
+            "Resources/AWS::Route53::HealthCheck/Properties/HealthCheckConfig"
+          ]
+        }
+      ]
+    },
+    "aws_route53_recordset/recordset_alias.json": {
+      "sha256": "32077892ce795fdc2f223647415adf1eb7dd7d9736672899f986a41ff847f3db",
+      "owners": [
+        {
+          "rule_id": "E3029",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Route53::RecordSet/Properties",
+            "Resources/AWS::Route53::RecordSetGroup/Properties/RecordSets/*"
+          ]
+        }
+      ]
+    },
+    "aws_route53_recordset/recordset_pattern.json": {
+      "sha256": "13a7822127dec4f624b62f1d4fef0e47d3031119f066e0d75ab6c4e75c943fbc",
+      "owners": [
+        {
+          "rule_id": "E3023",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::Route53::RecordSet/Properties",
+            "Resources/AWS::Route53::RecordSetGroup/Properties/RecordSets/*"
+          ]
+        }
+      ]
+    },
+    "aws_s3_bucket/ownershipcontrols.json": {
+      "sha256": "3a80e6281b73627191b2fde3b0d3b7a5b0a84d417a13da79b5d1c3d3e6bf3f1c",
+      "owners": [
+        {
+          "rule_id": "E3045",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::S3::Bucket/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_sagemaker_cluster/instancetype_enum.json": {
+      "sha256": "5e3a02f8458b64f6d48136efa2f74266b7bcf8cfec1659b0c6731f2f03beb06e",
+      "owners": [
+        {
+          "rule_id": "E3644",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::SageMaker::Cluster/Properties/InstanceGroups/*/InstanceType",
+            "Resources/AWS::SageMaker::Cluster/Properties/RestrictedInstanceGroups/*/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_sagemaker_hosting/instancetype_enum.json": {
+      "sha256": "3179cadc37e27bdd043f5a7b08c9aac3ba7f42c6d388d5772714b88fa431251b",
+      "owners": [
+        {
+          "rule_id": "E3642",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::SageMaker::InferenceExperiment/Properties/ModelVariants/*/InfrastructureConfig/RealTimeInferenceConfig/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_sagemaker_processing/instancetype_enum.json": {
+      "sha256": "6459e4a7bc2a678ae59d91e566704317df7e7e00532f66d4335b6f3a91baa0b7",
+      "owners": [
+        {
+          "rule_id": "E3640",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::SageMaker::DataQualityJobDefinition/Properties/JobResources/ClusterConfig/InstanceType",
+            "Resources/AWS::SageMaker::ModelBiasJobDefinition/Properties/JobResources/ClusterConfig/InstanceType",
+            "Resources/AWS::SageMaker::ModelExplainabilityJobDefinition/Properties/JobResources/ClusterConfig/InstanceType",
+            "Resources/AWS::SageMaker::ModelQualityJobDefinition/Properties/JobResources/ClusterConfig/InstanceType",
+            "Resources/AWS::SageMaker::MonitoringSchedule/Properties/MonitoringScheduleConfig/MonitoringJobDefinition/MonitoringResources/ClusterConfig/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_sagemaker_transform/instancetype_enum.json": {
+      "sha256": "48c9111acb233f287b691e8a8d841da1b76710279c0d7f1052c4006cd71d0b8e",
+      "owners": [
+        {
+          "rule_id": "E3643",
+          "disposition": "data_document",
+          "targets": [
+            "Resources/AWS::SageMaker::ModelPackage/Properties/ValidationSpecification/ValidationProfiles/*/TransformJobDefinition/TransformResources/InstanceType"
+          ]
+        }
+      ]
+    },
+    "aws_sns_subscription/subscription_endpoint_protocol.json": {
+      "sha256": "be9a76f3e236a6346069cdcce8a4118c37a8c508457759d332ebfec80c4e5c2d",
+      "owners": [
+        {
+          "rule_id": "W3694",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::SNS::Subscription/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_sqs_queue/properties.json": {
+      "sha256": "77de17ea34f825cd6fc831e0458406066c6e179de84a5d1e7c86f453729688af",
+      "owners": [
+        {
+          "rule_id": "E3501",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::SQS::Queue/Properties"
+          ]
+        }
+      ]
+    },
+    "aws_sqs_queue/queue_dlq.json": {
+      "sha256": "8fda87363f74d1437ab703a06ecd747a331a6b885a401288dac254673f4af55f",
+      "owners": [
+        {
+          "rule_id": "E3502",
+          "disposition": "dedicated_rule",
+          "targets": [
+            "Resources/AWS::SQS::Queue/Properties"
+          ]
+        }
+      ]
+    }
+  }
+}
