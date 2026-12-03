@@ -1562,6 +1562,48 @@ impl SemanticModel {
             .or_else(|| self.resolve_via_properties_if(resource_id, path))
     }
 
+    /// Returns the alternatives of the value at `path` selected by the `Fn::If`
+    /// functions wrapping it, each with the conditions that select it. Conditions
+    /// nested inside an alternative stay unexpanded, so the result is linear in the
+    /// value's own `Fn::If` depth; an alternative no deployment can reach is left
+    /// out. This structural query does not consume scenario budget.
+    #[must_use]
+    pub fn resolve_outer_scenarios(
+        &self,
+        resource_id: &str,
+        path: &str,
+    ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
+        let mut alternatives = Vec::new();
+        if let Some(value) = self.resolve_unexpanded(resource_id, path) {
+            self.collect_outer_scenarios(value, HashMap::new(), &mut alternatives);
+        }
+        alternatives
+    }
+
+    fn collect_outer_scenarios(
+        &self,
+        value: ResolvedValue,
+        assumptions: HashMap<String, bool>,
+        alternatives: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
+    ) {
+        let ResolvedValue::Conditional { condition, if_true, if_false } = value else {
+            alternatives.push((value, assumptions));
+            return;
+        };
+        for (branch, selected) in [(if_true, true), (if_false, false)] {
+            if assumptions.get(&condition).is_some_and(|known| *known != selected) {
+                continue;
+            }
+            let mut branch_assumptions = assumptions.clone();
+            branch_assumptions.insert(condition.clone(), selected);
+            let branch_assignment: Vec<(String, bool)> =
+                branch_assumptions.iter().map(|(name, value)| (name.clone(), *value)).collect();
+            if self.conditions.is_satisfiable(&branch_assignment) {
+                self.collect_outer_scenarios(*branch, branch_assumptions, alternatives);
+            }
+        }
+    }
+
     /// Returns scenarios for each list member at `path`, expanding every member
     /// independently under conditions that wrap the whole list. Conditions on
     /// sibling members never multiply, and repeated callers share one cached
@@ -4212,6 +4254,52 @@ Resources:
         );
         assert_eq!(resolved_value_to_json(if_false.as_ref()), serde_json::json!(["fallback"]));
         assert_eq!(model.scenario_combinations_used(), 0, "an unexpanded lookup must not materialize scenarios");
+    }
+
+    #[test]
+    fn outer_scenarios_select_wrapping_alternatives_without_expanding_nested_conditions() {
+        let input = br#"{
+            "Parameters": {"Stage": {"Type": "String", "AllowedValues": ["dev", "prod"]}},
+            "Conditions": {
+                "IsProd": {"Fn::Equals": [{"Ref": "Stage"}, "prod"]},
+                "IsDev": {"Fn::Equals": [{"Ref": "Stage"}, "dev"]},
+                "Never": {"Fn::Equals": ["always", "never"]}
+            },
+            "Resources": {
+                "Function": {"Type": "AWS::Lambda::Function", "Properties": {
+                    "Environment": {"Variables": {"Fn::If": [
+                        "IsProd",
+                        {"Fn::If": ["IsDev", {"UNREACHABLE": "x"}, {"MODE": "prod", "NESTED": {"Fn::If": ["Never", "a", "b"]}}]},
+                        {"Fn::If": ["Never", {"UNREACHABLE": "y"}, {"MODE": "dev"}]}
+                    ]}}
+                }}
+            }
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+
+        let mut alternatives: Vec<(serde_json::Value, Vec<(String, bool)>)> = model
+            .resolve_outer_scenarios("Function", "Properties.Environment.Variables")
+            .into_iter()
+            .map(|(value, conditions)| {
+                let mut assignment: Vec<(String, bool)> = conditions.into_iter().collect();
+                assignment.sort();
+                (resolved_value_to_json(&value), assignment)
+            })
+            .collect();
+        alternatives.sort_by(|left, right| left.1.cmp(&right.1));
+
+        assert_eq!(
+            alternatives,
+            [
+                (
+                    serde_json::json!({"MODE": "prod", "NESTED": {MARKER_CONDITIONAL: "Never", MARKER_IF_TRUE: "a", MARKER_IF_FALSE: "b"}}),
+                    vec![("IsDev".to_string(), false), ("IsProd".to_string(), true)]
+                ),
+                (serde_json::json!({"MODE": "dev"}), vec![("IsProd".to_string(), false), ("Never".to_string(), false)]),
+            ],
+            "unsatisfiable alternatives are dropped and conditions inside an alternative stay unexpanded"
+        );
+        assert_eq!(model.scenario_combinations_used(), 0, "outer alternatives must not spend scenario budget");
     }
 
     #[test]

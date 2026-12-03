@@ -88,6 +88,8 @@ pub(crate) fn register_all(
     register_make_diag_related(rego);
     register_make_diag_conditional(rego);
     register_resolve_scenarios(rego);
+    register_reference_scenarios(rego);
+    register_outer_scenarios(rego);
     register_has_unresolved_scenario(rego);
     register_scenario_source_path(rego);
     register_scenario_uses_unresolved_parameter(rego);
@@ -663,6 +665,68 @@ fn register_resolve_scenarios(rego: &mut regorus::Engine) {
                     }
                     Value::from_json_str(&serde_json::json!({"value": v_json, "conditions": conds_map}).to_string())
                         .ok()
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+/// `reference_scenarios(rid, path) -> [{"target": id, "conditions": {...}}]`
+/// The template resource that the value at `path` references with a `Ref` or
+/// `Fn::GetAtt` in each scenario, with the conditions that select it. A scenario
+/// whose value is not a resource reference is left out.
+fn register_reference_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "reference_scenarios".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let results: Vec<Value> = model
+                .resolve_scenarios_shared(rid, path)
+                .iter()
+                .filter_map(|(resolved, conditions)| {
+                    let ResolvedValue::Reference { target, .. } = resolved else {
+                        return None;
+                    };
+                    model
+                        .resources
+                        .contains_key(target)
+                        .then(|| json_to_value(&serde_json::json!({"target": target, "conditions": conditions})))
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+/// `outer_scenarios(rid, path) -> [{"value": v, "conditions": {...}}]`
+/// The alternatives of the value at `path` selected by the `Fn::If` functions
+/// wrapping it, each with the conditions that select it. Conditions nested inside
+/// an alternative stay unexpanded and render as marker objects, as do references
+/// and values unknown before deployment.
+fn register_outer_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "outer_scenarios".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let results: Vec<Value> = model
+                .resolve_outer_scenarios(rid, path)
+                .iter()
+                .map(|(resolved, conditions)| {
+                    json_to_value(&serde_json::json!({
+                        "value": resolved_value_to_json(resolved),
+                        "conditions": conditions,
+                    }))
                 })
                 .collect();
             Ok(Value::from(results))

@@ -73,6 +73,32 @@ fn selected_finding_anchors(engine: &dyn ValidationEngine, template: &str, rule_
     anchors
 }
 
+/// Each finding as `resource|property path|condition=value,...`, sorted; a finding
+/// that holds in every deployment renders its scenario as `-`.
+fn selected_finding_scenarios(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let mut scenarios: Vec<String> =
+        selected_diagnostics_with_config(engine, template, rule_ids, ValidateConfig::default())
+            .iter()
+            .map(|diagnostic| {
+                let mut assignment: Vec<String> = diagnostic
+                    .condition_scenario
+                    .iter()
+                    .flatten()
+                    .map(|(condition, value)| format!("{condition}={value}"))
+                    .collect();
+                assignment.sort();
+                format!(
+                    "{}|{}|{}",
+                    diagnostic.resource_logical_id().unwrap_or(""),
+                    diagnostic.property_path.as_deref().unwrap_or(""),
+                    if assignment.is_empty() { "-".to_string() } else { assignment.join(",") }
+                )
+            })
+            .collect();
+    scenarios.sort();
+    scenarios
+}
+
 fn diagnostic_identity(diagnostic: &Diagnostic) -> String {
     format!(
         "{}|{:?}|{}|{}|{}|{}",
@@ -4895,4 +4921,608 @@ Resources:
         rego_findings.iter().all(|finding| !finding.contains("UseManagedInstances")),
         "capacity-provider conditions do not affect text log-format validation: {rego_findings:?}"
     );
+}
+
+/// Asserts that both engines report identical findings, source spans and
+/// condition scenarios included, and returns each finding's identity.
+fn findings_identical_across_engines(template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let (rego, cel) = engines();
+    assert_eq!(
+        selected_findings_with_spans(&rego, template, rule_ids),
+        selected_findings_with_spans(&cel, template, rule_ids),
+        "{rule_ids:?} diagnostics must be identical across engines"
+    );
+    assert_eq!(
+        selected_finding_scenarios(&rego, template, rule_ids),
+        selected_finding_scenarios(&cel, template, rule_ids),
+        "{rule_ids:?} condition scenarios must be identical across engines"
+    );
+    selected_findings(&rego, template, rule_ids)
+}
+
+fn finding_anchors(template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let (rego, _) = engines();
+    selected_finding_anchors(&rego, template, rule_ids)
+}
+
+fn finding_scenarios(template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let (rego, _) = engines();
+    selected_finding_scenarios(&rego, template, rule_ids)
+}
+
+#[test]
+fn guardduty_detectors_setting_data_sources_and_features_are_reported_per_reachable_deployment() {
+    let template = include_str!("../../resources/templates/bad/E3063_guardduty_detector_datasources_and_features.yaml");
+    let findings = findings_identical_across_engines(template, &["E3063"]);
+
+    let expected: Vec<String> = ["BothConfigured", "ConditionalDataSources", "ConditionalProperties"]
+        .iter()
+        .map(|detector| {
+            format!(
+                "E3063|Error|{detector}|Properties|'DataSources' and 'Features' cannot both be specified|\
+                 Remove 'DataSources' and configure the detector with 'Features'"
+            )
+        })
+        .collect();
+    assert_eq!(findings, expected);
+    assert_eq!(
+        finding_anchors(template, &["E3063"]),
+        [
+            "BothConfigured|Properties|14:5",
+            "ConditionalDataSources|Properties|24:5",
+            "ConditionalProperties|Properties|38:9",
+        ],
+        "a conflict inside a conditional Properties block is anchored at the branch that sets both"
+    );
+}
+
+#[test]
+fn guardduty_detectors_with_one_configuration_per_deployment_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3063_guardduty_detector_single_configuration.yaml");
+    let findings = findings_identical_across_engines(template, &["E3063"]);
+    assert!(findings.is_empty(), "no reachable deployment sets both properties: {findings:?}");
+}
+
+#[test]
+fn acm_validation_domains_that_are_not_parent_domains_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3503_acm_validation_domain_not_superdomain.yaml");
+    let findings = findings_identical_across_engines(template, &["E3503"]);
+
+    let fix = "Set ValidationDomain to the DomainName or one of its parent domains";
+    assert_eq!(
+        findings,
+        [
+            format!(
+                "E3503|Error|Certificate|Properties.DomainValidationOptions.0.DomainName|ValidationDomain \
+                 'example.org' must be DomainName 'www.example.com' or a superdomain of it|{fix}"
+            ),
+            format!(
+                "E3503|Error|Certificate|Properties.DomainValidationOptions.2.DomainName|ValidationDomain \
+                 'bar.com' must be DomainName 'foobar.com' or a superdomain of it|{fix}"
+            ),
+            format!(
+                "E3503|Error|Certificate|Properties.DomainValidationOptions.3.DomainName|ValidationDomain \
+                 'example.org' must be DomainName 'shop.example.net' or a superdomain of it|{fix}"
+            ),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3503"]),
+        [
+            "Certificate|Properties.DomainValidationOptions.0.DomainName|24:11",
+            "Certificate|Properties.DomainValidationOptions.2.DomainName|28:11",
+            "Certificate|Properties.DomainValidationOptions.3.DomainName|30:11",
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3503"]),
+        [
+            "Certificate|Properties.DomainValidationOptions.0.DomainName|-",
+            "Certificate|Properties.DomainValidationOptions.2.DomainName|-",
+            "Certificate|Properties.DomainValidationOptions.3.DomainName|IsProduction=true",
+        ],
+        "a ValidationDomain selected by a condition is reported for the deployment that selects it"
+    );
+}
+
+#[test]
+fn acm_validation_domains_that_are_parent_domains_or_unknown_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3503_acm_validation_domain_superdomains.yaml");
+    let findings = findings_identical_across_engines(template, &["E3503"]);
+    assert!(
+        findings.is_empty(),
+        "every reachable literal ValidationDomain contains its DomainName, an unreachable branch and a parameter \
+         branch are not judged: {findings:?}"
+    );
+}
+
+#[test]
+fn lambda_environment_variables_are_measured_as_compact_utf8_json() {
+    let template = include_str!("../../resources/templates/bad/E3697_lambda_environment_exceeds_4kb.yaml");
+    let findings = findings_identical_across_engines(template, &["E3697"]);
+
+    let expected: Vec<String> = [
+        ("ConditionalVariables", 4223),
+        ("MultibyteCharactersCount", 4156),
+        ("ServerlessFunction", 4105),
+        ("StructuralCharactersCount", 4105),
+        ("UnknownValuesNotCounted", 4105),
+        ("WideCharactersCount", 4123),
+    ]
+    .iter()
+    .map(|(function, size)| {
+        format!(
+            "E3697|Error|{function}|Properties.Environment.Variables|Environment variables total {size} bytes, \
+             which exceeds the 4 KB (4096 bytes) limit|Reduce the environment variables, for example by storing \
+             large values in Parameter Store"
+        )
+    })
+    .collect();
+    assert_eq!(findings, expected);
+    assert_eq!(
+        finding_anchors(template, &["E3697"]),
+        [
+            "ConditionalVariables|Properties.Environment.Variables|120:13",
+            "MultibyteCharactersCount|Properties.Environment.Variables|55:9",
+            "ServerlessFunction|Properties.Environment.Variables|100:9",
+            "StructuralCharactersCount|Properties.Environment.Variables|37:9",
+            "UnknownValuesNotCounted|Properties.Environment.Variables|80:9",
+            "WideCharactersCount|Properties.Environment.Variables|69:9",
+        ],
+        "a conditional variable map is anchored at the branch that exceeds the limit"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3697"]),
+        [
+            "ConditionalVariables|Properties.Environment.Variables|IsProduction=true",
+            "MultibyteCharactersCount|Properties.Environment.Variables|-",
+            "ServerlessFunction|Properties.Environment.Variables|-",
+            "StructuralCharactersCount|Properties.Environment.Variables|-",
+            "UnknownValuesNotCounted|Properties.Environment.Variables|-",
+            "WideCharactersCount|Properties.Environment.Variables|-",
+        ]
+    );
+}
+
+#[test]
+fn lambda_environment_variables_at_the_limit_or_unknown_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3697_lambda_environment_within_4kb.yaml");
+    let findings = findings_identical_across_engines(template, &["E3697"]);
+    assert!(
+        findings.is_empty(),
+        "no reachable literal variable set is larger than 4096 bytes, an unreachable branch and a parameter \
+         branch are not counted: {findings:?}"
+    );
+}
+
+fn layer_arn_too_long(partition: &str, region: &str) -> String {
+    format!("arn:{partition}:lambda:{region}:123456789012:layer:{}:1", "a".repeat(143))
+}
+
+fn layer_arn_length_finding(function: &str, layer_index: usize, arn: &str, max_length: usize, region: &str) -> String {
+    format!(
+        "E3716|Error|{function}|Properties.Layers.{layer_index}|'{arn}' is longer than {max_length} in '{region}'|\
+         Use a layer version ARN of at most {max_length} characters"
+    )
+}
+
+#[test]
+fn lambda_layer_arns_are_limited_by_the_partition_and_region_they_name() {
+    let template = include_str!("../../resources/templates/bad/E3716_lambda_layer_arn_too_long.yaml");
+    let findings = findings_identical_across_engines(template, &["E3716"]);
+
+    let commercial_arn = layer_arn_too_long("aws", "us-east-1");
+    let gov_cloud_arn = layer_arn_too_long("aws-us-gov", "us-gov-west-1");
+    assert_eq!(
+        findings,
+        [
+            layer_arn_length_finding("ConditionalLayer", 0, &commercial_arn, 188, "us-east-1"),
+            layer_arn_length_finding("SecondLayerTooLong", 1, &commercial_arn, 188, "us-east-1"),
+            layer_arn_length_finding("ServerlessFunction", 0, &commercial_arn, 188, "us-east-1"),
+            layer_arn_length_finding("TooLongInGovCloud", 0, &gov_cloud_arn, 199, "us-gov-west-1"),
+            layer_arn_length_finding("TooLongInUsEast1", 0, &commercial_arn, 188, "us-east-1"),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3716"]),
+        [
+            "ConditionalLayer|Properties.Layers.0|57:30",
+            "SecondLayerTooLong|Properties.Layers.1|40:11",
+            "ServerlessFunction|Properties.Layers.0|48:11",
+            "TooLongInGovCloud|Properties.Layers.0|30:11",
+            "TooLongInUsEast1|Properties.Layers.0|21:11",
+        ],
+        "a conditional layer ARN is anchored at the branch that is too long"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3716"]),
+        [
+            "ConditionalLayer|Properties.Layers.0|IsProduction=true",
+            "SecondLayerTooLong|Properties.Layers.1|-",
+            "ServerlessFunction|Properties.Layers.0|-",
+            "TooLongInGovCloud|Properties.Layers.0|-",
+            "TooLongInUsEast1|Properties.Layers.0|-",
+        ]
+    );
+}
+
+#[test]
+fn lambda_layer_arn_length_is_judged_only_for_layers_in_the_configured_region() {
+    let template = include_str!("../../resources/templates/bad/E3716_lambda_layer_arn_too_long.yaml");
+    let (rego, cel) = engines();
+    for (region, expected_functions) in [
+        ("us-gov-west-1", vec!["TooLongInGovCloud"]),
+        ("us-east-1", vec!["ConditionalLayer", "SecondLayerTooLong", "ServerlessFunction", "TooLongInUsEast1"]),
+        ("eu-west-1", vec![]),
+    ] {
+        let config = ValidateConfig {
+            pseudo_parameter_overrides: PseudoParameterOverrides {
+                region: Some(region.to_string()),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let rego_findings = selected_findings_with_config(&rego, template, &["E3716"], config.clone());
+        let cel_findings = selected_findings_with_config(&cel, template, &["E3716"], config);
+        assert_eq!(rego_findings, cel_findings, "layer ARN diagnostics must be identical in {region}");
+        let reported_functions: Vec<&str> =
+            rego_findings.iter().map(|finding| finding.split('|').nth(2).unwrap_or_default()).collect();
+        assert_eq!(reported_functions, expected_functions, "unexpected layer ARN findings in {region}");
+    }
+}
+
+#[test]
+fn lambda_layer_arns_at_their_limit_or_unknown_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3716_lambda_layer_arn_within_limit.yaml");
+    let findings = findings_identical_across_engines(template, &["E3716"]);
+    assert!(
+        findings.is_empty(),
+        "no reachable literal layer ARN is longer than its limit, an unreachable branch and a parameter branch \
+         are not judged: {findings:?}"
+    );
+}
+
+#[test]
+fn rds_instances_whose_storage_encryption_disagrees_with_their_cluster_are_reported() {
+    let template =
+        include_str!("../../resources/templates/bad/E3709_rds_instance_cluster_storage_encryption_mismatch.yaml");
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+
+    let fix = "Remove StorageEncrypted from the DB instance or set it to match its DB cluster";
+    let unencrypted_on_encrypted_cluster = |instance: &str| {
+        format!(
+            "E3709|Error|{instance}|Properties.StorageEncrypted|StorageEncrypted false does not match DBCluster \
+             'EncryptedCluster', which is encrypted|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unencrypted_on_encrypted_cluster("ConditionalClusterInstance"),
+            unencrypted_on_encrypted_cluster("ConditionalInstance"),
+            format!(
+                "E3709|Error|EncryptedInstanceOnDefaultCluster|Properties.StorageEncrypted|StorageEncrypted true \
+                 does not match DBCluster 'DefaultCluster', which is not encrypted|{fix}"
+            ),
+            format!(
+                "E3709|Error|StringUnencryptedInstance|Properties.StorageEncrypted|StorageEncrypted false does not \
+                 match DBCluster 'StringEncryptedCluster', which is encrypted|{fix}"
+            ),
+            unencrypted_on_encrypted_cluster("UnencryptedInstance"),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3709"]),
+        [
+            "ConditionalClusterInstance|Properties.StorageEncrypted|68:7",
+            "ConditionalInstance|Properties.StorageEncrypted|61:44",
+            "EncryptedInstanceOnDefaultCluster|Properties.StorageEncrypted|47:7",
+            "StringUnencryptedInstance|Properties.StorageEncrypted|54:7",
+            "UnencryptedInstance|Properties.StorageEncrypted|40:7",
+        ],
+        "a conditional StorageEncrypted is anchored at the branch that disagrees with the cluster"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3709"]),
+        [
+            "ConditionalClusterInstance|Properties.StorageEncrypted|IsProduction=true",
+            "ConditionalInstance|Properties.StorageEncrypted|IsProduction=true",
+            "EncryptedInstanceOnDefaultCluster|Properties.StorageEncrypted|-",
+            "StringUnencryptedInstance|Properties.StorageEncrypted|-",
+            "UnencryptedInstance|Properties.StorageEncrypted|-",
+        ],
+        "a condition selecting the value or the cluster is reported for the deployment it selects"
+    );
+}
+
+#[test]
+fn rds_instances_matching_or_inheriting_cluster_encryption_are_not_reported() {
+    let template =
+        include_str!("../../resources/templates/good/E3709_rds_instance_cluster_storage_encryption_consistent.yaml");
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+    assert!(
+        findings.is_empty(),
+        "no instance provably disagrees with its cluster in a reachable deployment, and an unreachable branch or a \
+         parameter branch is not judged: {findings:?}"
+    );
+}
+
+#[test]
+fn geneve_target_groups_behind_listener_rules_are_reported_once_per_target_group() {
+    let template = include_str!("../../resources/templates/bad/E3711_listener_rule_geneve_target_group.yaml");
+    let findings = findings_identical_across_engines(template, &["E3711"]);
+
+    let expected: Vec<String> = [
+        "ConditionalGeneveTargetGroup",
+        "ConditionalProtocolTargetGroup",
+        "GeneveTargetGroup",
+        "WeightedGeneveTargetGroup",
+    ]
+    .iter()
+    .map(|target_group| {
+        format!(
+            "E3711|Error|{target_group}|Properties.Protocol|Listener rules cannot forward to this target group \
+             because only Gateway Load Balancers support the GENEVE protocol|Forward the listener rule to a \
+             target group whose protocol its load balancer supports"
+        )
+    })
+    .collect();
+    assert_eq!(findings, expected, "a target group named by several rules or a ForwardConfig is reported once");
+    assert_eq!(
+        finding_anchors(template, &["E3711"]),
+        [
+            "ConditionalGeneveTargetGroup|Properties.Protocol|39:7",
+            "ConditionalProtocolTargetGroup|Properties.Protocol|45:36",
+            "GeneveTargetGroup|Properties.Protocol|21:7",
+            "WeightedGeneveTargetGroup|Properties.Protocol|27:7",
+        ],
+        "a conditional protocol is anchored at the GENEVE branch"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3711"]),
+        [
+            "ConditionalGeneveTargetGroup|Properties.Protocol|IsProduction=true",
+            "ConditionalProtocolTargetGroup|Properties.Protocol|IsProduction=true",
+            "GeneveTargetGroup|Properties.Protocol|-",
+            "WeightedGeneveTargetGroup|Properties.Protocol|-",
+        ],
+        "a condition selecting the target group or its protocol is reported for the deployment it selects"
+    );
+}
+
+#[test]
+fn listener_rules_forwarding_to_supported_or_unknown_target_groups_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3711_listener_rule_target_group_protocols.yaml");
+    let findings = findings_identical_across_engines(template, &["E3711"]);
+    assert!(
+        findings.is_empty(),
+        "no listener rule provably forwards to a GENEVE target group in a reachable deployment: {findings:?}"
+    );
+}
+
+#[test]
+fn target_tracking_policies_on_fixed_size_groups_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3712_target_tracking_fixed_size_group.yaml");
+    let findings = findings_identical_across_engines(template, &["E3712"]);
+
+    let expected: Vec<String> = [("ConditionalSizedGroup", 1), ("FixedSizeGroup", 1), ("IntegerFixedSizeGroup", 2)]
+        .iter()
+        .map(|(group, size)| {
+            format!(
+                "E3712|Error|{group}|Properties.MaxSize|MaxSize {size} must be greater than MinSize {size} for a \
+                 TargetTrackingScaling policy to scale the group|Set MaxSize greater than MinSize so the target \
+                 tracking policy can scale the group"
+            )
+        })
+        .collect();
+    assert_eq!(findings, expected);
+    assert_eq!(
+        finding_anchors(template, &["E3712"]),
+        [
+            "ConditionalSizedGroup|Properties.MaxSize|62:35",
+            "FixedSizeGroup|Properties.MaxSize|24:7",
+            "IntegerFixedSizeGroup|Properties.MaxSize|34:7",
+        ],
+        "a conditional MaxSize is anchored at the branch that cannot scale"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3712"]),
+        [
+            "ConditionalSizedGroup|Properties.MaxSize|IsProduction=true",
+            "FixedSizeGroup|Properties.MaxSize|-",
+            "IntegerFixedSizeGroup|Properties.MaxSize|-",
+        ]
+    );
+}
+
+#[test]
+fn target_tracking_policies_on_scalable_or_unknown_groups_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3712_target_tracking_scalable_group.yaml");
+    let findings = findings_identical_across_engines(template, &["E3712"]);
+    assert!(
+        findings.is_empty(),
+        "no target tracking policy provably targets a fixed-size group in a reachable deployment: {findings:?}"
+    );
+}
+
+#[test]
+fn fargate_services_report_unsupported_task_definition_log_drivers() {
+    let template = include_str!("../../resources/templates/bad/E3713_fargate_service_unsupported_log_driver.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+
+    let fix = "Use 'awslogs', 'splunk', or 'awsfirelens'";
+    let unsupported_driver = |task_definition: &str, container_index: usize, log_driver: &str| {
+        format!(
+            "E3713|Error|{task_definition}|Properties.ContainerDefinitions.{container_index}.LogConfiguration.\
+             LogDriver|Log driver '{log_driver}' is not supported for services with the FARGATE launch type|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unsupported_driver("ConditionalDriverTaskDefinition", 0, "json-file"),
+            unsupported_driver("JournaldTaskDefinition", 0, "journald"),
+            unsupported_driver("SyslogTaskDefinition", 0, "syslog"),
+            unsupported_driver("TaskDefinition", 1, "json-file"),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3713"]),
+        [
+            "ConditionalDriverTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|76:43",
+            "JournaldTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|101:13",
+            "SyslogTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|45:13",
+            "TaskDefinition|Properties.ContainerDefinitions.1.LogConfiguration.LogDriver|34:13",
+        ],
+        "a conditional log driver is anchored at the unsupported branch"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ConditionalDriverTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "JournaldTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true",
+            "SyslogTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "TaskDefinition|Properties.ContainerDefinitions.1.LogConfiguration.LogDriver|-",
+        ],
+        "a condition selecting the log driver or the Fargate launch type is reported for the deployment it selects"
+    );
+}
+
+#[test]
+fn fargate_services_with_supported_or_unknown_log_drivers_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3713_fargate_service_supported_log_drivers.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "no Fargate service provably runs an unsupported log driver in a reachable deployment: {findings:?}"
+    );
+}
+
+#[test]
+fn launch_template_security_groups_outside_every_subnet_vpc_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3714_launch_template_security_group_other_vpc.yaml");
+    let findings = findings_identical_across_engines(template, &["E3714"]);
+
+    let expected: Vec<String> = [
+        ("ConditionalDeclaredVpcSecurityGroup", "VpcB", "VpcA"),
+        ("ConditionalVpcSecurityGroup", "vpc-33333333", "vpc-22222222"),
+        ("GetAttSecurityGroupB", "VpcB", "VpcA"),
+        ("LiteralVpcSecurityGroup", "vpc-11111111", "vpc-22222222"),
+        ("ProductionSecurityGroupB", "VpcB", "VpcA"),
+        ("SecondSubnetSecurityGroup", "VpcB", "VpcA"),
+        ("SecurityGroupB", "VpcB", "VpcA"),
+    ]
+    .iter()
+    .map(|(security_group, security_group_vpc, subnet_vpc)| {
+        format!(
+            "E3714|Error|{security_group}|Properties.VpcId|Security group VPC '{security_group_vpc}' does not match \
+             VPC '{subnet_vpc}' of a subnet in the same launch template|Use security groups and subnets from the \
+             same VPC"
+        )
+    })
+    .collect();
+    assert_eq!(findings, expected, "every security group is compared with every network interface subnet");
+    assert_eq!(
+        finding_anchors(template, &["E3714"]),
+        [
+            "ConditionalDeclaredVpcSecurityGroup|Properties.VpcId|66:38",
+            "ConditionalVpcSecurityGroup|Properties.VpcId|61:33",
+            "GetAttSecurityGroupB|Properties.VpcId|46:7",
+            "LiteralVpcSecurityGroup|Properties.VpcId|56:7",
+            "ProductionSecurityGroupB|Properties.VpcId|71:7",
+            "SecondSubnetSecurityGroup|Properties.VpcId|51:7",
+            "SecurityGroupB|Properties.VpcId|41:7",
+        ],
+        "a conditional VpcId is anchored at the branch outside the subnet VPC"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3714"]),
+        [
+            "ConditionalDeclaredVpcSecurityGroup|Properties.VpcId|IsProduction=true",
+            "ConditionalVpcSecurityGroup|Properties.VpcId|IsProduction=true",
+            "GetAttSecurityGroupB|Properties.VpcId|-",
+            "LiteralVpcSecurityGroup|Properties.VpcId|-",
+            "ProductionSecurityGroupB|Properties.VpcId|IsProduction=true",
+            "SecondSubnetSecurityGroup|Properties.VpcId|-",
+            "SecurityGroupB|Properties.VpcId|-",
+        ],
+        "a condition selecting the VPC, the declared VPC, or the security group is reported for the deployment it \
+         selects"
+    );
+}
+
+#[test]
+fn launch_template_security_groups_in_the_subnet_vpc_or_uncomparable_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3714_launch_template_security_group_same_vpc.yaml");
+    let findings = findings_identical_across_engines(template, &["E3714"]);
+    assert!(
+        findings.is_empty(),
+        "no security group is provably outside its subnet's VPC in a reachable deployment, and mutually exclusive \
+         branches are never paired: {findings:?}"
+    );
+}
+
+#[test]
+fn scenario_aware_rules_carry_the_resource_condition_and_never_pair_contradicting_branches() {
+    let template = r#"
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  IsDevelopment: !Equals [!Ref Environment, development]
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      StorageEncrypted: !If [IsProduction, true, false]
+  AgreeingInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: !If [IsDevelopment, false, true]
+  ProductionOnlyInstance:
+    Type: AWS::RDS::DBInstance
+    Condition: IsProduction
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: false
+"#;
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+    assert_eq!(
+        findings,
+        ["E3709|Error|ProductionOnlyInstance|Properties.StorageEncrypted|StorageEncrypted false does not match \
+             DBCluster 'Cluster', which is encrypted|Remove StorageEncrypted from the DB instance or set it to \
+             match its DB cluster"],
+        "an instance that agrees with the cluster under every satisfiable assignment is not reported"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3709"]),
+        ["ProductionOnlyInstance|Properties.StorageEncrypted|IsProduction=true"],
+        "the resource condition is part of the deployment witness"
+    );
+}
+
+#[test]
+fn cross_resource_rules_do_not_add_generic_gather_findings() {
+    let templates = [
+        include_str!("../../resources/templates/bad/E3709_rds_instance_cluster_storage_encryption_mismatch.yaml"),
+        include_str!("../../resources/templates/bad/E3711_listener_rule_geneve_target_group.yaml"),
+        include_str!("../../resources/templates/bad/E3712_target_tracking_fixed_size_group.yaml"),
+        include_str!("../../resources/templates/bad/E3713_fargate_service_unsupported_log_driver.yaml"),
+        include_str!("../../resources/templates/bad/E3714_launch_template_security_group_other_vpc.yaml"),
+    ];
+    for template in templates {
+        let findings = findings_identical_across_engines(template, &["E3030", "E3048", "E3720"]);
+        assert!(findings.is_empty(), "a dedicated cross-resource finding must not be duplicated: {findings:?}");
+    }
 }

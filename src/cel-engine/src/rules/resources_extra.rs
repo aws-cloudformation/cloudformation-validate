@@ -7,7 +7,7 @@ use diagnostics::ResourceRef;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, LazyLock};
-use template_model::coercion::{coerce_port_to_string, coerce_to_integer, coerce_to_string, scalar_eq};
+use template_model::coercion::{coerce_port_to_string, coerce_to_bool, coerce_to_integer, coerce_to_string, scalar_eq};
 use template_model::consts::{
     EDGE_KIND_GET_ATT, EDGE_KIND_REF, EDGE_KIND_SELECT, FIELD_ATTR, FIELD_KIND, FIELD_MAPPINGS, FIELD_OUTGOING_REFS,
     FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_RESOURCES, FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, FN_JOIN, FN_REF,
@@ -221,7 +221,7 @@ fn snapstart_runtime_supported(
 const SNAPSTART_APPLY_ON_PATH: &str = "Properties.SnapStart.ApplyOn";
 const SNAPSTART_PUBLISHED_VERSIONS: &str = "PublishedVersions";
 const LAMBDA_VERSION_TYPE: &str = "AWS::Lambda::Version";
-const LAMBDA_LOGGING_RESOURCE_TYPES: [&str; 2] = ["AWS::Lambda::Function", "AWS::Serverless::Function"];
+const LAMBDA_FUNCTION_RESOURCE_TYPES: [&str; 2] = ["AWS::Lambda::Function", "AWS::Serverless::Function"];
 const LAMBDA_LOG_LEVEL_PROPERTIES: [&str; 2] = ["ApplicationLogLevel", "SystemLogLevel"];
 const LAMBDA_LOGGING_CONFIG_PROPERTY: &str = "LoggingConfig";
 const LAMBDA_LOG_FORMAT_PROPERTY: &str = "LogFormat";
@@ -301,7 +301,7 @@ fn canonical_condition_assignment(conditions: &HashMap<String, bool>) -> Vec<(St
 
 fn lambda_log_level_format_diagnostics(model: &SemanticModel) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-    for resource_type in LAMBDA_LOGGING_RESOURCE_TYPES {
+    for resource_type in LAMBDA_FUNCTION_RESOURCE_TYPES {
         for resource_id in model.resources_of_type(resource_type) {
             let log_format_path = format!("Properties.{LAMBDA_LOGGING_CONFIG_PROPERTY}.{LAMBDA_LOG_FORMAT_PROPERTY}");
             let has_literal_text_log_format = model
@@ -1452,6 +1452,761 @@ fn sg_protocol_ignores_ports(protocol: Option<&serde_json::Value>) -> bool {
         })
         .map(|is_meaningful| !is_meaningful)
         .unwrap_or(false)
+}
+
+const GUARDDUTY_DETECTOR_TYPE: &str = "AWS::GuardDuty::Detector";
+const GUARDDUTY_DATA_SOURCES_PROPERTY: &str = "DataSources";
+const GUARDDUTY_FEATURES_PROPERTY: &str = "Features";
+const ACM_CERTIFICATE_TYPE: &str = "AWS::CertificateManager::Certificate";
+const DOMAIN_VALIDATION_OPTIONS_PATH: &str = "Properties.DomainValidationOptions";
+const LAMBDA_ENVIRONMENT_VARIABLES_PATH: &str = "Properties.Environment.Variables";
+const LAMBDA_ENVIRONMENT_MAX_BYTES: usize = 4096;
+const LAMBDA_LAYERS_PATH: &str = "Properties.Layers";
+/// The longest layer version ARN Lambda accepts is this many characters plus the
+/// length of its partition and Region.
+const LAMBDA_LAYER_ARN_BASE_LENGTH: usize = 176;
+const RDS_DB_INSTANCE_TYPE: &str = "AWS::RDS::DBInstance";
+const RDS_DB_CLUSTER_TYPE: &str = "AWS::RDS::DBCluster";
+const STORAGE_ENCRYPTED_PATH: &str = "Properties.StorageEncrypted";
+/// A DB cluster created from one of these sources takes its storage encryption
+/// from the source, so its own `StorageEncrypted` value does not settle whether it
+/// is encrypted.
+const DB_CLUSTER_ENCRYPTION_SOURCE_PROPERTIES: [&str; 5] = [
+    "GlobalClusterIdentifier",
+    "ReplicationSourceIdentifier",
+    "SnapshotIdentifier",
+    "SourceDBClusterIdentifier",
+    "SourceDbClusterResourceId",
+];
+const LISTENER_RULE_TYPE: &str = "AWS::ElasticLoadBalancingV2::ListenerRule";
+const TARGET_GROUP_TYPE: &str = "AWS::ElasticLoadBalancingV2::TargetGroup";
+const TARGET_GROUP_PROTOCOL_PATH: &str = "Properties.Protocol";
+const GENEVE_PROTOCOL: &str = "GENEVE";
+const SCALING_POLICY_TYPE: &str = "AWS::AutoScaling::ScalingPolicy";
+const SCALING_POLICY_TYPE_PATH: &str = "Properties.PolicyType";
+const AUTO_SCALING_GROUP_TYPE: &str = "AWS::AutoScaling::AutoScalingGroup";
+const AUTO_SCALING_GROUP_MIN_SIZE_PATH: &str = "Properties.MinSize";
+const AUTO_SCALING_GROUP_MAX_SIZE_PATH: &str = "Properties.MaxSize";
+const TARGET_TRACKING_SCALING_POLICY: &str = "TargetTrackingScaling";
+const ECS_SERVICE_TYPE: &str = "AWS::ECS::Service";
+const ECS_SERVICE_LAUNCH_TYPE_PATH: &str = "Properties.LaunchType";
+const ECS_TASK_DEFINITION_TYPE: &str = "AWS::ECS::TaskDefinition";
+const FARGATE_LAUNCH_TYPE: &str = "FARGATE";
+const EC2_LAUNCH_TEMPLATE_TYPE: &str = "AWS::EC2::LaunchTemplate";
+const EC2_SECURITY_GROUP_TYPE: &str = "AWS::EC2::SecurityGroup";
+const EC2_SUBNET_TYPE: &str = "AWS::EC2::Subnet";
+const EC2_VPC_TYPE: &str = "AWS::EC2::VPC";
+const VPC_ID_PATH: &str = "Properties.VpcId";
+
+/// A value authored literally in one or more deployments of a resource, with the
+/// condition assignment that selects it. The assignment is empty when every
+/// deployment shares the value.
+struct LiteralScenario<T> {
+    value: T,
+    conditions: HashMap<String, bool>,
+}
+
+/// The value authored at `path` in each provably reachable deployment of the
+/// resource, converted with `convert`. A deployment whose value is supplied by a
+/// parameter or intrinsic function is left out, because that value is unknown
+/// before deployment, as is one whose value `convert` rejects.
+fn literal_scenarios_with<T>(
+    m: &SemanticModel,
+    resource_id: &str,
+    path: &str,
+    convert: impl Fn(&serde_json::Value) -> Option<T>,
+) -> Vec<LiteralScenario<T>> {
+    m.resolve_scenarios_json_shared(resource_id, path)
+        .iter()
+        .filter_map(|(value, conditions)| {
+            let conditions = m.merge_provably_reachable_conditions(resource_id, conditions, &HashMap::new())?;
+            let source_path = scenario_source_path_or_effective(m, resource_id, path, &conditions);
+            if m.is_from_intrinsic(resource_id, &source_path) || m.is_from_parameter(resource_id, &source_path) {
+                return None;
+            }
+            Some(LiteralScenario { value: convert(value)?, conditions })
+        })
+        .collect()
+}
+
+fn literal_string_scenarios(m: &SemanticModel, resource_id: &str, path: &str) -> Vec<LiteralScenario<String>> {
+    literal_scenarios_with(m, resource_id, path, |value| value.as_str().map(String::from))
+}
+
+/// The condition assignment under which the resource is created, when a
+/// deployment provably satisfies it.
+fn resource_creation_conditions(m: &SemanticModel, resource_id: &str) -> Option<HashMap<String, bool>> {
+    m.merge_provably_reachable_conditions(resource_id, &HashMap::new(), &HashMap::new())
+}
+
+/// A finding on the deployment identified by `conditions`, anchored at the
+/// authored branch of `effective_path` that deployment selects.
+fn make_scenario_diagnostic(
+    rule_id: &str,
+    message: &str,
+    m: &SemanticModel,
+    resource_id: &str,
+    effective_path: &str,
+    conditions: HashMap<String, bool>,
+    suggested_fix: Option<&str>,
+) -> Diagnostic {
+    let source_path = scenario_source_path_or_effective(m, resource_id, effective_path, &conditions);
+    let mut diagnostic = make_resource_diagnostic_at_source(
+        rule_id,
+        message,
+        m,
+        resource_id,
+        effective_path,
+        &source_path,
+        suggested_fix,
+    );
+    diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+    diagnostic
+}
+
+/// The resource of `resource_type` that the property at `path` references with a
+/// `Ref` or `Fn::GetAtt` in each provably reachable deployment of the resource.
+fn referenced_resource_scenarios<'a>(
+    m: &'a SemanticModel,
+    resource_id: &str,
+    path: &str,
+    resource_type: &str,
+) -> Vec<LiteralScenario<&'a str>> {
+    m.resolve_scenarios_shared(resource_id, path)
+        .iter()
+        .filter_map(|(resolved, conditions)| {
+            let ResolvedValue::Reference { target, .. } = resolved else {
+                return None;
+            };
+            let (target, resource) = m.resources.get_key_value(target)?;
+            if resource.resource_type != resource_type {
+                return None;
+            }
+            let conditions = m.merge_provably_reachable_conditions(resource_id, conditions, &HashMap::new())?;
+            Some(LiteralScenario { value: target.as_str(), conditions })
+        })
+        .collect()
+}
+
+/// GuardDuty rejects a detector that configures both the legacy `DataSources` and
+/// the `Features` that replace them, so any reachable deployment that sets both
+/// fails. Each such deployment is reported at the authored properties it uses.
+fn guardduty_detector_configuration_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for detector_id in m.resources_of_type(GUARDDUTY_DETECTOR_TYPE) {
+        let conflicting_source_paths: BTreeSet<String> = m
+            .resolve_properties_scenarios_projected(
+                detector_id,
+                &[GUARDDUTY_DATA_SOURCES_PROPERTY, GUARDDUTY_FEATURES_PROPERTY],
+            )
+            .iter()
+            .filter(|(properties, conditions)| {
+                scenario_has_effective_property(properties, GUARDDUTY_DATA_SOURCES_PROPERTY)
+                    && scenario_has_effective_property(properties, GUARDDUTY_FEATURES_PROPERTY)
+                    && scenario_is_reachable(m, detector_id, conditions)
+            })
+            .map(|(_, conditions)| scenario_source_path_or_effective(m, detector_id, KEY_PROPERTIES, conditions))
+            .collect();
+        for source_path in conflicting_source_paths {
+            diagnostics.push(make_resource_diagnostic_at_source(
+                "E3063",
+                "'DataSources' and 'Features' cannot both be specified",
+                m,
+                detector_id,
+                KEY_PROPERTIES,
+                &source_path,
+                Some("Remove 'DataSources' and configure the detector with 'Features'"),
+            ));
+        }
+    }
+    diagnostics
+}
+
+/// Domain names compare case-insensitively, so a parent domain written in a
+/// different case still contains the name.
+fn is_domain_or_subdomain(domain_name: &str, parent_domain: &str) -> bool {
+    let domain_name = domain_name.to_lowercase();
+    let parent_domain = parent_domain.to_lowercase();
+    domain_name == parent_domain || domain_name.ends_with(&format!(".{parent_domain}"))
+}
+
+/// ACM sends validation email to addresses at the `ValidationDomain`, which must
+/// be the `DomainName` it validates or one of that name's parent domains.
+fn certificate_validation_domain_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for certificate_id in m.resources_of_type(ACM_CERTIFICATE_TYPE) {
+        let Some(option_count) = resolved_item_count(m, certificate_id, DOMAIN_VALIDATION_OPTIONS_PATH) else {
+            continue;
+        };
+        for option_index in 0..option_count {
+            let option_path = format!("{DOMAIN_VALIDATION_OPTIONS_PATH}.{option_index}");
+            let domain_name_path = format!("{option_path}.DomainName");
+            let validation_domains =
+                literal_string_scenarios(m, certificate_id, &format!("{option_path}.ValidationDomain"));
+            for domain_name in literal_string_scenarios(m, certificate_id, &domain_name_path) {
+                for validation_domain in &validation_domains {
+                    if is_domain_or_subdomain(&domain_name.value, &validation_domain.value) {
+                        continue;
+                    }
+                    let Some(conditions) = m.merge_provably_reachable_conditions(
+                        certificate_id,
+                        &domain_name.conditions,
+                        &validation_domain.conditions,
+                    ) else {
+                        continue;
+                    };
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3503",
+                        &format!(
+                            "ValidationDomain '{}' must be DomainName '{}' or a superdomain of it",
+                            validation_domain.value, domain_name.value
+                        ),
+                        m,
+                        certificate_id,
+                        &domain_name_path,
+                        conditions,
+                        Some("Set ValidationDomain to the DomainName or one of its parent domains"),
+                    ));
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// The variables of one authored alternative of the environment whose values are
+/// literal strings. A value selected by a nested condition or supplied by a
+/// parameter or intrinsic function is unknown before deployment and is left out,
+/// so the encoding measured from these variables is never larger than the
+/// deployed one.
+fn literal_environment_variables(
+    m: &SemanticModel,
+    function_id: &str,
+    variables: &ResolvedValue,
+    conditions: &HashMap<String, bool>,
+) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let authored_strings: Vec<(String, String)> = match variables {
+        ResolvedValue::Map { entries } => entries
+            .iter()
+            .filter_map(|entry| match &entry.value {
+                ResolvedValue::Concrete { value } => Some((entry.key.clone(), value.as_str()?.to_string())),
+                _ => None,
+            })
+            .collect(),
+        ResolvedValue::Concrete { value } => value
+            .as_object()?
+            .iter()
+            .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string())))
+            .collect(),
+        _ => return None,
+    };
+    Some(
+        authored_strings
+            .into_iter()
+            .filter_map(|(name, value)| {
+                let value_path = scenario_source_path_or_effective(
+                    m,
+                    function_id,
+                    &format!("{LAMBDA_ENVIRONMENT_VARIABLES_PATH}.{name}"),
+                    conditions,
+                );
+                (!m.is_from_intrinsic(function_id, &value_path) && !m.is_from_parameter(function_id, &value_path))
+                    .then_some((name, serde_json::Value::String(value)))
+            })
+            .collect(),
+    )
+}
+
+/// Lambda limits the environment variables to 4 KB measured as the UTF-8 bytes
+/// of their compact JSON encoding, so quotes, colons, commas, and braces count
+/// toward the limit along with the names and values. Each authored alternative
+/// of the variable map is measured for the reachable deployments that select it.
+fn lambda_environment_size_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for resource_type in LAMBDA_FUNCTION_RESOURCE_TYPES {
+        for function_id in m.resources_of_type(resource_type) {
+            for (variables, conditions) in m.resolve_outer_scenarios(function_id, LAMBDA_ENVIRONMENT_VARIABLES_PATH) {
+                let Some(conditions) = m.merge_provably_reachable_conditions(function_id, &conditions, &HashMap::new())
+                else {
+                    continue;
+                };
+                let Some(literal_variables) = literal_environment_variables(m, function_id, &variables, &conditions)
+                else {
+                    continue;
+                };
+                let encoded_size = serde_json::Value::Object(literal_variables).to_string().len();
+                if encoded_size <= LAMBDA_ENVIRONMENT_MAX_BYTES {
+                    continue;
+                }
+                diagnostics.push(make_scenario_diagnostic(
+                    "E3697",
+                    &format!(
+                        "Environment variables total {encoded_size} bytes, which exceeds the 4 KB \
+                         ({LAMBDA_ENVIRONMENT_MAX_BYTES} bytes) limit"
+                    ),
+                    m,
+                    function_id,
+                    LAMBDA_ENVIRONMENT_VARIABLES_PATH,
+                    conditions,
+                    Some("Reduce the environment variables, for example by storing large values in Parameter Store"),
+                ));
+            }
+        }
+    }
+    diagnostics
+}
+
+/// The partition and Region fields of an ARN.
+fn arn_partition_and_region(arn: &str) -> Option<(&str, &str)> {
+    let mut fields = arn.split(':');
+    if fields.next()? != "arn" {
+        return None;
+    }
+    let partition = fields.next()?;
+    fields.next()?;
+    let region = fields.next()?;
+    Some((partition, region))
+}
+
+/// A function can only use layers from its own partition and Region, so the
+/// longest acceptable layer ARN is measured with the partition and Region the ARN
+/// names. When a Region is configured, a layer from another Region cannot be used
+/// at all and its length is not judged.
+fn lambda_layer_arn_length_diagnostics(m: &SemanticModel, configured_region: Option<&str>) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for resource_type in LAMBDA_FUNCTION_RESOURCE_TYPES {
+        for function_id in m.resources_of_type(resource_type) {
+            let Some(layer_count) = resolved_item_count(m, function_id, LAMBDA_LAYERS_PATH) else {
+                continue;
+            };
+            for layer_index in 0..layer_count {
+                let layer_path = format!("{LAMBDA_LAYERS_PATH}.{layer_index}");
+                for layer_arn in literal_string_scenarios(m, function_id, &layer_path) {
+                    let Some((partition, region)) = arn_partition_and_region(&layer_arn.value) else {
+                        continue;
+                    };
+                    if configured_region.is_some_and(|configured| configured != region) {
+                        continue;
+                    }
+                    let max_length = LAMBDA_LAYER_ARN_BASE_LENGTH + partition.chars().count() + region.chars().count();
+                    if layer_arn.value.chars().count() <= max_length {
+                        continue;
+                    }
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3716",
+                        &format!("'{}' is longer than {max_length} in '{region}'", layer_arn.value),
+                        m,
+                        function_id,
+                        &layer_path,
+                        layer_arn.conditions,
+                        Some(&format!("Use a layer version ARN of at most {max_length} characters")),
+                    ));
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Whether a DB cluster's storage is encrypted in each deployment whose template
+/// settles it. An omitted `StorageEncrypted` leaves the cluster unencrypted
+/// unless the cluster inherits its encryption from a snapshot, source cluster,
+/// or global database.
+fn db_cluster_storage_encrypted_scenarios(m: &SemanticModel, cluster_id: &str) -> Vec<LiteralScenario<bool>> {
+    if DB_CLUSTER_ENCRYPTION_SOURCE_PROPERTIES.iter().any(|property| m.has_property(cluster_id, property)) {
+        return Vec::new();
+    }
+    if !m.has_property(cluster_id, STORAGE_ENCRYPTED_PATH) {
+        return resource_creation_conditions(m, cluster_id)
+            .map(|conditions| LiteralScenario { value: false, conditions })
+            .into_iter()
+            .collect();
+    }
+    literal_scenarios_with(m, cluster_id, STORAGE_ENCRYPTED_PATH, coerce_to_bool)
+}
+
+/// The DB cluster manages storage encryption for its instances, and RDS rejects
+/// an instance whose `StorageEncrypted` disagrees with the cluster it joins in
+/// any reachable deployment.
+fn db_instance_cluster_storage_encrypted_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for instance_id in m.resources_of_type(RDS_DB_INSTANCE_TYPE) {
+        let instance_scenarios = literal_scenarios_with(m, instance_id, STORAGE_ENCRYPTED_PATH, coerce_to_bool);
+        for cluster_id in
+            referenced_resource_scenarios(m, instance_id, "Properties.DBClusterIdentifier", RDS_DB_CLUSTER_TYPE)
+        {
+            let cluster_scenarios = db_cluster_storage_encrypted_scenarios(m, cluster_id.value);
+            for instance in &instance_scenarios {
+                for cluster in &cluster_scenarios {
+                    if instance.value == cluster.value {
+                        continue;
+                    }
+                    let Some(encryption_conditions) =
+                        m.merge_provably_reachable_conditions(instance_id, &instance.conditions, &cluster.conditions)
+                    else {
+                        continue;
+                    };
+                    let Some(conditions) = m.merge_provably_reachable_conditions(
+                        instance_id,
+                        &encryption_conditions,
+                        &cluster_id.conditions,
+                    ) else {
+                        continue;
+                    };
+                    let cluster_encryption = if cluster.value { "is encrypted" } else { "is not encrypted" };
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3709",
+                        &format!(
+                            "StorageEncrypted {} does not match DBCluster '{}', which {cluster_encryption}",
+                            instance.value, cluster_id.value
+                        ),
+                        m,
+                        instance_id,
+                        STORAGE_ENCRYPTED_PATH,
+                        conditions,
+                        Some("Remove StorageEncrypted from the DB instance or set it to match its DB cluster"),
+                    ));
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Every place a listener rule names a target group: an action's
+/// `TargetGroupArn` and each target group of a weighted `ForwardConfig`.
+fn listener_rule_target_group_paths(m: &SemanticModel, rule_id: &str) -> Vec<String> {
+    let Some(action_count) = resolved_item_count(m, rule_id, "Properties.Actions") else {
+        return Vec::new();
+    };
+    let mut paths = Vec::new();
+    for action_index in 0..action_count {
+        let action_path = format!("Properties.Actions.{action_index}");
+        paths.push(format!("{action_path}.TargetGroupArn"));
+        let forward_target_groups_path = format!("{action_path}.ForwardConfig.TargetGroups");
+        if let Some(target_group_count) = resolved_item_count(m, rule_id, &forward_target_groups_path) {
+            paths.extend(
+                (0..target_group_count).map(|target_group_index| {
+                    format!("{forward_target_groups_path}.{target_group_index}.TargetGroupArn")
+                }),
+            );
+        }
+    }
+    paths
+}
+
+/// Only Gateway Load Balancers support GENEVE target groups, and they have no
+/// listener rules, so a listener rule cannot forward to one. A target group is
+/// reported once per deployment in which a rule forwards to it as GENEVE.
+fn listener_rule_geneve_target_group_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    let mut reported_target_group_scenarios = BTreeSet::new();
+    for rule_id in m.resources_of_type(LISTENER_RULE_TYPE) {
+        for target_group_path in listener_rule_target_group_paths(m, rule_id) {
+            for target_group in referenced_resource_scenarios(m, rule_id, &target_group_path, TARGET_GROUP_TYPE) {
+                for protocol in literal_string_scenarios(m, target_group.value, TARGET_GROUP_PROTOCOL_PATH) {
+                    if protocol.value != GENEVE_PROTOCOL {
+                        continue;
+                    }
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(rule_id, &target_group.conditions, &protocol.conditions)
+                    else {
+                        continue;
+                    };
+                    if !reported_target_group_scenarios
+                        .insert((target_group.value.to_string(), sorted_scenario_conditions(&conditions)))
+                    {
+                        continue;
+                    }
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3711",
+                        "Listener rules cannot forward to this target group because only Gateway Load Balancers \
+                         support the GENEVE protocol",
+                        m,
+                        target_group.value,
+                        TARGET_GROUP_PROTOCOL_PATH,
+                        conditions,
+                        Some("Forward the listener rule to a target group whose protocol its load balancer supports"),
+                    ));
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// The deployments in which a scaling policy uses target tracking.
+fn target_tracking_policy_scenarios(m: &SemanticModel, policy_id: &str) -> Vec<HashMap<String, bool>> {
+    literal_string_scenarios(m, policy_id, SCALING_POLICY_TYPE_PATH)
+        .into_iter()
+        .filter(|policy_type| policy_type.value == TARGET_TRACKING_SCALING_POLICY)
+        .map(|policy_type| policy_type.conditions)
+        .collect()
+}
+
+/// A target tracking policy can only scale a group whose maximum size is greater
+/// than its minimum size, so every reachable deployment that pairs such a policy
+/// with a group that cannot grow is reported.
+fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for policy_id in m.resources_of_type(SCALING_POLICY_TYPE) {
+        let policy_scenarios = target_tracking_policy_scenarios(m, policy_id);
+        if policy_scenarios.is_empty() {
+            continue;
+        }
+        for group in
+            referenced_resource_scenarios(m, policy_id, "Properties.AutoScalingGroupName", AUTO_SCALING_GROUP_TYPE)
+        {
+            let group_id = group.value;
+            let max_sizes = literal_scenarios_with(m, group_id, AUTO_SCALING_GROUP_MAX_SIZE_PATH, coerce_to_integer);
+            for min_size in literal_scenarios_with(m, group_id, AUTO_SCALING_GROUP_MIN_SIZE_PATH, coerce_to_integer) {
+                for max_size in &max_sizes {
+                    if max_size.value > min_size.value {
+                        continue;
+                    }
+                    let Some(size_conditions) =
+                        m.merge_provably_reachable_conditions(group_id, &min_size.conditions, &max_size.conditions)
+                    else {
+                        continue;
+                    };
+                    for policy_conditions in &policy_scenarios {
+                        let Some(policy_and_group_conditions) =
+                            m.merge_provably_reachable_conditions(group_id, policy_conditions, &group.conditions)
+                        else {
+                            continue;
+                        };
+                        let Some(conditions) = m.merge_provably_reachable_conditions(
+                            group_id,
+                            &size_conditions,
+                            &policy_and_group_conditions,
+                        ) else {
+                            continue;
+                        };
+                        diagnostics.push(make_scenario_diagnostic(
+                            "E3712",
+                            &format!(
+                                "MaxSize {} must be greater than MinSize {} for a TargetTrackingScaling policy to \
+                                 scale the group",
+                                max_size.value, min_size.value
+                            ),
+                            m,
+                            group_id,
+                            AUTO_SCALING_GROUP_MAX_SIZE_PATH,
+                            conditions,
+                            Some("Set MaxSize greater than MinSize so the target tracking policy can scale the group"),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// The deployments in which a service launches on Fargate.
+fn fargate_service_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
+    literal_string_scenarios(m, service_id, ECS_SERVICE_LAUNCH_TYPE_PATH)
+        .into_iter()
+        .filter(|launch_type| launch_type.value == FARGATE_LAUNCH_TYPE)
+        .map(|launch_type| launch_type.conditions)
+        .collect()
+}
+
+/// A service launched on Fargate runs its task definition's containers on
+/// Fargate, which supports only some log drivers. Every reachable deployment
+/// that runs an unsupported log driver on Fargate is reported.
+fn fargate_service_log_driver_diagnostics(
+    m: &SemanticModel,
+    supported_log_drivers: &[String],
+    supported_log_driver_fix: &str,
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for service_id in m.resources_of_type(ECS_SERVICE_TYPE) {
+        let service_scenarios = fargate_service_scenarios(m, service_id);
+        if service_scenarios.is_empty() {
+            continue;
+        }
+        for task_definition in
+            referenced_resource_scenarios(m, service_id, "Properties.TaskDefinition", ECS_TASK_DEFINITION_TYPE)
+        {
+            let task_definition_id = task_definition.value;
+            let Some(container_count) = resolved_item_count(m, task_definition_id, "Properties.ContainerDefinitions")
+            else {
+                continue;
+            };
+            for container_index in 0..container_count {
+                let log_driver_path =
+                    format!("Properties.ContainerDefinitions.{container_index}.LogConfiguration.LogDriver");
+                for log_driver in literal_string_scenarios(m, task_definition_id, &log_driver_path) {
+                    if supported_log_drivers.contains(&log_driver.value) {
+                        continue;
+                    }
+                    for service_conditions in &service_scenarios {
+                        let Some(service_and_task_conditions) = m.merge_provably_reachable_conditions(
+                            task_definition_id,
+                            service_conditions,
+                            &task_definition.conditions,
+                        ) else {
+                            continue;
+                        };
+                        let Some(conditions) = m.merge_provably_reachable_conditions(
+                            task_definition_id,
+                            &log_driver.conditions,
+                            &service_and_task_conditions,
+                        ) else {
+                            continue;
+                        };
+                        diagnostics.push(make_scenario_diagnostic(
+                            "E3713",
+                            &format!(
+                                "Log driver '{}' is not supported for services with the FARGATE launch type",
+                                log_driver.value
+                            ),
+                            m,
+                            task_definition_id,
+                            &log_driver_path,
+                            conditions,
+                            Some(supported_log_driver_fix),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// How a resource names its VPC, when two such names can be compared: a VPC
+/// declared in this template, or a literal VPC ID.
+#[derive(PartialEq)]
+enum VpcReference<'a> {
+    Declared(&'a str),
+    Literal(String),
+}
+
+impl VpcReference<'_> {
+    fn name(&self) -> &str {
+        match self {
+            VpcReference::Declared(logical_id) => logical_id,
+            VpcReference::Literal(vpc_id) => vpc_id,
+        }
+    }
+}
+
+/// How a resource names its VPC in each reachable deployment.
+fn vpc_reference_scenarios<'a>(m: &'a SemanticModel, resource_id: &str) -> Vec<LiteralScenario<VpcReference<'a>>> {
+    let mut vpc_references: Vec<LiteralScenario<VpcReference<'a>>> =
+        referenced_resource_scenarios(m, resource_id, VPC_ID_PATH, EC2_VPC_TYPE)
+            .into_iter()
+            .map(|vpc| LiteralScenario { value: VpcReference::Declared(vpc.value), conditions: vpc.conditions })
+            .collect();
+    vpc_references.extend(literal_scenarios_with(m, resource_id, VPC_ID_PATH, |value| {
+        value.as_str().map(|vpc_id| VpcReference::Literal(vpc_id.to_string()))
+    }));
+    vpc_references
+}
+
+/// Whether two VPC names are provably different. A declared VPC and a literal
+/// VPC ID are not compared, because nothing in the template rules out that they
+/// name the same VPC.
+fn vpcs_provably_differ(left: &VpcReference<'_>, right: &VpcReference<'_>) -> bool {
+    std::mem::discriminant(left) == std::mem::discriminant(right) && left != right
+}
+
+/// The resources of `resource_type` referenced by each member of the list at
+/// `list_path`, or by `member_property` of each member when one is given, in each
+/// reachable deployment.
+fn referenced_list_member_resources<'a>(
+    m: &'a SemanticModel,
+    resource_id: &str,
+    list_path: &str,
+    member_property: Option<&str>,
+    resource_type: &str,
+) -> Vec<LiteralScenario<&'a str>> {
+    let Some(member_count) = resolved_item_count(m, resource_id, list_path) else {
+        return Vec::new();
+    };
+    (0..member_count)
+        .flat_map(|member_index| {
+            let member_path = match member_property {
+                Some(property) => format!("{list_path}.{member_index}.{property}"),
+                None => format!("{list_path}.{member_index}"),
+            };
+            referenced_resource_scenarios(m, resource_id, &member_path, resource_type)
+        })
+        .collect()
+}
+
+/// An instance launched from the template sits in the VPC of its network
+/// interface subnets, so every security group it names must belong to that VPC
+/// in every reachable deployment of the template.
+fn launch_template_security_group_vpc_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for launch_template_id in m.resources_of_type(EC2_LAUNCH_TEMPLATE_TYPE) {
+        let security_group_ids = referenced_list_member_resources(
+            m,
+            launch_template_id,
+            "Properties.LaunchTemplateData.SecurityGroupIds",
+            None,
+            EC2_SECURITY_GROUP_TYPE,
+        );
+        let subnet_ids = referenced_list_member_resources(
+            m,
+            launch_template_id,
+            "Properties.LaunchTemplateData.NetworkInterfaces",
+            Some("SubnetId"),
+            EC2_SUBNET_TYPE,
+        );
+        for security_group in &security_group_ids {
+            let security_group_id = security_group.value;
+            let security_group_vpcs = vpc_reference_scenarios(m, security_group_id);
+            for subnet in &subnet_ids {
+                let Some(membership_conditions) = m.merge_provably_reachable_conditions(
+                    launch_template_id,
+                    &security_group.conditions,
+                    &subnet.conditions,
+                ) else {
+                    continue;
+                };
+                for subnet_vpc in vpc_reference_scenarios(m, subnet.value) {
+                    for security_group_vpc in &security_group_vpcs {
+                        if !vpcs_provably_differ(&security_group_vpc.value, &subnet_vpc.value) {
+                            continue;
+                        }
+                        let Some(vpc_conditions) = m.merge_provably_reachable_conditions(
+                            security_group_id,
+                            &security_group_vpc.conditions,
+                            &subnet_vpc.conditions,
+                        ) else {
+                            continue;
+                        };
+                        let Some(conditions) = m.merge_provably_reachable_conditions(
+                            launch_template_id,
+                            &vpc_conditions,
+                            &membership_conditions,
+                        ) else {
+                            continue;
+                        };
+                        diagnostics.push(make_scenario_diagnostic(
+                            "E3714",
+                            &format!(
+                                "Security group VPC '{}' does not match VPC '{}' of a subnet in the same launch \
+                                 template",
+                                security_group_vpc.value.name(),
+                                subnet_vpc.value.name()
+                            ),
+                            m,
+                            security_group_id,
+                            VPC_ID_PATH,
+                            conditions,
+                            Some("Use security groups and subnets from the same VPC"),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    diagnostics
 }
 
 pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
@@ -2852,6 +3607,19 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
 
     out.extend(sqs_event_source_timeout_diagnostics(m));
     out.extend(event_pattern_diagnostics(m));
+    out.extend(guardduty_detector_configuration_diagnostics(m));
+    out.extend(certificate_validation_domain_diagnostics(m));
+    out.extend(lambda_environment_size_diagnostics(m));
+    out.extend(lambda_layer_arn_length_diagnostics(m, ctx.region.as_deref()));
+    out.extend(db_instance_cluster_storage_encrypted_diagnostics(m));
+    out.extend(listener_rule_geneve_target_group_diagnostics(m));
+    out.extend(target_tracking_scaling_group_size_diagnostics(m));
+    out.extend(fargate_service_log_driver_diagnostics(
+        m,
+        &ctx.cached_data.fargate_supported_log_drivers,
+        &ctx.cached_data.fargate_supported_log_driver_fix,
+    ));
+    out.extend(launch_template_security_group_vpc_diagnostics(m));
 
     for name in m.resources_of_type("AWS::SSM::Document") {
         if let Some(content) = resolve_concrete(m, name, "Properties.Content")
