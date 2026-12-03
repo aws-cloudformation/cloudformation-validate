@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A Matcher is accepted only for HTTP and HTTPS health checks.
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  TcpHealthCheckWithMatcher:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: TCP
+      Port: 80
+      VpcId: !Ref Vpc
+      HealthCheckProtocol: TCP
+      Matcher:
+        HttpCode: "200"
+  HttpHealthCheckWithMatcher:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: HTTP
+      Port: 80
+      VpcId: !Ref Vpc
+      HealthCheckProtocol: HTTP
+      Matcher:
+        HttpCode: "200"

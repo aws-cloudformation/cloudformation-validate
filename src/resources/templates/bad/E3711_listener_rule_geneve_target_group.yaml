@@ -1,0 +1,112 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Only Gateway Load Balancers support GENEVE target groups, so a listener rule
+  cannot forward to one through an action's TargetGroupArn or a weighted
+  ForwardConfig in any reachable deployment, whether the condition selects the
+  target group or its protocol.
+Parameters:
+  ListenerArn:
+    Type: String
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  GeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  WeightedGeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  HttpTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: HTTP
+      Port: 80
+      VpcId: !Ref VpcId
+  ConditionalGeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  ConditionalProtocolTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: !If [IsProduction, GENEVE, HTTP]
+      Port: !If [IsProduction, 6081, 80]
+      VpcId: !Ref VpcId
+  ForwardRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 1
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/forward/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref GeneveTargetGroup
+  GetAttForwardRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 2
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/getatt/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !GetAtt GeneveTargetGroup.TargetGroupArn
+  WeightedForwardRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 3
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/weighted/*]
+      Actions:
+        - Type: forward
+          ForwardConfig:
+            TargetGroups:
+              - TargetGroupArn: !Ref HttpTargetGroup
+                Weight: 1
+              - TargetGroupArn: !Ref WeightedGeneveTargetGroup
+                Weight: 1
+  ConditionalTargetGroupRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 4
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/conditional/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !If [IsProduction, !Ref ConditionalGeneveTargetGroup, !Ref HttpTargetGroup]
+  ConditionalProtocolRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 5
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/protocol/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref ConditionalProtocolTargetGroup
