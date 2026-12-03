@@ -7,6 +7,21 @@
       "CertificateAuthorityArn",
       "Principal"
     ],
+    "AWS::APIPortal::DiscoveryEnablement": [
+      "Id"
+    ],
+    "AWS::APIPortal::PortalPublication": [
+      "PortalArn"
+    ],
+    "AWS::APIPortal::ProductDisplayOrder": [
+      "ProductId"
+    ],
+    "AWS::APIPortal::ProductManagedApiAssociation": [
+      "ProductId"
+    ],
+    "AWS::APIPortal::ProductSharingPolicy": [
+      "ProductId"
+    ],
     "AWS::APS::ResourcePolicy": [
       "WorkspaceArn"
     ],
@@ -114,6 +129,9 @@
     "AWS::Athena::PreparedStatement": [
       "StatementName",
       "WorkGroup"
+    ],
+    "AWS::Athena::SystemTables": [
+      "TableName"
     ],
     "AWS::Athena::WorkGroup": [
       "Name"
@@ -248,6 +266,10 @@
       "IdentityPoolId",
       "IdentityProviderName"
     ],
+    "AWS::Cognito::UserPoolClientSessionConfigurationAttachment": [
+      "UserPoolId",
+      "ClientId"
+    ],
     "AWS::Cognito::UserPoolDomain": [
       "UserPoolId",
       "Domain"
@@ -274,6 +296,9 @@
     "AWS::Cognito::UserPoolRiskConfigurationAttachment": [
       "UserPoolId",
       "ClientId"
+    ],
+    "AWS::Cognito::UserPoolSessionConfigurationAttachment": [
+      "UserPoolId"
     ],
     "AWS::Cognito::UserPoolUICustomizationAttachment": [
       "UserPoolId",
@@ -364,6 +389,10 @@
       "DomainName",
       "Uri"
     ],
+    "AWS::CustomerProfiles::IntentDefinition": [
+      "DomainName",
+      "IntentDomain"
+    ],
     "AWS::CustomerProfiles::ObjectType": [
       "DomainName",
       "ObjectTypeName"
@@ -435,6 +464,9 @@
     ],
     "AWS::DocDB::DBClusterParameterGroup": [
       "Name"
+    ],
+    "AWS::DocDB::DBInstance": [
+      "DBInstanceIdentifier"
     ],
     "AWS::DocDB::DBSubnetGroup": [
       "DBSubnetGroupName"
@@ -539,6 +571,9 @@
     "AWS::EC2::VolumeAttachment": [
       "VolumeId",
       "InstanceId"
+    ],
+    "AWS::ECR::PublicPremiumRepository": [
+      "RepositoryName"
     ],
     "AWS::ECR::PublicRepository": [
       "RepositoryName"
@@ -1193,6 +1228,10 @@
     "AWS::NetworkFirewall::LoggingConfiguration": [
       "FirewallArn"
     ],
+    "AWS::NetworkManager::ContextStoreAssociation": [
+      "ContextStoreId",
+      "ResourceArn"
+    ],
     "AWS::NetworkManager::CoreNetworkPrefixListAssociation": [
       "CoreNetworkId",
       "PrefixListArn"
@@ -1266,6 +1305,10 @@
     ],
     "AWS::OpenSearchService::Domain": [
       "DomainName"
+    ],
+    "AWS::OpenSearchService::ReplicationPeer": [
+      "DomainName",
+      "PeerDomainArn"
     ],
     "AWS::PCAConnectorAD::ServicePrincipalName": [
       "ConnectorArn",
@@ -1469,6 +1512,11 @@
       "Type",
       "SetIdentifier"
     ],
+    "AWS::Route53::RecordSetProtection": [
+      "HostedZoneId",
+      "RecordName",
+      "RecordType"
+    ],
     "AWS::Route53RecoveryReadiness::Cell": [
       "CellName"
     ],
@@ -1620,6 +1668,9 @@
     "AWS::SageMaker::DeviceFleet": [
       "DeviceFleetName"
     ],
+    "AWS::SageMaker::EndpointPolicy": [
+      "EndpointArn"
+    ],
     "AWS::SageMaker::FeatureGroup": [
       "FeatureGroupName"
     ],
@@ -1732,6 +1783,9 @@
     "AWS::WAFv2::WebACLAssociation": [
       "ResourceArn",
       "WebACLArn"
+    ],
+    "AWS::WellArchitected::AgentProfilePolicy": [
+      "ProfileArn"
     ],
     "AWS::WorkspacesInstances::VolumeAssociation": [
       "WorkspaceInstanceId",
