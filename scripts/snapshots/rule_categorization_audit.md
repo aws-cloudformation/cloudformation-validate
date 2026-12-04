@@ -5,13 +5,13 @@ severity model documented in `product.md`.
 
 ## Summary
 
-- Total rules: **319**
-- By severity: Fatal=69, Error=155, Warn=72, Info=23
-- By true origin: CfnLint=219, Engine=30, Engine(collision)=1, Schema=69
-- By category: BestPractice=59, Deprecation=8, Intrinsic=53, Parameter=8, Reference=2, Resource=93, Schema=25, Security=14, Structure=57
-- cfn-lint reference: 331 rule IDs loaded
-- E→F promoted rules: 51
-- Engine-extra rules: 60
+- Total rules: **335**
+- By severity: Fatal=69, Error=171, Warn=72, Info=23
+- By true origin: CfnLint=229, Engine=36, Engine(collision)=1, Schema=69
+- By category: BestPractice=59, Deprecation=8, Intrinsic=53, Parameter=8, Reference=2, Resource=109, Schema=25, Security=14, Structure=57
+- cfn-lint reference: 330 rule IDs loaded
+- E→F promoted rules: 50
+- Engine-extra rules: 67
 
 ## 1. Origin correctness
 
@@ -32,16 +32,17 @@ True origin is computed by checking cfn-lint source, not the registry's
 For non-Fatal CfnLint-origin rules, our description should align with
 cfn-lint's `shortdesc`. Fatal rules are exempt
 
-### Hard mismatches (4) - likely different rule
+### Hard mismatches (5) - likely different rule
 
 | ID | Sev | Sim | Our description | cfn-lint shortdesc |
 |----|-----|----:|------------------|--------------------|
 | `E3001` | Error | 0.00 | Basic CloudFormation Resource Check | SAM resource-level properties are ignored |
+| `E3714` | Error | 0.08 | Launch template security groups must be in the VPC of the template's network interface subnets | Validate LaunchTemplate SecurityGroup and Subnet are in the same VPC |
 | `E1022` | Error | 0.09 | Fn::Join requires a string delimiter and a list of strings or string-producing intrinsics | Join validation of parameters |
 | `E1024` | Error | 0.09 | Fn::Cidr requires a CIDR-format ipBlock string and integer count/cidrBits | Cidr validation of parameters |
 | `E1031` | Error | 0.09 | Fn::ToJsonString argument must be a non-empty array/object or a supported function | ToJsonString validation of parameters |
 
-### Soft mismatches (24) - wording divergence
+### Soft mismatches (29) - wording divergence
 
 | ID | Sev | Sim | Our description | cfn-lint shortdesc |
 |----|-----|----:|------------------|--------------------|
@@ -51,9 +52,11 @@ cfn-lint's `shortdesc`. Fatal rules are exempt
 | `E1030` | Error | 0.11 | Fn::Length argument must be an array or a list-producing function | Length validation of parameters |
 | `E8004` | Error | 0.11 | Fn::And must take between 2 and 10 boolean conditions | Check Fn::And structure for validity |
 | `E8006` | Error | 0.11 | Fn::Or must take between 2 and 10 boolean conditions | Check Fn::Or structure for validity |
+| `W3698` | Warn | 0.11 | VirtualName is ignored when Ebs is specified | Lower precedence block device mapping properties are ignored |
 | `E1011` | Error | 0.12 | Fn::FindInMap operands must be strings or one of Ref/Fn::FindInMap | FindInMap validation of configuration |
 | `E1018` | Error | 0.12 | Fn::Split source must be a string or a string-producing intrinsic | Split validation of parameters |
 | `E1021` | Error | 0.12 | Fn::Base64 argument must be a string or a string-producing intrinsic | Base64 validation of parameters |
+| `E3063` | Error | 0.12 | GuardDuty detectors cannot specify both DataSources and Features | Validate GuardDuty Detector property exclusivity |
 | `E8005` | Error | 0.12 | Fn::Not must take exactly one boolean condition | Check Fn::Not structure for validity |
 | `E1028` | Error | 0.14 | Fn::If condition must exist in Conditions section | Check Fn::If structure for validity |
 | `E2531` | Error | 0.14 | Check if Lambda Function Runtimes are blocked for create | Validate if lambda runtime is deprecated |
@@ -63,11 +66,14 @@ cfn-lint's `shortdesc`. Fatal rules are exempt
 | `E3040` | Error | 0.17 | Read only property should not be specified | Validate we aren't configuring read only properties |
 | `E3719` | Error | 0.17 | RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days | Validate RDS BackupRetentionPeriod configuration |
 | `W1051` | Warn | 0.17 | Dynamic reference resolves secret value but property expects the secret ARN | Validate dynamic references to secrets manager are not used when a secrets manager ARN was expected |
+| `E3709` | Error | 0.18 | RDS DB instance StorageEncrypted must match the storage encryption of its DB cluster | Validate RDS DBInstance StorageEncrypted matches DBCluster |
 | `E1050` | Error | 0.22 | Dynamic reference must match the SSM, ssm-secure, or Secrets Manager format | Validate the structure of a dynamic reference |
+| `E3696` | Error | 0.22 | Lambda log levels are not supported with text log format | LogLevel is not supported when LogFormat is set to Text |
 | `E8003` | Error | 0.22 | Fn::Equals must take exactly two scalar operands | Check Fn::Equals structure for validity |
 | `E1029` | Error | 0.25 | Substitution variable ${X} requires Fn::Sub | Sub is required if a variable is used in a string |
 | `E8001` | Error | 0.25 | Conditions section must have valid structure | Conditions have appropriate properties |
 | `W1019` | Warn | 0.25 | Parameter in Fn::Sub variable map is not used in the template string | Validate that parameters to a Fn::Sub are used |
+| `E3712` | Error | 0.27 | Target tracking scaling policies require an Auto Scaling group with MaxSize greater than MinSize | TargetTrackingScaling policy requires ASG MaxSize greater than MinSize |
 | `E3720` | Error | 0.27 | RDS DB instances with KmsKeyId must set StorageEncrypted to true for non-custom engines | Validate StorageEncrypted is set when KmsKeyId is specified |
 
 ## 3. Severity/category model compliance
@@ -108,23 +114,41 @@ excuse list: rules cfn-lint also implements are never auto-waved-through.)
 
 ## 7. Missing cfn-lint coverage
 
-cfn-lint rules that have no corresponding rule in our registry
-(neither same ID, nor F-promoted equivalent, nor logically-covered via
-schema-validator extensions or Fatal schema rules).
+cfn-lint rules without a corresponding engine finding. A rule with the
+same ID or an F-promoted equivalent counts as covered, and the remaining
+rules are claimed through a different mechanism or not implemented.
 
-### Not implemented (24)
+### Not implemented (42)
 
 | cfn-lint ID | Severity | Description | Source file |
 |-------------|----------|-------------|-------------|
 | `E0002` | Error | Error processing rule on the template | rule.py |
 | `E0003` | Error | Error with cfn-lint configuration | config.py |
 | `E1101` | Error | Validate an item against additional checks | CfnLint.py |
+| `E3008` | Error | Validate an array in order | PrefixItems.py |
+| `E3046` | Error | Validate ECS task logging configuration for awslogs | LogConfiguration.py |
 | `E3056` | Error | EC2 health check type cannot be combined with other types | AutoScalingGroupHealthCheckType.py |
 | `E3064` | Error | Validate unique PrivateDnsEnabled per service per VPC | VpcEndpointPrivateDnsDuplicate.py |
 | `E3065` | Error | Check if a list has more unique values than allowed | MaxUniqueItems.py |
 | `E3066` | Error | SAM resource attributes require the Serverless Transform | ServerlessTransformAttributes.py |
 | `E3514` | Error | Validate IAM resource policy resource ARNs | ResourcePolicyResourceArn.py |
+| `E3615` | Error | Validate the period is a valid value | AlarmPeriod.py |
+| `E3633` | Error | Validate Lambda event source mapping StartingPosition is used correctly | EventSourceMappingEventSourceArnStreamInclusive.py |
+| `E3634` | Error | Validate Lambda event source mapping starting position is used with SQS | EventSourceMappingEventSourceArnSqsExclusive.py |
+| `E3638` | Error | Validate DynamoDB BillingMode pay per request configuration | TableBillingModeExclusive.py |
+| `E3661` | Error | Validate Route53 health check has AlarmIdentifier when using CloudWatch | HealthCheckHealthCheckConfigTypeInclusive.py |
 | `E3673` | Error | Validate if an ImageId is required | InstanceImageId.py |
+| `E3674` | Error | Primary cannoy be True when PrivateIpAddress is specified | PrivateIpWithNetworkInterface.py |
+| `E3678` | Error | Using the ZipFile attribute requires a runtime to be specified | FunctionZipfileRuntimeExists.py |
+| `E3681` | Error | Validate target group target type property restrictions | TargetGroupTargetTypeRestrictions.py |
+| `E3682` | Error | Validate when using Aurora certain properies aren't required | DbInstanceAuroraExclusive.py |
+| `E3683` | Error | Validate target group protocol property restrictions | TargetGroupProtocolRestrictions.py |
+| `E3684` | Error | Validate target group health check protocol property restrictions | TargetGroupHealthCheckProtocolRestrictions.py |
+| `E3686` | Error | Validate allowed properties when using a serverless RDS DB cluster | DbClusterServerlessExclusive.py |
+| `E3688` | Error | Validate that to and from ports are both -1 | SecurityGroupAllToAndFromPorts.py |
+| `E3692` | Error | Validate Multi-AZ DB cluster configuration | DbClusterMultiAz.py |
+| `E3693` | Error | Validate Aurora DB cluster configuration | DbClusterAurora.py |
+| `E3695` | Error | Validate Elasticache Cluster Engine and Engine Version | CacheClusterEngine.py |
 | `E3721` | Error | Validate ReplicaMode value for Oracle and Db2 engines | DbInstanceReplicaMode.py |
 | `E3722` | Error | Cookies Forward must be a valid enum when CachePolicyId is absent | DistributionCacheBehaviorForwardEnum.py |
 | `E3724` | Error | Validate Globals section and IgnoreGlobals entries | GlobalsTransform.py |
@@ -141,11 +165,11 @@ schema-validator extensions or Fatal schema rules).
 | `W3704` | Warn | ForwardedValues is ignored when CachePolicyId is specified | DistributionCacheBehaviorForwardedValuesIgnored.py |
 | `W3705` | Warn | MethodSettings entry is ignored without any setting properties | StageMethodSettingsIgnored.py |
 
-### Covered via different mechanism (63)
+### Covered via different mechanism (35)
 
-These cfn-lint rule IDs have no matching engine ID but are enforced
-through our schema-validator (extensions/patches from cfn-lint) or
-via a Fatal schema rule covering the same concern.
+These cfn-lint rule IDs have no matching engine ID; the claims below
+name the engine rule or mechanism believed to cover them and are not
+fixture-verified.
 
 | cfn-lint ID | cfn-lint description | Our mechanism | Note |
 |-------------|----------------------|---------------|------|
@@ -165,37 +189,9 @@ via a Fatal schema rule covering the same concern.
 | `E1702` | Validate the configuration of Rules RuleCondition | `F8606` | Rule RuleCondition validation |
 | `E2010` | Parameter limit not exceeded | `F0003` | Parameter limit 200 |
 | `E2900` | Validate deployment file parameters are valid against template parameters | `out-of-scope` | CLI deployment parameters |
-| `E3008` | Validate an array in order | `schema-patch` | Array prefixItems validation (compiled schema) |
 | `E3009` | Check CloudFormation init configuration | `out-of-scope` | CFN init configuration (metadata) |
 | `E3028` | Validate the metadata section of a resource | `out-of-scope` | Resource metadata section (rarely used) |
 | `E3043` | Validate parameters for in a nested stack | `out-of-scope` | Nested stack parameters (runtime-only) |
-| `E3046` | Validate ECS task logging configuration for awslogs | `schema-ext` | ECS awslogs config - via extensions |
-| `E3063` | Validate GuardDuty Detector property exclusivity | `schema-patch` | GuardDuty Detector property exclusivity |
-| `E3503` | ValidationDomain is superdomain of DomainName | `schema-patch` | ACM ValidationDomain subdomain of DomainName |
-| `E3615` | Validate the period is a valid value | `schema-ext` | CloudWatch Alarm Period enum |
-| `E3633` | Validate Lambda event source mapping StartingPosition is used correctly | `schema-ext` | Lambda StartingPosition validation |
-| `E3634` | Validate Lambda event source mapping starting position is used with SQS | `schema-ext` | Lambda SQS starting position |
-| `E3638` | Validate DynamoDB BillingMode pay per request configuration | `schema-ext` | DynamoDB BillingMode PayPerRequest |
-| `E3661` | Validate Route53 health check has AlarmIdentifier when using CloudWatch | `schema-ext` | Route53 HealthCheck AlarmIdentifier |
-| `E3674` | Primary cannoy be True when PrivateIpAddress is specified | `schema-patch` | EC2 NetworkInterface Primary+PrivateIp |
-| `E3678` | Using the ZipFile attribute requires a runtime to be specified | `schema-ext` | Lambda ZipFile runtime required |
-| `E3681` | Validate target group target type property restrictions | `schema-ext` | ELBv2 TargetGroup target type restrictions |
-| `E3682` | Validate when using Aurora certain properies aren't required | `schema-patch` | Aurora properties not required |
-| `E3683` | Validate target group protocol property restrictions | `schema-ext` | ELBv2 TargetGroup protocol restrictions |
-| `E3684` | Validate target group health check protocol property restrictions | `schema-ext` | ELBv2 TargetGroup health check protocol |
-| `E3686` | Validate allowed properties when using a serverless RDS DB cluster | `schema-patch` | Serverless RDS DB cluster properties |
-| `E3688` | Validate that to and from ports are both -1 | `schema-ext` | SG ports must both be -1 |
-| `E3692` | Validate Multi-AZ DB cluster configuration | `schema-patch` | RDS Multi-AZ DB cluster config |
-| `E3693` | Validate Aurora DB cluster configuration | `schema-patch` | Aurora DB cluster config |
-| `E3695` | Validate Elasticache Cluster Engine and Engine Version | `schema-ext` | ElastiCache Engine and EngineVersion |
-| `E3696` | LogLevel is not supported when LogFormat is set to Text | `schema-ext` | Lambda LogLevel/LogFormat relationship |
-| `E3697` | Validate Lambda environment variables do not exceed 4 KB | `schema-patch` | Lambda environment variables size |
-| `E3709` | Validate RDS DBInstance StorageEncrypted matches DBCluster | `schema-patch` | RDS DBInstance matches cluster StorageEncrypted |
-| `E3711` | Validate ListenerRule target group protocol is not GENEVE | `schema-ext` | ListenerRule target protocol restrictions |
-| `E3712` | TargetTrackingScaling policy requires ASG MaxSize greater than MinSize | `schema-ext` | ASG TargetTrackingScaling policy |
-| `E3713` | Validate Fargate ECS services use supported log drivers | `schema-ext` | Fargate ECS log drivers |
-| `E3714` | Validate LaunchTemplate SecurityGroup and Subnet are in the same VPC | `schema-patch` | LaunchTemplate SG/Subnet VPC match |
-| `E3716` | Validate Lambda layer ARN length based on region | `schema-ext` | Lambda layer ARN length by region |
 | `E4001` | Metadata Interface have appropriate properties | `F0005` | Metadata Interface section validation |
 | `E4002` | Validate the configuration of the Metadata section | `F0005` | Metadata section config |
 | `E6002` | Outputs have required properties | `F0040` | Output Value required |
@@ -301,9 +297,9 @@ Rule IDs found in one engine's source but not the other.
 May be false positives from regex limitations - cross-reference
 with `cargo test -p cfn-validate --test engine_parity` for ground truth.
 
-**CEL only (4):** `E3023`, `E3024`, `E3510`, `W2530`
+**CEL only (15):** `E3023`, `E3024`, `E3063`, `E3503`, `E3510`, `E3697`, `E3709`, `E3711`, `E3712`, `E3713` ... +5
 
-_Scanned 257 CEL sites (197 IDs), 282 Rego sites (193 IDs)._
+_Scanned 273 CEL sites (213 IDs), 287 Rego sites (198 IDs)._
 
 ## Appendix: full rule inventory
 
@@ -388,8 +384,10 @@ _Scanned 257 CEL sites (197 IDs), 282 Rego sites (193 IDs)._
 | `E3060` | Error | Resource | CfnLint | CfnLint | Validate subnet CIDRs do not overlap with other subnets |
 | `E3061` | Error | Resource | CfnLint | CfnLint | Validate the days for tierings in IntelligentTieringConfigurations |
 | `E3062` | Error | Resource | CfnLint | CfnLint | Validates RDS DB Instance Class based on Engine and EngineVersion |
+| `E3063` | Error | Resource | CfnLint | CfnLint | GuardDuty detectors cannot specify both DataSources and Features |
 | `E3501` | Error | Resource | CfnLint | CfnLint | Validate SQS queue properties are valid |
 | `E3502` | Error | Resource | CfnLint | CfnLint | Validate SQS DLQ queues are the same type |
+| `E3503` | Error | Resource | CfnLint | CfnLint | ACM certificate ValidationDomain must be the DomainName or a superdomain of it |
 | `E3504` | Error | Resource | CfnLint | CfnLint | Check minimum 90 period is met between BackupPlan cold and delete |
 | `E3505` | Error | Resource | CfnLint | CfnLint | Validate SQS VisibilityTimeout is greater than a function's Timeout |
 | `E3510` | Error | Resource | CfnLint | CfnLint | Validate identity based IAM policies |
@@ -427,6 +425,8 @@ _Scanned 257 CEL sites (197 IDs), 282 Rego sites (193 IDs)._
 | `E3687` | Error | Resource | CfnLint | CfnLint | Validate to and from ports based on the protocol |
 | `E3689` | Error | Resource | CfnLint | CfnLint | RDS DB cluster MonitoringRoleArn and a MonitoringInterval greater than 0 must be specified together |
 | `E3694` | Error | Resource | CfnLint | CfnLint | Validates RDS DB Cluster instance class |
+| `E3696` | Error | Resource | CfnLint | CfnLint | Lambda log levels are not supported with text log format |
+| `E3697` | Error | Resource | CfnLint | CfnLint | Lambda function environment variables must not exceed 4 KB in total |
 | `E3698` | Error | Resource | CfnLint | CfnLint | API Gateway Stage and Deployment must use the same RestApi |
 | `E3699` | Error | Resource | CfnLint | CfnLint | API Gateway Method and Authorizer must use the same RestApi |
 | `E3700` | Error | Resource | CfnLint | CfnLint | Validate CodePipeline Source actions are only in the first stage |
@@ -438,9 +438,15 @@ _Scanned 257 CEL sites (197 IDs), 282 Rego sites (193 IDs)._
 | `E3706` | Error | Resource | CfnLint | CfnLint | MaxSize must be greater than or equal to MinSize |
 | `E3707` | Error | Resource | CfnLint | CfnLint | Validate RDS DBInstance Engine matches DBCluster Engine |
 | `E3708` | Error | Resource | CfnLint | CfnLint | API Gateway Method AuthorizationType must match Authorizer Type |
+| `E3709` | Error | Resource | CfnLint | CfnLint | RDS DB instance StorageEncrypted must match the storage encryption of its DB cluster |
 | `E3710` | Error | Deprecation | CfnLint | CfnLint | Resource type is from a service that has been shut down |
+| `E3711` | Error | Resource | CfnLint | CfnLint | Listener rules cannot forward to target groups that use the GENEVE protocol |
+| `E3712` | Error | Resource | CfnLint | CfnLint | Target tracking scaling policies require an Auto Scaling group with MaxSize greater than MinSize |
+| `E3713` | Error | Resource | CfnLint | CfnLint | ECS services using the FARGATE launch type require Fargate-supported container log drivers |
+| `E3714` | Error | Resource | CfnLint | CfnLint | Launch template security groups must be in the VPC of the template's network interface subnets |
 | `E3715` | Error | Resource | CfnLint | CfnLint | VirtualName must use ephemeral device format when Ebs is absent |
-| `E3717` | Error | Resource | CfnLint | CfnLint | Lambda function Timeout may exceed 900 seconds only with CapacityProviderConfig |
+| `E3716` | Error | Resource | CfnLint | CfnLint | Lambda function layer ARNs must not exceed the maximum length for their partition and Region |
+| `E3717` | Error | Resource | CfnLint | CfnLint | Lambda function Timeout may exceed 1800 seconds only with CapacityProviderConfig |
 | `E3718` | Error | Resource | CfnLint | CfnLint | API Gateway TOKEN and REQUEST authorizers must keep AuthorizerResultTtlInSeconds within 0 to 3600 |
 | `E3719` | Error | Resource | CfnLint | CfnLint | RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days |
 | `E3720` | Error | Resource | CfnLint | CfnLint | RDS DB instances with KmsKeyId must set StorageEncrypted to true for non-custom engines |
@@ -462,6 +468,12 @@ _Scanned 257 CEL sites (197 IDs), 282 Rego sites (193 IDs)._
 | `E9004` | Error | Intrinsic | Schema ⚠ | CfnLint | GetAtt attribute must exist on target resource type |
 | `E9006` | Error | Schema | CfnLint | CfnLint | Property value not valid for conditional extension enum |
 | `E9014` | Error | Resource | Engine | Engine | EventBridge rule and archive EventPattern must use valid matchers |
+| `E9015` | Error | Resource | Engine | Engine | S3 bucket and directory bucket lifecycle rule ObjectSizeLessThan must be greater than ObjectSizeGreaterThan |
+| `E9016` | Error | Resource | Engine | Engine | S3 lifecycle transitions must reach each storage class after the classes above it |
+| `E9017` | Error | Resource | Engine | Engine | S3 lifecycle transitions must keep objects in a class for its minimum storage duration |
+| `E9018` | Error | Resource | Engine | Engine | S3 Storage Lens group object age and size ranges must not be empty |
+| `E9019` | Error | Resource | Engine | Engine | S3 Intelligent-Tiering DEEP_ARCHIVE_ACCESS days must be greater than ARCHIVE_ACCESS days |
+| `E9020` | Error | Resource | Engine | Engine | S3 replication destination bucket in the template must have versioning enabled |
 | `E9101` | Error | Intrinsic | Schema ⚠ | Engine | Invalid nesting of intrinsic functions |
 | `E9106` | Error | Structure | Schema ⚠ | Engine | Circular dependency in condition definitions |
 | `F0000` | Fatal | Structure | Schema | Schema | Duplicate key in template |

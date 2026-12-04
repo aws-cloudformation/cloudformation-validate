@@ -25784,10 +25784,6 @@
     {
      "source": "RegistryName",
      "target": "RegistryName"
-    },
-    {
-     "source": "RevisionId",
-     "target": "RevisionId"
     }
    ],
    "operation": "PutResourcePolicy",

@@ -1,14 +1,13 @@
 //! AWS CLI operation catalog generation for the `sync` maintenance workflow.
 //!
 //! The catalog derives from AWS CLI botocore service models plus CloudFormation
-//! provider handler metadata, and it is structurally verified against the
-//! compiled schemas. `sync` clears `generated/data/` before refreshing every
-//! upstream source, so the catalog is either regenerated as the final `sync`
-//! step (when an AWS CLI checkout is supplied) or carried across the sync
-//! unchanged and re-verified against the freshly compiled schemas (when it is
-//! not). Either way `generated/data/` ends the sync with a catalog the build
-//! script can embed and a manifest that records the AWS CLI release it derives
-//! from.
+//! provider handler metadata, and a freshly generated catalog is structurally
+//! verified against the compiled schemas. `sync` builds a new `generated/`
+//! tree, so the catalog is either regenerated into it as the final `sync` step
+//! (when an AWS CLI checkout is supplied) or copied into it byte-for-byte from
+//! the existing tree together with its recorded AWS CLI release (when it is
+//! not). Either way the new tree ends the sync with a catalog the build script
+//! can embed and a manifest that records the AWS CLI release it derives from.
 
 use crate::source_versions::{AWS_CLI_SOURCE, SOURCE_VERSIONS_FILE, SourceVersions};
 use crate::write_source_versions;
@@ -36,11 +35,20 @@ struct AwsCliOperationCatalogSource {
     aws_cli_version: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum CatalogPhase {
+    Create,
+    Update,
+    Delete,
+}
+
 /// The part of a catalog adapter that must agree with the compiled schemas.
 #[derive(Debug, serde::Deserialize)]
 struct CatalogAdapter {
     service: String,
     operation: String,
+    phase: CatalogPhase,
     cfn_type: String,
     #[serde(default)]
     mappings: Vec<CatalogMapping>,
@@ -58,12 +66,15 @@ struct CompiledPropertySurface {
     properties: HashMap<String, serde_json::Value>,
     #[serde(default)]
     read_only_properties: BTreeSet<String>,
+    #[serde(default)]
+    primary_identifier: BTreeSet<String>,
 }
 
-/// A committed catalog carried across a sync that does not regenerate it.
+/// The existing catalog and its recorded AWS CLI release, carried unchanged
+/// across a sync that does not regenerate the catalog.
 #[derive(Debug)]
 pub struct PreservedAwsCliCatalog {
-    catalog: Vec<u8>,
+    catalog_bytes: Vec<u8>,
     aws_cli_version: String,
 }
 
@@ -75,49 +86,47 @@ fn compiled_schemas_path(generated_dir: &Path) -> PathBuf {
     generated_dir.join("schema-validator").join("compiled_schemas.json")
 }
 
-/// Read the committed catalog and its recorded AWS CLI release before `sync`
-/// clears `generated/data/`, so a sync run without an AWS CLI checkout can
-/// restore it afterwards. Returns `None` when no catalog has been generated yet.
+fn source_versions_path(generated_dir: &Path) -> PathBuf {
+    generated_dir.join("data").join(SOURCE_VERSIONS_FILE)
+}
+
+/// Read the existing catalog and the AWS CLI release recorded for it in the
+/// existing manifest, so a sync run without an AWS CLI checkout can restore
+/// both unchanged. Returns `None` when no catalog has been generated yet.
 pub fn preserve_aws_cli_catalog(generated_dir: &Path) -> anyhow::Result<Option<PreservedAwsCliCatalog>> {
     let path = catalog_path(generated_dir);
     if !path.is_file() {
         return Ok(None);
     }
     let catalog_bytes = fs::read(&path)
-        .map_err(|error| anyhow::anyhow!("failed to read committed catalog {}: {error}", path.display()))?;
-    let catalog = validate_catalog(&catalog_bytes)
-        .map_err(|error| anyhow::anyhow!("committed catalog {} cannot be preserved: {error}", path.display()))?;
-    Ok(Some(PreservedAwsCliCatalog {
-        catalog: catalog_bytes,
-        aws_cli_version: format!("{AWS_CLI_SOURCE}@{}", catalog.source.aws_cli_version),
-    }))
+        .map_err(|error| anyhow::anyhow!("failed to read existing catalog {}: {error}", path.display()))?;
+    validate_catalog(&catalog_bytes)
+        .map_err(|error| anyhow::anyhow!("existing catalog {} cannot be preserved: {error}", path.display()))?;
+
+    let manifest_path = source_versions_path(generated_dir);
+    let aws_cli_version =
+        SourceVersions::read(&manifest_path).map_err(anyhow::Error::msg)?.aws_cli_version.ok_or_else(|| {
+            anyhow::anyhow!(
+                "existing catalog {} cannot be preserved: {} does not record aws_cli_version; pass --aws-cli-root \
+                 <DIR> so sync can regenerate the catalog and its provenance",
+                path.display(),
+                manifest_path.display()
+            )
+        })?;
+    Ok(Some(PreservedAwsCliCatalog { catalog_bytes, aws_cli_version }))
 }
 
-/// Write a preserved catalog back into `generated_dir/data` after a sync,
-/// verify it against the freshly compiled schemas, and record its AWS CLI
-/// release in the sync-written manifest.
-///
-/// A preserved catalog was derived from the compiled schemas of an earlier
-/// sync. Every property it maps must still exist and still be writable in the
-/// new compiled schemas; otherwise the runtime would report an engine error for
-/// the affected command, so the restore fails and asks for regeneration instead.
+/// Write the preserved catalog bytes into `generated_dir/data` and record its
+/// AWS CLI release in the manifest the sync wrote there, leaving the catalog
+/// and its provenance exactly as they were before the sync.
 pub fn restore_aws_cli_catalog(generated_dir: &Path, preserved: PreservedAwsCliCatalog) -> anyhow::Result<()> {
     let path = catalog_path(generated_dir);
-    let stale = stale_mappings(&preserved.catalog, &compiled_schemas_path(generated_dir))?;
-    anyhow::ensure!(
-        stale.is_empty(),
-        "the preserved AWS CLI operation catalog no longer agrees with the refreshed compiled schemas \
-         ({} mapping(s), e.g. {}); rerun sync with --aws-cli-root <DIR> to regenerate it",
-        stale.len(),
-        stale.iter().take(3).cloned().collect::<Vec<_>>().join(", ")
-    );
     fs::create_dir_all(generated_dir.join("data"))?;
-    fs::write(&path, &preserved.catalog)
+    fs::write(&path, &preserved.catalog_bytes)
         .map_err(|error| anyhow::anyhow!("failed to restore catalog {}: {error}", path.display()))?;
     record_aws_cli_version(generated_dir, preserved.aws_cli_version.clone())?;
     warn!(
-        "Restored the previous AWS CLI operation catalog ({}) without regenerating it; pass --aws-cli-root <DIR> \
-         to derive it from the refreshed schemas",
+        "Restored the existing AWS CLI operation catalog ({}) unchanged; pass --aws-cli-root <DIR> to regenerate it",
         preserved.aws_cli_version
     );
     Ok(())
@@ -170,11 +179,12 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
     let catalog_bytes = fs::read(&catalog_path)
         .map_err(|error| anyhow::anyhow!("failed to read generated catalog {}: {error}", catalog_path.display()))?;
     let catalog = validate_catalog(&catalog_bytes)?;
-    let stale = stale_mappings(&catalog_bytes, &compiled_schemas)?;
+    let invalid = invalid_mappings(&catalog, &compiled_schemas)?;
     anyhow::ensure!(
-        stale.is_empty(),
-        "generated AWS CLI operation catalog maps properties absent from the compiled schemas: {}",
-        stale.join(", ")
+        invalid.is_empty(),
+        "generated AWS CLI operation catalog has {} mapping(s) the compiled schemas reject: {}",
+        invalid.len(),
+        invalid.join(", ")
     );
     info!("Generated AWS CLI operation catalog with {} adapters at {}", catalog.adapters.len(), catalog_path.display());
 
@@ -182,12 +192,12 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
 }
 
 fn record_aws_cli_version(generated_dir: &Path, aws_cli_version: String) -> anyhow::Result<()> {
-    let source_versions_path = generated_dir.join("data").join(SOURCE_VERSIONS_FILE);
-    let source_versions = SourceVersions::read(&source_versions_path)
+    let path = source_versions_path(generated_dir);
+    let source_versions = SourceVersions::read(&path)
         .and_then(|versions| versions.with_aws_cli_version(aws_cli_version.clone()))
         .map_err(anyhow::Error::msg)?;
-    write_source_versions(&source_versions_path, source_versions)?;
-    info!("Recorded {aws_cli_version} in {}", source_versions_path.display());
+    write_source_versions(&path, source_versions)?;
+    info!("Recorded {aws_cli_version} in {}", path.display());
     Ok(())
 }
 
@@ -208,11 +218,9 @@ fn validate_catalog(catalog_bytes: &[u8]) -> anyhow::Result<AwsCliOperationCatal
     Ok(catalog)
 }
 
-/// Mappings whose CloudFormation type or target property is missing from, or
-/// read-only in, the compiled schemas at `compiled_schemas_path`, rendered as
-/// `service:Operation -> Type.Property`.
-fn stale_mappings(catalog_bytes: &[u8], compiled_schemas_path: &Path) -> anyhow::Result<Vec<String>> {
-    let catalog = validate_catalog(catalog_bytes)?;
+/// Mappings the compiled schemas at `compiled_schemas_path` cannot satisfy,
+/// rendered as `service:Operation -> Type.Property (reason)`.
+fn invalid_mappings(catalog: &AwsCliOperationCatalog, compiled_schemas_path: &Path) -> anyhow::Result<Vec<String>> {
     let compiled: HashMap<String, CompiledPropertySurface> =
         serde_json::from_slice(&fs::read(compiled_schemas_path).map_err(|error| {
             anyhow::anyhow!("failed to read compiled schemas {}: {error}", compiled_schemas_path.display())
@@ -220,35 +228,50 @@ fn stale_mappings(catalog_bytes: &[u8], compiled_schemas_path: &Path) -> anyhow:
         .map_err(|error| {
             anyhow::anyhow!("failed to parse compiled schemas {}: {error}", compiled_schemas_path.display())
         })?;
-    Ok(stale_mappings_against(&catalog, &compiled))
+    Ok(invalid_mappings_against(catalog, &compiled))
 }
 
-fn stale_mappings_against(
+fn invalid_mappings_against(
     catalog: &AwsCliOperationCatalog,
     compiled: &HashMap<String, CompiledPropertySurface>,
 ) -> Vec<String> {
-    let mut stale = Vec::new();
+    let mut invalid = Vec::new();
     for adapter in &catalog.adapters {
         let Some(schema) = compiled.get(&adapter.cfn_type) else {
-            stale.push(format!("{}:{} -> {}", adapter.service, adapter.operation, adapter.cfn_type));
+            invalid.push(format!("{}:{} -> {} (missing type)", adapter.service, adapter.operation, adapter.cfn_type));
             continue;
         };
         for mapping in &adapter.mappings {
-            if !schema.properties.contains_key(&mapping.target) || schema.read_only_properties.contains(&mapping.target)
-            {
-                stale.push(format!(
-                    "{}:{} -> {}.{}",
+            if let Some(reason) = invalid_target_reason(adapter.phase, &mapping.target, schema) {
+                invalid.push(format!(
+                    "{}:{} -> {}.{} ({reason})",
                     adapter.service, adapter.operation, adapter.cfn_type, mapping.target
                 ));
             }
         }
     }
-    stale
+    invalid
+}
+
+fn invalid_target_reason(phase: CatalogPhase, target: &str, schema: &CompiledPropertySurface) -> Option<&'static str> {
+    if !schema.properties.contains_key(target) {
+        return Some("missing property");
+    }
+    if schema.read_only_properties.contains(target) {
+        return Some("read-only property");
+    }
+    if phase == CatalogPhase::Update && schema.primary_identifier.contains(target) {
+        return Some("primary identifier of an update adapter");
+    }
+    None
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_DIRECTORY_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
     const VALID_CATALOG: &[u8] = br#"{
         "format_version": 1,
@@ -256,15 +279,60 @@ mod tests {
             "service": "s3", "operation": "CreateBucket", "cfn_type": "AWS::S3::Bucket", "phase": "create",
             "mappings": [{"source": "Bucket", "target": "BucketName"}]
         }],
+        "source": {"aws_cli_version": "2.36.43", "botocore_version": "2.0.0"}
+    }"#;
+    const UPDATE_CATALOG: &[u8] = br#"{
+        "format_version": 1,
+        "adapters": [{
+            "service": "s3", "operation": "PutBucketTagging", "cfn_type": "AWS::S3::Bucket", "phase": "update",
+            "mappings": [{"source": "Bucket", "target": "BucketName"}]
+        }],
         "source": {"aws_cli_version": "2.36.43"}
     }"#;
+    const EXISTING_MANIFEST: &[u8] = br#"{
+  "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.54.0",
+  "resource_schema_version": "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-08-07T18:20:13Z",
+  "aws_cli_version": "https://github.com/aws/aws-cli@2.36.43"
+}
+"#;
+    const REFRESHED_SYNC_MANIFEST: &[u8] = br#"{
+  "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.61.0",
+  "resource_schema_version": "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-12-01T18:13:08Z"
+}
+"#;
 
-    fn compiled(properties: &[&str], read_only: &[&str]) -> HashMap<String, CompiledPropertySurface> {
+    struct TestDirectory(PathBuf);
+
+    impl TestDirectory {
+        fn new(label: &str) -> Self {
+            let sequence = TEST_DIRECTORY_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+            let path = std::env::temp_dir().join(format!("aws-cli-catalog-{label}-{}-{sequence}", std::process::id()));
+            fs::create_dir_all(path.join("data")).expect("test directory is writable");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+
+        fn write_data_file(&self, file_name: &str, contents: &[u8]) {
+            fs::write(self.0.join("data").join(file_name), contents).expect("test file is writable");
+        }
+    }
+
+    impl Drop for TestDirectory {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn compiled(properties: &[&str], read_only: &[&str], primary: &[&str]) -> HashMap<String, CompiledPropertySurface> {
         HashMap::from([(
             "AWS::S3::Bucket".to_string(),
             CompiledPropertySurface {
                 properties: properties.iter().map(|name| (name.to_string(), serde_json::json!({}))).collect(),
                 read_only_properties: read_only.iter().map(|name| name.to_string()).collect(),
+                primary_identifier: primary.iter().map(|name| name.to_string()).collect(),
             },
         )])
     }
@@ -278,7 +346,7 @@ mod tests {
 
     #[test]
     fn unsupported_catalog_format_is_rejected() {
-        let catalog = br#"{"format_version":2,"adapters":[{"service":"s3","operation":"CreateBucket","cfn_type":"AWS::S3::Bucket"}],"source":{"aws_cli_version":"2.36.43"}}"#;
+        let catalog = br#"{"format_version":2,"adapters":[{"service":"s3","operation":"CreateBucket","phase":"create","cfn_type":"AWS::S3::Bucket"}],"source":{"aws_cli_version":"2.36.43"}}"#;
         let error = validate_catalog(catalog).expect_err("unsupported format must fail");
         assert!(error.to_string().contains("format version 2, expected 1"));
     }
@@ -292,54 +360,109 @@ mod tests {
 
     #[test]
     fn catalog_without_aws_cli_version_is_rejected() {
-        let catalog = br#"{"format_version":1,"adapters":[{"service":"s3","operation":"CreateBucket","cfn_type":"AWS::S3::Bucket"}],"source":{"aws_cli_version":" "}}"#;
+        let catalog = br#"{"format_version":1,"adapters":[{"service":"s3","operation":"CreateBucket","phase":"create","cfn_type":"AWS::S3::Bucket"}],"source":{"aws_cli_version":" "}}"#;
         let error = validate_catalog(catalog).expect_err("blank version must fail");
         assert!(error.to_string().contains("does not record the AWS CLI version"));
-        let catalog = br#"{"format_version":1,"adapters":[{"service":"s3","operation":"CreateBucket","cfn_type":"AWS::S3::Bucket"}],"source":{}}"#;
+        let catalog = br#"{"format_version":1,"adapters":[{"service":"s3","operation":"CreateBucket","phase":"create","cfn_type":"AWS::S3::Bucket"}],"source":{}}"#;
         assert!(validate_catalog(catalog).is_err(), "missing version must fail");
     }
 
     #[test]
-    fn catalog_agreeing_with_compiled_schemas_has_no_stale_mappings() {
+    fn catalog_agreeing_with_compiled_schemas_has_no_invalid_mappings() {
         let catalog = validate_catalog(VALID_CATALOG).expect("catalog should be valid");
-        assert!(stale_mappings_against(&catalog, &compiled(&["BucketName"], &[])).is_empty());
+        assert!(invalid_mappings_against(&catalog, &compiled(&["BucketName"], &[], &["BucketName"])).is_empty());
     }
 
     #[test]
-    fn mapping_onto_removed_or_read_only_property_is_stale() {
+    fn mapping_onto_removed_or_read_only_property_is_invalid() {
         let catalog = validate_catalog(VALID_CATALOG).expect("catalog should be valid");
         assert_eq!(
-            stale_mappings_against(&catalog, &compiled(&["Arn"], &[])),
-            vec!["s3:CreateBucket -> AWS::S3::Bucket.BucketName"]
+            invalid_mappings_against(&catalog, &compiled(&["Arn"], &[], &[])),
+            vec!["s3:CreateBucket -> AWS::S3::Bucket.BucketName (missing property)"]
         );
         assert_eq!(
-            stale_mappings_against(&catalog, &compiled(&["BucketName"], &["BucketName"])),
-            vec!["s3:CreateBucket -> AWS::S3::Bucket.BucketName"]
+            invalid_mappings_against(&catalog, &compiled(&["BucketName"], &["BucketName"], &[])),
+            vec!["s3:CreateBucket -> AWS::S3::Bucket.BucketName (read-only property)"]
         );
     }
 
     #[test]
-    fn mapping_onto_removed_type_is_stale() {
+    fn update_mapping_onto_primary_identifier_is_invalid() {
+        let catalog = validate_catalog(UPDATE_CATALOG).expect("catalog should be valid");
+        assert_eq!(
+            invalid_mappings_against(&catalog, &compiled(&["BucketName"], &[], &["BucketName"])),
+            vec!["s3:PutBucketTagging -> AWS::S3::Bucket.BucketName (primary identifier of an update adapter)"]
+        );
+    }
+
+    #[test]
+    fn mapping_onto_removed_type_is_invalid() {
         let catalog = validate_catalog(VALID_CATALOG).expect("catalog should be valid");
-        assert_eq!(stale_mappings_against(&catalog, &HashMap::new()), vec!["s3:CreateBucket -> AWS::S3::Bucket"]);
+        assert_eq!(
+            invalid_mappings_against(&catalog, &HashMap::new()),
+            vec!["s3:CreateBucket -> AWS::S3::Bucket (missing type)"]
+        );
     }
 
     #[test]
     fn preserving_a_missing_catalog_yields_none() {
-        let dir = std::env::temp_dir().join(format!("aws-cli-catalog-preserve-{}", std::process::id()));
-        fs::create_dir_all(dir.join("data")).expect("temp dir is writable");
-        assert!(preserve_aws_cli_catalog(&dir).expect("missing catalog is not an error").is_none());
-        fs::remove_dir_all(&dir).expect("temp dir is removable");
+        let generated = TestDirectory::new("preserve-missing");
+        assert!(preserve_aws_cli_catalog(generated.path()).expect("missing catalog is not an error").is_none());
     }
 
     #[test]
-    fn preserved_catalog_carries_bytes_and_source_qualified_version() {
-        let dir = std::env::temp_dir().join(format!("aws-cli-catalog-preserve-some-{}", std::process::id()));
-        fs::create_dir_all(dir.join("data")).expect("temp dir is writable");
-        fs::write(dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE), VALID_CATALOG).expect("catalog is writable");
-        let preserved = preserve_aws_cli_catalog(&dir).expect("valid catalog preserves").expect("catalog exists");
-        assert_eq!(preserved.catalog, VALID_CATALOG);
+    fn preserved_catalog_carries_exact_bytes_and_recorded_aws_cli_version() {
+        let generated = TestDirectory::new("preserve-some");
+        generated.write_data_file(AWS_CLI_OPERATION_CATALOG_FILE, VALID_CATALOG);
+        generated.write_data_file(SOURCE_VERSIONS_FILE, EXISTING_MANIFEST);
+
+        let preserved = preserve_aws_cli_catalog(generated.path()).expect("valid catalog preserves").expect("exists");
+
+        assert_eq!(preserved.catalog_bytes, VALID_CATALOG);
         assert_eq!(preserved.aws_cli_version, format!("{AWS_CLI_SOURCE}@2.36.43"));
-        fs::remove_dir_all(&dir).expect("temp dir is removable");
+    }
+
+    #[test]
+    fn preserving_a_catalog_whose_manifest_lacks_aws_cli_version_fails_clearly() {
+        let generated = TestDirectory::new("preserve-no-provenance");
+        generated.write_data_file(AWS_CLI_OPERATION_CATALOG_FILE, VALID_CATALOG);
+        generated.write_data_file(SOURCE_VERSIONS_FILE, REFRESHED_SYNC_MANIFEST);
+
+        let error = preserve_aws_cli_catalog(generated.path()).expect_err("manifest without provenance must fail");
+
+        assert!(error.to_string().contains("does not record aws_cli_version"));
+        assert!(error.to_string().contains("--aws-cli-root"));
+    }
+
+    #[test]
+    fn preserving_an_invalid_catalog_fails_clearly() {
+        let generated = TestDirectory::new("preserve-invalid");
+        generated.write_data_file(AWS_CLI_OPERATION_CATALOG_FILE, b"not-json\n");
+        generated.write_data_file(SOURCE_VERSIONS_FILE, EXISTING_MANIFEST);
+
+        let error = preserve_aws_cli_catalog(generated.path()).expect_err("invalid catalog must fail");
+
+        assert!(error.to_string().contains("cannot be preserved"));
+    }
+
+    #[test]
+    fn restore_writes_exact_catalog_bytes_and_recorded_version_into_refreshed_manifest() {
+        let existing = TestDirectory::new("restore-existing");
+        existing.write_data_file(AWS_CLI_OPERATION_CATALOG_FILE, VALID_CATALOG);
+        existing.write_data_file(SOURCE_VERSIONS_FILE, EXISTING_MANIFEST);
+        let staged = TestDirectory::new("restore-staged");
+        staged.write_data_file(SOURCE_VERSIONS_FILE, REFRESHED_SYNC_MANIFEST);
+        let preserved = preserve_aws_cli_catalog(existing.path()).expect("valid catalog preserves").expect("exists");
+
+        restore_aws_cli_catalog(staged.path(), preserved).expect("restore succeeds");
+
+        assert_eq!(fs::read(catalog_path(staged.path())).expect("restored catalog is readable"), VALID_CATALOG);
+        let manifest = SourceVersions::read(&source_versions_path(staged.path())).expect("manifest is valid");
+        assert_eq!(manifest.aws_cli_version.as_deref(), Some("https://github.com/aws/aws-cli@2.36.43"));
+        assert_eq!(manifest.cfn_lint_version, "https://github.com/aws-cloudformation/cfn-lint@1.61.0");
+        assert_eq!(
+            manifest.resource_schema_version,
+            "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-12-01T18:13:08Z"
+        );
     }
 }

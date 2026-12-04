@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: A DynamoDB composite KeySchema with the HASH key before the RANGE key.
+Resources:
+  HashKeyFirst:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: Pk
+          AttributeType: S
+        - AttributeName: Sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: Pk
+          KeyType: HASH
+        - AttributeName: Sk
+          KeyType: RANGE

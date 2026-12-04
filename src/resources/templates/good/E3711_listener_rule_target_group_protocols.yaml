@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Listener rules that forward to target groups their load balancers support in every
+  reachable deployment, a target group whose protocol or reference is only known at
+  deployment, a GENEVE target group reached only through a condition no deployment
+  can satisfy, and a Gateway Load Balancer listener that forwards to a GENEVE target
+  group.
+Parameters:
+  ListenerArn:
+    Type: String
+  GatewayLoadBalancerArn:
+    Type: String
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  TargetGroupProtocol:
+    Type: String
+    AllowedValues: [HTTP, GENEVE]
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Resources:
+  HttpTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: HTTP
+      Port: 80
+      VpcId: !Ref VpcId
+  ConditionalProtocolTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: !If [IsProduction, HTTPS, HTTP]
+      Port: !If [IsProduction, 443, 80]
+      VpcId: !Ref VpcId
+  LambdaTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: lambda
+  ParameterProtocolTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: !Ref TargetGroupProtocol
+      Port: 6081
+      VpcId: !Ref VpcId
+  GeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  GatewayListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref GatewayLoadBalancerArn
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref GeneveTargetGroup
+  HttpForwardRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 1
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/http/*]
+      Actions:
+        - Type: forward
+          ForwardConfig:
+            TargetGroups:
+              - TargetGroupArn: !Ref HttpTargetGroup
+                Weight: 1
+              - TargetGroupArn: !GetAtt LambdaTargetGroup.TargetGroupArn
+                Weight: 1
+  LiteralArnRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 2
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/literal/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: arn:aws:elasticloadbalancing:us-east-1:123456789012:targetgroup/existing/0123456789abcdef
+  ParameterProtocolRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 3
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/parameter/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !Ref ParameterProtocolTargetGroup
+  ConditionalTargetGroupRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 4
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/conditional/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !If [IsProduction, !Ref ConditionalProtocolTargetGroup, !Ref HttpTargetGroup]
+  UnreachableGeneveRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 6
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/unreachable/*]
+      Actions:
+        - Type: forward
+          TargetGroupArn: !If [Never, !Ref GeneveTargetGroup, !Ref HttpTargetGroup]
+  RedirectRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 5
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/redirect/*]
+      Actions:
+        - Type: redirect
+          RedirectConfig:
+            Protocol: HTTPS
+            Port: "443"
+            StatusCode: HTTP_301

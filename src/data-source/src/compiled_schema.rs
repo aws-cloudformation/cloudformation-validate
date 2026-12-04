@@ -252,6 +252,77 @@ pub mod keywords {
     /// Fields read by `compile_condition_schema`: what a conditional `if` block
     /// may contain.
     pub const COMPILE_CONDITION_SCHEMA_FIELDS: &[&str] = &[PROPERTIES, REQUIRED, TYPE, ALL_OF, ANY_OF, ONE_OF, NOT];
+
+    /// The fields a composition branch or a selected conditional `then`/`else`
+    /// branch may state. Branches compile to full property schemas, so every
+    /// field here is represented and evaluated; a gate admitting only these
+    /// fields cannot accept a constraint that would silently go unenforced. The
+    /// runtime overlay preflight and the build-time extension ownership gate
+    /// admit exactly this set.
+    pub const EVALUATED_BRANCH_FIELDS: &[&str] = &[
+        REF,
+        TYPE,
+        ENUM,
+        ENUM_CASE_INSENSITIVE,
+        NOT,
+        CONST,
+        PATTERN,
+        FORMAT,
+        MINIMUM,
+        MAXIMUM,
+        EXCLUSIVE_MINIMUM,
+        EXCLUSIVE_MAXIMUM,
+        MULTIPLE_OF,
+        MIN_LENGTH,
+        MAX_LENGTH,
+        MIN_ITEMS,
+        MAX_ITEMS,
+        UNIQUE_ITEMS,
+        MIN_PROPERTIES,
+        MAX_PROPERTIES,
+        REQUIRED,
+        PROPERTIES,
+        ADDITIONAL_PROPERTIES,
+        PATTERN_PROPERTIES,
+        ITEMS,
+        ALL_OF,
+        ANY_OF,
+        ONE_OF,
+        DEPENDENT_REQUIRED,
+        DEPENDENT_EXCLUDED,
+        REQUIRED_OR,
+        REQUIRED_XOR,
+        IF,
+        THEN,
+        ELSE,
+        DEPENDENCIES,
+    ];
+
+    /// The fields the conditional matcher evaluates for a property named by an
+    /// `if` schema: value constraints (`enum`/`not`/`const`/`pattern`/`type`),
+    /// nested `required`, and the length/count bounds, each scoped to its
+    /// instance type per draft-07. A field outside this set would be ignored
+    /// while matching, so the condition would hold more often than it states.
+    pub const EVALUATED_CONDITION_PROPERTY_FIELDS: &[&str] = &[
+        REF,
+        TYPE,
+        ENUM,
+        NOT,
+        CONST,
+        PATTERN,
+        REQUIRED,
+        MIN_ITEMS,
+        MAX_ITEMS,
+        MIN_LENGTH,
+        MAX_LENGTH,
+        MIN_PROPERTIES,
+        MAX_PROPERTIES,
+    ];
+
+    /// The JSON and CloudFormation property type names schema validation
+    /// enforces.
+    pub const PROPERTY_TYPE_NAMES: &[&str] =
+        &["string", "integer", "number", "double", "float", "boolean", "array", "object", "null"];
 }
 
 #[derive(Serialize, Deserialize)]
@@ -709,6 +780,298 @@ fn audit_condition(condition: &serde_json::Value, location: &str, findings: &mut
     if let Some(negated) = members.get(keywords::NOT) {
         audit_condition(negated, &format!("{location}.not"), findings);
     }
+}
+
+/// The location label every [`unrepresentable_fragment_constructs`] finding is
+/// relative to.
+const FRAGMENT_ROOT_LOCATION: &str = "fragment";
+
+/// Describes every construct in a standalone schema fragment that the compiled
+/// model cannot represent faithfully.
+///
+/// A fragment validates the value found at a template location instead of
+/// being merged into a resource provider schema, and it compiles the way a
+/// property schema does. The compiler drops or misreads some constructs: a
+/// keyword with no compiled field, a `$ref` (a fragment has no definitions to
+/// resolve it against), a `false` schema, a schema-valued
+/// `additionalProperties`, a keyword beside a conditional inside `allOf`, or a
+/// condition the conditional matcher would only partly evaluate. Each of those
+/// would let the compiled fragment accept a value the fragment rejects, so each
+/// is reported instead. An empty result means compilation loses no constraint.
+pub fn unrepresentable_fragment_constructs(fragment: &serde_json::Value) -> Vec<String> {
+    let mut findings = Vec::new();
+    audit_fragment_schema(fragment, FRAGMENT_ROOT_LOCATION, &mut findings);
+    findings
+}
+
+fn audit_fragment_schema(schema: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let members = match schema {
+        serde_json::Value::Object(members) => members,
+        serde_json::Value::Bool(true) => return,
+        serde_json::Value::Bool(false) => {
+            findings.push(format!("{location} is a `false` schema, which has no compiled representation"));
+            return;
+        }
+        _ => {
+            findings.push(format!("{location} must be a schema object"));
+            return;
+        }
+    };
+    for (keyword, value) in members {
+        let keyword_location = format!("{location}.{keyword}");
+        match keyword.as_str() {
+            annotation if keywords::REF_ANNOTATION_KEYWORDS.contains(&annotation) => {}
+            keywords::REF => findings.push(unresolvable_ref_finding(&keyword_location)),
+            keywords::PROPERTIES | keywords::PATTERN_PROPERTIES => {
+                audit_fragment_schema_map(value, &keyword_location, findings);
+            }
+            keywords::ITEMS | keywords::THEN | keywords::ELSE => {
+                audit_fragment_schema(value, &keyword_location, findings)
+            }
+            keywords::ALL_OF => audit_fragment_all_of(value, &keyword_location, findings),
+            keywords::ANY_OF | keywords::ONE_OF => audit_fragment_branches(value, &keyword_location, findings),
+            keywords::IF => audit_fragment_condition(value, &keyword_location, findings),
+            keywords::NOT => audit_negated_values(value, &keyword_location, findings),
+            keywords::TYPE => audit_type_names(value, &keyword_location, findings),
+            keywords::DEPENDENCIES => audit_property_dependencies(value, &keyword_location, findings),
+            evaluated if keywords::EVALUATED_BRANCH_FIELDS.contains(&evaluated) => {
+                if let Some(problem) = keyword_value_problem(evaluated, value) {
+                    findings.push(format!("{keyword_location} {problem}"));
+                }
+            }
+            _ => findings.push(format!("{keyword_location} has no representation in the compiled schema model")),
+        }
+    }
+}
+
+fn audit_fragment_schema_map(schemas: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let Some(schemas) = schemas.as_object() else {
+        findings.push(format!("{location} must map names to schemas"));
+        return;
+    };
+    for (name, schema) in schemas {
+        audit_fragment_schema(schema, &format!("{location}.{name}"), findings);
+    }
+}
+
+fn audit_fragment_branches(branches: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let Some(branches) = branches.as_array() else {
+        findings.push(format!("{location} must be an array of schemas"));
+        return;
+    };
+    for (index, branch) in branches.iter().enumerate() {
+        audit_fragment_schema(branch, &format!("{location}[{index}]"), findings);
+    }
+}
+
+/// `allOf` entries holding an `if` compile into conditionals that keep only
+/// the `if`/`then`/`else` members, so anything else stated beside them would
+/// be dropped.
+fn audit_fragment_all_of(entries: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    audit_fragment_branches(entries, location, findings);
+    for (index, entry) in entries.as_array().into_iter().flatten().enumerate() {
+        let Some(members) = entry.as_object().filter(|members| members.contains_key(keywords::IF)) else {
+            continue;
+        };
+        let dropped: Vec<&str> = members
+            .keys()
+            .map(String::as_str)
+            .filter(|key| !keywords::CONDITIONALS.contains(key) && !keywords::REF_ANNOTATION_KEYWORDS.contains(key))
+            .collect();
+        if !dropped.is_empty() {
+            findings.push(format!("{location}[{index}] states {dropped:?} beside a conditional, which compiles away"));
+        }
+    }
+}
+
+fn audit_fragment_condition(condition: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    audit_condition(condition, location, findings);
+    audit_condition_members(condition, location, findings);
+}
+
+/// The checks [`audit_condition`] leaves out because the root-conditional gate
+/// predates them: what each condition property states, and the condition-level
+/// `type`, which the matcher evaluates against an object and therefore can only
+/// satisfy when it names `object`.
+fn audit_condition_members(condition: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let Some(members) = condition.as_object() else {
+        return;
+    };
+    if let Some(type_value) = members.get(keywords::TYPE) {
+        let type_location = format!("{location}.{}", keywords::TYPE);
+        audit_type_names(type_value, &type_location, findings);
+        if !type_names(type_value).contains(&"object") {
+            findings.push(format!("{type_location} never matches: the conditional matcher only evaluates objects"));
+        }
+    }
+    if let Some(required) = members.get(keywords::REQUIRED)
+        && let Some(problem) = keyword_value_problem(keywords::REQUIRED, required)
+    {
+        findings.push(format!("{location}.{} {problem}", keywords::REQUIRED));
+    }
+    if let Some(properties) = members.get(keywords::PROPERTIES) {
+        let properties_location = format!("{location}.{}", keywords::PROPERTIES);
+        match properties.as_object() {
+            Some(properties) => {
+                for (name, property) in properties {
+                    audit_condition_property(property, &format!("{properties_location}.{name}"), findings);
+                }
+            }
+            None => findings.push(format!("{properties_location} must map property names to schemas")),
+        }
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        let Some(sub_conditions) = members.get(keyword) else {
+            continue;
+        };
+        let Some(sub_conditions) = sub_conditions.as_array() else {
+            findings.push(format!("{location}.{keyword} must be an array of conditions"));
+            continue;
+        };
+        for (index, sub_condition) in sub_conditions.iter().enumerate() {
+            audit_condition_members(sub_condition, &format!("{location}.{keyword}[{index}]"), findings);
+        }
+    }
+    if let Some(negated) = members.get(keywords::NOT) {
+        audit_condition_members(negated, &format!("{location}.{}", keywords::NOT), findings);
+    }
+}
+
+/// A condition property is either a boolean schema (`false` requires the
+/// property to be absent, `true` constrains nothing) or a schema object stating
+/// only fields the conditional matcher evaluates.
+fn audit_condition_property(property: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let members = match property {
+        serde_json::Value::Bool(_) => return,
+        serde_json::Value::Object(members) => members,
+        _ => {
+            findings.push(format!("{location} must be a schema object"));
+            return;
+        }
+    };
+    for (keyword, value) in members {
+        let keyword_location = format!("{location}.{keyword}");
+        match keyword.as_str() {
+            annotation if keywords::REF_ANNOTATION_KEYWORDS.contains(&annotation) => {}
+            keywords::REF => findings.push(unresolvable_ref_finding(&keyword_location)),
+            keywords::NOT => audit_negated_values(value, &keyword_location, findings),
+            keywords::TYPE => audit_type_names(value, &keyword_location, findings),
+            evaluated if keywords::EVALUATED_CONDITION_PROPERTY_FIELDS.contains(&evaluated) => {
+                if let Some(problem) = keyword_value_problem(evaluated, value) {
+                    findings.push(format!("{keyword_location} {problem}"));
+                }
+            }
+            _ => findings.push(format!("{keyword_location} is not evaluated by the conditional matcher")),
+        }
+    }
+}
+
+fn unresolvable_ref_finding(location: &str) -> String {
+    format!("{location} cannot be resolved: a fragment carries no definitions of its own")
+}
+
+/// `not` compiles only into a list of excluded values, taken from exactly one
+/// of its `enum` or `const`.
+fn audit_negated_values(negated: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let Some(members) = negated.as_object() else {
+        findings.push(format!("{location} must be a schema object stating 'enum' or 'const'"));
+        return;
+    };
+    let stated: Vec<&str> =
+        members.keys().map(String::as_str).filter(|key| !keywords::REF_ANNOTATION_KEYWORDS.contains(key)).collect();
+    match stated.as_slice() {
+        [keywords::CONST] => {}
+        [keywords::ENUM] => {
+            if let Some(problem) =
+                members.get(keywords::ENUM).and_then(|values| keyword_value_problem(keywords::ENUM, values))
+            {
+                findings.push(format!("{location}.{} {problem}", keywords::ENUM));
+            }
+        }
+        _ => findings
+            .push(format!("{location} states {stated:?}; only a single 'enum' or 'const' of excluded values compiles")),
+    }
+}
+
+fn type_names(type_value: &serde_json::Value) -> Vec<&str> {
+    match type_value {
+        serde_json::Value::String(name) => vec![name.as_str()],
+        serde_json::Value::Array(names) => names.iter().filter_map(serde_json::Value::as_str).collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn audit_type_names(type_value: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let is_name_list = match type_value {
+        serde_json::Value::String(_) => true,
+        serde_json::Value::Array(names) => !names.is_empty() && names.iter().all(serde_json::Value::is_string),
+        _ => false,
+    };
+    if !is_name_list {
+        findings.push(format!("{location} must be a type name or a non-empty array of type names"));
+        return;
+    }
+    let unknown: Vec<&str> =
+        type_names(type_value).into_iter().filter(|name| !keywords::PROPERTY_TYPE_NAMES.contains(name)).collect();
+    if !unknown.is_empty() {
+        findings.push(format!("{location} names types schema validation does not enforce: {unknown:?}"));
+    }
+}
+
+/// Draft-07 `dependencies` compiles only in its array form; a schema-valued
+/// dependency has no compiled field.
+fn audit_property_dependencies(dependencies: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
+    let Some(dependencies) = dependencies.as_object() else {
+        findings.push(format!("{location} must map property names to arrays of property names"));
+        return;
+    };
+    for (trigger, dependents) in dependencies {
+        if !is_string_array(dependents) {
+            findings.push(format!(
+                "{location}.{trigger} must be an array of property names; schema-form dependencies do not compile"
+            ));
+        }
+    }
+}
+
+fn is_string_array(value: &serde_json::Value) -> bool {
+    value.as_array().is_some_and(|items| items.iter().all(serde_json::Value::is_string))
+}
+
+/// Why a represented keyword's value would compile to something weaker than it
+/// states - the compiler skips a value of the wrong JSON type - or `None` when
+/// the value compiles as written.
+fn keyword_value_problem(keyword: &str, value: &serde_json::Value) -> Option<&'static str> {
+    if keywords::STRING_ARRAY_CONSTRAINTS.contains(&keyword) {
+        return (!is_string_array(value)).then_some("must be an array of property names");
+    }
+    if keywords::ENUM_KEYWORDS.contains(&keyword) {
+        return value.as_array().is_none_or(|values| values.is_empty()).then_some("must be a non-empty array");
+    }
+    if keywords::DEPENDENCY_MAPS.contains(&keyword) {
+        return (!value.as_object().is_some_and(|dependencies| dependencies.values().all(is_string_array)))
+            .then_some("must map property names to arrays of property names");
+    }
+    if keywords::NUMERIC_CONSTRAINTS.contains(&keyword) {
+        return (!value.is_number()).then_some("must be a number");
+    }
+    if keyword == keywords::MULTIPLE_OF {
+        return (!value.as_f64().is_some_and(|divisor| divisor > 0.0)).then_some("must be a positive number");
+    }
+    if keywords::U64_CONSTRAINTS.contains(&keyword) {
+        return value.as_u64().is_none().then_some("must be a non-negative integer");
+    }
+    if keyword == keywords::ADDITIONAL_PROPERTIES {
+        return (!value.is_boolean())
+            .then_some("must be a boolean; a schema-valued form has no compiled representation");
+    }
+    if keywords::BOOL_CONSTRAINTS.contains(&keyword) {
+        return (!value.is_boolean()).then_some("must be a boolean");
+    }
+    if keywords::STRING_CONSTRAINTS.contains(&keyword) {
+        return (!value.is_string()).then_some("must be a string");
+    }
+    None
 }
 
 /// Compiles a raw `type` keyword value into the [`PropType`] representation:
@@ -1422,5 +1785,159 @@ mod tests {
             PropType::Single(name) => assert_eq!(name, "object"),
             PropType::Multi(names) => panic!("expected a single type, got {names:?}"),
         }
+    }
+
+    #[test]
+    fn fragment_audit_accepts_every_construct_the_compiler_represents() {
+        let fragment = json!({
+            "description": "Aurora engines need a port and exclude provisioned IOPS",
+            "allOf": [
+                {
+                    "if": {
+                        "properties": { "Engine": { "enum": ["aurora-mysql"] }, "Iops": false },
+                        "required": ["Engine"]
+                    },
+                    "then": {
+                        "required": ["Port"],
+                        "properties": { "Port": { "type": "integer", "minimum": 1, "maximum": 65535 } }
+                    },
+                    "else": { "dependentExcluded": { "Port": ["Engine"] } }
+                },
+                { "anyOf": [{ "required": ["DBClusterIdentifier"] }, { "required": ["SourceDBInstanceIdentifier"] }] }
+            ],
+            "properties": {
+                "Tags": {
+                    "type": "array",
+                    "items": { "type": "object", "required": ["Key"], "properties": { "Key": { "maxLength": 128 } } }
+                },
+                "StorageType": { "not": { "const": "standard" } },
+                "Labels": { "patternProperties": { "^[a-z]+$": { "type": "string" } }, "additionalProperties": false }
+            },
+            "if": { "not": { "required": ["SnapshotIdentifier"] }, "type": "object" },
+            "then": { "properties": { "LicenseModel": { "enumCaseInsensitive": ["license-included"] } } },
+            "dependencies": { "MonitoringInterval": ["MonitoringRoleArn"] },
+            "requiredXor": ["DBClusterIdentifier", "AllocatedStorage"]
+        });
+
+        assert_eq!(unrepresentable_fragment_constructs(&fragment), Vec::<String>::new());
+    }
+
+    #[test]
+    fn fragment_audit_reports_keywords_without_a_compiled_representation() {
+        let fragment = json!({
+            "cfnGather": { "gather": {}, "schema": {} },
+            "propertyNames": { "not": { "enum": ["AWS_REGION"] } },
+            "definitions": { "Name": { "type": "string" } },
+            "properties": { "Name": { "$ref": "#/definitions/Name" } },
+            "us-east-1": { "enum": ["t3.micro"] }
+        });
+
+        assert_eq!(
+            unrepresentable_fragment_constructs(&fragment),
+            vec![
+                "fragment.cfnGather has no representation in the compiled schema model".to_string(),
+                "fragment.propertyNames has no representation in the compiled schema model".to_string(),
+                "fragment.definitions has no representation in the compiled schema model".to_string(),
+                "fragment.properties.Name.$ref cannot be resolved: a fragment carries no definitions of its own"
+                    .to_string(),
+                "fragment.us-east-1 has no representation in the compiled schema model".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fragment_audit_reports_constructs_the_compiler_drops() {
+        let fragment = json!({
+            "allOf": [{ "if": { "required": ["Encrypted"] }, "then": { "properties": { "KmsKeyId": false } }, "required": ["Name"] }],
+            "additionalProperties": { "type": "string" },
+            "items": [{ "type": "string" }],
+            "properties": {
+                "Ports": { "not": { "required": ["FromPort"] } },
+                "Mode": { "not": { "enum": ["legacy"], "const": "old" } }
+            }
+        });
+
+        assert_eq!(
+            unrepresentable_fragment_constructs(&fragment),
+            vec![
+                "fragment.allOf[0].then.properties.KmsKeyId is a `false` schema, which has no compiled representation"
+                    .to_string(),
+                r#"fragment.allOf[0] states ["required"] beside a conditional, which compiles away"#.to_string(),
+                "fragment.additionalProperties must be a boolean; a schema-valued form has no compiled representation"
+                    .to_string(),
+                "fragment.items must be a schema object".to_string(),
+                r#"fragment.properties.Ports.not states ["required"]; only a single 'enum' or 'const' of excluded values compiles"#
+                    .to_string(),
+                r#"fragment.properties.Mode.not states ["enum", "const"]; only a single 'enum' or 'const' of excluded values compiles"#
+                    .to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fragment_audit_reports_conditions_the_matcher_would_only_partly_evaluate() {
+        let fragment = json!({
+            "if": {
+                "type": "string",
+                "required": [1],
+                "properties": {
+                    "Engine": { "enumCaseInsensitive": ["mysql"] },
+                    "AllocatedStorage": { "minimum": 20 },
+                    "Name": { "$ref": "#/definitions/Name" }
+                }
+            },
+            "then": { "required": ["Port"] }
+        });
+
+        assert_eq!(
+            unrepresentable_fragment_constructs(&fragment),
+            vec![
+                "fragment.if.type never matches: the conditional matcher only evaluates objects".to_string(),
+                "fragment.if.required must be an array of property names".to_string(),
+                "fragment.if.properties.Engine.enumCaseInsensitive is not evaluated by the conditional matcher"
+                    .to_string(),
+                "fragment.if.properties.AllocatedStorage.minimum is not evaluated by the conditional matcher"
+                    .to_string(),
+                "fragment.if.properties.Name.$ref cannot be resolved: a fragment carries no definitions of its own"
+                    .to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fragment_audit_applies_the_root_conditional_grammar_to_fragment_conditions() {
+        let fragment = json!({ "if": { "minimum": 1 }, "then": { "required": ["Port"] } });
+
+        assert_eq!(
+            unrepresentable_fragment_constructs(&fragment),
+            vec![
+                r#"fragment.if uses keywords the condition compiler does not represent: ["minimum"]"#.to_string(),
+                "fragment.if states no condition".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn fragment_audit_reports_values_the_compiler_would_skip() {
+        let fragment = json!({
+            "type": "integerish",
+            "properties": {
+                "Size": { "minimum": "1", "minLength": -1, "enum": [], "multipleOf": 0 }
+            },
+            "dependencies": { "Size": { "required": ["Unit"] } }
+        });
+
+        assert_eq!(
+            unrepresentable_fragment_constructs(&fragment),
+            vec![
+                r#"fragment.type names types schema validation does not enforce: ["integerish"]"#.to_string(),
+                "fragment.properties.Size.minimum must be a number".to_string(),
+                "fragment.properties.Size.minLength must be a non-negative integer".to_string(),
+                "fragment.properties.Size.enum must be a non-empty array".to_string(),
+                "fragment.properties.Size.multipleOf must be a positive number".to_string(),
+                "fragment.dependencies.Size must be an array of property names; schema-form dependencies do not compile"
+                    .to_string(),
+            ]
+        );
     }
 }

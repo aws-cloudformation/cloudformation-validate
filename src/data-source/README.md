@@ -11,15 +11,21 @@ compile time. Everything compiles into the binary - no runtime fetching.
 # Generate schema and rule artifacts from existing upstream data
 cargo run -p cloudformation-validate-data-source --features maintenance --example generate
 
-# Refresh all upstream sources, then generate every output (cfn-lint root is required;
+# Refresh all upstream sources in isolation, then publish every output atomically (cfn-lint root is required;
 # --aws-cli-root, a local aws-cli checkout, also regenerates the AWS CLI operation catalog)
 cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <DIR> [--aws-cli-root <DIR>]
 ```
 
 The examples require the `maintenance` feature, which enables dependencies used only by the data maintenance
-pipeline. `sync` is the complete schema/rule workflow: it clears `upstream/`, `generated/patched_schemas/`, and
-`generated/data/` so no stale artifact survives, refreshes every upstream source, records source versions, and
-generates all outputs. `generate` reruns code generation from the existing upstream data without network access.
+pipeline. `sync` is the complete schema/rule workflow. It creates same-filesystem `upstream/` and `generated/` staging
+trees under the workspace target directory, refreshes every upstream source, records source versions, and generates and
+verifies all outputs there. Only a complete staged `generated/` tree is published. Publication moves the prior live tree
+to a guarded backup. If installing the staged tree fails and restoration succeeds, the live tree remains byte-identical.
+If restoration itself fails, the sync fails without deleting the guarded backup and reports its path for recovery. A
+backup-cleanup failure after successful publication is reported separately, and the staging run containing that guarded
+backup is retained so the reported path remains recoverable after the sync returns. Source, generation, and catalog
+failures occur before publication and leave the live generated tree byte-identical.
+`generate` reruns code generation from the existing upstream data without network access.
 
 ## Automated sync and patch release
 
@@ -45,13 +51,15 @@ its source-qualified versions only after all source processing succeeds.
 
 `generated/data/aws_cli_operation_catalog.json` is the adapter catalog that maps AWS CLI operations to CloudFormation
 resource types for `validateAwsCliCommand`. It derives from AWS CLI botocore service models plus CloudFormation
-provider handler metadata, so `sync` produces it as its final step, after the provider schemas and compiled schemas
-exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose `awscli/` supplies botocore), `sync` runs
-`scripts/generate_aws_cli_catalog.py` and records the AWS CLI release it used as `aws_cli_version` in
-`generated/data/source_versions.json`. Without it, `sync` keeps the committed catalog and re-verifies its mappings
-against the refreshed compiled schemas, failing with a request for `--aws-cli-root` if any mapped property no longer
-exists or became read-only. A repository that has never generated a catalog must pass `--aws-cli-root`, because the
-build script embeds the catalog.
+provider handler metadata, so `sync` produces it as its final staged step, after the provider schemas and compiled
+schemas exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose `awscli/` supplies botocore), `sync` runs
+`scripts/generate_aws_cli_catalog.py`, verifies that every generated mapping targets a writable property of a compiled
+type (and, for update adapters, not a primary identifier), and records the AWS CLI release it used as `aws_cli_version`
+in `generated/data/source_versions.json`. Without it, `sync` copies the existing catalog into the staged tree
+byte-for-byte and records the `aws_cli_version` from the existing `source_versions.json` in the refreshed manifest,
+so the catalog and its provenance are exactly what they were before the sync; it does not compare the catalog against
+the refreshed schemas. A repository that has never generated a catalog, or whose manifest does not record
+`aws_cli_version`, must pass `--aws-cli-root`, because the build script embeds the catalog.
 
 Besides the operation-to-type and parameter-to-property pairs, each mapping records the CloudFormation constraints
 the API does not enforce at least as strictly (`unrepresentable`: API enum members CloudFormation rejects or the
@@ -63,6 +71,45 @@ reject it too.
 Same-named inputs whose meaning differs from the CloudFormation property are excluded by the reviewed
 `PROPERTY_SEMANTIC_DENYLIST` in the script. Pass `--aws-cli-root` after changing the generator's mapping rules or after
 updating the AWS CLI checkout.
+
+### Extension fragment ownership
+
+cfn-lint applies each schema extension fragment through a rule: the rule id names the finding, and the rule's keywords
+(such as `Resources/AWS::Lambda::Function/Properties/Environment/Variables`) name the template locations whose value the
+fragment validates. `scripts/sync_cfnlint_data.py` constructs every cfn-lint rule with its resource loader instrumented
+and writes `upstream/cfnlint_extension_owners.json`: for each fragment, the SHA-256 of its canonical JSON and every
+owning rule with its keywords and binding. The binding is `every_keyword` when the rule's JSON-schema base applies the
+fragment at all of its keywords, and `rule_selected` when the rule loads the fragment itself and its code chooses where
+it applies.
+
+Every owner needs a reviewed decision in `handwritten/extension_ownership_decisions.json`. A decision pins the fragment's
+`sha256` and the owner's `binding`, and partitions the owner's keywords into `targets` and `excluded_targets` (each
+exclusion states a `reason`). Its `disposition` says how this project owns the check at the targets:
+
+| Disposition | Meaning |
+|-------------|---------|
+| `dedicated_rule` | A hand-written rule reports the check under the owner's rule id. |
+| `data_document` | Hand-written rules read the fragment as a data table; the extension sync extracts it as a data document. |
+| `schema_evaluated` | Schema validation is to evaluate the fragment against the value at each target and report under the owner's rule id. |
+| `not_enforced` | Nothing reports the check under the owner's rule id; the decision's `reason` says what is missing. |
+
+Owners keep cfn-lint's own E, W, or I rule id; a fragment states a resource or semantic check, so it is never reported
+under a Fatal id. `sync` fails, listing every violation, when the decisions and the extraction disagree:
+
+- **unbound**: a synced fragment no rule loads or the inventory omits, an owner without a decision, or an owner's keyword
+  that its decision neither binds nor excludes;
+- **unsupported**: a `schema_evaluated` fragment the compiled schema model cannot represent (an unrepresented keyword,
+  a `$ref`, a `false` schema, or a condition the conditional matcher would only partly evaluate), a `schema_evaluated`
+  target its provider schema does not describe, or a `data_document` decision that disagrees with how the sync extracts
+  the fragment;
+- **stale**: a decision whose fragment, owner, binding, `sha256`, or target no longer matches what cfn-lint ships;
+- **multiply owned**: two owners that would both evaluate one fragment at the same target.
+
+After a cfn-lint update fails the gate, review each reported fragment and owner, then update the decision, including its
+`sha256`, before rerunning `sync`. A passing gate writes `generated/data/extension_ownership.json`: every fragment's
+digest and each owner's rule id, disposition, bound targets, and `not_enforced` reason, sorted so the generated diff
+shows exactly how ownership changed. Neither the decisions nor the plan are embedded; the extension fragments still
+reach schema validation through `schema-validator/extensions.json` and the patched schemas as before.
 
 
 ## Directory Structure
@@ -77,7 +124,8 @@ data-source/
 │   ├── providers/                     # Per-region type→hash maps (from the enhanced archive)
 │   ├── extensions/                    # Rule-source extension files from the --cfn-lint-root checkout
 │   ├── step_functions_statemachine.json  # Step Functions state machine schema from the rule source
-│   └── getatt_additions.json          # Raw GetAtt additions, folded into generated/data/getatt_attributes.json
+│   ├── getatt_additions.json          # Raw GetAtt additions, folded into generated/data/getatt_attributes.json
+│   └── cfnlint_extension_owners.json  # Extension fragment digests and owning rules, checked by the ownership gate
 └── generated/                         # All processed/codegen output (never edit manually)
     ├── patched_schemas/               # Schemas with patches+extensions applied (not committed)
     ├── data/                          # Extracted metadata consumed by all engines

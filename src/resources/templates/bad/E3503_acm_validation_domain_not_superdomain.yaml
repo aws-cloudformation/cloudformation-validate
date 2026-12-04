@@ -1,0 +1,31 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ACM sends validation email to the ValidationDomain, which must be the DomainName
+  it validates or one of its parent domains; a shared suffix that is not a whole
+  label does not make a parent domain, and a ValidationDomain selected by a
+  condition fails in every reachable deployment that selects a non-parent domain.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      SubjectAlternativeNames:
+        - api.example.org
+        - foobar.com
+        - shop.example.net
+      ValidationMethod: EMAIL
+      DomainValidationOptions:
+        - DomainName: www.example.com
+          ValidationDomain: example.org
+        - DomainName: api.example.org
+          ValidationDomain: example.org
+        - DomainName: foobar.com
+          ValidationDomain: bar.com
+        - DomainName: shop.example.net
+          ValidationDomain: !If [IsProduction, example.org, example.net]

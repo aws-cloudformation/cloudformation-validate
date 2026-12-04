@@ -1,0 +1,33 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A serverless engine-mode cluster does not accept
+  ServerlessV2ScalingConfiguration; a provisioned cluster does.
+Resources:
+  ServerlessWithV2Scaling:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-postgresql
+      EngineMode: serverless
+      MasterUsername: clusteradmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0.5
+        MaxCapacity: 4
+  ProvisionedWithV2Scaling:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-postgresql
+      EngineMode: provisioned
+      MasterUsername: clusteradmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      ServerlessV2ScalingConfiguration:
+        MinCapacity: 0.5
+        MaxCapacity: 4

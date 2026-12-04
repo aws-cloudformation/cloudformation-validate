@@ -6,7 +6,7 @@ embedded in rule classes and the schema layer. This script imports cfn-lint and
 emits that data as JSON so the sync pipeline can consume it directly instead of
 keeping a hand-copied (and drift-prone) duplicate in data-source/handwritten/.
 
-It produces one raw intermediate in the data-source upstream directory:
+It produces two raw intermediates in the data-source upstream directory:
 
   getatt_additions.json
       Per-resource-type GetAtt attribute names beyond the schema's
@@ -16,6 +16,16 @@ It produces one raw intermediate in the data-source upstream directory:
       contributes those - keeping the file free of duplicated data. The
       generate phase folds this into getatt_attributes.json, so it is never
       embedded and is not committed.
+
+  cfnlint_extension_owners.json
+      Every schema extension fragment (keyed by its path below
+      cfnlint/data/schemas/extensions) with the SHA-256 of its canonical JSON
+      and the cfn-lint rules that load it: each owner's rule id, every keyword
+      (template location) the rule validates, and whether the rule applies the
+      fragment at all of them or selects among them in its own code. The sync
+      checks it against the reviewed ownership decisions in
+      handwritten/extension_ownership_decisions.json; it is never embedded and
+      is not committed.
 
 and three embedded tables in the data-source generated data directory:
 
@@ -42,11 +52,17 @@ Usage:
 
 import argparse
 import ast
+import hashlib
+import importlib
 import inspect
 import json
+import pkgutil
 import sys
 import textwrap
 from pathlib import Path
+
+EVERY_KEYWORD_BINDING = "every_keyword"
+RULE_SELECTED_BINDING = "rule_selected"
 
 
 def pointer_to_attr(pointer: str) -> str:
@@ -326,6 +342,121 @@ def extract_rule_tables(cfn_lint_root: Path) -> dict:
     }
 
 
+def canonical_json_digest(document) -> str:
+    """SHA-256 of a JSON document in canonical form (sorted keys, compact separators).
+
+    A reviewed digest therefore goes stale only when the fragment's content
+    changes, not when cfn-lint reformats the file.
+    """
+    canonical = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def reraise_rule_package_import_error(package_name: str) -> None:
+    """Fail the walk instead of letting pkgutil skip a rule package it cannot import."""
+    raise
+
+
+def extract_extension_owners() -> dict:
+    """Fragment path -> content digest and the cfn-lint rules that load the fragment.
+
+    cfn-lint applies a schema extension fragment through a CfnLintJsonSchema
+    rule: the rule's keywords are the template locations it validates and its id
+    names the finding. A fragment named through the base class's SchemaDetails is
+    applied by the base at every keyword; a fragment the rule loads itself is
+    applied wherever the rule's own code selects. Every rule is constructed with
+    the resource loader instrumented, so the record states what each rule
+    actually loads rather than what its source text appears to load.
+    """
+    import cfnlint.data.schemas.extensions as extensions_package
+    import cfnlint.helpers
+    import cfnlint.rules
+    from cfnlint.rules import CloudFormationLintRule
+    from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema
+
+    # The jsonschema package re-exports the class under the module's own name,
+    # so the defining module has to be fetched explicitly.
+    json_schema_rule_module = importlib.import_module(CfnLintJsonSchema.__module__)
+    package_prefix = extensions_package.__name__ + "."
+    original_loader = cfnlint.helpers.load_resource
+    loader_signature = inspect.signature(original_loader)
+    fragment_loads: list[tuple[str, str]] = []
+
+    def recording_loader(binding: str):
+        def load_resource(*args, **kwargs):
+            arguments = loader_signature.bind(*args, **kwargs)
+            arguments.apply_defaults()
+            package_name = getattr(arguments.arguments["package"], "__name__", "")
+            if package_name.startswith(package_prefix):
+                directory = package_name[len(package_prefix) :].replace(".", "/")
+                fragment_loads.append((binding, f"{directory}/{arguments.arguments['filename']}"))
+            return original_loader(*args, **kwargs)
+
+        return load_resource
+
+    rule_selected_loader = recording_loader(RULE_SELECTED_BINDING)
+    patched_modules = [json_schema_rule_module]
+    owners: dict[str, list[dict]] = {}
+    rule_modules: dict[str, str] = {}
+    cfnlint.helpers.load_resource = rule_selected_loader
+    json_schema_rule_module.load_resource = recording_loader(EVERY_KEYWORD_BINDING)
+    try:
+        for module_info in pkgutil.walk_packages(
+            cfnlint.rules.__path__, cfnlint.rules.__name__ + ".", onerror=reraise_rule_package_import_error
+        ):
+            fragment_loads.clear()
+            module = importlib.import_module(module_info.name)
+            if fragment_loads:
+                raise ValueError(
+                    f"{module_info.name} loads extension fragments when imported, outside any rule: "
+                    f"{sorted({fragment for _, fragment in fragment_loads})}"
+                )
+            if getattr(module, "load_resource", None) in (original_loader, rule_selected_loader):
+                module.load_resource = rule_selected_loader
+                patched_modules.append(module)
+            for _, rule_class in inspect.getmembers(module, inspect.isclass):
+                if rule_class.__module__ != module.__name__ or not issubclass(rule_class, CloudFormationLintRule):
+                    continue
+                if not rule_class.id:
+                    continue
+                fragment_loads.clear()
+                rule = rule_class()
+                if not fragment_loads:
+                    continue
+                if not isinstance(rule, CfnLintJsonSchema):
+                    raise ValueError(
+                        f"rule {rule.id} loads extension fragments but is not a CfnLintJsonSchema rule, "
+                        "so it names no keywords to apply them at"
+                    )
+                if rule.id in rule_modules:
+                    raise ValueError(f"rule id {rule.id} is defined in both {rule_modules[rule.id]} and {module.__name__}")
+                rule_modules[rule.id] = module.__name__
+                bindings: dict[str, str] = {}
+                for binding, fragment in fragment_loads:
+                    if bindings.setdefault(fragment, binding) != binding:
+                        raise ValueError(f"rule {rule.id} loads {fragment} both through SchemaDetails and directly")
+                for fragment, binding in bindings.items():
+                    owners.setdefault(fragment, []).append(
+                        {"rule_id": rule.id, "binding": binding, "keywords": sorted(set(rule.keywords))}
+                    )
+    finally:
+        cfnlint.helpers.load_resource = original_loader
+        for module in patched_modules:
+            module.load_resource = original_loader
+
+    extensions_root = Path(extensions_package.__path__[0])
+    inventory: dict[str, dict] = {}
+    for fragment_path in sorted(extensions_root.rglob("*.json")):
+        source = fragment_path.relative_to(extensions_root).as_posix()
+        inventory[source] = {
+            "sha256": canonical_json_digest(json.loads(fragment_path.read_text(encoding="utf-8"))),
+            "owners": sorted(owners.pop(source, []), key=lambda owner: owner["rule_id"]),
+        }
+    if owners:
+        raise ValueError(f"rules load extension fragments that are not files below {extensions_root}: {sorted(owners)}")
+    return inventory
+
+
 def write_json(path: Path, key: str, value) -> None:
     path.write_text(json.dumps({key: value}, indent=2, sort_keys=True) + "\n")
     print(f"  wrote {path.name} ({len(value)} entries)")
@@ -339,7 +470,7 @@ def main() -> int:
         "--upstream-out",
         required=True,
         type=Path,
-        help="Output directory for the raw getatt_additions intermediate (upstream dir)",
+        help="Output directory for the raw getatt_additions and extension owner intermediates (upstream dir)",
     )
     args = parser.parse_args()
 
@@ -368,6 +499,11 @@ def main() -> int:
         args.out / "cfnlint_rule_tables.json",
         "cfnlint_rule_tables",
         extract_rule_tables(args.cfn_lint_root),
+    )
+    write_json(
+        args.upstream_out / "cfnlint_extension_owners.json",
+        "cfnlint_extension_owners",
+        extract_extension_owners(),
     )
     print("Done")
     return 0

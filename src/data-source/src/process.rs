@@ -105,17 +105,12 @@ fn canonical_number(value: &serde_json::Value) -> serde_json::Value {
     }
 }
 
-/// Process schemas: load the (already-patched) raw schemas, apply extension
-/// fragments, then generate shared metadata files consumed by all engine crates.
-pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<SyncStats> {
-    let mut stats = SyncStats::default();
+/// Loads every downloaded resource provider schema, keyed by its `typeName`.
+pub(crate) fn read_raw_schemas(upstream_dir: &Path) -> anyhow::Result<HashMap<String, serde_json::Value>> {
     let schema_source = crate::schema::schema_dir(upstream_dir);
     if !schema_source.exists() {
         anyhow::bail!("Schema directory not found: {}\nRun sync first.", schema_source.display());
     }
-    let data_dir = generated_dir.join("data");
-    fs::create_dir_all(&data_dir)?;
-
     let mut raw_schemas: HashMap<String, serde_json::Value> = HashMap::new();
     for entry in fs::read_dir(&schema_source)? {
         let entry = entry?;
@@ -136,6 +131,16 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
     }
     anyhow::ensure!(!raw_schemas.is_empty(), "no schemas loaded from {}", schema_source.display());
     info!("Loaded {} raw schemas", raw_schemas.len());
+    Ok(raw_schemas)
+}
+
+/// Process schemas: load the (already-patched) raw schemas, apply extension
+/// fragments, then generate shared metadata files consumed by all engine crates.
+pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<SyncStats> {
+    let mut stats = SyncStats::default();
+    let mut raw_schemas = read_raw_schemas(upstream_dir)?;
+    let data_dir = generated_dir.join("data");
+    fs::create_dir_all(&data_dir)?;
 
     // The downloaded schemas are already fully patched (provider + extension
     // patches are baked into the enhanced archive), so no patch pass runs here.
@@ -435,7 +440,9 @@ fn generate_getatt_data(
         .unwrap()
 }
 
-fn follow_local_schema_refs(schema: &serde_json::Value, pointer: &str) -> Option<String> {
+/// The JSON pointer reached by following local `$ref`s from `pointer` until a
+/// schema without one, or `None` when a hop dangles or the chain loops.
+pub(crate) fn follow_local_schema_refs(schema: &serde_json::Value, pointer: &str) -> Option<String> {
     let mut current_pointer = pointer.to_string();
     let mut visited = HashSet::new();
     loop {

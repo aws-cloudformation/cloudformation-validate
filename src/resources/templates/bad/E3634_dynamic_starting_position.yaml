@@ -1,0 +1,12 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: An SQS event source mapping cannot set StartingPosition from a parameter.
+Parameters:
+  Position:
+    Type: String
+Resources:
+  QueueMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: orders
+      EventSourceArn: arn:aws:sqs:us-east-1:123456789012:orders
+      StartingPosition: !Ref Position

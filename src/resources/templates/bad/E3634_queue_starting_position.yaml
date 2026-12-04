@@ -1,0 +1,36 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An event source mapping that reads an SQS queue must not set
+  StartingPosition.
+Resources:
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role: !GetAtt FunctionRole.Arn
+      Runtime: python3.12
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return event
+  QueueWithStartingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: arn:aws:sqs:us-east-1:123456789012:orders
+      StartingPosition: LATEST
+  QueueWithoutStartingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: arn:aws:sqs:us-east-1:123456789012:orders

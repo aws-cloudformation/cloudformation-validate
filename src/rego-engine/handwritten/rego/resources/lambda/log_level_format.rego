@@ -2,7 +2,7 @@ package resources
 
 import rego.v1
 
-_lambda_logging_resource_types := {"AWS::Lambda::Function", "AWS::Serverless::Function"}
+_lambda_function_resource_types := {"AWS::Lambda::Function", "AWS::Serverless::Function"}
 
 _lambda_log_level_property(name) := "ApplicationLogLevel" if {
     has_property(name, "Properties.LoggingConfig.ApplicationLogLevel")
@@ -22,7 +22,7 @@ violation contains make_diag_full("E3696",
     "",
 ) if {
     cfn_rule_active("E3696")
-    some resource_type in _lambda_logging_resource_types
+    some resource_type in _lambda_function_resource_types
     some name in resources_of_type(resource_type)
     log_format_path := "Properties.LoggingConfig.LogFormat"
     not is_from_intrinsic(name, log_format_path)

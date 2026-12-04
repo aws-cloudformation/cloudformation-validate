@@ -1035,6 +1035,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3063",
+        category: Category::Resource,
+        description: "GuardDuty detectors cannot specify both DataSources and Features",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E3677",
         category: Category::Resource,
         description: "Lambda ZipFile requires nodejs or python runtime",
@@ -1050,6 +1056,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3502",
         category: Category::Resource,
         description: "Validate SQS DLQ queues are the same type",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3503",
+        category: Category::Resource,
+        description: "ACM certificate ValidationDomain must be the DomainName or a superdomain of it",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1191,6 +1203,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3697",
+        category: Category::Resource,
+        description: "Lambda function environment variables must not exceed 4 KB in total",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E9006",
         category: Category::Schema,
         description: "Property value not valid for conditional extension enum",
@@ -1260,6 +1278,36 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3708",
         category: Category::Resource,
         description: "API Gateway Method AuthorizationType must match Authorizer Type",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3709",
+        category: Category::Resource,
+        description: "RDS DB instance StorageEncrypted must match the storage encryption of its DB cluster",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3711",
+        category: Category::Resource,
+        description: "Listener rules cannot forward to target groups that use the GENEVE protocol",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3712",
+        category: Category::Resource,
+        description: "Target tracking scaling policies require an Auto Scaling group with MaxSize greater than MinSize",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3713",
+        category: Category::Resource,
+        description: "ECS services using the FARGATE launch type require Fargate-supported container log drivers",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3714",
+        category: Category::Resource,
+        description: "Launch template security groups must be in the VPC of the template's network interface subnets",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -2028,6 +2076,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3715",
         category: Category::Resource,
         description: "VirtualName must use ephemeral device format when Ebs is absent",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3716",
+        category: Category::Resource,
+        description: "Lambda function layer ARNs must not exceed the maximum length for their partition and Region",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {

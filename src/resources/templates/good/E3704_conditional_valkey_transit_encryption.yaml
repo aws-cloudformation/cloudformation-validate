@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: A conditional Valkey deployment explicitly sets transit encryption in its Valkey world.
+Parameters:
+  CacheEngine:
+    Type: String
+    Default: valkey
+    AllowedValues: [valkey, redis]
+Conditions:
+  UseValkey: !Equals [!Ref CacheEngine, valkey]
+Resources:
+  ConditionalReplicationGroup:
+    Type: AWS::ElastiCache::ReplicationGroup
+    Properties:
+      ReplicationGroupDescription: Conditional cache
+      Engine: !If [UseValkey, valkey, redis]
+      TransitEncryptionEnabled: !If [UseValkey, true, !Ref AWS::NoValue]
