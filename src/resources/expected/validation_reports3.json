@@ -1,4 +1,356 @@
 {
+  "bad/module_with_tags.yaml": {
+    "filePath": "bad/module_with_tags.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E5001",
+        "severity": "ERROR",
+        "message": "Tags is not permitted within Module resource 'Mod'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Mod",
+          "entityType": "Resource",
+          "resourceType": "MyCompany::Testing::MODULE"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Structure",
+        "startLine": 6,
+        "startColumn": 7,
+        "endLine": 6,
+        "endColumn": 11,
+        "ruleDescription": "Check that Modules resources are valid",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/modules/bad_has_create_policy.yaml": {
+    "filePath": "bad/modules/bad_has_create_policy.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 2,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3055",
+        "severity": "ERROR",
+        "message": "CreationPolicy is not supported on resource type 'My::Organization::Custom::MODULE'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyModule",
+          "entityType": "Resource",
+          "resourceType": "My::Organization::Custom::MODULE"
+        },
+        "propertyPath": "CreationPolicy",
+        "suggestedFix": "Remove CreationPolicy or change resource type to one of: AWS::AppStream::Fleet, AWS::AutoScaling::AutoScalingGroup, AWS::CloudFormation::WaitCondition, AWS::EC2::Instance",
+        "category": "Resource",
+        "startLine": 6,
+        "startColumn": 5,
+        "endLine": 6,
+        "endColumn": 19,
+        "ruleDescription": "Check CreationPolicy values for Resources",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E5001",
+        "severity": "ERROR",
+        "message": "CreationPolicy is not permitted within Module resource 'MyModule'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyModule",
+          "entityType": "Resource",
+          "resourceType": "My::Organization::Custom::MODULE"
+        },
+        "propertyPath": "CreationPolicy",
+        "category": "Structure",
+        "startLine": 6,
+        "startColumn": 5,
+        "endLine": 6,
+        "endColumn": 19,
+        "ruleDescription": "Check that Modules resources are valid",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/modules/bad_has_tags.yaml": {
+    "filePath": "bad/modules/bad_has_tags.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E5001",
+        "severity": "ERROR",
+        "message": "Tags is not permitted within Module resource 'IamRoleModule'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IamRoleModule",
+          "entityType": "Resource",
+          "resourceType": "Some::IAM::Role::MODULE"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Structure",
+        "startLine": 5,
+        "startColumn": 7,
+        "endLine": 5,
+        "endColumn": 11,
+        "ruleDescription": "Check that Modules resources are valid",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/modules/bad_has_update_policy.yaml": {
+    "filePath": "bad/modules/bad_has_update_policy.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 2,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3016",
+        "severity": "ERROR",
+        "message": "UpdatePolicy is not supported on resource type 'My::Organization::Custom::MODULE'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyModule",
+          "entityType": "Resource",
+          "resourceType": "My::Organization::Custom::MODULE"
+        },
+        "propertyPath": "UpdatePolicy",
+        "suggestedFix": "Remove UpdatePolicy or change resource type to one of: AWS::AppStream::Fleet, AWS::AutoScaling::AutoScalingGroup, AWS::ElastiCache::ReplicationGroup, AWS::Elasticsearch::Domain, AWS::Lambda::Alias, AWS::OpenSearchService::Domain",
+        "category": "Resource",
+        "startLine": 5,
+        "startColumn": 5,
+        "endLine": 5,
+        "endColumn": 17,
+        "ruleDescription": "Check UpdatePolicy values for Resources",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E5001",
+        "severity": "ERROR",
+        "message": "UpdatePolicy is not permitted within Module resource 'MyModule'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyModule",
+          "entityType": "Resource",
+          "resourceType": "My::Organization::Custom::MODULE"
+        },
+        "propertyPath": "UpdatePolicy",
+        "category": "Structure",
+        "startLine": 5,
+        "startColumn": 5,
+        "endLine": 5,
+        "endColumn": 17,
+        "ruleDescription": "Check that Modules resources are valid",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/modules/bad_uses_module_metadata.yaml": {
+    "filePath": "bad/modules/bad_uses_module_metadata.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": []
+  },
+  "bad/noecho.yaml": {
+    "filePath": "bad/noecho.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 2,
+      "counts": {
+        "fatal": 0,
+        "errors": 0,
+        "warnings": 2,
+        "informational": 2,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "W2010",
+        "severity": "WARN",
+        "message": "Don't use 'NoEcho' parameter 'NoEchoParam' in resource metadata",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SNSTopicWithSecretNameInRef",
+          "entityType": "Resource",
+          "resourceType": "AWS::SNS::Topic"
+        },
+        "propertyPath": "Metadata.NoEchoParamInMetadata",
+        "suggestedFix": "Move the parameter reference out of Metadata or remove NoEcho",
+        "category": "Security",
+        "startLine": 13,
+        "startColumn": 7,
+        "endLine": 13,
+        "endColumn": 28,
+        "ruleDescription": "NoEcho parameters are not masked when used in Metadata and Outputs",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2010",
+        "severity": "WARN",
+        "message": "Don't use 'NoEcho' parameter 'NoEchoParam' in resource metadata",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SNSTopicWithSecretNameInSub",
+          "entityType": "Resource",
+          "resourceType": "AWS::SNS::Topic"
+        },
+        "propertyPath": "Metadata.NoEchoParamInMetadata",
+        "suggestedFix": "Move the parameter reference out of Metadata or remove NoEcho",
+        "category": "Security",
+        "startLine": 19,
+        "startColumn": 7,
+        "endLine": 19,
+        "endColumn": 28,
+        "ruleDescription": "NoEcho parameters are not masked when used in Metadata and Outputs",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SNSTopicWithSecretNameInRef' of type 'AWS::SNS::Topic' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SNSTopicWithSecretNameInRef",
+          "entityType": "Resource",
+          "resourceType": "AWS::SNS::Topic"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 5,
+        "endLine": 10,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SNSTopicWithSecretNameInSub' of type 'AWS::SNS::Topic' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SNSTopicWithSecretNameInSub",
+          "entityType": "Resource",
+          "resourceType": "AWS::SNS::Topic"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 16,
+        "startColumn": 5,
+        "endLine": 16,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/not_cloudformation.yaml": {
+    "filePath": "bad/not_cloudformation.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 2,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F0001",
+        "severity": "FATAL",
+        "message": "Resources section must exist and be non-empty",
+        "source": "SCHEMA",
+        "propertyPath": "Resources",
+        "category": "Structure",
+        "ruleDescription": "Resources section must exist and be non-empty",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F0005",
+        "severity": "FATAL",
+        "message": "'NotEven' is not a valid top-level template section",
+        "source": "SCHEMA",
+        "propertyPath": "NotEven",
+        "category": "Structure",
+        "startLine": 2,
+        "startColumn": 1,
+        "endLine": 2,
+        "endColumn": 8,
+        "ruleDescription": "Top-level keys must be valid section names",
+        "phase": "SCHEMA"
+      }
+    ]
+  },
   "bad/opensearch_instance_type.yaml": {
     "filePath": "bad/opensearch_instance_type.yaml",
     "status": "OK",
@@ -8653,7 +9005,7 @@
     "metadata": {
       "resourcesScanned": 3,
       "counts": {
-        "fatal": 1,
+        "fatal": 0,
         "errors": 3,
         "warnings": 0,
         "informational": 11,
@@ -8664,29 +9016,6 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'ProvisionedThroughput' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "MissingDefaultThroughput",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'ProvisionedThroughput'",
-        "category": "Schema",
-        "startLine": 17,
-        "startColumn": 9,
-        "endLine": 17,
-        "endColumn": 29,
-        "conditionScenario": {
-          "OnDemand": false
-        },
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
       {
         "ruleId": "E3039",
         "severity": "ERROR",
@@ -8965,7 +9294,7 @@
     "metadata": {
       "resourcesScanned": 7,
       "counts": {
-        "fatal": 4,
+        "fatal": 0,
         "errors": 7,
         "warnings": 0,
         "informational": 31,
@@ -8976,95 +9305,6 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'ProvisionedThroughput' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "ExplicitProvisioned",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'ProvisionedThroughput'",
-        "category": "Schema",
-        "startLine": 10,
-        "startColumn": 5,
-        "endLine": 10,
-        "endColumn": 15,
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'ProvisionedThroughput' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "NullThroughput",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'ProvisionedThroughput'",
-        "category": "Schema",
-        "startLine": 35,
-        "startColumn": 5,
-        "endLine": 35,
-        "endColumn": 15,
-        "conditionScenario": {
-          "IsProd": true
-        },
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'ProvisionedThroughput' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "ExplicitValueThenRemoved",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'ProvisionedThroughput'",
-        "category": "Schema",
-        "startLine": 50,
-        "startColumn": 5,
-        "endLine": 50,
-        "endColumn": 15,
-        "conditionScenario": {
-          "IsProd": false
-        },
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'ProvisionedThroughput' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "ExplicitRemovedThenValue",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'ProvisionedThroughput'",
-        "category": "Schema",
-        "startLine": 61,
-        "startColumn": 5,
-        "endLine": 61,
-        "endColumn": 15,
-        "conditionScenario": {
-          "IsProd": true
-        },
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
       {
         "ruleId": "E3639",
         "severity": "ERROR",
@@ -18359,8 +18599,8 @@
     "metadata": {
       "resourcesScanned": 3,
       "counts": {
-        "fatal": 1,
-        "errors": 0,
+        "fatal": 0,
+        "errors": 1,
         "warnings": 7,
         "informational": 4,
         "debug": 0
@@ -18371,24 +18611,24 @@
     },
     "diagnostics": [
       {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'Runtime' is a required property (from extension)",
-        "source": "SCHEMA",
+        "ruleId": "E3678",
+        "severity": "ERROR",
+        "message": "'Runtime' is a required property",
+        "source": "CFN_LINT",
         "entity": {
           "logicalId": "Function3",
           "entityType": "Resource",
           "resourceType": "AWS::Lambda::Function"
         },
         "propertyPath": "Properties",
-        "suggestedFix": "Add 'Runtime'",
-        "category": "Schema",
+        "suggestedFix": "Add Runtime",
+        "category": "Resource",
         "startLine": 25,
         "startColumn": 5,
         "endLine": 25,
         "endColumn": 15,
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
+        "ruleDescription": "Lambda function with inline ZipFile code requires Runtime",
+        "phase": "LINT"
       },
       {
         "ruleId": "W2531",
@@ -20377,7 +20617,7 @@
         "phase": "LINT"
       },
       {
-        "ruleId": "E9006",
+        "ruleId": "E3691",
         "severity": "ERROR",
         "message": "'bad-ee' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
         "source": "CFN_LINT",
@@ -20393,7 +20633,7 @@
         "endLine": 60,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Property value not valid for conditional extension enum",
+        "ruleDescription": "RDS DB instance Engine and EngineVersion must be a supported engine and version combination",
         "phase": "SCHEMA"
       },
       {
@@ -28423,252 +28663,6 @@
         "startColumn": 5,
         "endLine": 5,
         "endColumn": 15,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/function_versiondeletionpolicy_without_alias.yaml": {
-    "filePath": "bad/sam/function_versiondeletionpolicy_without_alias.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: Resource with id [Fn] is invalid. 'VersionDeletionPolicy' requires 'AutoPublishAlias'.",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Fn",
-          "entityType": "Resource",
-          "resourceType": "AWS::Serverless::Function"
-        },
-        "propertyPath": "Properties",
-        "category": "Structure",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/function_zip_missing_runtime_handler.yaml": {
-    "filePath": "bad/sam/function_zip_missing_runtime_handler.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: Resource with id [Fn] is invalid. Runtime and Handler needs to be present when PackageType is of type `Zip`",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Fn",
-          "entityType": "Resource",
-          "resourceType": "AWS::Serverless::Function"
-        },
-        "propertyPath": "Properties",
-        "category": "Structure",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/function_zip_with_imageuri.yaml": {
-    "filePath": "bad/sam/function_zip_with_imageuri.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: Resource with id [Fn] is invalid. ImageUri or ImageConfig cannot be present when PackageType is of type `Zip`",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Fn",
-          "entityType": "Resource",
-          "resourceType": "AWS::Serverless::Function"
-        },
-        "propertyPath": "Properties",
-        "category": "Structure",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/globals_not_dict.yaml": {
-    "filePath": "bad/sam/globals_not_dict.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: 'Globals' section is invalid. It must be a non-empty dictionary",
-        "source": "CFN_LINT",
-        "propertyPath": "Globals",
-        "category": "Structure",
-        "startLine": 2,
-        "startColumn": 1,
-        "endLine": 2,
-        "endColumn": 8,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/globals_section_not_dict.yaml": {
-    "filePath": "bad/sam/globals_section_not_dict.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: 'Globals' section is invalid. Value of ${section} must be a dictionary",
-        "source": "CFN_LINT",
-        "propertyPath": "Globals",
-        "category": "Structure",
-        "startLine": 2,
-        "startColumn": 1,
-        "endLine": 2,
-        "endColumn": 8,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/globals_unknown_property.yaml": {
-    "filePath": "bad/sam/globals_unknown_property.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: 'Globals' section is invalid. 'NotARealProperty' is not a supported property of 'Function'. Must be one of the following values - ['Handler', 'Runtime', 'CodeUri', 'DeadLetterQueue', 'Description', 'MemorySize', 'Timeout', 'VpcConfig', 'Environment', 'Tags', 'PropagateTags', 'Tracing', 'KmsKeyArn', 'AutoPublishAlias', 'AutoPublishAliasAllProperties', 'Layers', 'DeploymentPreference', 'RolePath', 'PermissionsBoundary', 'ReservedConcurrentExecutions', 'ProvisionedConcurrencyConfig', 'AssumeRolePolicyDocument', 'EventInvokeConfig', 'FileSystemConfigs', 'CodeSigningConfigArn', 'Architectures', 'SnapStart', 'EphemeralStorage', 'FunctionUrlConfig', 'RuntimeManagementConfig', 'LoggingConfig', 'RecursiveLoop', 'SourceKMSKeyArn', 'TenancyConfig', 'DurableConfig', 'CapacityProviderConfig', 'FunctionScalingConfig', 'PublishToLatestPublished', 'VersionDeletionPolicy']",
-        "source": "CFN_LINT",
-        "propertyPath": "Globals",
-        "category": "Structure",
-        "startLine": 2,
-        "startColumn": 1,
-        "endLine": 2,
-        "endColumn": 8,
-        "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/sam/globals_unknown_section.yaml": {
-    "filePath": "bad/sam/globals_unknown_section.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E0001",
-        "severity": "ERROR",
-        "message": "Error transforming template: 'Globals' section is invalid. 'Foo' is not supported. Must be one of the following values - ['Api', 'CapacityProvider', 'Function', 'HttpApi', 'LayerVersion', 'MicrovmImage', 'NetworkConnector', 'SimpleTable', 'StateMachine', 'WebSocketApi']",
-        "source": "CFN_LINT",
-        "propertyPath": "Globals",
-        "category": "Structure",
-        "startLine": 2,
-        "startColumn": 1,
-        "endLine": 2,
-        "endColumn": 8,
         "ruleDescription": "SAM (AWS::Serverless) transform would reject the template",
         "phase": "LINT"
       }

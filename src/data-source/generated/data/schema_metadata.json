@@ -17025,6 +17025,162 @@
         }
       }
     },
+    "AWS::CloudExtensions::Profile": {
+      "properties": [
+        "Arn",
+        "Description",
+        "EntryCount",
+        "ExtensionDefaults",
+        "Id",
+        "Name",
+        "Tags"
+      ],
+      "required": [
+        "Name"
+      ],
+      "property_types": {
+        "Arn": "string",
+        "Description": "string",
+        "EntryCount": "integer",
+        "ExtensionDefaults": "object",
+        "Id": "string",
+        "Name": "string",
+        "Tags": "array"
+      },
+      "property_enums": {},
+      "property_constraints": {
+        "Arn": {
+          "pattern": "^arn:[a-z0-9-]+:cloudextensions:[a-z0-9-]*:[0-9]{0,12}:[a-z]+/[a-zA-Z0-9/_-]+$",
+          "minLength": 20,
+          "maxLength": 1011
+        },
+        "Description": {
+          "pattern": "^[^ \\p{Cc}][^\\p{Cc}]*$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "EntryCount": {
+          "minimum": 0
+        },
+        "Id": {
+          "pattern": "^[a-z0-9]{10,63}$"
+        },
+        "Name": {
+          "pattern": "^[a-z][a-z0-9]+([_-][a-z0-9]+)*$",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "Tags": {
+          "maxItems": 50
+        }
+      }
+    },
+    "AWS::CloudExtensions::ProfileEntry": {
+      "properties": [
+        "Approve",
+        "Approved",
+        "Arn",
+        "Description",
+        "EffectiveSettings",
+        "ExecutionRole",
+        "ExtensionDisplayName",
+        "ExtensionId",
+        "Id",
+        "Inherited",
+        "Interfaces",
+        "LatestVersion",
+        "Name",
+        "ProfileId",
+        "ProfileName",
+        "ResolvedVersion",
+        "Settings",
+        "Tags",
+        "VersionPolicy"
+      ],
+      "required": [
+        "ProfileId",
+        "ExtensionId"
+      ],
+      "property_types": {
+        "Approve": "array",
+        "Approved": "object",
+        "Arn": "string",
+        "Description": "string",
+        "EffectiveSettings": "object",
+        "ExecutionRole": "string",
+        "ExtensionDisplayName": "string",
+        "ExtensionId": "string",
+        "Id": "string",
+        "Inherited": "object",
+        "Interfaces": "array",
+        "LatestVersion": "string",
+        "Name": "string",
+        "ProfileId": "string",
+        "ProfileName": "string",
+        "ResolvedVersion": "string",
+        "Settings": "object",
+        "Tags": "array",
+        "VersionPolicy": "object"
+      },
+      "property_enums": {},
+      "property_constraints": {
+        "Approve": {
+          "maxItems": 100
+        },
+        "Arn": {
+          "pattern": "^arn:[a-z0-9-]+:cloudextensions:[a-z0-9-]*:[0-9]{0,12}:[a-z]+/[a-zA-Z0-9/_-]+$",
+          "minLength": 20,
+          "maxLength": 1011
+        },
+        "Description": {
+          "pattern": "^[^ \\p{Cc}][^\\p{Cc}]*$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "ExecutionRole": {
+          "pattern": "^arn:[a-z0-9-]+:iam:[a-z0-9-]*:[0-9]{0,12}:role/[a-zA-Z0-9/_+=,.@-]+$",
+          "minLength": 20,
+          "maxLength": 1011
+        },
+        "ExtensionDisplayName": {
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "ExtensionId": {
+          "pattern": "^[a-z0-9]{3,16}:[a-z][a-z0-9]+([_-][a-z0-9]+)*$",
+          "minLength": 6,
+          "maxLength": 49
+        },
+        "Id": {
+          "pattern": "^[a-z0-9]{10,63}$"
+        },
+        "Interfaces": {
+          "maxItems": 10
+        },
+        "LatestVersion": {
+          "pattern": "^(0|[1-9]\\d{0,7})\\.(0|[1-9]\\d{0,7})\\.(0|[1-9]\\d{0,7})$"
+        },
+        "Name": {
+          "pattern": "^[a-z][a-z0-9]+([_-][a-z0-9]+)*$",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "ProfileId": {
+          "pattern": "^[a-z0-9]{10,63}$"
+        },
+        "ProfileName": {
+          "pattern": "^[a-z][a-z0-9]+([_-][a-z0-9]+)*$",
+          "minLength": 2,
+          "maxLength": 32
+        },
+        "ResolvedVersion": {
+          "pattern": "^(0|[1-9]\\d{0,7})\\.(0|[1-9]\\d{0,7})\\.(0|[1-9]\\d{0,7})$"
+        },
+        "Tags": {
+          "maxItems": 50
+        }
+      }
+    },
     "AWS::CloudFormation::ChangeSet": {
       "properties": [
         "Capabilities",
@@ -19883,6 +20039,71 @@
           "pattern": "^[0-9]{12}$",
           "minLength": 12,
           "maxLength": 12
+        },
+        "Tags": {
+          "maxItems": 50,
+          "uniqueItems": true
+        },
+        "UpdatedAt": {
+          "format": "date-time"
+        }
+      }
+    },
+    "AWS::CloudWatch::Experiment": {
+      "properties": [
+        "Arn",
+        "CreatedAt",
+        "Description",
+        "ExperimentConfig",
+        "ExperimentId",
+        "ExperimentType",
+        "Name",
+        "Tags",
+        "Target",
+        "UpdatedAt"
+      ],
+      "required": [
+        "Target",
+        "ExperimentType",
+        "ExperimentConfig"
+      ],
+      "property_types": {
+        "Arn": "string",
+        "CreatedAt": "string",
+        "Description": "string",
+        "ExperimentConfig": "object",
+        "ExperimentId": "string",
+        "ExperimentType": "string",
+        "Name": "string",
+        "Tags": "array",
+        "Target": "object",
+        "UpdatedAt": "string"
+      },
+      "property_enums": {
+        "ExperimentType": [
+          "DATASET"
+        ]
+      },
+      "property_constraints": {
+        "Arn": {
+          "pattern": "^arn:[^:]+:cloudwatch:[^:]*:[0-9]{12}:experiment/exp-[0-9A-Z]{26}$"
+        },
+        "CreatedAt": {
+          "format": "date-time"
+        },
+        "Description": {
+          "pattern": "^[^\\p{C}]*$",
+          "maxLength": 1024
+        },
+        "ExperimentId": {
+          "pattern": "^exp-[0-9A-Z]{26}$",
+          "minLength": 30,
+          "maxLength": 30
+        },
+        "Name": {
+          "pattern": "^[^\\p{C}]*$",
+          "minLength": 1,
+          "maxLength": 256
         },
         "Tags": {
           "maxItems": 50,
@@ -69913,6 +70134,7 @@
       "properties": [
         "AvailabilityZoneChangeProtection",
         "AvailabilityZoneMappings",
+        "DeleteAssociatedNatGateways",
         "DeleteProtection",
         "Description",
         "EnabledAnalysisTypes",
@@ -69922,6 +70144,7 @@
         "FirewallName",
         "FirewallPolicyArn",
         "FirewallPolicyChangeProtection",
+        "NatGatewayCreateMappings",
         "NatGatewayMappings",
         "NoSourcePreservation",
         "NumberOfAssociations",
@@ -69931,6 +70154,7 @@
         "Tags",
         "TransitGatewayAttachmentId",
         "TransitGatewayId",
+        "TransparentFilteringNatScope",
         "VpcEndpoint",
         "VpcId"
       ],
@@ -69941,6 +70165,7 @@
       "property_types": {
         "AvailabilityZoneChangeProtection": "boolean",
         "AvailabilityZoneMappings": "array",
+        "DeleteAssociatedNatGateways": "boolean",
         "DeleteProtection": "boolean",
         "Description": "string",
         "EnabledAnalysisTypes": "array",
@@ -69950,6 +70175,7 @@
         "FirewallName": "string",
         "FirewallPolicyArn": "string",
         "FirewallPolicyChangeProtection": "boolean",
+        "NatGatewayCreateMappings": "array",
         "NatGatewayMappings": "array",
         "NoSourcePreservation": "boolean",
         "NumberOfAssociations": "integer",
@@ -69959,10 +70185,16 @@
         "Tags": "array",
         "TransitGatewayAttachmentId": "string",
         "TransitGatewayId": "string",
+        "TransparentFilteringNatScope": "string",
         "VpcEndpoint": "object",
         "VpcId": "string"
       },
-      "property_enums": {},
+      "property_enums": {
+        "TransparentFilteringNatScope": [
+          "NAT_ALL",
+          "NAT_NONE"
+        ]
+      },
       "property_constraints": {
         "AvailabilityZoneMappings": {
           "uniqueItems": true
@@ -69991,6 +70223,11 @@
           "pattern": "^arn:aws.*$",
           "minLength": 1,
           "maxLength": 256
+        },
+        "NatGatewayCreateMappings": {
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true
         },
         "NatGatewayMappings": {
           "uniqueItems": true

@@ -530,6 +530,113 @@
       }
     ]
   },
+  "bad/E3002_key_schema_hash_range_order.yaml": {
+    "filePath": "bad/E3002_key_schema_hash_range_order.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 2,
+        "warnings": 0,
+        "informational": 2,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3002",
+        "severity": "ERROR",
+        "message": "'HASH' was expected",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "RangeKeyFirst",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.KeySchema.0.KeyType",
+        "suggestedFix": "Set KeyType to HASH",
+        "category": "Schema",
+        "startLine": 18,
+        "startColumn": 11,
+        "endLine": 18,
+        "endColumn": 18,
+        "ruleDescription": "Resource properties are invalid",
+        "phase": "LINT",
+        "context": {
+          "property": "KeyType"
+        }
+      },
+      {
+        "ruleId": "E3002",
+        "severity": "ERROR",
+        "message": "'RANGE' was expected",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "RangeKeyFirst",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.KeySchema.1.KeyType",
+        "suggestedFix": "Set KeyType to RANGE",
+        "category": "Schema",
+        "startLine": 20,
+        "startColumn": 11,
+        "endLine": 20,
+        "endColumn": 18,
+        "ruleDescription": "Resource properties are invalid",
+        "phase": "LINT",
+        "context": {
+          "property": "KeyType"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "RangeKeyFirst",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.KeySchema",
+        "category": "Best Practice",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'RangeKeyFirst' of type 'AWS::DynamoDB::Table' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "RangeKeyFirst",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E3008_key_schema_order.yaml": {
     "filePath": "bad/E3008_key_schema_order.yaml",
     "status": "OK",
@@ -537,7 +644,7 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 2,
         "warnings": 0,
         "informational": 4,
         "debug": 0
@@ -547,6 +654,52 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3002",
+        "severity": "ERROR",
+        "message": "'HASH' was expected",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "RangeKeyFirst",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.KeySchema.0.KeyType",
+        "suggestedFix": "Set KeyType to HASH",
+        "category": "Schema",
+        "startLine": 19,
+        "startColumn": 11,
+        "endLine": 19,
+        "endColumn": 18,
+        "ruleDescription": "Resource properties are invalid",
+        "phase": "LINT",
+        "context": {
+          "property": "KeyType"
+        }
+      },
+      {
+        "ruleId": "E3002",
+        "severity": "ERROR",
+        "message": "'RANGE' was expected",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "RangeKeyFirst",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.KeySchema.1.KeyType",
+        "suggestedFix": "Set KeyType to RANGE",
+        "category": "Schema",
+        "startLine": 21,
+        "startColumn": 11,
+        "endLine": 21,
+        "endColumn": 18,
+        "ruleDescription": "Resource properties are invalid",
+        "phase": "LINT",
+        "context": {
+          "property": "KeyType"
+        }
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -6775,14 +6928,207 @@
       }
     ]
   },
+  "bad/E3633_E3634_E3678_conditional_scenarios.yaml": {
+    "filePath": "bad/E3633_E3634_E3678_conditional_scenarios.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 2,
+      "counts": {
+        "fatal": 0,
+        "errors": 3,
+        "warnings": 1,
+        "informational": 4,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3633",
+        "severity": "ERROR",
+        "message": "'StartingPosition' is a required property",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Set StartingPosition to TRIM_HORIZON, LATEST or AT_TIMESTAMP",
+        "category": "Resource",
+        "startLine": 33,
+        "startColumn": 5,
+        "endLine": 33,
+        "endColumn": 15,
+        "conditionScenario": {
+          "ReadsStream": true
+        },
+        "ruleDescription": "Lambda event source mapping for a stream source requires StartingPosition",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3634",
+        "severity": "ERROR",
+        "message": "Additional properties are not allowed ('StartingPosition')",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.StartingPosition",
+        "suggestedFix": "Remove StartingPosition",
+        "category": "Resource",
+        "startLine": 42,
+        "startColumn": 11,
+        "endLine": 42,
+        "endColumn": 12,
+        "conditionScenario": {
+          "ReadsStream": false
+        },
+        "ruleDescription": "Lambda event source mapping for an SQS queue must not set StartingPosition",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3678",
+        "severity": "ERROR",
+        "message": "'Runtime' is a required property",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalFunction",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add Runtime",
+        "category": "Resource",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "conditionScenario": {
+          "HasRuntime": false
+        },
+        "ruleDescription": "Lambda function with inline ZipFile code requires Runtime",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W9002",
+        "severity": "WARN",
+        "message": "Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.EventSourceArn",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 21,
+        "ruleDescription": "Hardcoded ARN property",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'EventSourceArn' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.EventSourceArn",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 21,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Fn::If on condition 'ReadsStream'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'StartingPosition' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.StartingPosition",
+        "category": "Best Practice",
+        "startLine": 39,
+        "startColumn": 7,
+        "endLine": 39,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Fn::If on condition 'ReadsStream'"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalFunction",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalMapping' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 33,
+        "startColumn": 5,
+        "endLine": 33,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E3633_stream_starting_position.yaml": {
     "filePath": "bad/E3633_stream_starting_position.yaml",
     "status": "OK",
     "metadata": {
       "resourcesScanned": 4,
       "counts": {
-        "fatal": 1,
-        "errors": 0,
+        "fatal": 0,
+        "errors": 1,
         "warnings": 4,
         "informational": 7,
         "debug": 0
@@ -6793,24 +7139,24 @@
     },
     "diagnostics": [
       {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'StartingPosition' is a required property (from extension)",
-        "source": "SCHEMA",
+        "ruleId": "E3633",
+        "severity": "ERROR",
+        "message": "'StartingPosition' is a required property",
+        "source": "CFN_LINT",
         "entity": {
           "logicalId": "StreamWithoutStartingPosition",
           "entityType": "Resource",
           "resourceType": "AWS::Lambda::EventSourceMapping"
         },
         "propertyPath": "Properties",
-        "suggestedFix": "Add 'StartingPosition'",
-        "category": "Schema",
+        "suggestedFix": "Set StartingPosition to TRIM_HORIZON, LATEST or AT_TIMESTAMP",
+        "category": "Resource",
         "startLine": 28,
         "startColumn": 5,
         "endLine": 28,
         "endColumn": 15,
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
+        "ruleDescription": "Lambda event source mapping for a stream source requires StartingPosition",
+        "phase": "LINT"
       },
       {
         "ruleId": "W9002",
@@ -7034,16 +7380,16 @@
       }
     ]
   },
-  "bad/E3634_queue_starting_position.yaml": {
-    "filePath": "bad/E3634_queue_starting_position.yaml",
+  "bad/E3634_dynamic_starting_position.yaml": {
+    "filePath": "bad/E3634_dynamic_starting_position.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 4,
+      "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 0,
-        "warnings": 4,
-        "informational": 8,
+        "errors": 1,
+        "warnings": 2,
+        "informational": 3,
         "debug": 0
       },
       "suppressed": 0,
@@ -7051,6 +7397,167 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3634",
+        "severity": "ERROR",
+        "message": "Additional properties are not allowed ('StartingPosition')",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "QueueMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.StartingPosition",
+        "suggestedFix": "Remove StartingPosition",
+        "category": "Resource",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 23,
+        "ruleDescription": "Lambda event source mapping for an SQS queue must not set StartingPosition",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W9002",
+        "severity": "WARN",
+        "message": "Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "QueueMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.EventSourceArn",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 7,
+        "endLine": 11,
+        "endColumn": 21,
+        "ruleDescription": "Hardcoded ARN property",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W9013",
+        "severity": "WARN",
+        "message": "Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "QueueMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "category": "Security",
+        "startLine": 7,
+        "startColumn": 3,
+        "endLine": 7,
+        "endColumn": 15,
+        "ruleDescription": "Hardcoded account ID in ARN",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'EventSourceArn' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "QueueMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.EventSourceArn",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 7,
+        "endLine": 11,
+        "endColumn": 21,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'StartingPosition' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "QueueMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.StartingPosition",
+        "category": "Best Practice",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'Position' (type String)"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'QueueMapping' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "QueueMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E3634_queue_starting_position.yaml": {
+    "filePath": "bad/E3634_queue_starting_position.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 4,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 4,
+        "informational": 7,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3634",
+        "severity": "ERROR",
+        "message": "Additional properties are not allowed ('StartingPosition')",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "QueueWithStartingPosition",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::EventSourceMapping"
+        },
+        "propertyPath": "Properties.StartingPosition",
+        "suggestedFix": "Remove StartingPosition",
+        "category": "Resource",
+        "startLine": 31,
+        "startColumn": 7,
+        "endLine": 31,
+        "endColumn": 23,
+        "ruleDescription": "Lambda event source mapping for an SQS queue must not set StartingPosition",
+        "phase": "LINT"
+      },
       {
         "ruleId": "W9002",
         "severity": "WARN",
@@ -7192,25 +7699,6 @@
         }
       },
       {
-        "ruleId": "I9002",
-        "severity": "INFO",
-        "message": "'StartingPosition' is ignored in this configuration (from extension)",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "QueueWithStartingPosition",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::EventSourceMapping"
-        },
-        "propertyPath": "Properties.StartingPosition",
-        "category": "Best Practice",
-        "startLine": 31,
-        "startColumn": 7,
-        "endLine": 31,
-        "endColumn": 23,
-        "ruleDescription": "Property is ignored in this configuration (from extension)",
-        "phase": "SCHEMA"
-      },
-      {
         "ruleId": "I9040",
         "severity": "INFO",
         "message": "Resource 'FunctionRole' of type 'AWS::IAM::Role' supports Tags but none are configured",
@@ -7299,7 +7787,7 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 4,
         "debug": 0
@@ -7309,6 +7797,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3638",
+        "severity": "ERROR",
+        "message": "0 was expected",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "OnDemandWithThroughput",
+          "entityType": "Resource",
+          "resourceType": "AWS::DynamoDB::Table"
+        },
+        "propertyPath": "Properties.ProvisionedThroughput.ReadCapacityUnits",
+        "suggestedFix": "Set ReadCapacityUnits to 0 or remove ProvisionedThroughput",
+        "category": "Resource",
+        "startLine": 18,
+        "startColumn": 9,
+        "endLine": 18,
+        "endColumn": 26,
+        "ruleDescription": "DynamoDB table with PAY_PER_REQUEST billing must keep ProvisionedThroughput capacity units at 0",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -7389,6 +7897,73 @@
         "startLine": 24,
         "startColumn": 5,
         "endLine": 24,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E3652_elasticsearch_instance_type.yaml": {
+    "filePath": "bad/E3652_elasticsearch_instance_type.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 0,
+        "informational": 2,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3652",
+        "severity": "ERROR",
+        "message": "'zz9.bogus.elasticsearch' is not valid in any region",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "UnsupportedInstanceType",
+          "entityType": "Resource",
+          "resourceType": "AWS::Elasticsearch::Domain"
+        },
+        "propertyPath": "Properties.ElasticsearchClusterConfig.InstanceType",
+        "category": "Resource",
+        "startLine": 13,
+        "startColumn": 9,
+        "endLine": 13,
+        "endColumn": 21,
+        "ruleDescription": "Validate Elasticsearch domain cluster instance",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9003",
+        "severity": "INFO",
+        "message": "No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against it specifically.",
+        "source": "ENGINE",
+        "category": "Best Practice",
+        "ruleDescription": "Region-scoped values validated against all regions because no region was supplied",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'UnsupportedInstanceType' of type 'AWS::Elasticsearch::Domain' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnsupportedInstanceType",
+          "entityType": "Resource",
+          "resourceType": "AWS::Elasticsearch::Domain"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 5,
+        "endLine": 10,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -7710,6 +8285,108 @@
         "startLine": 19,
         "startColumn": 5,
         "endLine": 19,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E3678_dynamic_zip_file.yaml": {
+    "filePath": "bad/E3678_dynamic_zip_file.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 2,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 0,
+        "informational": 3,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3678",
+        "severity": "ERROR",
+        "message": "'Runtime' is a required property",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "DynamicFunction",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add Runtime",
+        "category": "Resource",
+        "startLine": 11,
+        "startColumn": 5,
+        "endLine": 11,
+        "endColumn": 15,
+        "ruleDescription": "Lambda function with inline ZipFile code requires Runtime",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'PackageType' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DynamicFunction",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.PackageType",
+        "category": "Best Practice",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 18,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'PackageType' (type String)"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SourceBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SourceBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 7,
+        "startColumn": 3,
+        "endLine": 7,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'DynamicFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DynamicFunction",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 5,
+        "endLine": 11,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -9435,6 +10112,264 @@
       }
     ]
   },
+  "bad/E3691_rds_instance_engine_version.yaml": {
+    "filePath": "bad/E3691_rds_instance_engine_version.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 2,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 2,
+        "informational": 9,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'5.5.1' is not one of ['5.5', '5.5.62', '5.6', '5.6.51', '5.7', '5.7.33', '5.7.34', '5.7.36', '5.7.37', '5.7.38', '5.7.39', '5.7.40', '5.7.41', '5.7.42', '5.7.43', '5.7.44', '5.7.44-rds.20240408', '5.7.44-rds.20240529', '5.7.44-rds.20240808', '5.7.44-rds.20250103', '5.7.44-rds.20250213', '5.7.44-rds.20250508', '5.7.44-rds.20250818', '5.7.44-rds.20251212', '5.7.44-rds.20260212', '5.7.44-rds.20260521', '5.7.44-rds.20260624', '5.7.44-rds.20260902', '8.0', '8.0.11', '8.0.13', '8.0.15', '8.0.16', '8.0.17', '8.0.19', '8.0.20', '8.0.21', '8.0.23', '8.0.25', '8.0.26', '8.0.27', '8.0.28', '8.0.29', '8.0.30', '8.0.31', '8.0.32', '8.0.33', '8.0.34', '8.0.35', '8.0.36', '8.0.37', '8.0.39', '8.0.40', '8.0.41', '8.0.42', '8.0.43', '8.0.44', '8.0.45', '8.0.46', '8.0.46-rds.20260624', '8.0.46-rds.20260908', '8.4', '8.4.10', '8.4.11', '8.4.13', '8.4.3', '8.4.4', '8.4.5', '8.4.6', '8.4.7', '8.4.8', '8.4.9', '9.7', '9.7.4']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "UnsupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.EngineVersion",
+        "category": "Schema",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 20,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "RDS DB instance Engine and EngineVersion must be a supported engine and version combination",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "W9008",
+        "severity": "WARN",
+        "message": "RDS instance should have StorageEncrypted set to true",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnsupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.StorageEncrypted",
+        "suggestedFix": "Set StorageEncrypted to true",
+        "category": "Security",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "RDS instance should have StorageEncrypted",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W9008",
+        "severity": "WARN",
+        "message": "RDS instance should have StorageEncrypted set to true",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.StorageEncrypted",
+        "suggestedFix": "Set StorageEncrypted to true",
+        "category": "Security",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "RDS instance should have StorageEncrypted",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I3013",
+        "severity": "INFO",
+        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "UnsupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I3013",
+        "severity": "INFO",
+        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnsupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 7,
+        "endLine": 11,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'MasterUsername' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnsupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.MasterUsername",
+        "category": "Best Practice",
+        "startLine": 14,
+        "startColumn": 7,
+        "endLine": 14,
+        "endColumn": 21,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Best Practice",
+        "startLine": 22,
+        "startColumn": 7,
+        "endLine": 22,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'MasterUsername' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.MasterUsername",
+        "category": "Best Practice",
+        "startLine": 25,
+        "startColumn": 7,
+        "endLine": 25,
+        "endColumn": 21,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9003",
+        "severity": "INFO",
+        "message": "No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against it specifically.",
+        "source": "ENGINE",
+        "category": "Best Practice",
+        "ruleDescription": "Region-scoped values validated against all regions because no region was supplied",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'UnsupportedEngineVersion' of type 'AWS::RDS::DBInstance' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnsupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SupportedEngineVersion' of type 'AWS::RDS::DBInstance' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SupportedEngineVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E3692_multi_az_storage.yaml": {
     "filePath": "bad/E3692_multi_az_storage.yaml",
     "status": "OK",
@@ -9876,7 +10811,7 @@
     },
     "diagnostics": [
       {
-        "ruleId": "E9006",
+        "ruleId": "E3695",
         "severity": "ERROR",
         "message": "'3.2.4' is not one of ['4.0.10', '5.0.6', '6.0', '6.2', '6.x', '7.0', '7.1']",
         "source": "CFN_LINT",
@@ -9891,7 +10826,7 @@
         "startColumn": 7,
         "endLine": 12,
         "endColumn": 20,
-        "ruleDescription": "Property value not valid for conditional extension enum",
+        "ruleDescription": "ElastiCache cache cluster Engine and EngineVersion must be a supported engine and version combination",
         "phase": "SCHEMA"
       },
       {
@@ -11025,6 +11960,104 @@
         "startLine": 14,
         "startColumn": 5,
         "endLine": 14,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E3704_conditional_valkey_transit_encryption.yaml": {
+    "filePath": "bad/E3704_conditional_valkey_transit_encryption.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 0,
+        "informational": 3,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3704",
+        "severity": "ERROR",
+        "message": "TransitEncryptionEnabled must be explicitly set when Engine is 'valkey'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalReplicationGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElastiCache::ReplicationGroup"
+        },
+        "propertyPath": "Properties.TransitEncryptionEnabled",
+        "suggestedFix": "Set TransitEncryptionEnabled explicitly in every Valkey deployment",
+        "category": "Resource",
+        "startLine": 13,
+        "startColumn": 5,
+        "endLine": 13,
+        "endColumn": 15,
+        "conditionScenario": {
+          "UseValkey": true
+        },
+        "ruleDescription": "Validate TransitEncryptionEnabled is set when using Valkey engine",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I3011",
+        "severity": "INFO",
+        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalReplicationGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElastiCache::ReplicationGroup"
+        },
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 3,
+        "endLine": 11,
+        "endColumn": 30,
+        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I3011",
+        "severity": "INFO",
+        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalReplicationGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElastiCache::ReplicationGroup"
+        },
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 3,
+        "endLine": 11,
+        "endColumn": 30,
+        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalReplicationGroup' of type 'AWS::ElastiCache::ReplicationGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalReplicationGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElastiCache::ReplicationGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 13,
+        "startColumn": 5,
+        "endLine": 13,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -25601,2195 +26634,6 @@
         "startColumn": 5,
         "endLine": 5,
         "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W3687_ports_ignored_by_protocol.yaml": {
-    "filePath": "bad/W3687_ports_ignored_by_protocol.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 0,
-        "errors": 3,
-        "warnings": 6,
-        "informational": 13,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value icmp",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.3",
-        "category": "Resource",
-        "startLine": 28,
-        "startColumn": 21,
-        "endLine": 28,
-        "endColumn": 22,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value udp",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupEgress.1",
-        "category": "Resource",
-        "startLine": 35,
-        "startColumn": 21,
-        "endLine": 35,
-        "endColumn": 22,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value tcp",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "StandaloneEgressTcpWithoutPorts",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupEgress"
-        },
-        "propertyPath": "Properties",
-        "category": "Resource",
-        "startLine": 47,
-        "startColumn": 5,
-        "endLine": 47,
-        "endColumn": 15,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3687",
-        "severity": "WARN",
-        "message": "['FromPort', 'ToPort'] are ignored when using 'IpProtocol' value 'esp'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0.FromPort",
-        "category": "Best Practice",
-        "startLine": 17,
-        "startColumn": 11,
-        "endLine": 17,
-        "endColumn": 19,
-        "ruleDescription": "Validate that ports aren't specified for certain protocols",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3687",
-        "severity": "WARN",
-        "message": "['FromPort', 'ToPort'] are ignored when using 'IpProtocol' value '50'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.1.FromPort",
-        "category": "Best Practice",
-        "startLine": 21,
-        "startColumn": 11,
-        "endLine": 21,
-        "endColumn": 19,
-        "ruleDescription": "Validate that ports aren't specified for certain protocols",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3687",
-        "severity": "WARN",
-        "message": "['FromPort', 'ToPort'] are ignored when using 'IpProtocol' value '-1'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.2.FromPort",
-        "category": "Best Practice",
-        "startLine": 25,
-        "startColumn": 11,
-        "endLine": 25,
-        "endColumn": 19,
-        "ruleDescription": "Validate that ports aren't specified for certain protocols",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3687",
-        "severity": "WARN",
-        "message": "['FromPort', 'ToPort'] are ignored when using 'IpProtocol' value 'gre'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupEgress.0.FromPort",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 11,
-        "endLine": 32,
-        "endColumn": 19,
-        "ruleDescription": "Validate that ports aren't specified for certain protocols",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3687",
-        "severity": "WARN",
-        "message": "['FromPort', 'ToPort'] are ignored when using 'IpProtocol' value 'esp'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "StandaloneIngressEsp",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.FromPort",
-        "category": "Best Practice",
-        "startLine": 42,
-        "startColumn": 7,
-        "endLine": 42,
-        "endColumn": 15,
-        "ruleDescription": "Validate that ports aren't specified for certain protocols",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "50 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.1.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 20,
-        "startColumn": 11,
-        "endLine": 20,
-        "endColumn": 21,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Vpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::VPC"
-        },
-        "propertyPath": "Properties.CidrBlock",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 7,
-        "endLine": 9,
-        "endColumn": 16,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.GroupDescription",
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 23,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.VpcId",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 7,
-        "endLine": 14,
-        "endColumn": 12,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Vpc'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneIngressEsp",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.GroupId",
-        "category": "Best Practice",
-        "startLine": 40,
-        "startColumn": 7,
-        "endLine": 40,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'SecurityGroup'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'IpProtocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneIngressEsp",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 41,
-        "startColumn": 7,
-        "endLine": 41,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'FromPort' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneIngressEsp",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.FromPort",
-        "category": "Best Practice",
-        "startLine": 42,
-        "startColumn": 7,
-        "endLine": 42,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ToPort' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneIngressEsp",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.ToPort",
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 7,
-        "endLine": 43,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'CidrIp' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneIngressEsp",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.CidrIp",
-        "category": "Best Practice",
-        "startLine": 44,
-        "startColumn": 7,
-        "endLine": 44,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneEgressTcpWithoutPorts",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupEgress"
-        },
-        "propertyPath": "Properties.GroupId",
-        "category": "Best Practice",
-        "startLine": 48,
-        "startColumn": 7,
-        "endLine": 48,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'SecurityGroup'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'IpProtocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneEgressTcpWithoutPorts",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupEgress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 49,
-        "startColumn": 7,
-        "endLine": 49,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'CidrIp' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "StandaloneEgressTcpWithoutPorts",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupEgress"
-        },
-        "propertyPath": "Properties.CidrIp",
-        "category": "Best Practice",
-        "startLine": 50,
-        "startColumn": 7,
-        "endLine": 50,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Vpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::VPC"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 5,
-        "endLine": 8,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'SecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 12,
-        "startColumn": 5,
-        "endLine": 12,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W3688_snapshot_identifier_from_parameter.yaml": {
-    "filePath": "bad/W3688_snapshot_identifier_from_parameter.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 2,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 3,
-        "informational": 11,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W3688",
-        "severity": "WARN",
-        "message": "MasterUsername is ignored when SnapshotIdentifier is present",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Restored",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.MasterUsername",
-        "category": "Best Practice",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 21,
-        "ruleDescription": "When restoring DBCluster certain properties are ignored",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3689",
-        "severity": "WARN",
-        "message": "'MasterUsername' is ignored when SourceDBClusterIdentifier is present",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.MasterUsername",
-        "category": "Best Practice",
-        "startLine": 25,
-        "startColumn": 7,
-        "endLine": 25,
-        "endColumn": 21,
-        "ruleDescription": "When using a source DB certain properties are ignored",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3689",
-        "severity": "WARN",
-        "message": "'StorageEncrypted' is ignored when SourceDBClusterIdentifier is present",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.StorageEncrypted",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 7,
-        "endLine": 26,
-        "endColumn": 23,
-        "ruleDescription": "When using a source DB certain properties are ignored",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Restored",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 5,
-        "endLine": 14,
-        "endColumn": 15,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
-        "endColumn": 15,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Restored",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.Engine",
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 7,
-        "endLine": 15,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Restored",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.SnapshotIdentifier",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 7,
-        "endLine": 16,
-        "endColumn": 25,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "parameter 'SnapshotId' (type String)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Restored",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.MasterUsername",
-        "category": "Best Practice",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 21,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.Engine",
-        "category": "Best Practice",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SourceDBClusterIdentifier' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.SourceDBClusterIdentifier",
-        "category": "Best Practice",
-        "startLine": 24,
-        "startColumn": 7,
-        "endLine": 24,
-        "endColumn": 32,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "parameter 'SourceClusterId' (type String)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.MasterUsername",
-        "category": "Best Practice",
-        "startLine": 25,
-        "startColumn": 7,
-        "endLine": 25,
-        "endColumn": 21,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'StorageEncrypted' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.StorageEncrypted",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 7,
-        "endLine": 26,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Restored' of type 'AWS::RDS::DBCluster' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Restored",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 5,
-        "endLine": 14,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Cloned' of type 'AWS::RDS::DBCluster' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cloned",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W4011_context_missing_why.yaml": {
-    "filePath": "bad/W4011_context_missing_why.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 3,
-        "informational": 12,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W4011",
-        "severity": "WARN",
-        "message": "Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "OrderQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context",
-        "suggestedFix": "Add 'why' stating the resource's purpose and notable design choices without restating its type or property values, or set trust to {src: infer, conf: low, note: \"rationale not documented\"} when the rationale is unknown.",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 7,
-        "endLine": 14,
-        "endColumn": 37,
-        "ruleDescription": "Metadata Context block has no 'why' rationale and no low-confidence trust declaration",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4011",
-        "severity": "WARN",
-        "message": "Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Notifier",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Topic"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context",
-        "suggestedFix": "Add 'why' stating the resource's purpose and notable design choices without restating its type or property values, or set trust to {src: infer, conf: low, note: \"rationale not documented\"} when the rationale is unknown.",
-        "category": "Best Practice",
-        "startLine": 21,
-        "startColumn": 7,
-        "endLine": 21,
-        "endColumn": 37,
-        "ruleDescription": "Metadata Context block has no 'why' rationale and no low-confidence trust declaration",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4011",
-        "severity": "WARN",
-        "message": "Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ServiceLogGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::Logs::LogGroup"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context",
-        "suggestedFix": "Add 'why' stating the resource's purpose and notable design choices without restating its type or property values, or set trust to {src: infer, conf: low, note: \"rationale not documented\"} when the rationale is unknown.",
-        "category": "Best Practice",
-        "startLine": 48,
-        "startColumn": 7,
-        "endLine": 48,
-        "endColumn": 37,
-        "ruleDescription": "Metadata Context block has no 'why' rationale and no low-confidence trust declaration",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "OrderQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 11,
-        "startColumn": 3,
-        "endLine": 11,
-        "endColumn": 13,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "OrderQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 11,
-        "startColumn": 3,
-        "endLine": 11,
-        "endColumn": 13,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "LegacyTable",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "category": "Best Practice",
-        "startLine": 27,
-        "startColumn": 3,
-        "endLine": 27,
-        "endColumn": 14,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "LegacyTable",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "category": "Best Practice",
-        "startLine": 27,
-        "startColumn": 3,
-        "endLine": 27,
-        "endColumn": 14,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ServiceLogGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::Logs::LogGroup"
-        },
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 3,
-        "endLine": 43,
-        "endColumn": 18,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ServiceLogGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::Logs::LogGroup"
-        },
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 3,
-        "endLine": 43,
-        "endColumn": 18,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "OrderQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 11,
-        "startColumn": 3,
-        "endLine": 11,
-        "endColumn": 13,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "LegacyTable",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties.KeySchema",
-        "category": "Best Practice",
-        "startLine": 30,
-        "startColumn": 7,
-        "endLine": 30,
-        "endColumn": 16,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'OrderQueue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "OrderQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 11,
-        "startColumn": 3,
-        "endLine": 11,
-        "endColumn": 13,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Notifier' of type 'AWS::SNS::Topic' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Notifier",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Topic"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 18,
-        "startColumn": 3,
-        "endLine": 18,
-        "endColumn": 11,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'LegacyTable' of type 'AWS::DynamoDB::Table' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "LegacyTable",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 29,
-        "startColumn": 5,
-        "endLine": 29,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ServiceLogGroup' of type 'AWS::Logs::LogGroup' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ServiceLogGroup",
-          "entityType": "Resource",
-          "resourceType": "AWS::Logs::LogGroup"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 45,
-        "startColumn": 5,
-        "endLine": 45,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W4012_context_schema_violation.yaml": {
-    "filePath": "bad/W4012_context_schema_violation.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 2,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 16,
-        "informational": 5,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W4011",
-        "severity": "WARN",
-        "message": "Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context",
-        "suggestedFix": "Add 'why' stating the resource's purpose and notable design choices without restating its type or property values, or set trust to {src: infer, conf: low, note: \"rationale not documented\"} when the rationale is unknown.",
-        "category": "Best Practice",
-        "startLine": 25,
-        "startColumn": 7,
-        "endLine": 25,
-        "endColumn": 37,
-        "ruleDescription": "Metadata Context block has no 'why' rationale and no low-confidence trust declaration",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'arch' is an array; it must be a string.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "com.aws.cloudformation.Context",
-          "entityType": "Metadata"
-        },
-        "propertyPath": "Metadata/com.aws.cloudformation.Context/arch",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 5,
-        "endLine": 9,
-        "endColumn": 9,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'why' belongs at resource level, not template level. Template-level fields: arch, must, owner, ref; resource-level fields: deps, must, mutability, mutable, trust, why.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "com.aws.cloudformation.Context",
-          "entityType": "Metadata"
-        },
-        "propertyPath": "Metadata/com.aws.cloudformation.Context/why",
-        "category": "Best Practice",
-        "startLine": 11,
-        "startColumn": 5,
-        "endLine": 11,
-        "endColumn": 8,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'ref.0' is missing required field 'at'; 'ref' must be an array whose entries are each a string or an object with required 'at'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "com.aws.cloudformation.Context",
-          "entityType": "Metadata"
-        },
-        "propertyPath": "Metadata/com.aws.cloudformation.Context/ref/0",
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 12,
-        "endLine": 13,
-        "endColumn": 13,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'ref.1' does not match any supported shape; 'ref' must be an array whose entries are each a string or an object with required 'at'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "com.aws.cloudformation.Context",
-          "entityType": "Metadata"
-        },
-        "propertyPath": "Metadata/com.aws.cloudformation.Context/ref/1",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 9,
-        "endLine": 14,
-        "endColumn": 10,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'gaps' is not a recognized template-level Context field; allowed fields: arch, must, owner, ref.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "com.aws.cloudformation.Context",
-          "entityType": "Metadata"
-        },
-        "propertyPath": "Metadata/com.aws.cloudformation.Context/gaps",
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 5,
-        "endLine": 15,
-        "endColumn": 9,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "Metadata.com.aws.cloudformation.Context must be a mapping of Context fields; found a string.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context",
-        "category": "Best Practice",
-        "startLine": 21,
-        "startColumn": 7,
-        "endLine": 21,
-        "endColumn": 37,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'why' is a number; it must be a string.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.why",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 9,
-        "endLine": 26,
-        "endColumn": 12,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'must' is a string; it must be an array of strings.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.must",
-        "category": "Best Practice",
-        "startLine": 27,
-        "startColumn": 9,
-        "endLine": 27,
-        "endColumn": 13,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'mutable' value 'sometimes' is not recognized; allowed values: must-never-change, change-with-constraints, review-required, free-to-tune.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.mutable",
-        "category": "Best Practice",
-        "startLine": 28,
-        "startColumn": 9,
-        "endLine": 28,
-        "endColumn": 16,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'mutability.QueueName' value 'never-ish' is not recognized; allowed values: must-never-change, change-with-constraints, review-required, free-to-tune.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.mutability.QueueName",
-        "category": "Best Practice",
-        "startLine": 30,
-        "startColumn": 11,
-        "endLine": 30,
-        "endColumn": 20,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'trust' is missing required field 'src'; 'trust' must be an object with required 'src' and 'conf'.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.trust",
-        "category": "Best Practice",
-        "startLine": 31,
-        "startColumn": 9,
-        "endLine": 31,
-        "endColumn": 14,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'trust.conf' value 'certain' is not recognized; allowed values: high, medium, low.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.trust.conf",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 11,
-        "endLine": 32,
-        "endColumn": 15,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'trust.extra' is not a recognized field of 'trust'; allowed fields: cite, conf, note, src.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.trust.extra",
-        "category": "Best Practice",
-        "startLine": 33,
-        "startColumn": 11,
-        "endLine": 33,
-        "endColumn": 16,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'ref' belongs at template level, not resource level. Template-level fields: arch, must, owner, ref; resource-level fields: deps, must, mutability, mutable, trust, why.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.ref",
-        "category": "Best Practice",
-        "startLine": 34,
-        "startColumn": 9,
-        "endLine": 34,
-        "endColumn": 12,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'unknown' is not a recognized resource-level Context field; allowed fields: deps, must, mutability, mutable, trust, why.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.unknown",
-        "category": "Best Practice",
-        "startLine": 35,
-        "startColumn": 9,
-        "endLine": 35,
-        "endColumn": 16,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 8,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 8,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 8,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 18,
-        "startColumn": 3,
-        "endLine": 18,
-        "endColumn": 9,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Queue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 8,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W4012_resource_context_intrinsics.yaml": {
-    "filePath": "bad/W4012_resource_context_intrinsics.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 5,
-        "informational": 16,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "Metadata.com.aws.cloudformation.Context uses intrinsic function 'Fn::If'; it must match the Context schema directly.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalContextQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context",
-        "category": "Best Practice",
-        "startLine": 18,
-        "startColumn": 7,
-        "endLine": 18,
-        "endColumn": 37,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'why' uses intrinsic function 'Fn::Sub'; 'why' must be a string.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "IntrinsicFieldQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.why",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 9,
-        "endLine": 26,
-        "endColumn": 12,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'must.0' uses intrinsic function 'Fn::Sub'; 'must' must be an array of strings.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "IntrinsicFieldQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.must.0",
-        "category": "Best Practice",
-        "startLine": 28,
-        "startColumn": 18,
-        "endLine": 28,
-        "endColumn": 19,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'mutability' uses intrinsic function 'Fn::Sub'; 'mutability' must be a mapping of property name to one of: must-never-change, change-with-constraints, review-required, free-to-tune.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SubMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.mutability",
-        "category": "Best Practice",
-        "startLine": 37,
-        "startColumn": 9,
-        "endLine": 37,
-        "endColumn": 19,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'mutability' uses intrinsic function 'Fn::If'; 'mutability' must be a mapping of property name to one of: must-never-change, change-with-constraints, review-required, free-to-tune.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Metadata.com.aws.cloudformation.Context.mutability",
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 9,
-        "endLine": 43,
-        "endColumn": 19,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ConditionalContextQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 3,
-        "endLine": 15,
-        "endColumn": 26,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ConditionalContextQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 3,
-        "endLine": 15,
-        "endColumn": 26,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IntrinsicFieldQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 22,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IntrinsicFieldQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 22,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SubMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 3,
-        "endLine": 32,
-        "endColumn": 21,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SubMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 3,
-        "endLine": 32,
-        "endColumn": 21,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ConditionalMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 38,
-        "startColumn": 3,
-        "endLine": 38,
-        "endColumn": 29,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ConditionalMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 38,
-        "startColumn": 3,
-        "endLine": 38,
-        "endColumn": 29,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ConditionalContextQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 3,
-        "endLine": 15,
-        "endColumn": 26,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IntrinsicFieldQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 22,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "SubMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 3,
-        "endLine": 32,
-        "endColumn": 21,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ConditionalMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 38,
-        "startColumn": 3,
-        "endLine": 38,
-        "endColumn": 29,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ConditionalContextQueue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalContextQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 3,
-        "endLine": 15,
-        "endColumn": 26,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'IntrinsicFieldQueue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "IntrinsicFieldQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 3,
-        "endLine": 22,
-        "endColumn": 22,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'SubMutabilityQueue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SubMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 3,
-        "endLine": 32,
-        "endColumn": 21,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ConditionalMutabilityQueue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalMutabilityQueue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 38,
-        "startColumn": 3,
-        "endLine": 38,
-        "endColumn": 29,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W4012_template_context_intrinsic.yaml": {
-    "filePath": "bad/W4012_template_context_intrinsic.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 2,
-        "informational": 4,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'Environment' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Environment",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/Environment",
-        "category": "Best Practice",
-        "startLine": 4,
-        "startColumn": 3,
-        "endLine": 4,
-        "endColumn": 14,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W4012",
-        "severity": "WARN",
-        "message": "'arch' uses intrinsic function 'Fn::Sub'; 'arch' must be a string.",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "com.aws.cloudformation.Context",
-          "entityType": "Metadata"
-        },
-        "propertyPath": "Metadata/com.aws.cloudformation.Context/arch",
-        "category": "Best Practice",
-        "startLine": 11,
-        "startColumn": 5,
-        "endLine": 11,
-        "endColumn": 9,
-        "ruleDescription": "Metadata Context block does not match the Metadata Context schema",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 3,
-        "endLine": 13,
-        "endColumn": 8,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 3,
-        "endLine": 13,
-        "endColumn": 8,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 3,
-        "endLine": 13,
-        "endColumn": 8,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Queue' of type 'AWS::SQS::Queue' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Queue",
-          "entityType": "Resource",
-          "resourceType": "AWS::SQS::Queue"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 3,
-        "endLine": 13,
-        "endColumn": 8,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W9006_every_allowed_value_too_long.json": {
-    "filePath": "bad/W9006_every_allowed_value_too_long.json",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 3,
-        "informational": 2,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W1030",
-        "severity": "WARN",
-        "message": "{'Ref': 'BucketNameChoice'} AllowedValues entry 'this-allowed-value-is-deliberately-longer-than-the-sixty-three-character-limit' has length 78, above maximum 63 for property 'BucketName' when resolved at Resources/Bucket/Properties/BucketName",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "BucketNameChoice",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/BucketNameChoice/AllowedValues/0",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 9,
-        "endLine": 6,
-        "endColumn": 88,
-        "ruleDescription": "Validate the values that come from a Ref function",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W1030",
-        "severity": "WARN",
-        "message": "{'Ref': 'BucketNameChoice'} AllowedValues entry 'this-other-allowed-value-is-also-deliberately-longer-than-the-limit-for-buckets' has length 79, above maximum 63 for property 'BucketName' when resolved at Resources/Bucket/Properties/BucketName",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "BucketNameChoice",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/BucketNameChoice/AllowedValues/1",
-        "category": "Best Practice",
-        "startLine": 7,
-        "startColumn": 9,
-        "endLine": 7,
-        "endColumn": 89,
-        "ruleDescription": "Validate the values that come from a Ref function",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9006",
-        "severity": "WARN",
-        "message": "String length 78 exceeds maximum 63 for property 'BucketName'",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 23,
-        "endLine": 14,
-        "endColumn": 34,
-        "ruleDescription": "String length estimation through Fn::Sub",
-        "phase": "LINT",
-        "context": {
-          "actualValue": "this-allowed-value-is-deliberately-longer-than-the-sixty-three-character-limit",
-          "extra": {
-            "actual_length": 78
-          }
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'BucketName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 23,
-        "endLine": 14,
-        "endColumn": 34,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "parameter with AllowedValues"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 7,
-        "endLine": 14,
-        "endColumn": 18,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
       }

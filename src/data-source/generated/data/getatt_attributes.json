@@ -1739,6 +1739,25 @@
       "EnvironmentId",
       "Name"
     ],
+    "AWS::CloudExtensions::Profile": [
+      "Arn",
+      "EntryCount",
+      "ExtensionDefaults.InterfaceDefaults.Http.Authentication.ExtensionKey.AccessKeyId",
+      "Id"
+    ],
+    "AWS::CloudExtensions::ProfileEntry": [
+      "Approved",
+      "Arn",
+      "EffectiveSettings",
+      "ExtensionDisplayName",
+      "Id",
+      "Inherited",
+      "Interfaces.*.Http.Authentication.ExtensionKey.AccessKeyId",
+      "Interfaces.*.Http.BasePath",
+      "LatestVersion",
+      "ProfileName",
+      "ResolvedVersion"
+    ],
     "AWS::CloudFormation::ChangeSet": [
       "ChangeSetId",
       "CreationTime",
@@ -2035,6 +2054,12 @@
       "OwnerAccountId",
       "Region",
       "Status",
+      "UpdatedAt"
+    ],
+    "AWS::CloudWatch::Experiment": [
+      "Arn",
+      "CreatedAt",
+      "ExperimentId",
       "UpdatedAt"
     ],
     "AWS::CloudWatch::InsightRule": [
@@ -14407,6 +14432,37 @@
       "SubnetId": "string",
       "Tags": "array"
     },
+    "AWS::CloudExtensions::Profile": {
+      "Arn": "string",
+      "Description": "string",
+      "EntryCount": "integer",
+      "ExtensionDefaults": "object",
+      "ExtensionDefaults.InterfaceDefaults.Http.Authentication.ExtensionKey.AccessKeyId": "string",
+      "Id": "string",
+      "Name": "string",
+      "Tags": "array"
+    },
+    "AWS::CloudExtensions::ProfileEntry": {
+      "Approve": "array",
+      "Approved": "object",
+      "Arn": "string",
+      "Description": "string",
+      "EffectiveSettings": "object",
+      "ExecutionRole": "string",
+      "ExtensionDisplayName": "string",
+      "ExtensionId": "string",
+      "Id": "string",
+      "Inherited": "object",
+      "Interfaces": "array",
+      "LatestVersion": "string",
+      "Name": "string",
+      "ProfileId": "string",
+      "ProfileName": "string",
+      "ResolvedVersion": "string",
+      "Settings": "object",
+      "Tags": "array",
+      "VersionPolicy": "object"
+    },
     "AWS::CloudFormation::ChangeSet": {
       "Capabilities": "array",
       "ChangeSetId": "string",
@@ -15025,6 +15081,18 @@
       "Region": "string",
       "Status": "string",
       "Tags": "array",
+      "UpdatedAt": "string"
+    },
+    "AWS::CloudWatch::Experiment": {
+      "Arn": "string",
+      "CreatedAt": "string",
+      "Description": "string",
+      "ExperimentConfig": "object",
+      "ExperimentId": "string",
+      "ExperimentType": "string",
+      "Name": "string",
+      "Tags": "array",
+      "Target": "object",
       "UpdatedAt": "string"
     },
     "AWS::CloudWatch::InsightRule": {
@@ -25970,6 +26038,7 @@
     "AWS::NetworkFirewall::Firewall": {
       "AvailabilityZoneChangeProtection": "boolean",
       "AvailabilityZoneMappings": "array",
+      "DeleteAssociatedNatGateways": "boolean",
       "DeleteProtection": "boolean",
       "Description": "string",
       "EnabledAnalysisTypes": "array",
@@ -25979,6 +26048,7 @@
       "FirewallName": "string",
       "FirewallPolicyArn": "string",
       "FirewallPolicyChangeProtection": "boolean",
+      "NatGatewayCreateMappings": "array",
       "NatGatewayMappings": "array",
       "NoSourcePreservation": "boolean",
       "NumberOfAssociations": "integer",
@@ -25988,6 +26058,7 @@
       "Tags": "array",
       "TransitGatewayAttachmentId": "string",
       "TransitGatewayId": "string",
+      "TransparentFilteringNatScope": "string",
       "VpcEndpoint": "object",
       "VpcId": "string"
     },
