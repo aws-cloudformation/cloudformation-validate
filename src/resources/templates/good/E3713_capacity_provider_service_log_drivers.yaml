@@ -1,0 +1,110 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Services whose capacity provider strategy does not provably run on Fargate may
+  use any log driver: an Auto Scaling group capacity provider, a provider only known
+  at deployment, a Fargate provider selected only by a condition no deployment can
+  reach, and a Fargate strategy whose containers use supported drivers.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  CapacityProviderName:
+    Type: String
+Conditions:
+  Never: !Equals [always, never]
+Resources:
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  SupportedDriversTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: /ecs/app
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+        - Name: router
+          Image: public.ecr.aws/aws-observability/aws-for-fluent-bit:stable
+          Essential: false
+          LogConfiguration:
+            LogDriver: awsfirelens
+  AutoScalingGroupCapacityProvider:
+    Type: AWS::ECS::CapacityProvider
+    Properties:
+      AutoScalingGroupProvider:
+        AutoScalingGroupArn: arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:11111111-2222-3333-4444-555555555555:autoScalingGroupName/ecs-hosts
+  AutoScalingGroupService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  NamedProviderService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: ecs-hosts-provider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ParameterProviderService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: !Ref CapacityProviderName
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  UnreachableFargateService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: !If [Never, FARGATE_SPOT, !Ref AutoScalingGroupCapacityProvider]
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  SpotStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SupportedDriversTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

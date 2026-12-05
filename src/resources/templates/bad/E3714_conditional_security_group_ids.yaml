@@ -1,0 +1,105 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A SecurityGroupIds or NetworkInterfaces list selected as a whole by a condition
+  is still a list in every reachable deployment that selects a branch, so a
+  security group whose VPC differs from the VPC of a network interface subnet
+  named in the same selected branch is rejected under that branch's conditions,
+  including when the other branch omits the list or is supplied by a parameter.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+  ExternalSecurityGroupIds:
+    Type: List<AWS::EC2::SecurityGroup::Id>
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  VpcA:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  VpcB:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.1.0/24
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcB
+      CidrBlock: 10.1.1.0/24
+  SecurityGroupA:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC A
+      VpcId: !Ref VpcA
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B
+      VpcId: !Ref VpcB
+  ProductionSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B named only by a production branch
+      VpcId: !Ref VpcB
+  DevelopmentSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B named only by a development branch
+      VpcId: !Ref VpcB
+  FallbackSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B named when the parameter branch is not selected
+      VpcId: !Ref VpcB
+  GroupsOrNoValueLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: !If
+          - IsProduction
+          - - !Ref SecurityGroupB
+          - !Ref AWS::NoValue
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+  GroupsInBothBranchesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: !If
+          - IsProduction
+          - - !Ref SecurityGroupA
+            - !Ref ProductionSecurityGroupB
+          - - !Ref DevelopmentSecurityGroupB
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+  GroupsOrParameterLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: !If
+          - IsProduction
+          - !Ref ExternalSecurityGroupIds
+          - - !Ref FallbackSecurityGroupB
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+  ConditionalInterfacesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref SecurityGroupA
+        NetworkInterfaces: !If
+          - IsProduction
+          - - DeviceIndex: 0
+              SubnetId: !Ref SubnetB
+          - - DeviceIndex: 0
+              SubnetId: !Ref SubnetA
