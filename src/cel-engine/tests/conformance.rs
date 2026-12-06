@@ -173,6 +173,45 @@ Resources:
     }
 
     #[test]
+    fn duplicate_s3_lifecycle_transition_storage_classes_trigger_e9021_once_each() {
+        let ids = validate_file("bad/E9021_s3_lifecycle_duplicate_transition_storage_class.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9021").count();
+        assert_eq!(findings, 6, "Expected one E9021 per repeated storage class, got: {ids:?}");
+    }
+
+    #[test]
+    fn distinct_s3_lifecycle_transition_storage_classes_do_not_trigger_e9021() {
+        let ids = validate_file("good/E9021_s3_lifecycle_transition_storage_classes.yaml");
+        assert!(!ids.contains(&"E9021".to_string()), "Expected no E9021, got: {ids:?}");
+    }
+
+    #[test]
+    fn duplicate_s3_lifecycle_tag_filter_keys_trigger_e9022_once_each() {
+        let ids = validate_file("bad/E9022_s3_lifecycle_duplicate_tag_filter_key.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9022").count();
+        assert_eq!(findings, 3, "Expected one E9022 per repeated tag filter key, got: {ids:?}");
+    }
+
+    #[test]
+    fn distinct_s3_lifecycle_tag_filter_keys_do_not_trigger_e9022() {
+        let ids = validate_file("good/E9022_s3_lifecycle_tag_filter_keys.yaml");
+        assert!(!ids.contains(&"E9022".to_string()), "Expected no E9022, got: {ids:?}");
+    }
+
+    #[test]
+    fn duplicate_s3_lifecycle_rule_ids_trigger_e9023_once_per_pair() {
+        let ids = validate_file("bad/E9023_s3_lifecycle_duplicate_rule_id.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9023").count();
+        assert_eq!(findings, 4, "Expected one E9023 per pair of rules sharing an id, got: {ids:?}");
+    }
+
+    #[test]
+    fn unique_s3_lifecycle_rule_ids_do_not_trigger_e9023() {
+        let ids = validate_file("good/E9023_s3_lifecycle_rule_ids.yaml");
+        assert!(!ids.contains(&"E9023".to_string()), "Expected no E9023, got: {ids:?}");
+    }
+
+    #[test]
     fn valid_s3_replication_destination_versioning_do_not_trigger_e9020() {
         let ids = validate_file("good/E9020_s3_replication_destination_versioning.yaml");
         assert!(!ids.contains(&"E9020".to_string()), "Expected no E9020, got: {ids:?}");

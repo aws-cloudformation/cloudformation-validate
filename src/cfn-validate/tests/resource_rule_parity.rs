@@ -3164,6 +3164,144 @@ fn valid_s3_replication_destination_versioning_are_not_reported() {
 }
 
 #[test]
+fn duplicate_s3_lifecycle_transition_storage_classes_are_reported_at_the_later_transition() {
+    let template =
+        include_str!("../../resources/templates/bad/E9021_s3_lifecycle_duplicate_transition_storage_class.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9021"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9021"]);
+    assert_eq!(rego_findings, cel_findings, "duplicate storage class diagnostics must be identical across engines");
+
+    let fix = "Keep only one transition per storage class in each lifecycle rule";
+    let mut expected_findings: Vec<String> = [
+        (0, "Transitions", 1, "GLACIER"),
+        (1, "NoncurrentVersionTransitions", 1, "GLACIER_IR"),
+        (2, "Transitions", 1, "GLACIER"),
+        (3, "Transitions", 2, "GLACIER"),
+        (3, "Transitions", 3, "GLACIER"),
+        (4, "Transitions", 1, "DEEP_ARCHIVE"),
+    ]
+    .iter()
+    .map(|(rule_index, transitions_property, transition_index, storage_class)| {
+        format!(
+            "E9021|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.{transitions_property}.\
+             {transition_index}.StorageClass|\
+             StorageClass {storage_class} appears more than once in the {transitions_property} of lifecycle rule \
+             {rule_index}|{fix}"
+        )
+    })
+    .collect();
+    expected_findings.sort();
+    assert_eq!(selected_findings(&rego, template, &["E9021"]), expected_findings);
+
+    let mut expected_anchors = vec![
+        "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass|18:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass|25:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.2.Transitions.1.StorageClass|32:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.2.StorageClass|41:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.3.StorageClass|43:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass|50:17",
+    ];
+    expected_anchors.sort();
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9021"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9021"]), expected_anchors);
+}
+
+#[test]
+fn distinct_and_unresolved_s3_lifecycle_transition_storage_classes_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9021_s3_lifecycle_transition_storage_classes.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9021"]);
+    let cel_findings = selected_findings(&cel, template, &["E9021"]);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "no storage class here is provably repeated: {rego_findings:?}");
+}
+
+#[test]
+fn duplicate_s3_lifecycle_tag_filter_keys_are_reported_at_the_later_filter() {
+    let template = include_str!("../../resources/templates/bad/E9022_s3_lifecycle_duplicate_tag_filter_key.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9022"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9022"]);
+    assert_eq!(rego_findings, cel_findings, "duplicate tag filter key diagnostics must be identical across engines");
+
+    let fix = "Use each tag key at most once per lifecycle rule";
+    let mut expected_findings: Vec<String> = [(0, 1, "env"), (1, 2, "team"), (2, 1, "env")]
+        .iter()
+        .map(|(rule_index, filter_index, key)| {
+            format!(
+                "E9022|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.TagFilters.{filter_index}.Key|\
+                 Tag filter key {key} appears more than once in lifecycle rule {rule_index}|{fix}"
+            )
+        })
+        .collect();
+    expected_findings.sort();
+    assert_eq!(selected_findings(&rego, template, &["E9022"]), expected_findings);
+
+    let mut expected_anchors = vec![
+        "Bucket|Properties.LifecycleConfiguration.Rules.0.TagFilters.1.Key|18:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.1.TagFilters.2.Key|28:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.2.TagFilters.1.Key|36:17",
+    ];
+    expected_anchors.sort();
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9022"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9022"]), expected_anchors);
+}
+
+#[test]
+fn distinct_and_unresolved_s3_lifecycle_tag_filter_keys_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9022_s3_lifecycle_tag_filter_keys.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9022"]);
+    let cel_findings = selected_findings(&cel, template, &["E9022"]);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "no tag filter key here is provably repeated: {rego_findings:?}");
+}
+
+#[test]
+fn duplicate_s3_lifecycle_rule_ids_are_reported_once_per_pair() {
+    let template = include_str!("../../resources/templates/bad/E9023_s3_lifecycle_duplicate_rule_id.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9023"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9023"]);
+    assert_eq!(rego_findings, cel_findings, "duplicate rule id diagnostics must be identical across engines");
+
+    let fix = "Give every lifecycle rule its own Id";
+    let mut expected_findings: Vec<String> =
+        [(1, "same", 0, 1), (3, "trio", 2, 3), (4, "trio", 2, 4), (4, "trio", 3, 4)]
+            .iter()
+            .map(|(later_index, id, earlier_index, later)| {
+                format!(
+                    "E9023|Error|Bucket|Properties.LifecycleConfiguration.Rules.{later_index}.Id|\
+             Lifecycle rule id {id} is used by both rule {earlier_index} and rule {later}|{fix}"
+                )
+            })
+            .collect();
+    expected_findings.sort();
+    assert_eq!(selected_findings(&rego, template, &["E9023"]), expected_findings);
+
+    let mut expected_anchors = vec![
+        "Bucket|Properties.LifecycleConfiguration.Rules.1.Id|15:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.3.Id|21:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.4.Id|24:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.4.Id|24:13",
+    ];
+    expected_anchors.sort();
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9023"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9023"]), expected_anchors);
+}
+
+#[test]
+fn unique_and_unresolved_s3_lifecycle_rule_ids_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9023_s3_lifecycle_rule_ids.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9023"]);
+    let cel_findings = selected_findings(&cel, template, &["E9023"]);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "no rule id here is provably repeated: {rego_findings:?}");
+}
+
+#[test]
 fn s3_replication_destinations_with_malformed_partitions_are_skipped_identically() {
     let template = r#"
 Parameters:
