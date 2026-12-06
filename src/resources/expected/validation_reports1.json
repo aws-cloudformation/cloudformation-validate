@@ -11628,6 +11628,383 @@
       }
     ]
   },
+  "bad/E9021_s3_lifecycle_duplicate_transition_storage_class.yaml": {
+    "filePath": "bad/E9021_s3_lifecycle_duplicate_transition_storage_class.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 6,
+        "warnings": 0,
+        "informational": 1,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass GLACIER appears more than once in the Transitions of lifecycle rule 0",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 18,
+        "startColumn": 17,
+        "endLine": 18,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass GLACIER_IR appears more than once in the NoncurrentVersionTransitions of lifecycle rule 1",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 25,
+        "startColumn": 17,
+        "endLine": 25,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass GLACIER appears more than once in the Transitions of lifecycle rule 2",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.2.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 32,
+        "startColumn": 17,
+        "endLine": 32,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass GLACIER appears more than once in the Transitions of lifecycle rule 3",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.3.Transitions.2.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 41,
+        "startColumn": 17,
+        "endLine": 41,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass GLACIER appears more than once in the Transitions of lifecycle rule 3",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.3.Transitions.3.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 43,
+        "startColumn": 17,
+        "endLine": 43,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass DEEP_ARCHIVE appears more than once in the Transitions of lifecycle rule 4",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 50,
+        "startColumn": 17,
+        "endLine": 50,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 5,
+        "endLine": 10,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E9022_s3_lifecycle_duplicate_tag_filter_key.yaml": {
+    "filePath": "bad/E9022_s3_lifecycle_duplicate_tag_filter_key.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 3,
+        "warnings": 0,
+        "informational": 1,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key env appears more than once in lifecycle rule 0",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.TagFilters.1.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 18,
+        "startColumn": 17,
+        "endLine": 18,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key team appears more than once in lifecycle rule 1",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.TagFilters.2.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 28,
+        "startColumn": 17,
+        "endLine": 28,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key env appears more than once in lifecycle rule 2",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.2.TagFilters.1.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 36,
+        "startColumn": 17,
+        "endLine": 36,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E9023_s3_lifecycle_duplicate_rule_id.yaml": {
+    "filePath": "bad/E9023_s3_lifecycle_duplicate_rule_id.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 4,
+        "warnings": 0,
+        "informational": 1,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule id same is used by both rule 0 and rule 1",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 15,
+        "startColumn": 13,
+        "endLine": 15,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule id trio is used by both rule 2 and rule 3",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.3.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 21,
+        "startColumn": 13,
+        "endLine": 21,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule id trio is used by both rule 2 and rule 4",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 24,
+        "startColumn": 13,
+        "endLine": 24,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule id trio is used by both rule 3 and rule 4",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 24,
+        "startColumn": 13,
+        "endLine": 24,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E9106_condition_cycle.yaml": {
     "filePath": "bad/E9106_condition_cycle.yaml",
     "status": "OK",
@@ -24147,868 +24524,6 @@
         "endColumn": 10,
         "ruleDescription": "Resources section must exist and be non-empty",
         "phase": "SCHEMA"
-      }
-    ]
-  },
-  "bad/core/directives.yaml": {
-    "filePath": "bad/core/directives.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 4,
-        "errors": 2,
-        "warnings": 2,
-        "informational": 4,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 28,
-        "startColumn": 7,
-        "endLine": 28,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 35,
-        "startColumn": 7,
-        "endLine": 35,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 19,
-        "startColumn": 5,
-        "endLine": 19,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastFail' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 32,
-        "startColumn": 5,
-        "endLine": 32,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 30,
-        "startColumn": 9,
-        "endLine": 30,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 37,
-        "startColumn": 9,
-        "endLine": 37,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 12,
-        "startColumn": 5,
-        "endLine": 12,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 5,
-        "endLine": 16,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 27,
-        "startColumn": 5,
-        "endLine": 27,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 34,
-        "startColumn": 5,
-        "endLine": 34,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/core/mandatory_checks.yaml": {
-    "filePath": "bad/core/mandatory_checks.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 4,
-        "errors": 2,
-        "warnings": 2,
-        "informational": 4,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 30,
-        "startColumn": 7,
-        "endLine": 30,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 19,
-        "startColumn": 5,
-        "endLine": 19,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastFail' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 27,
-        "startColumn": 5,
-        "endLine": 27,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 25,
-        "startColumn": 9,
-        "endLine": 25,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 32,
-        "startColumn": 9,
-        "endLine": 32,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 12,
-        "startColumn": 5,
-        "endLine": 12,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 5,
-        "endLine": 16,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 29,
-        "startColumn": 5,
-        "endLine": 29,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/core/parse_invalid_map.yaml": {
-    "filePath": "bad/core/parse_invalid_map.yaml",
-    "status": "ERROR",
-    "metadata": {
-      "resourcesScanned": 0,
-      "counts": {
-        "fatal": 1,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F1101",
-        "severity": "FATAL",
-        "message": "Complex key not supported (line 18)",
-        "source": "SCHEMA",
-        "category": "Structure",
-        "startLine": 18,
-        "startColumn": 54,
-        "endLine": 18,
-        "endColumn": 54,
-        "ruleDescription": "Invalid YAML/JSON syntax",
-        "phase": "PARSE"
       }
     ]
   }
