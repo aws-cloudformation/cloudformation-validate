@@ -1,0 +1,28 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  No two lifecycle rules here share an id. A rule without an id is fine,
+  and an id sourced from a parameter cannot be proven to repeat.
+Parameters:
+  IdParam:
+    Type: String
+    Default: shared
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: first
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: second
+            Status: Enabled
+            ExpirationInDays: 60
+          - Status: Enabled
+            ExpirationInDays: 90
+          - Id: !Ref IdParam
+            Status: Enabled
+            ExpirationInDays: 120
+          - Id: !Ref IdParam
+            Status: Enabled
+            ExpirationInDays: 150

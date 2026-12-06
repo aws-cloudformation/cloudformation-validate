@@ -957,6 +957,24 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::Engine,
     },
     RuleDefinition {
+        id: "E9021",
+        category: Category::Resource,
+        description: "S3 lifecycle rule transitions must not use the same storage class more than once",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9022",
+        category: Category::Resource,
+        description: "S3 lifecycle rule tag filter keys must be unique within the rule",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9023",
+        category: Category::Resource,
+        description: "S3 lifecycle rule ids must be unique within the bucket",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
         id: "E3047",
         category: Category::Resource,
         description: "Validate ECS Fargate tasks have the right combination of CPU and memory",
