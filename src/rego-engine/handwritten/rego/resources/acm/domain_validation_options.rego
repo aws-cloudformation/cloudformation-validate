@@ -24,13 +24,12 @@ violation contains make_diag_at_source_conditional("E3503", "ERROR", name,
 ) if {
     cfn_rule_active("E3503")
     some name in resources_of_type("AWS::CertificateManager::Certificate")
-    options := input.resources[name].properties.DomainValidationOptions
-    is_array(options)
-    some option_index, _ in options
-    domain_name_path := sprintf("Properties.DomainValidationOptions.%d.DomainName", [option_index])
+    some option in _list_item_scenarios(name, "Properties.DomainValidationOptions")
+    domain_name_path := sprintf("%s.DomainName", [option.path])
     some domain_name in _literal_string_scenarios(name, domain_name_path)
-    some validation_domain in _literal_string_scenarios(name, sprintf("Properties.DomainValidationOptions.%d.ValidationDomain", [option_index]))
+    some validation_domain in _literal_string_scenarios(name, sprintf("%s.ValidationDomain", [option.path]))
     not _is_domain_or_subdomain(domain_name.value, validation_domain.value)
-    conditions := _scenario_conditions_provably_merged(name, domain_name.conditions, validation_domain.conditions)
+    option_and_domain_conditions := _scenario_conditions_provably_merged(name, option.conditions, domain_name.conditions)
+    conditions := _scenario_conditions_provably_merged(name, option_and_domain_conditions, validation_domain.conditions)
     source_path := scenario_source_path(name, domain_name_path, conditions)
 }

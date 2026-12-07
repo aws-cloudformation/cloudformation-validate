@@ -55,11 +55,25 @@ provider handler metadata, so `sync` produces it as its final staged step, after
 schemas exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose `awscli/` supplies botocore), `sync` runs
 `scripts/generate_aws_cli_catalog.py`, verifies that every generated mapping targets a writable property of a compiled
 type (and, for update adapters, not a primary identifier), and records the AWS CLI release it used as `aws_cli_version`
-in `generated/data/source_versions.json`. Without it, `sync` copies the existing catalog into the staged tree
-byte-for-byte and records the `aws_cli_version` from the existing `source_versions.json` in the refreshed manifest,
-so the catalog and its provenance are exactly what they were before the sync; it does not compare the catalog against
-the refreshed schemas. A repository that has never generated a catalog, or whose manifest does not record
-`aws_cli_version`, must pass `--aws-cli-root`, because the build script embeds the catalog.
+in `generated/data/source_versions.json`. Without it, `sync` carries the existing catalog into the staged tree and
+reconciles it with the freshly compiled schemas: adapters whose resource type is no longer compiled, mappings whose
+target is missing, read-only, or (for update adapters) a primary identifier, and mappings whose target property states
+a different contract than in the existing tree's compiled schemas are dropped. The contract is the part of the property
+definition the generator reads, after resolving `ref_name` references: the value types as a set, enumerations, patterns,
+length, item-count and numeric bounds, `required` and `additional_properties`, and the item, member and alternative
+schemas projected the same way; a keyword the generator never reads, such as `format` or `description`, or the order of
+a `type` list, does not count as a change. Everything else, including `ignored_inputs`, `unrepresentable` domains, and
+the `source` block, is kept as it was, and the result is re-verified and written in the generator's format (a catalog
+the schemas still accept in full is copied byte-for-byte). A mapping onto a property with a changed contract is dropped
+because its `unrepresentable` domain, or the absence of one, was computed against the previous contract and only
+botocore can re-derive it; the runtime then skips a command
+that supplies the parameter instead of skipping or reporting values under the wrong constraint. The `aws_cli_version`
+from the existing `source_versions.json` is recorded in the refreshed manifest, because the botocore models the catalog
+derives from have not changed. This cannot add mappings or adapters, choose different operations, or recompute
+`unrepresentable` domains; pass `--aws-cli-root` (as the scheduled `data-sync` workflow does) to re-derive the catalog.
+A repository that has never generated a catalog, whose manifest does not record `aws_cli_version`, or whose existing
+compiled schemas reject a mapping of its own catalog, must pass `--aws-cli-root`, because the build script embeds the
+catalog.
 
 Besides the operation-to-type and parameter-to-property pairs, each mapping records the CloudFormation constraints
 the API does not enforce at least as strictly (`unrepresentable`: API enum members CloudFormation rejects or the
@@ -108,8 +122,10 @@ under a Fatal id. `sync` fails, listing every violation, when the decisions and 
 After a cfn-lint update fails the gate, review each reported fragment and owner, then update the decision, including its
 `sha256`, before rerunning `sync`. A passing gate writes `generated/data/extension_ownership.json`: every fragment's
 digest and each owner's rule id, disposition, bound targets, and `not_enforced` reason, sorted so the generated diff
-shows exactly how ownership changed. Neither the decisions nor the plan are embedded; the extension fragments still
-reach schema validation through `schema-validator/extensions.json` and the patched schemas as before.
+shows exactly how ownership changed. Neither the decisions nor the plan are embedded; the extension fragments reach
+schema validation through `schema-validator/extensions.json` and the targeted applications the build script derives
+from it and the decisions. Fragments are never merged into a schema's own composition, so a compiled schema's root
+`allOf` and conditionals are the provider's alone.
 
 
 ## Directory Structure
@@ -127,7 +143,7 @@ data-source/
 │   ├── getatt_additions.json          # Raw GetAtt additions, folded into generated/data/getatt_attributes.json
 │   └── cfnlint_extension_owners.json  # Extension fragment digests and owning rules, checked by the ownership gate
 └── generated/                         # All processed/codegen output (never edit manually)
-    ├── patched_schemas/               # Schemas with patches+extensions applied (not committed)
+    ├── patched_schemas/               # Schemas with patches applied (not committed)
     ├── data/                          # Extracted metadata consumed by all engines
     ├── cel-rules/                     # CEL rule descriptors
     └── schema-validator/              # Compiled schemas for schema-validator

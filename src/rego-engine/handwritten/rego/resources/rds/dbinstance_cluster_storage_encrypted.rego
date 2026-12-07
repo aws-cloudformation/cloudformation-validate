@@ -2,38 +2,50 @@ package resources
 
 import rego.v1
 
-# A DB cluster created from one of these sources takes its storage encryption from
-# the source, so its own StorageEncrypted value does not settle whether it is
-# encrypted.
-_db_cluster_encryption_source_properties := {
-    "GlobalClusterIdentifier",
-    "ReplicationSourceIdentifier",
-    "SnapshotIdentifier",
-    "SourceDBClusterIdentifier",
-    "SourceDbClusterResourceId",
+# A DB cluster created from a global database, a replication source, a snapshot, or
+# a source cluster takes its storage encryption from that source, so its own
+# StorageEncrypted value does not settle whether it is encrypted.
+#
+# The deployments in which none of those sources is present, so the cluster's own
+# StorageEncrypted settles whether it is encrypted. A source authored in only some
+# deployments leaves the others to the cluster itself; a source authored in every
+# deployment leaves none.
+_db_cluster_own_encryption_scenarios(cluster_name) := {conditions |
+    some global_absence in property_absence_scenarios(cluster_name, "GlobalClusterIdentifier")
+    some replication_absence in property_absence_scenarios(cluster_name, "ReplicationSourceIdentifier")
+    some snapshot_absence in property_absence_scenarios(cluster_name, "SnapshotIdentifier")
+    some source_cluster_absence in property_absence_scenarios(cluster_name, "SourceDBClusterIdentifier")
+    some source_resource_absence in property_absence_scenarios(cluster_name, "SourceDbClusterResourceId")
+    without_global_or_replication := _scenario_conditions_provably_merged(cluster_name, global_absence, replication_absence)
+    without_snapshot := _scenario_conditions_provably_merged(cluster_name, without_global_or_replication, snapshot_absence)
+    without_source_cluster := _scenario_conditions_provably_merged(cluster_name, without_snapshot, source_cluster_absence)
+    conditions := _scenario_conditions_provably_merged(cluster_name, without_source_cluster, source_resource_absence)
 }
 
-_db_cluster_inherits_encryption(cluster_name) if {
-    some property in _db_cluster_encryption_source_properties
-    has_property(cluster_name, property)
-}
-
-# Whether a DB cluster's storage is encrypted in each deployment whose template
-# settles it. An omitted StorageEncrypted leaves a cluster that inherits nothing
-# unencrypted.
-_db_cluster_storage_encrypted_scenarios(cluster_name) := {{"value": false, "conditions": conditions}} if {
-    not _db_cluster_inherits_encryption(cluster_name)
+# The StorageEncrypted value a DB cluster declares in each deployment whose
+# template settles it; an omitted StorageEncrypted declares the unencrypted default
+# in every deployment that creates the cluster.
+_db_cluster_declared_storage_encrypted_scenarios(cluster_name) := {{"value": false, "conditions": conditions}} if {
     not has_property(cluster_name, "Properties.StorageEncrypted")
     conditions := _resource_creation_conditions(cluster_name)
 }
 
-_db_cluster_storage_encrypted_scenarios(cluster_name) := scenarios if {
-    not _db_cluster_inherits_encryption(cluster_name)
+_db_cluster_declared_storage_encrypted_scenarios(cluster_name) := scenarios if {
     has_property(cluster_name, "Properties.StorageEncrypted")
     scenarios := {scenario |
         some authored in _literal_value_scenarios(cluster_name, "Properties.StorageEncrypted")
         scenario := {"value": coerce_to_bool(authored.value), "conditions": authored.conditions}
     }
+}
+
+# Whether a DB cluster's storage is encrypted in each deployment whose template
+# settles it: the deployments in which the cluster inherits nothing from a source,
+# joined with the value it declares there.
+_db_cluster_storage_encrypted_scenarios(cluster_name) := {scenario |
+    some own_encryption_conditions in _db_cluster_own_encryption_scenarios(cluster_name)
+    some declared in _db_cluster_declared_storage_encrypted_scenarios(cluster_name)
+    conditions := _scenario_conditions_provably_merged(cluster_name, own_encryption_conditions, declared.conditions)
+    scenario := {"value": declared.value, "conditions": conditions}
 }
 
 _db_cluster_encryption_description(encrypted) := "is encrypted" if {

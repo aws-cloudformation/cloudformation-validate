@@ -22,7 +22,8 @@
 
 use crate::SyncStats;
 use crate::cfnlint_tables::EXTENSION_OWNERS_NAME;
-use crate::compiled_schema::{keywords, unrepresentable_fragment_constructs};
+use crate::compiled_schema::keywords;
+use crate::extension_grammar::{compile_fragment, escape_json_pointer_token, segment_text};
 use crate::extensions::{ExtensionFragmentKind, SyncedExtensionFragment, SyncedExtensionFragments};
 use crate::process::{follow_local_schema_refs, read_raw_schemas};
 use crate::rule_data::{PathSegment, ResourcePropertyPath};
@@ -624,8 +625,9 @@ impl ExtensionOwnershipGate<'_> {
         if decision.disposition != Disposition::SchemaEvaluated {
             return;
         }
-        violations
-            .extend(unrepresentable_fragment_constructs(&review.synced.content).into_iter().map(unsupported_fragment));
+        if let Err(error) = compile_fragment(&review.synced.content) {
+            violations.push(unsupported_fragment(error.to_string()));
+        }
         for (target, path) in bound_paths {
             let detail = match self.provider_schemas.get(&path.resource_type) {
                 Some(provider_schema) => unresolved_target_detail(provider_schema, &path),
@@ -672,13 +674,6 @@ fn unresolved_target_detail(provider_schema: &serde_json::Value, target: &Resour
     (!resolves).then(|| {
         format!("{} ends at a '$ref' the {} provider schema cannot resolve", described.join("/"), target.resource_type)
     })
-}
-
-fn segment_text(segment: &PathSegment) -> &str {
-    match segment {
-        PathSegment::Literal(name) => name,
-        PathSegment::Wildcard => "*",
-    }
 }
 
 /// The schemas that describe the value at `pointer`: where its `$ref` chain
@@ -732,10 +727,6 @@ fn segment_locations(provider_schema: &serde_json::Value, pointer: &str, segment
             values
         }
     }
-}
-
-fn escape_json_pointer_token(token: &str) -> String {
-    token.replace('~', "~0").replace('/', "~1")
 }
 
 /// Reads and parses one of the gate's JSON documents, naming the file in every
@@ -831,6 +822,7 @@ pub fn sync_extension_ownership(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::extension_grammar::{canonical_json, derive_extension_applications, sha256_hex};
     use crate::extensions::is_data_document;
     use serde_json::{Value, json};
 
@@ -1183,7 +1175,8 @@ mod tests {
                 unsupported_fragment(
                     QUEUE_DLQ,
                     "E3602",
-                    "fragment.cfnGather has no representation in the compiled schema model",
+                    "uses \"cfnGather\" at /cfnGather, which the targeted evaluator does not evaluate; change the \
+                     disposition to dedicated_rule or not_enforced with a reason",
                 ),
                 unsupported_target(
                     QUEUE_MISSING_PROPERTY,
@@ -1223,6 +1216,73 @@ mod tests {
             "exactly the fragments the extension sync extracts as data documents may be decided as data_document: \
              {misclassified:?}"
         );
+    }
+
+    /// The gate and the build must accept and reject the same `schema_evaluated`
+    /// fragments: every literal here runs through both, and whichever the
+    /// grammar rejects, both reject with the grammar's own words.
+    #[test]
+    fn gate_and_build_accept_and_reject_schema_evaluated_fragments_identically() {
+        let literals = [
+            json!({ "if": { "required": ["DBClusterIdentifier"] }, "then": { "properties": { "BackupRetentionPeriod": false } } }),
+            json!({ "if": { "properties": { "SourceDBInstanceIdentifier": false }, "required": ["Engine"] }, "then": { "required": ["BackupRetentionPeriod"] } }),
+            json!({ "if": { "not": { "anyOf": [{ "required": ["A"] }, { "required": ["B"] }] } }, "then": false }),
+            json!({ "not": { "anyOf": [{ "required": ["A"] }, { "required": ["B"] }] } }),
+            json!({ "if": { "required": ["Tags"] }, "then": { "properties": { "Tags": { "items": { "required": ["Key"] } } } } }),
+            json!({ "propertyNames": { "not": { "enum": ["AWS_REGION"] } } }),
+        ];
+        let mut decisions_document = decisions_document();
+        decision_owner(&mut decisions_document, QUEUE_DLQ, "E3602")["disposition"] = json!("schema_evaluated");
+        let build_decisions = |content: &Value| {
+            json!({
+                "extension_ownership_decisions": [{
+                    "fragment": QUEUE_DLQ,
+                    "sha256": sha256_hex(&canonical_json(content).expect("the literal digests")),
+                    "owners": [{
+                        "rule_id": "E3602",
+                        "binding": "every_keyword",
+                        "disposition": "schema_evaluated",
+                        "targets": [QUEUE_PROPERTIES]
+                    }]
+                }]
+            })
+        };
+
+        for content in literals {
+            let mut synced = synced_fragments();
+            synced.get_mut(QUEUE_DLQ).expect("the fixture syncs the fragment").content = content.clone();
+            let gate_rejection = resolve(&inventory_document(), &decisions_document, &synced).err();
+            let build_rejection = derive_extension_applications(
+                &json!({ QUEUE_TYPE: [content.clone()] }),
+                &build_decisions(&content),
+                sha256_hex,
+            )
+            .err();
+
+            match compile_fragment(&content) {
+                Ok(_) => {
+                    assert_eq!(gate_rejection, None, "the gate must accept {content}");
+                    assert_eq!(build_rejection, None, "the build must accept {content}");
+                }
+                Err(grammar_error) => {
+                    let detail = grammar_error.to_string();
+                    assert_eq!(
+                        gate_rejection,
+                        Some(vec![OwnershipViolation::UnsupportedFragment {
+                            fragment: QUEUE_DLQ.to_string(),
+                            rule_id: "E3602".to_string(),
+                            detail: detail.clone(),
+                        }]),
+                        "the gate must reject {content} with the grammar's words"
+                    );
+                    assert_eq!(
+                        build_rejection,
+                        Some(format!("{QUEUE_DLQ} (owner E3602) {detail}")),
+                        "the build must reject {content} with the grammar's words"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

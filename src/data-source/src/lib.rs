@@ -17,6 +17,7 @@ pub mod codegen_cel;
 #[cfg(feature = "maintenance")]
 pub mod codegen_schema_validator;
 pub mod compiled_schema;
+pub mod extension_grammar;
 #[cfg(feature = "maintenance")]
 pub mod extension_ownership;
 #[cfg(feature = "maintenance")]

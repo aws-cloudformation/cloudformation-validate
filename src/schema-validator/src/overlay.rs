@@ -1320,11 +1320,10 @@ pub(crate) fn merge_into(base: &mut CompiledSchema, overlay: CompiledSchema) {
     // supplies it replaces both halves together - replacing only the half it
     // happens to populate would leave a composition matching neither schema.
     //
-    // This replacement does NOT suppress extension-origin findings: conditional
-    // constraints from the build pipeline's extension fragments are stored in a
-    // separately embedded ExtensionStore that overlays do not merge into. An
-    // overlay replacing `allOf` here only affects the main schema's composition
-    // - the extension-contributed conditionals remain validated independently.
+    // This replacement does NOT suppress the reviewed extension findings: those
+    // fragments are evaluated at their reviewed targets from the separately
+    // embedded extension applications, which overlays do not merge into. An
+    // overlay replacing `allOf` here only affects the main schema's composition.
     if !overlay.all_of.is_empty() || !overlay.if_then_else.is_empty() {
         base.all_of = overlay.all_of;
         base.if_then_else = overlay.if_then_else;

@@ -78,7 +78,8 @@ fn parse_args(args: impl IntoIterator<Item = String>) -> anyhow::Result<Option<S
 enum CatalogStep {
     /// Derive a fresh catalog from the botocore models bundled in this AWS CLI checkout.
     Generate(PathBuf),
-    /// Copy the existing catalog and its recorded AWS CLI release into the staged tree unchanged.
+    /// Carry the existing catalog and its recorded AWS CLI release into the staged tree, dropping
+    /// only the entries the freshly compiled schemas reject or define differently.
     Restore(PreservedAwsCliCatalog),
 }
 
@@ -356,7 +357,8 @@ Refreshes all upstream sources in an isolated staging tree, records their versio
 and atomically publishes a complete generated tree. With --aws-cli-root, the AWS CLI
 operation catalog is regenerated from that checkout's bundled botocore models as the
 final step; without it, the existing catalog and its recorded AWS CLI release are
-copied into the new tree unchanged.
+carried into the new tree, dropping only the adapters and mappings the refreshed
+compiled schemas reject or define differently than the existing compiled schemas.
 
 Options:
   --cfn-lint-root <DIR>         Path to cfn-lint repo (required)
@@ -397,6 +399,30 @@ mod tests {
   "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.61.0",
   "resource_schema_version": "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-12-01T18:13:08Z",
   "aws_cli_version": "https://github.com/aws/aws-cli@2.36.43"
+}
+"#;
+    const SCHEMAS_WITH_WRITABLE_BUCKET_NAME: &[u8] =
+        br#"{"AWS::S3::Bucket": {"properties": {"BucketName": {}}, "read_only_properties": [], "primary_identifier": ["BucketName"]}}"#;
+    const SCHEMAS_WITH_READ_ONLY_BUCKET_NAME: &[u8] =
+        br#"{"AWS::S3::Bucket": {"properties": {"BucketName": {}}, "read_only_properties": ["BucketName"], "primary_identifier": ["BucketName"]}}"#;
+    const SCHEMAS_WITH_BOUNDED_BUCKET_NAME: &[u8] =
+        br#"{"AWS::S3::Bucket": {"properties": {"BucketName": {"max_length": 63}}, "read_only_properties": [], "primary_identifier": ["BucketName"]}}"#;
+    /// `EXISTING_CATALOG` without its only mapping, in the generator's format.
+    const EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING: &[u8] = br#"{
+ "format_version": 1,
+ "adapters": [
+  {
+   "service": "s3",
+   "operation": "CreateBucket",
+   "cfn_type": "AWS::S3::Bucket",
+   "phase": "create",
+   "mappings": []
+  }
+ ],
+ "source": {
+  "aws_cli_version": "2.36.43",
+  "compiled_schemas_sha256": "old"
+ }
 }
 "#;
 
@@ -740,34 +766,88 @@ mod tests {
         assert!(error.to_string().contains("AWS CLI checkout not found"));
     }
 
-    #[test]
-    fn omitted_aws_cli_root_publishes_the_existing_catalog_and_provenance_byte_for_byte() {
-        let root = TestDirectory::new("restore-catalog");
+    /// Run a sync without `--aws-cli-root` whose staged generation produces `refreshed_schemas`,
+    /// starting from a live tree that holds `EXISTING_CATALOG`, `EXISTING_MANIFEST` and the
+    /// compiled schemas the catalog was derived against.
+    fn sync_without_aws_cli_root(root: &TestDirectory, refreshed_schemas: &[u8]) -> SyncLayout {
         let layout = test_layout(root.path());
         let cfn_lint_root = root.path().join("cfn-lint");
         fs::create_dir_all(&cfn_lint_root).expect("cfn-lint fixture is writable");
-        let catalog_path = layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE);
-        let manifest_path = layout.generated_dir.join("data").join("source_versions.json");
-        write_file(&catalog_path, EXISTING_CATALOG);
-        write_file(&manifest_path, EXISTING_MANIFEST);
-        write_file(&layout.generated_dir.join("schema-validator").join("compiled_schemas.json"), b"old schemas\n");
+        write_file(&layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE), EXISTING_CATALOG);
+        write_file(&layout.generated_dir.join("data").join("source_versions.json"), EXISTING_MANIFEST);
+        write_file(
+            &layout.generated_dir.join("schema-validator").join("compiled_schemas.json"),
+            SCHEMAS_WITH_WRITABLE_BUCKET_NAME,
+        );
         let config = SyncConfig { cfn_lint_root, aws_cli_root: None };
         let catalog_step = prepare_catalog_step(&config, &layout.generated_dir).expect("existing catalog preserves");
 
         run_staged_sync(&layout, |staged_upstream, staged_generated| {
             write_file(&staged_upstream.join("schemas").join("source.json"), b"source\n");
             write_file(&staged_generated.join("data").join("source_versions.json"), REFRESHED_SYNC_MANIFEST);
-            write_file(&staged_generated.join("schema-validator").join("compiled_schemas.json"), b"new schemas\n");
+            write_file(&staged_generated.join("schema-validator").join("compiled_schemas.json"), refreshed_schemas);
             catalog_step.apply(staged_upstream, staged_generated)
         })
         .expect("publication succeeds");
+        layout
+    }
 
-        assert_eq!(fs::read(&catalog_path).expect("published catalog is readable"), EXISTING_CATALOG);
-        assert_eq!(fs::read_to_string(&manifest_path).expect("published manifest is readable"), REFRESHED_MANIFEST);
+    #[test]
+    fn omitted_aws_cli_root_publishes_the_existing_catalog_and_provenance_byte_for_byte() {
+        let root = TestDirectory::new("restore-catalog");
+
+        let layout = sync_without_aws_cli_root(&root, SCHEMAS_WITH_WRITABLE_BUCKET_NAME);
+
+        assert_eq!(
+            fs::read(layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE))
+                .expect("published catalog is readable"),
+            EXISTING_CATALOG
+        );
+        assert_eq!(
+            fs::read_to_string(layout.generated_dir.join("data").join("source_versions.json"))
+                .expect("published manifest is readable"),
+            REFRESHED_MANIFEST
+        );
         assert_eq!(
             fs::read(layout.generated_dir.join("schema-validator").join("compiled_schemas.json"))
                 .expect("published schemas are readable"),
-            b"new schemas\n"
+            SCHEMAS_WITH_WRITABLE_BUCKET_NAME
+        );
+    }
+
+    #[test]
+    fn omitted_aws_cli_root_drops_mappings_the_refreshed_schemas_reject() {
+        let root = TestDirectory::new("restore-pruned-catalog");
+
+        let layout = sync_without_aws_cli_root(&root, SCHEMAS_WITH_READ_ONLY_BUCKET_NAME);
+
+        assert_eq!(
+            fs::read(layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE))
+                .expect("published catalog is readable"),
+            EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING
+        );
+        assert_eq!(
+            fs::read_to_string(layout.generated_dir.join("data").join("source_versions.json"))
+                .expect("published manifest is readable"),
+            REFRESHED_MANIFEST
+        );
+    }
+
+    #[test]
+    fn omitted_aws_cli_root_drops_mappings_whose_property_definition_changed() {
+        let root = TestDirectory::new("restore-redefined-catalog");
+
+        let layout = sync_without_aws_cli_root(&root, SCHEMAS_WITH_BOUNDED_BUCKET_NAME);
+
+        assert_eq!(
+            fs::read(layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE))
+                .expect("published catalog is readable"),
+            EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING
+        );
+        assert_eq!(
+            fs::read_to_string(layout.generated_dir.join("data").join("source_versions.json"))
+                .expect("published manifest is readable"),
+            REFRESHED_MANIFEST
         );
     }
 

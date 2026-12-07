@@ -2,29 +2,40 @@ package resources
 
 import rego.v1
 
-# The security groups a launch template names in each reachable deployment.
-_launch_template_security_group_scenarios(name) := {security_group |
-    security_group_ids := input.resources[name].properties.LaunchTemplateData.SecurityGroupIds
-    is_array(security_group_ids)
-    some index, _ in security_group_ids
-    some security_group in _referenced_resource_scenarios(
-        name,
-        sprintf("Properties.LaunchTemplateData.SecurityGroupIds.%d", [index]),
-        "AWS::EC2::SecurityGroup",
-    )
+# The security groups referenced by the members of the list at `path` in each
+# reachable deployment.
+_referenced_security_group_scenarios(name, path) := {security_group |
+    some member in _list_item_scenarios(name, path)
+    some referenced in _referenced_resource_scenarios(name, member.path, "AWS::EC2::SecurityGroup")
+    conditions := _scenario_conditions_provably_merged(name, member.conditions, referenced.conditions)
+    security_group := {"value": referenced.value, "conditions": conditions}
 }
 
-# The network interface subnets a launch template names in each reachable
-# deployment.
-_launch_template_subnet_scenarios(name) := {subnet |
-    network_interfaces := input.resources[name].properties.LaunchTemplateData.NetworkInterfaces
-    is_array(network_interfaces)
-    some index, _ in network_interfaces
-    some subnet in _referenced_resource_scenarios(
-        name,
-        sprintf("Properties.LaunchTemplateData.NetworkInterfaces.%d.SubnetId", [index]),
-        "AWS::EC2::Subnet",
-    )
+# The subnet each network interface of a launch template names, in the deployments
+# that author both the interface and the subnet reference.
+_launch_template_interface_subnet_scenarios(name) := {subnet |
+    some interface in _list_item_scenarios(name, "Properties.LaunchTemplateData.NetworkInterfaces")
+    some referenced in _referenced_resource_scenarios(name, sprintf("%s.SubnetId", [interface.path]), "AWS::EC2::Subnet")
+    conditions := _scenario_conditions_provably_merged(name, interface.conditions, referenced.conditions)
+    subnet := {"interface_path": interface.path, "value": referenced.value, "conditions": conditions}
+}
+
+# Instance-level security groups apply to every network interface, so each is
+# paired with every interface's subnet; a group set on one interface applies to
+# that interface alone, so it is paired with that interface's subnet only.
+_launch_template_security_group_subnet_pairings(name) := instance_level | interface_level if {
+    instance_level := {pairing |
+        some security_group in _referenced_security_group_scenarios(name, "Properties.LaunchTemplateData.SecurityGroupIds")
+        some subnet in _launch_template_interface_subnet_scenarios(name)
+        conditions := _scenario_conditions_provably_merged(name, security_group.conditions, subnet.conditions)
+        pairing := {"security_group": security_group.value, "subnet": subnet.value, "conditions": conditions}
+    }
+    interface_level := {pairing |
+        some subnet in _launch_template_interface_subnet_scenarios(name)
+        some security_group in _referenced_security_group_scenarios(name, sprintf("%s.Groups", [subnet.interface_path]))
+        conditions := _scenario_conditions_provably_merged(name, security_group.conditions, subnet.conditions)
+        pairing := {"security_group": security_group.value, "subnet": subnet.value, "conditions": conditions}
+    }
 }
 
 # How a resource names its VPC in each reachable deployment, when two such names
@@ -43,7 +54,7 @@ _vpc_reference_scenarios(name) := declared | literal if {
 # An instance launched from the template sits in the VPC of its network interface
 # subnets, so every security group it names must belong to that VPC in every
 # reachable deployment of the template.
-violation contains make_diag_at_source_conditional("E3714", "ERROR", security_group.value,
+violation contains make_diag_at_source_conditional("E3714", "ERROR", pairing.security_group,
     "Properties.VpcId",
     source_path,
     sprintf("Security group VPC '%s' does not match VPC '%s' of a subnet in the same launch template", [
@@ -55,14 +66,12 @@ violation contains make_diag_at_source_conditional("E3714", "ERROR", security_gr
 ) if {
     cfn_rule_active("E3714")
     some name in resources_of_type("AWS::EC2::LaunchTemplate")
-    some security_group in _launch_template_security_group_scenarios(name)
-    some subnet in _launch_template_subnet_scenarios(name)
-    membership_conditions := _scenario_conditions_provably_merged(name, security_group.conditions, subnet.conditions)
-    some security_group_vpc in _vpc_reference_scenarios(security_group.value)
-    some subnet_vpc in _vpc_reference_scenarios(subnet.value)
+    some pairing in _launch_template_security_group_subnet_pairings(name)
+    some security_group_vpc in _vpc_reference_scenarios(pairing.security_group)
+    some subnet_vpc in _vpc_reference_scenarios(pairing.subnet)
     security_group_vpc.kind == subnet_vpc.kind
     security_group_vpc.name != subnet_vpc.name
-    vpc_conditions := _scenario_conditions_provably_merged(security_group.value, security_group_vpc.conditions, subnet_vpc.conditions)
-    conditions := _scenario_conditions_provably_merged(name, vpc_conditions, membership_conditions)
-    source_path := scenario_source_path(security_group.value, "Properties.VpcId", conditions)
+    vpc_conditions := _scenario_conditions_provably_merged(pairing.security_group, security_group_vpc.conditions, subnet_vpc.conditions)
+    conditions := _scenario_conditions_provably_merged(name, vpc_conditions, pairing.conditions)
+    source_path := scenario_source_path(pairing.security_group, "Properties.VpcId", conditions)
 }

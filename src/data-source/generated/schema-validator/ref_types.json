@@ -477,6 +477,8 @@
     "AWS::Connect::Workspace": "string",
     "AWS::ConnectCampaigns::Campaign": "string",
     "AWS::ConnectCampaignsV2::Campaign": "string",
+    "AWS::ConnectCampaignsV2::InstanceIntegration": "string",
+    "AWS::ConnectCampaignsV2::InstanceOnboarding": "string",
     "AWS::ControlTower::EnabledBaseline": "string",
     "AWS::ControlTower::EnabledControl": "string",
     "AWS::ControlTower::LandingZone": "string",

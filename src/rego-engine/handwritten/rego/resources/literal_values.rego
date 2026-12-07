@@ -9,10 +9,17 @@ import rego.v1
 _literal_value_scenarios(name, path) := {scenario |
     some candidate in resolve_scenarios(name, path)
     conditions := _resource_scenario_provable_conditions(name, candidate.conditions)
-    source_path := scenario_source_path(name, path, conditions)
+    _is_authored_literal(name, path, conditions)
+    scenario := {"value": candidate.value, "conditions": conditions}
+}
+
+# Whether the value at `effective_path` in the deployment `conditions` is authored
+# literally rather than supplied by a parameter or intrinsic function, whose value
+# is unknown before deployment.
+_is_authored_literal(name, effective_path, conditions) if {
+    source_path := scenario_source_path(name, effective_path, conditions)
     not is_from_intrinsic(name, source_path)
     not is_from_parameter(name, source_path)
-    scenario := {"value": candidate.value, "conditions": conditions}
 }
 
 _literal_string_scenarios(name, path) := {scenario |

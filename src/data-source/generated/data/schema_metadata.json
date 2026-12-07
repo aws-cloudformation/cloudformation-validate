@@ -1494,6 +1494,9 @@
         "Descriptors",
         "DisplayName",
         "Name",
+        "QuarantineStatus",
+        "QuarantinedAt",
+        "QuarantinedBy",
         "RecordArn",
         "RecordId",
         "RecordType",
@@ -1519,6 +1522,9 @@
         "Descriptors": "object",
         "DisplayName": "string",
         "Name": "string",
+        "QuarantineStatus": "string",
+        "QuarantinedAt": "string",
+        "QuarantinedBy": "string",
         "RecordArn": "string",
         "RecordId": "string",
         "RecordType": "string",
@@ -1531,6 +1537,11 @@
         "UpdatedAt": "string"
       },
       "property_enums": {
+        "QuarantineStatus": [
+          "QUARANTINING",
+          "QUARANTINED",
+          "UNQUARANTINING"
+        ],
         "RecordType": [
           "MCP",
           "AGENT",
@@ -1573,6 +1584,14 @@
           "pattern": "^[a-zA-Z0-9][a-zA-Z0-9_\\-\\.\\/]*$",
           "minLength": 1,
           "maxLength": 255
+        },
+        "QuarantinedAt": {
+          "format": "date-time"
+        },
+        "QuarantinedBy": {
+          "pattern": "^[0-9]{12}$",
+          "minLength": 12,
+          "maxLength": 12
         },
         "RecordArn": {
           "pattern": "^arn:aws(-[^:]+)?:agent-registry:[a-z0-9-]+:[0-9]{12}:registry/[a-zA-Z0-9]{12,16}/record/[a-zA-Z0-9]{12}$",
@@ -12971,7 +12990,7 @@
           "format": "date-time"
         },
         "CredentialProviderArn": {
-          "pattern": "^arn:(?:aws(-cn|-us-gov)?|aws[a-z\\-]*):bedrock-agentcore:[A-Za-z0-9-]{1,64}:[0-9]{12}:token-vault/[a-zA-Z0-9-.]+/oauth2credentialprovider/[a-zA-Z0-9-]+$"
+          "pattern": "^arn:(?:aws(-cn|-us-gov)?|aws[a-z\\-]*):bedrock-agentcore:[A-Za-z0-9-]{1,64}:[0-9]{12}:token-vault/[a-zA-Z0-9-.]+/oauth2credentialprovider/[a-zA-Z0-9\\-_]+$"
         },
         "LastUpdatedTime": {
           "format": "date-time"
@@ -13417,6 +13436,7 @@
         "Name",
         "PolicyEngineArn",
         "PolicyEngineId",
+        "PolicyInformationProviderConfiguration",
         "Status",
         "StatusReasons",
         "Tags",
@@ -13432,6 +13452,7 @@
         "Name": "string",
         "PolicyEngineArn": "string",
         "PolicyEngineId": "string",
+        "PolicyInformationProviderConfiguration": "object",
         "Status": "string",
         "StatusReasons": "array",
         "Tags": "array",
@@ -22387,6 +22408,7 @@
     "AWS::Cognito::UserPool": {
       "properties": [
         "AccountRecoverySetting",
+        "AcrConfiguration",
         "AdminCreateUserConfig",
         "AliasAttributes",
         "Arn",
@@ -22427,6 +22449,7 @@
       "required": [],
       "property_types": {
         "AccountRecoverySetting": "object",
+        "AcrConfiguration": "object",
         "AdminCreateUserConfig": "object",
         "AliasAttributes": "array",
         "Arn": "string",
@@ -26426,6 +26449,73 @@
         "Tags": {
           "maxItems": 50,
           "uniqueItems": true
+        }
+      }
+    },
+    "AWS::ConnectCampaignsV2::InstanceIntegration": {
+      "properties": [
+        "ConnectInstanceId",
+        "IntegrationArn",
+        "IntegrationType",
+        "ObjectTypeNames"
+      ],
+      "required": [
+        "ConnectInstanceId",
+        "IntegrationType",
+        "IntegrationArn"
+      ],
+      "property_types": {
+        "ConnectInstanceId": "string",
+        "IntegrationArn": "string",
+        "IntegrationType": "string",
+        "ObjectTypeNames": "object"
+      },
+      "property_enums": {
+        "IntegrationType": [
+          "CUSTOMER_PROFILES",
+          "Q_CONNECT",
+          "LAMBDA"
+        ]
+      },
+      "property_constraints": {
+        "ConnectInstanceId": {
+          "pattern": "^[a-zA-Z0-9_\\-.]*$",
+          "minLength": 0,
+          "maxLength": 256
+        },
+        "IntegrationArn": {
+          "pattern": "^arn:.*$",
+          "minLength": 20,
+          "maxLength": 500
+        }
+      }
+    },
+    "AWS::ConnectCampaignsV2::InstanceOnboarding": {
+      "properties": [
+        "ConnectInstanceId",
+        "EncryptionConfig",
+        "ServiceLinkedRoleArn"
+      ],
+      "required": [
+        "ConnectInstanceId",
+        "EncryptionConfig"
+      ],
+      "property_types": {
+        "ConnectInstanceId": "string",
+        "EncryptionConfig": "object",
+        "ServiceLinkedRoleArn": "string"
+      },
+      "property_enums": {},
+      "property_constraints": {
+        "ConnectInstanceId": {
+          "pattern": "^[a-zA-Z0-9_\\-.]*$",
+          "minLength": 0,
+          "maxLength": 256
+        },
+        "ServiceLinkedRoleArn": {
+          "minLength": 0,
+          "maxLength": 256,
+          "format": "AWS::IAM::Role.Arn"
         }
       }
     },
@@ -35654,6 +35744,7 @@
         "AdditionalInfo",
         "Affinity",
         "AvailabilityZone",
+        "AvailabilityZoneId",
         "BlockDeviceMappings",
         "CpuOptions",
         "CreditSpecification",
@@ -35705,6 +35796,7 @@
         "AdditionalInfo": "string",
         "Affinity": "string",
         "AvailabilityZone": "string",
+        "AvailabilityZoneId": "string",
         "BlockDeviceMappings": "array",
         "CpuOptions": "object",
         "CreditSpecification": "object",
@@ -36851,10 +36943,6 @@
         ]
       },
       "property_constraints": {
-        "Entries": {
-          "minItems": 0,
-          "maxItems": 100
-        },
         "MaxEntries": {
           "minimum": 1
         },
@@ -38636,8 +38724,10 @@
     },
     "AWS::EC2::VPCEncryptionControl": {
       "properties": [
+        "ApiGatewayV2ExclusionInput",
         "EgressOnlyInternetGatewayExclusionInput",
         "ElasticFileSystemExclusionInput",
+        "GlobalAcceleratorExclusionInput",
         "InternetGatewayExclusionInput",
         "LambdaExclusionInput",
         "Mode",
@@ -38654,8 +38744,10 @@
       ],
       "required": [],
       "property_types": {
+        "ApiGatewayV2ExclusionInput": "string",
         "EgressOnlyInternetGatewayExclusionInput": "string",
         "ElasticFileSystemExclusionInput": "string",
+        "GlobalAcceleratorExclusionInput": "string",
         "InternetGatewayExclusionInput": "string",
         "LambdaExclusionInput": "string",
         "Mode": "string",
@@ -38671,11 +38763,19 @@
         "VpcPeeringExclusionInput": "string"
       },
       "property_enums": {
+        "ApiGatewayV2ExclusionInput": [
+          "enable",
+          "disable"
+        ],
         "EgressOnlyInternetGatewayExclusionInput": [
           "enable",
           "disable"
         ],
         "ElasticFileSystemExclusionInput": [
+          "enable",
+          "disable"
+        ],
+        "GlobalAcceleratorExclusionInput": [
           "enable",
           "disable"
         ],
@@ -40296,9 +40396,6 @@
         "ContainerDefinitions": {
           "uniqueItems": true
         },
-        "ExecutionRoleArn": {
-          "format": "AWS::IAM::Role.Arn"
-        },
         "InferenceAccelerators": {
           "uniqueItems": true
         },
@@ -40310,9 +40407,6 @@
         },
         "Tags": {
           "maxItems": 50
-        },
-        "TaskRoleArn": {
-          "format": "AWS::IAM::Role.Arn"
         },
         "Volumes": {
           "uniqueItems": true
@@ -45694,6 +45788,7 @@
         "LustreMountName",
         "NetworkType",
         "OntapConfiguration",
+        "OntapInterclusterIpAddresses",
         "OpenZFSConfiguration",
         "ResourceARN",
         "RootVolumeId",
@@ -45719,6 +45814,7 @@
         "LustreMountName": "string",
         "NetworkType": "string",
         "OntapConfiguration": "object",
+        "OntapInterclusterIpAddresses": "array",
         "OpenZFSConfiguration": "object",
         "ResourceARN": "string",
         "RootVolumeId": "string",
@@ -51427,7 +51523,8 @@
         "RoleName": {
           "pattern": "^[\\w+=,.@-]+$",
           "minLength": 1,
-          "maxLength": 64
+          "maxLength": 64,
+          "format": "AWS::IAM::Role.Name"
         },
         "Tags": {
           "maxItems": 50
@@ -63821,7 +63918,8 @@
           "SUBSCRIPTION_FILTER_POLICY",
           "FIELD_INDEX_POLICY",
           "TRANSFORMER_POLICY",
-          "METRIC_EXTRACTION_POLICY"
+          "METRIC_EXTRACTION_POLICY",
+          "RETENTION_POLICY"
         ],
         "Scope": [
           "ALL"
@@ -92857,7 +92955,7 @@
       ],
       "property_types": {
         "Attachments": "array",
-        "Content": "object",
+        "Content": "string",
         "DocumentFormat": "string",
         "DocumentType": "string",
         "Name": "string",

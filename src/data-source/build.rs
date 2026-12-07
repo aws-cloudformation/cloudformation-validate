@@ -1,20 +1,28 @@
+// The grammar's evaluator-facing API is unused here: the build only compiles
+// fragments to accept or reject them.
+#[allow(dead_code)]
+#[path = "src/extension_grammar.rs"]
+mod extension_grammar;
 #[path = "src/rule_data.rs"]
-mod cfnlint_rule_data;
+mod rule_data;
 #[path = "src/source_versions.rs"]
 mod source_versions;
 
+use sha2::{Digest, Sha256};
 use source_versions::{SOURCE_VERSIONS_FILE, SourceVersions};
 use std::env;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 
+/// File name of the reviewed ownership decisions in the handwritten directory.
+const OWNERSHIP_DECISIONS_FILE: &str = "extension_ownership_decisions.json";
+
 /// All data files are minified, zstd-compressed (level 9), and embedded as
 /// `pub static NAME_BYTES: LazyLock<Vec<u8>>` - decompressed lazily on first access.
 const GENERATED_JSON: &[(&str, &str)] = &[
     ("schema-validator/compiled_schemas.json", "COMPILED_SCHEMAS"),
     ("schema-validator/ref_types.json", "REF_TYPES"),
-    ("schema-validator/extensions.json", "EXTENSIONS"),
     ("schema-validator/region_enums.json", "REGION_ENUMS"),
     ("data/resource_lifecycle.json", "RESOURCE_LIFECYCLE"),
     ("data/lambda_runtimes.json", "LAMBDA_RUNTIMES"),
@@ -113,12 +121,32 @@ fn main() {
         panic!("failed to read synced extensions from {}: {error}", extensions_path.display())
     }))
     .unwrap_or_else(|error| panic!("failed to parse synced extensions from {}: {error}", extensions_path.display()));
-    let rule_data = cfnlint_rule_data::derive_from_extensions(&extensions)
+    let rule_data = rule_data::derive_from_extensions(&extensions)
         .unwrap_or_else(|error| panic!("failed to derive rule data from synced extensions: {error}"));
     let rule_data_path = out_dir.join("rule_data.json");
     fs::write(&rule_data_path, serde_json::to_vec(&rule_data).expect("derived rule data should serialize"))
         .unwrap_or_else(|error| panic!("failed to write derived rule data to {}: {error}", rule_data_path.display()));
     embed_minified_json(&rule_data_path, "RULE_DATA", &out_dir, &mut code);
+
+    let decisions_path = handwritten_dir.join(OWNERSHIP_DECISIONS_FILE);
+    require_file(&decisions_path, "reviewed extension ownership decisions");
+    let decisions: serde_json::Value = serde_json::from_slice(&fs::read(&decisions_path).unwrap_or_else(|error| {
+        panic!("failed to read reviewed extension ownership decisions from {}: {error}", decisions_path.display())
+    }))
+    .unwrap_or_else(|error| {
+        panic!("failed to parse reviewed extension ownership decisions from {}: {error}", decisions_path.display())
+    });
+    let extension_applications = extension_grammar::derive_extension_applications(&extensions, &decisions, sha256_hex)
+        .unwrap_or_else(|error| panic!("failed to derive extension applications: {error}"));
+    let extension_applications_path = out_dir.join("extension_applications.json");
+    fs::write(
+        &extension_applications_path,
+        serde_json::to_vec(&extension_applications).expect("derived extension applications should serialize"),
+    )
+    .unwrap_or_else(|error| {
+        panic!("failed to write derived extension applications to {}: {error}", extension_applications_path.display())
+    });
+    embed_minified_json(&extension_applications_path, "EXTENSION_APPLICATIONS", &out_dir, &mut code);
 
     // Validate the rule_tables document at build time (fail-fast on schema drift or invalid paths).
     // The generated rule-table artifact is mandatory — a missing file or empty `{}` stub is a build
@@ -139,9 +167,9 @@ fn main() {
                  This artifact is mandatory — run the sync pipeline to populate it before building."
             );
         }
-        let doc: cfnlint_rule_data::RuleTablesDocument = serde_json::from_slice(&rule_tables_bytes)
+        let doc: rule_data::RuleTablesDocument = serde_json::from_slice(&rule_tables_bytes)
             .unwrap_or_else(|error| panic!("rule tables JSON failed typed deserialization: {error}"));
-        cfnlint_rule_data::RuleTables::validate(doc.cfnlint_rule_tables)
+        rule_data::RuleTables::validate(doc.cfnlint_rule_tables)
             .unwrap_or_else(|error| panic!("rule tables validation failed: {error}"));
         // Normalize: re-key the outer wrapper from the source-specific name to `rule_tables`.
         let raw_value: serde_json::Value = serde_json::from_slice(&rule_tables_bytes)
@@ -178,6 +206,7 @@ fn main() {
         code.push_str(&format!("    let _ = &*{}_BYTES;\n", const_name));
     }
     code.push_str("    let _ = &*RULE_DATA_BYTES;\n");
+    code.push_str("    let _ = &*EXTENSION_APPLICATIONS_BYTES;\n");
     code.push_str("    let _ = &*RULE_TABLES_BYTES;\n");
     code.push_str("    let _ = &*GENERATED_RULES_BYTES;\n");
     code.push_str("}\n");
@@ -202,6 +231,11 @@ fn require_file(path: &Path, label: &str) {
     if !path.is_file() {
         panic!("missing required {label}: {}", path.display());
     }
+}
+
+/// Lowercase hex, the spelling the reviewed decisions record.
+fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Minify JSON, compress with zstd level 9, and embed as

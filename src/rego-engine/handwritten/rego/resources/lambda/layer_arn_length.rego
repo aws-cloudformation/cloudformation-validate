@@ -22,15 +22,13 @@ violation contains make_diag_at_source_conditional("E3716", "ERROR", name,
     source_path,
     sprintf("'%s' is longer than %d in '%s'", [layer_arn.value, max_length, region]),
     sprintf("Use a layer version ARN of at most %d characters", [max_length]),
-    layer_arn.conditions,
+    conditions,
 ) if {
     cfn_rule_active("E3716")
     some resource_type in _lambda_function_resource_types
     some name in resources_of_type(resource_type)
-    layers := input.resources[name].properties.Layers
-    is_array(layers)
-    some layer_index, _ in layers
-    layer_path := sprintf("Properties.Layers.%d", [layer_index])
+    some layer in _list_item_scenarios(name, "Properties.Layers")
+    layer_path := layer.path
     some layer_arn in _literal_string_scenarios(name, layer_path)
     arn_fields := split(layer_arn.value, ":")
     count(arn_fields) >= 4
@@ -39,5 +37,6 @@ violation contains make_diag_at_source_conditional("E3716", "ERROR", name,
     _lambda_layer_region_applies(region)
     max_length := (176 + _code_point_count(arn_fields[1])) + _code_point_count(region)
     _code_point_count(layer_arn.value) > max_length
-    source_path := scenario_source_path(name, layer_path, layer_arn.conditions)
+    conditions := _scenario_conditions_provably_merged(name, layer.conditions, layer_arn.conditions)
+    source_path := scenario_source_path(name, layer_path, conditions)
 }

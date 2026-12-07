@@ -182,8 +182,7 @@
         {
           "rule_id": "E3615",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment conditions on the Period number itself, which the conditional matcher cannot evaluate, and no hand-written rule reports E3615.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::CloudWatch::Alarm/Properties"
           ]
@@ -240,7 +239,7 @@
         {
           "rule_id": "E3638",
           "binding": "every_keyword",
-          "disposition": "schema_evaluated",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::DynamoDB::Table/Properties"
           ]
@@ -330,8 +329,7 @@
         {
           "rule_id": "E3674",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment excludes PrivateIpAddress inside network interfaces with a false property schema, which the compiled schema model cannot represent, and no hand-written rule reports E3674.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::Instance/Properties",
             "Resources/AWS::EC2::NetworkInterface/Properties"
@@ -378,8 +376,7 @@
         {
           "rule_id": "E3688",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment's condition combines IpProtocol alternatives with anyOf, which the conditional matcher does not evaluate, and no hand-written rule reports E3688.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
             "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupIngress/*",
@@ -542,8 +539,7 @@
         {
           "rule_id": "E3046",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment validates log driver option names with propertyNames, which the compiled schema model cannot represent, and no hand-written rule reports E3046.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::TaskDefinition/Properties/ContainerDefinitions/*/LogConfiguration"
           ]
@@ -655,8 +651,7 @@
         {
           "rule_id": "E3684",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment conditions on the size of the Matcher object and excludes ProtocolVersion with a false property schema, neither of which the compiled schema model can represent, and no hand-written rule reports E3684.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
           ]
@@ -684,8 +679,7 @@
         {
           "rule_id": "E3681",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment excludes properties of Lambda target groups with false property schemas, which the compiled schema model cannot represent, and no hand-written rule reports E3681.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
           ]
@@ -790,8 +784,7 @@
         {
           "rule_id": "E3634",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment excludes StartingPosition with a false property schema, which the compiled schema model cannot represent, and no hand-written rule reports E3634.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::EventSourceMapping/Properties"
           ]
@@ -805,7 +798,7 @@
         {
           "rule_id": "E3633",
           "binding": "every_keyword",
-          "disposition": "schema_evaluated",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::EventSourceMapping/Properties"
           ]
@@ -908,8 +901,7 @@
         {
           "rule_id": "E3678",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment's condition inspects properties nested inside Code, which the conditional matcher cannot evaluate, and no hand-written rule reports E3678.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties",
             "Resources/AWS::Serverless::Function/Properties"
@@ -994,8 +986,7 @@
         {
           "rule_id": "E3693",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment excludes properties Aurora clusters reject with false property schemas and conditions on the StorageType string itself, neither of which the compiled schema model can represent, and no hand-written rule reports E3693.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
           ]
@@ -1080,8 +1071,7 @@
         {
           "rule_id": "E3692",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment excludes properties Multi-AZ clusters reject with false property schemas and conditions on the StorageType string itself, neither of which the compiled schema model can represent, and no hand-written rule reports E3692.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
           ]
@@ -1095,8 +1085,7 @@
         {
           "rule_id": "E3686",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment excludes the serverless scaling configurations with false property schemas, which the compiled schema model cannot represent, and no hand-written rule reports E3686.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
           ]
@@ -1138,8 +1127,7 @@
         {
           "rule_id": "E3682",
           "binding": "every_keyword",
-          "disposition": "not_enforced",
-          "reason": "The fragment rejects a property combination through a not that states anyOf and properties, which compiles only into excluded values, and no hand-written rule reports E3682.",
+          "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
           ]

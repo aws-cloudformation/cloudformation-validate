@@ -362,6 +362,13 @@
       "InstanceArn",
       "Name"
     ],
+    "AWS::ConnectCampaignsV2::InstanceIntegration": [
+      "ConnectInstanceId",
+      "IntegrationArn"
+    ],
+    "AWS::ConnectCampaignsV2::InstanceOnboarding": [
+      "ConnectInstanceId"
+    ],
     "AWS::ControlTower::EnabledControl": [
       "TargetIdentifier",
       "ControlIdentifier"

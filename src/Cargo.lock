@@ -646,6 +646,7 @@ dependencies = [
  "ruzstd",
  "serde",
  "serde_json",
+ "sha2",
  "tsify",
  "uniffi 0.32.0",
  "ureq",

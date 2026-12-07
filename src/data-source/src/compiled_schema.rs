@@ -16,7 +16,7 @@
 //! The transform is shared; the **input** is not. Bundled schemas are compiled
 //! from the build pipeline's patched archive, which adds keywords the raw registry
 //! does not carry (case-insensitive enums, `requiredOr`/`requiredXor`,
-//! `dependentExcluded`, injected conditional `allOf` fragments). A caller-supplied
+//! `dependentExcluded`). A caller-supplied
 //! overlay is compiled straight from the JSON it provides, so anything the
 //! pipeline would have contributed is absent unless the caller states it
 //! explicitly. Callers must not assume an overlay for a bundled type reproduces

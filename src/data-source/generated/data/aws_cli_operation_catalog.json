@@ -37353,15 +37353,6 @@
      }
     },
     {
-     "source": "policyType",
-     "target": "PolicyType",
-     "unrepresentable": {
-      "rejected_values": [
-       "RETENTION_POLICY"
-      ]
-     }
-    },
-    {
      "source": "scope",
      "target": "Scope"
     },
@@ -37386,15 +37377,6 @@
       "pattern": {
        "cloudformation": "^[^:*]{1,256}$"
       }
-     }
-    },
-    {
-     "source": "policyType",
-     "target": "PolicyType",
-     "unrepresentable": {
-      "rejected_values": [
-       "RETENTION_POLICY"
-      ]
      }
     }
    ],

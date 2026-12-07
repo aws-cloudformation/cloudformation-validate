@@ -150,6 +150,9 @@
       "Artifact",
       "CreatedAt",
       "CreatedBy",
+      "QuarantineStatus",
+      "QuarantinedAt",
+      "QuarantinedBy",
       "RecordArn",
       "RecordId",
       "RegistryArn",
@@ -2483,6 +2486,9 @@
     "AWS::ConnectCampaignsV2::Campaign": [
       "Arn"
     ],
+    "AWS::ConnectCampaignsV2::InstanceOnboarding": [
+      "ServiceLinkedRoleArn"
+    ],
     "AWS::ControlTower::EnabledBaseline": [
       "EnabledBaselineIdentifier"
     ],
@@ -3802,12 +3808,18 @@
     ],
     "AWS::EC2::VPCEncryptionControl": [
       "ResourceExclusions",
+      "ResourceExclusions.ApiGatewayV2",
+      "ResourceExclusions.ApiGatewayV2.State",
+      "ResourceExclusions.ApiGatewayV2.StateMessage",
       "ResourceExclusions.EgressOnlyInternetGateway",
       "ResourceExclusions.EgressOnlyInternetGateway.State",
       "ResourceExclusions.EgressOnlyInternetGateway.StateMessage",
       "ResourceExclusions.ElasticFileSystem",
       "ResourceExclusions.ElasticFileSystem.State",
       "ResourceExclusions.ElasticFileSystem.StateMessage",
+      "ResourceExclusions.GlobalAccelerator",
+      "ResourceExclusions.GlobalAccelerator.State",
+      "ResourceExclusions.GlobalAccelerator.StateMessage",
       "ResourceExclusions.InternetGateway",
       "ResourceExclusions.InternetGateway.State",
       "ResourceExclusions.InternetGateway.StateMessage",
@@ -4565,6 +4577,7 @@
       "DNSName",
       "Id",
       "LustreMountName",
+      "OntapInterclusterIpAddresses",
       "ResourceARN",
       "RootVolumeId"
     ],
@@ -11172,6 +11185,9 @@
       "Descriptors": "object",
       "DisplayName": "string",
       "Name": "string",
+      "QuarantineStatus": "string",
+      "QuarantinedAt": "string",
+      "QuarantinedBy": "string",
       "RecordArn": "string",
       "RecordId": "string",
       "RecordType": "string",
@@ -13763,6 +13779,7 @@
       "Name": "string",
       "PolicyEngineArn": "string",
       "PolicyEngineId": "string",
+      "PolicyInformationProviderConfiguration": "object",
       "Status": "string",
       "StatusReasons": "array",
       "Tags": "array",
@@ -15538,6 +15555,7 @@
     },
     "AWS::Cognito::UserPool": {
       "AccountRecoverySetting": "object",
+      "AcrConfiguration": "object",
       "AdminCreateUserConfig": "object",
       "AliasAttributes": "array",
       "Arn": "string",
@@ -16312,6 +16330,17 @@
       "Source": "object",
       "Tags": "array",
       "Type": "string"
+    },
+    "AWS::ConnectCampaignsV2::InstanceIntegration": {
+      "ConnectInstanceId": "string",
+      "IntegrationArn": "string",
+      "IntegrationType": "string",
+      "ObjectTypeNames": "object"
+    },
+    "AWS::ConnectCampaignsV2::InstanceOnboarding": {
+      "ConnectInstanceId": "string",
+      "EncryptionConfig": "object",
+      "ServiceLinkedRoleArn": "string"
     },
     "AWS::ControlTower::EnabledBaseline": {
       "BaselineIdentifier": "string",
@@ -18295,6 +18324,7 @@
       "AdditionalInfo": "string",
       "Affinity": "string",
       "AvailabilityZone": "string",
+      "AvailabilityZoneId": "string",
       "BlockDeviceMappings": "array",
       "CpuOptions": "object",
       "CreditSpecification": "object",
@@ -19150,19 +19180,27 @@
       "VpcId": "string"
     },
     "AWS::EC2::VPCEncryptionControl": {
+      "ApiGatewayV2ExclusionInput": "string",
       "EgressOnlyInternetGatewayExclusionInput": "string",
       "ElasticFileSystemExclusionInput": "string",
+      "GlobalAcceleratorExclusionInput": "string",
       "InternetGatewayExclusionInput": "string",
       "LambdaExclusionInput": "string",
       "Mode": "string",
       "NatGatewayExclusionInput": "string",
       "ResourceExclusions": "object",
+      "ResourceExclusions.ApiGatewayV2": "object",
+      "ResourceExclusions.ApiGatewayV2.State": "string",
+      "ResourceExclusions.ApiGatewayV2.StateMessage": "string",
       "ResourceExclusions.EgressOnlyInternetGateway": "object",
       "ResourceExclusions.EgressOnlyInternetGateway.State": "string",
       "ResourceExclusions.EgressOnlyInternetGateway.StateMessage": "string",
       "ResourceExclusions.ElasticFileSystem": "object",
       "ResourceExclusions.ElasticFileSystem.State": "string",
       "ResourceExclusions.ElasticFileSystem.StateMessage": "string",
+      "ResourceExclusions.GlobalAccelerator": "object",
+      "ResourceExclusions.GlobalAccelerator.State": "string",
+      "ResourceExclusions.GlobalAccelerator.StateMessage": "string",
       "ResourceExclusions.InternetGateway": "object",
       "ResourceExclusions.InternetGateway.State": "string",
       "ResourceExclusions.InternetGateway.StateMessage": "string",
@@ -20880,6 +20918,7 @@
       "LustreMountName": "string",
       "NetworkType": "string",
       "OntapConfiguration": "object",
+      "OntapInterclusterIpAddresses": "array",
       "OpenZFSConfiguration": "object",
       "ResourceARN": "string",
       "RootVolumeId": "string",
@@ -30868,7 +30907,7 @@
     },
     "AWS::SSM::Document": {
       "Attachments": "array",
-      "Content": "object",
+      "Content": "string",
       "DocumentFormat": "string",
       "DocumentType": "string",
       "Name": "string",

@@ -24,7 +24,7 @@ For each rule in registry.rs the TRUE origin is, in priority order:
      performs it; it uses the cfn-lint number promoted E→F (E3006 → F3006).
   2. Exact cfn-lint ID                                     → CfnLint
   3. Engine ID that aliases a cfn-lint rule
-     (split/generic, e.g. E9003/E9004 ← E1010, E9006 ← E3690) → CfnLint
+     (split/generic, e.g. E9003/E9004 ← E1010)              → CfnLint
   4. Otherwise                                             → Engine
      (or Engine(collision) if the number exists under another prefix)
 
@@ -240,11 +240,6 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
         # GetAtt - cfn-lint's single E1010 is split by the engine into E9004
         # (attribute existence) + E9003 (return-type mismatch).
         "E1010": "E9004",
-        # Extension-enum family - cfn-lint emits a per-resource ID (E3690 for
-        # DBCluster, E3691 for DBInstance); the engine emits one generic E9006
-        # for any conditional-extension enum.
-        "E3690": "E9006",
-        "E3691": "E9006",
         # ECS dynamic-port health check - cfn-lint's single E3049 (Error) is
         # split by the engine on resolvability of HealthCheckPort: a concrete
         # port other than 'traffic-port' is a likely-broken health check (W3049),
@@ -284,10 +279,6 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
     # "'X' is not one of [...resources]"), which the engine reports as F1020
     # (its generic "referenced resource missing" rule, shared with Ref/Join).
     _link("E1010", "E9004", "E9003", "E1017", "F1020")
-    # Extension-enum family: cfn-lint uses a per-resource ID - E3690 for
-    # DBCluster Engine/EngineVersion, E3691 for DBInstance - while the engine
-    # emits one generic E9006 for any conditional-extension enum violation.
-    _link("E9006", "E3690", "E3691")
     # Type coercion: cfn-lint strict E3012 ↔ engine Fatal F3012 or soft W9003.
     _link("F3012", "E3012", "W9003")
     # Enum value: cfn-lint's E3030 covers both the enum check and the const
@@ -423,7 +414,7 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
     # Engine rules that implement a cfn-lint check under a different (split or
     # generic) ID. Reported by the audit; they participate in parity matching
     # and are NOT engine-extra.
-    engine_stricter = {rid for rid in ("E9003", "E9004", "E9006") if rid in reg_ids}
+    engine_stricter = {rid for rid in ("E9003", "E9004") if rid in reg_ids}
 
     # Message-based engine-extra predicate: diagnostics that are engine-extra
     # based on message content, not just rule ID. These cover cases where the
@@ -506,7 +497,7 @@ _RUST_EMISSION_RE = re.compile(
 # is not a literal first argument to make_resource_diagnostic.
 _RUST_RULE_ID_LITERAL_RE = re.compile(r'"([A-Z]\d{4})"')
 _REGO_DIAG_RE = re.compile(
-    r'make_diag(?:_full|_at|_related|_conditional)?\('
+    r'make_diag(?:_full|_at|_at_source|_at_source_conditional|_at_source_full|_related|_conditional)?\('
     r'\s*"([A-Z]\d{4})"\s*,'
     r'\s*"([A-Z]+)"\s*,',
     re.DOTALL,
