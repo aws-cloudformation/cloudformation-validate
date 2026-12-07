@@ -1,6 +1,7 @@
 pub mod catalog;
 pub(crate) mod compiled;
 pub(crate) mod convert;
+pub(crate) mod extension_targets;
 pub mod overlay;
 mod parameter_defaults;
 pub mod resource_schema;
@@ -485,15 +486,22 @@ impl SchemaValidator {
         self.store.type_names()
     }
 
+    /// Every rule the schema validator can emit: the provider-schema and
+    /// compiled-conditional rules of `src/validate.rs`, then the owners of the
+    /// embedded targeted extension applications.
     pub fn list_rules(&self) -> Vec<RuleInfo> {
-        // Every rule ID the schema-validator can emit (see src/validate.rs).
         const SCHEMA_RULE_IDS: &[&str] = &[
             "F3002", "F3003", "F3012", "F3014", "F3017", "F3018", "F3020", "F3021", "F3030", "W3030", "F3031", "F3032",
-            "F3033", "F3034", "F3037", "E3040", "W9054", "F3058", "E3030", "F3006", "E9006", "E2531", "E2533", "E3710",
-            "E1103", "W9003", "W2531", "W3696", "W3697", "W9009", "I9001", "I9002", "E3002", "E3031", "E3032", "E3717",
-            "E3718", "E3719", "E3720",
+            "F3033", "F3034", "F3037", "E3040", "W9054", "F3058", "F3006", "E2531", "E2533", "E3710", "E1103", "W9003",
+            "W2531", "W3696", "W3697", "W9009", "I9001", "E3002", "E3031", "E3032", "E3717",
         ];
-        SCHEMA_RULE_IDS.iter().filter_map(|id| lookup_rule(id).map(|r| r.to_rule_info())).collect()
+        let owner_ids = self.store.targeted_extensions().owner_ids();
+        SCHEMA_RULE_IDS
+            .iter()
+            .copied()
+            .chain(owner_ids.iter().copied().filter(|owner| !SCHEMA_RULE_IDS.contains(owner)))
+            .filter_map(|id| lookup_rule(id).map(|r| r.to_rule_info()))
+            .collect()
     }
 }
 

@@ -88,6 +88,7 @@ pub(crate) fn register_all(
     register_make_diag_related(rego);
     register_make_diag_conditional(rego);
     register_resolve_scenarios(rego);
+    register_rendered_scenarios(rego);
     register_reference_scenarios(rego);
     register_outer_scenarios(rego);
     register_has_unresolved_scenario(rego);
@@ -665,6 +666,41 @@ fn register_resolve_scenarios(rego: &mut regorus::Engine) {
                     }
                     Value::from_json_str(&serde_json::json!({"value": v_json, "conditions": conds_map}).to_string())
                         .ok()
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+/// `rendered_scenarios(rid, path) -> [{"value": v, "conditions": {...}}]`
+/// The value at `path` in each satisfiable deployment, with every nested `Fn::If`
+/// expanded, rendered as JSON in which references and values unknown before
+/// deployment appear as marker objects rather than being dropped, so a rule can
+/// judge the literal parts of a value that also carries dynamic ones.
+fn register_rendered_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "rendered_scenarios".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let results: Vec<Value> = model
+                .resolve_scenarios_shared(rid, path)
+                .iter()
+                .filter(|(_, conditions)| {
+                    let assumptions: Vec<(String, bool)> =
+                        conditions.iter().map(|(condition, value)| (condition.clone(), *value)).collect();
+                    assumptions.is_empty() || model.conditions.is_satisfiable(&assumptions)
+                })
+                .map(|(value, conditions)| {
+                    json_to_value(&serde_json::json!({
+                        "value": resolved_value_to_json_static(value),
+                        "conditions": conditions,
+                    }))
                 })
                 .collect();
             Ok(Value::from(results))

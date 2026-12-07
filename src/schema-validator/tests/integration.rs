@@ -861,7 +861,7 @@ Resources:
 }
 
 #[test]
-fn lambda_extension_distinguishes_intrinsic_image_uri_from_zip_file() {
+fn lambda_runtime_requirement_is_left_to_the_dedicated_rule_for_zip_and_image_functions() {
     const TEMPLATE: &[u8] = br#"
 Parameters:
   FunctionCode:
@@ -883,17 +883,16 @@ Resources:
       Role: arn:aws:iam::123456789012:role/example
 "#;
     let model = Arc::new(SemanticModel::from_bytes(TEMPLATE).expect("template must parse"));
-    let runtime_requirements: Vec<_> = SV
+    let runtime_findings: Vec<_> = SV
         .validate(&model, Some("us-east-1"))
         .diagnostics
         .into_iter()
-        .filter(|diagnostic| diagnostic.rule_id == "F3003" && diagnostic.message.contains("'Runtime'"))
+        .filter(|diagnostic| diagnostic.message.contains("'Runtime'"))
         .collect();
 
-    assert_eq!(
-        runtime_requirements.len(),
-        1,
-        "only the ZipFile function must require Runtime: {runtime_requirements:?}"
+    assert!(
+        runtime_findings.is_empty(),
+        "the Runtime requirement of a ZipFile function is owned by the dedicated rule in both engines, so schema \
+         validation reports nothing for either function: {runtime_findings:?}"
     );
-    assert_eq!(runtime_requirements[0].resource_logical_id(), Some("ZipFunction"));
 }

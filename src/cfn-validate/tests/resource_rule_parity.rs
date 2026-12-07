@@ -3460,7 +3460,8 @@ fn conditional_value_constraints_report_under_their_owning_rules() {
         rego_findings.iter().any(|finding| {
             finding.starts_with("E3718|")
                 && finding.contains("|TokenAuthorizerTtlTooLong|Properties.AuthorizerResultTtlInSeconds|")
-                && finding.contains("4000 exceeds maximum 3600 for a TOKEN or REQUEST authorizer")
+                && finding
+                    .contains("4000 is greater than the maximum of 3600 when 'Type' is one of ['TOKEN', 'REQUEST']")
         }),
         "{rego_findings:?}"
     );
@@ -3494,7 +3495,11 @@ fn conditional_value_constraints_stay_silent_within_limits_and_outside_their_con
     let rego_findings = selected_findings(&rego, template, &rule_ids);
     let cel_findings = selected_findings(&cel, template, &rule_ids);
     assert_eq!(rego_findings, cel_findings);
-    assert!(rego_findings.is_empty(), "values within the conditional limits must not be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.is_empty(),
+        "values within the conditional limits must not be reported, and a cluster member's retention period is \
+         ignored rather than rejected: {rego_findings:?}"
+    );
 }
 
 #[test]
@@ -5522,7 +5527,103 @@ fn cross_resource_rules_do_not_add_generic_gather_findings() {
         include_str!("../../resources/templates/bad/E3714_launch_template_security_group_other_vpc.yaml"),
     ];
     for template in templates {
-        let findings = findings_identical_across_engines(template, &["E3030", "E3048", "E3720"]);
+        let findings = findings_identical_across_engines(template, &["E3048", "E3720"]);
         assert!(findings.is_empty(), "a dedicated cross-resource finding must not be duplicated: {findings:?}");
     }
+}
+
+#[test]
+fn alarm_period_rule_reports_only_periods_cloudwatch_rejects() {
+    let invalid = include_str!("../../resources/templates/bad/E3615_alarm_period.yaml");
+    let valid = include_str!("../../resources/templates/good/E3615_alarm_period_valid_values.yaml");
+    let (rego, cel) = engines();
+
+    let rego_findings = selected_findings(&rego, invalid, &["E3615"]);
+    let cel_findings = selected_findings(&cel, invalid, &["E3615"]);
+    assert_eq!(rego_findings, cel_findings, "alarm period diagnostics must be identical");
+    assert_eq!(
+        rego_findings,
+        ["E3615|Error|PeriodNotAllowed|Properties.Period|50 is not one of [10, 20, 30, 60] or a multiple of 60|Set \
+          Period to 10, 20, 30, 60 or a multiple of 60 seconds"],
+        "{rego_findings:?}"
+    );
+    assert!(selected_findings(&rego, valid, &["E3615"]).is_empty(), "accepted periods must not be reported");
+    assert!(selected_findings(&cel, valid, &["E3615"]).is_empty(), "accepted periods must not be reported");
+}
+
+#[test]
+fn ebs_iops_rules_are_owned_once_per_resource_type() {
+    let template = r#"
+Resources:
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-12345678
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: io1
+  LaunchConfiguration:
+    Type: AWS::AutoScaling::LaunchConfiguration
+    Properties:
+      ImageId: ami-12345678
+      InstanceType: t3.micro
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: io2
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeType: io1
+  Fleet:
+    Type: AWS::EC2::SpotFleet
+    Properties:
+      SpotFleetRequestConfigData:
+        IamFleetRole: arn:aws:iam::123456789012:role/fleet
+        TargetCapacity: 1
+        LaunchSpecifications:
+          - ImageId: ami-12345678
+            InstanceType: t3.micro
+            BlockDeviceMappings:
+              - DeviceName: /dev/sda1
+                Ebs:
+                  VolumeType: gp3
+                  Iops: 90000
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E3671", "W3672"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E3671", "W3672"]);
+
+    assert_eq!(rego_findings, cel_findings, "EBS Iops diagnostics must be identical, spans included");
+    let owners: Vec<&str> = rego_findings
+        .iter()
+        .map(|finding| finding.split('|').next().expect("a finding starts with its rule id"))
+        .collect();
+    assert_eq!(
+        rego_findings.len(),
+        4,
+        "each mapping is reported once, by the rule its resource type belongs to: {rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("E3671|") && finding.contains("|Instance|")),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("E3671|") && finding.contains("|LaunchConfiguration|")),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("W3672|") && finding.contains("|LaunchTemplate|")),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("W3672|") && finding.contains("|Fleet|")),
+        "{rego_findings:?}"
+    );
+    assert_eq!(owners.iter().filter(|owner| **owner == "E3671").count(), 2, "{rego_findings:?}");
 }

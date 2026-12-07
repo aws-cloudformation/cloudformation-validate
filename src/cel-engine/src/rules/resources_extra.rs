@@ -886,7 +886,9 @@ fn sg_inverted_port_range_message(from_port: i64, to_port: i64) -> String {
 }
 
 /// The `(FromPort, ToPort)` pair when the protocol's ports form an ordered
-/// range, both resolve to integers, and the range is inverted.
+/// range, both resolve to integers, and the range is inverted. A port of `-1`
+/// stands for every port rather than a position in the range, so a pair with one
+/// is left to the rule that requires both ends to agree.
 fn sg_inverted_port_range(
     protocol: Option<&serde_json::Value>,
     from_port: Option<&serde_json::Value>,
@@ -897,6 +899,9 @@ fn sg_inverted_port_range(
     }
     let from_port = from_port.and_then(coerce_to_integer)?;
     let to_port = to_port.and_then(coerce_to_integer)?;
+    if from_port == ALL_PORTS || to_port == ALL_PORTS {
+        return None;
+    }
     (from_port > to_port).then_some((from_port, to_port))
 }
 
@@ -1465,9 +1470,129 @@ const LAMBDA_LAYERS_PATH: &str = "Properties.Layers";
 /// The longest layer version ARN Lambda accepts is this many characters plus the
 /// length of its partition and Region.
 const LAMBDA_LAYER_ARN_BASE_LENGTH: usize = 176;
+const LAMBDA_FUNCTION_TYPE: &str = "AWS::Lambda::Function";
+const LAMBDA_CODE_ZIP_FILE_PATH: &str = "Properties.Code.ZipFile";
+const LAMBDA_RUNTIME_PROPERTY: &str = "Runtime";
+const LAMBDA_EVENT_SOURCE_MAPPING_TYPE: &str = "AWS::Lambda::EventSourceMapping";
+const EVENT_SOURCE_ARN_PATH: &str = "Properties.EventSourceArn";
+const STARTING_POSITION_PROPERTY: &str = "StartingPosition";
+const STARTING_POSITION_PATH: &str = "Properties.StartingPosition";
+/// Event sources read as a stream, where Lambda needs a position to start from.
+const STREAM_EVENT_SOURCE_SERVICES: [&str; 3] = ["dynamodb", "kafka", "kinesis"];
+const SQS_SERVICE: &str = "sqs";
+const DYNAMODB_TABLE_TYPE: &str = "AWS::DynamoDB::Table";
+const DYNAMODB_BILLING_MODE_PATH: &str = "Properties.BillingMode";
+const DYNAMODB_PAY_PER_REQUEST: &str = "PAY_PER_REQUEST";
+const DYNAMODB_PROVISIONED_THROUGHPUT_PATH: &str = "Properties.ProvisionedThroughput";
+const DYNAMODB_CAPACITY_PROPERTIES: [&str; 2] = ["ReadCapacityUnits", "WriteCapacityUnits"];
+const DYNAMODB_KEY_SCHEMA_PATH: &str = "Properties.KeySchema";
+const DYNAMODB_KEY_TYPE_ORDER: [&str; 2] = ["HASH", "RANGE"];
+const ELASTICACHE_REPLICATION_GROUP_TYPE: &str = "AWS::ElastiCache::ReplicationGroup";
+const ELASTICACHE_ENGINE_PATH: &str = "Properties.Engine";
+const TRANSIT_ENCRYPTION_ENABLED_PROPERTY: &str = "TransitEncryptionEnabled";
+const TRANSIT_ENCRYPTION_ENABLED_PATH: &str = "Properties.TransitEncryptionEnabled";
 const RDS_DB_INSTANCE_TYPE: &str = "AWS::RDS::DBInstance";
 const RDS_DB_CLUSTER_TYPE: &str = "AWS::RDS::DBCluster";
 const STORAGE_ENCRYPTED_PATH: &str = "Properties.StorageEncrypted";
+const DB_INSTANCE_ENGINE_PATH: &str = "Properties.Engine";
+const DB_INSTANCE_BACKUP_RETENTION_PERIOD_PATH: &str = "Properties.BackupRetentionPeriod";
+const AURORA_ENGINE_PREFIX: &str = "aurora";
+const DB_INSTANCE_BACKUP_RETENTION_MAXIMUM_DAYS: i64 = 35;
+/// A DB instance that belongs to a cluster or replicates another instance takes
+/// its backup retention from that source and ignores its own value, so only a
+/// standalone instance is held to the maximum.
+const DB_INSTANCE_BACKUP_RETENTION_SOURCE_PROPERTIES: [&str; 2] = ["DBClusterIdentifier", "SourceDBInstanceIdentifier"];
+const CLOUDWATCH_ALARM_TYPE: &str = "AWS::CloudWatch::Alarm";
+const CLOUDWATCH_ALARM_PERIOD_PATH: &str = "Properties.Period";
+/// The alarm periods CloudWatch accepts below one minute; every longer period
+/// must be a whole number of minutes.
+const CLOUDWATCH_ALARM_SUB_MINUTE_PERIODS: [i64; 3] = [10, 20, 30];
+const CLOUDWATCH_ALARM_MINUTE_SECONDS: i64 = 60;
+/// The DB cluster owns these settings for every Aurora instance it contains:
+/// RDS rejects storage and master password on a cluster member, and the other
+/// values are documented as having no effect at the instance level.
+const AURORA_INSTANCE_CLUSTER_MANAGED_PROPERTIES: [&str; 5] = [
+    "AllocatedStorage",
+    "CopyTagsToSnapshot",
+    "DeletionProtection",
+    "EnableIAMDatabaseAuthentication",
+    "MasterUserPassword",
+];
+const DB_CLUSTER_ENGINE_PATH: &str = "Properties.Engine";
+const DB_CLUSTER_ENGINE_MODE_PROPERTY: &str = "EngineMode";
+const DB_CLUSTER_ENGINE_MODE_PATH: &str = "Properties.EngineMode";
+const DB_CLUSTER_PROVISIONED_ENGINE_MODE: &str = "provisioned";
+const DB_CLUSTER_SERVERLESS_ENGINE_MODE: &str = "serverless";
+const DB_CLUSTER_SERVERLESS_V1_SCALING_PROPERTY: &str = "ScalingConfiguration";
+const DB_CLUSTER_SERVERLESS_V2_SCALING_PROPERTY: &str = "ServerlessV2ScalingConfiguration";
+const AURORA_CLUSTER_ENGINES: [&str; 2] = ["aurora-mysql", "aurora-postgresql"];
+const MULTI_AZ_CLUSTER_ENGINES: [&str; 2] = ["mysql", "postgres"];
+/// Aurora clusters grow their cluster volume on demand, so the per-instance
+/// storage, class and network settings of a Multi-AZ DB cluster do not apply.
+const AURORA_CLUSTER_MULTI_AZ_ONLY_PROPERTIES: [&str; 4] =
+    ["AllocatedStorage", "DBClusterInstanceClass", "Iops", "PubliclyAccessible"];
+const AURORA_CLUSTER_STORAGE_TYPES: [&str; 2] = ["aurora", "aurora-iopt1"];
+const MULTI_AZ_CLUSTER_AURORA_ONLY_PROPERTIES: [&str; 13] = [
+    "AvailabilityZones",
+    "BacktrackWindow",
+    "Domain",
+    "DomainIAMRoleName",
+    "EnableGlobalWriteForwarding",
+    "EnableHttpEndpoint",
+    "EnableIAMDatabaseAuthentication",
+    "EngineMode",
+    "GlobalClusterIdentifier",
+    "NetworkType",
+    "ScalingConfiguration",
+    "ServerlessV2ScalingConfiguration",
+    "SourceRegion",
+];
+const MULTI_AZ_CLUSTER_STORAGE_TYPES: [&str; 3] = ["io1", "io2", "gp3"];
+/// Multi-AZ DB clusters default to io1 storage when `StorageType` is omitted,
+/// and every provisioned-IOPS storage type needs an explicit `Iops`.
+const MULTI_AZ_CLUSTER_PROVISIONED_IOPS_STORAGE_TYPES: [&str; 2] = ["io1", "io2"];
+const DB_CLUSTER_STORAGE_TYPE_PROPERTY: &str = "StorageType";
+const DB_CLUSTER_STORAGE_TYPE_PATH: &str = "Properties.StorageType";
+const DB_CLUSTER_IOPS_PROPERTY: &str = "Iops";
+const DB_CLUSTER_ALLOCATED_STORAGE_PROPERTY: &str = "AllocatedStorage";
+const DB_CLUSTER_INSTANCE_CLASS_PROPERTY: &str = "DBClusterInstanceClass";
+const DB_CLUSTER_REPLICATION_SOURCE_PROPERTY: &str = "ReplicationSourceIdentifier";
+const TARGET_GROUP_TARGET_TYPE_PATH: &str = "Properties.TargetType";
+const LAMBDA_TARGET_TYPE: &str = "lambda";
+/// A Lambda target group has no network address of its own, so the listener
+/// settings that describe one are rejected for it and required for every other
+/// target type.
+const TARGET_GROUP_NETWORK_PROPERTIES: [&str; 3] = ["Port", "Protocol", "VpcId"];
+const LAMBDA_TARGET_GROUP_REJECTED_PROPERTIES: [&str; 6] =
+    ["HealthCheckPort", "HealthCheckProtocol", "Port", "Protocol", "ProtocolVersion", "VpcId"];
+const TARGET_GROUP_HEALTH_CHECK_PROTOCOL_PATH: &str = "Properties.HealthCheckProtocol";
+const HTTP_HEALTH_CHECK_PROTOCOLS: [&str; 2] = ["HTTP", "HTTPS"];
+const TARGET_GROUP_MATCHER_PROPERTY: &str = "Matcher";
+const TARGET_GROUP_MATCHER_PATH: &str = "Properties.Matcher";
+const TARGET_GROUP_PROTOCOL_VERSION_PROPERTY: &str = "ProtocolVersion";
+const TARGET_GROUP_PROTOCOL_VERSION_PATH: &str = "Properties.ProtocolVersion";
+const CONTAINER_DEFINITIONS_PROPERTY: &str = "ContainerDefinitions";
+const CONTAINER_LOG_CONFIGURATION_PROPERTY: &str = "LogConfiguration";
+const LOG_DRIVER_PROPERTY: &str = "LogDriver";
+const LOG_OPTIONS_PROPERTY: &str = "Options";
+const AWSLOGS_LOG_DRIVER: &str = "awslogs";
+const AWSLOGS_REQUIRED_OPTIONS: [&str; 2] = ["awslogs-group", "awslogs-region"];
+const EC2_INSTANCE_TYPE: &str = "AWS::EC2::Instance";
+const EC2_NETWORK_INTERFACE_TYPE: &str = "AWS::EC2::NetworkInterface";
+const PRIVATE_IP_ADDRESS_PROPERTY: &str = "PrivateIpAddress";
+const PRIVATE_IP_ADDRESSES_PROPERTY: &str = "PrivateIpAddresses";
+const NETWORK_INTERFACES_PROPERTY: &str = "NetworkInterfaces";
+const PRIMARY_PRIVATE_IP_PROPERTY: &str = "Primary";
+const SECURITY_GROUP_RULE_DIRECTIONS: [&str; 2] = ["SecurityGroupIngress", "SecurityGroupEgress"];
+const SECURITY_GROUP_RULE_TYPES: [&str; 2] = ["AWS::EC2::SecurityGroupIngress", "AWS::EC2::SecurityGroupEgress"];
+const IP_PROTOCOL_PROPERTY: &str = "IpProtocol";
+const FROM_PORT_PROPERTY: &str = "FromPort";
+const TO_PORT_PROPERTY: &str = "ToPort";
+/// The port value that stands for every port of a TCP or UDP rule and, in the
+/// ICMP position, for every type or code.
+const ALL_PORTS: i64 = -1;
+const ALL_PROTOCOLS: &str = "-1";
+const ICMP_PROTOCOLS: [&str; 4] = ["icmp", "1", "icmpv6", "58"];
 /// A DB cluster created from one of these sources takes its storage encryption
 /// from the source, so its own `StorageEncrypted` value does not settle whether it
 /// is encrypted.
@@ -1490,9 +1615,18 @@ const AUTO_SCALING_GROUP_MAX_SIZE_PATH: &str = "Properties.MaxSize";
 const TARGET_TRACKING_SCALING_POLICY: &str = "TargetTrackingScaling";
 const ECS_SERVICE_TYPE: &str = "AWS::ECS::Service";
 const ECS_SERVICE_LAUNCH_TYPE_PATH: &str = "Properties.LaunchType";
+const ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH: &str = "Properties.CapacityProviderStrategy";
 const ECS_TASK_DEFINITION_TYPE: &str = "AWS::ECS::TaskDefinition";
 const FARGATE_LAUNCH_TYPE: &str = "FARGATE";
+/// The capacity providers ECS manages itself; a strategy that names one runs the
+/// service's tasks on Fargate.
+const FARGATE_CAPACITY_PROVIDERS: [&str; 2] = ["FARGATE", "FARGATE_SPOT"];
 const EC2_LAUNCH_TEMPLATE_TYPE: &str = "AWS::EC2::LaunchTemplate";
+/// The block device mapping owners whose Iops rules CloudFormation enforces at
+/// stack creation; launch templates and spot fleets defer them to launch time.
+const EBS_IOPS_ERROR_RESOURCE_TYPES: [&str; 2] = ["AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"];
+const LAUNCH_TEMPLATE_SECURITY_GROUP_IDS_PATH: &str = "Properties.LaunchTemplateData.SecurityGroupIds";
+const LAUNCH_TEMPLATE_NETWORK_INTERFACES_PATH: &str = "Properties.LaunchTemplateData.NetworkInterfaces";
 const EC2_SECURITY_GROUP_TYPE: &str = "AWS::EC2::SecurityGroup";
 const EC2_SUBNET_TYPE: &str = "AWS::EC2::Subnet";
 const EC2_VPC_TYPE: &str = "AWS::EC2::VPC";
@@ -1520,8 +1654,7 @@ fn literal_scenarios_with<T>(
         .iter()
         .filter_map(|(value, conditions)| {
             let conditions = m.merge_provably_reachable_conditions(resource_id, conditions, &HashMap::new())?;
-            let source_path = scenario_source_path_or_effective(m, resource_id, path, &conditions);
-            if m.is_from_intrinsic(resource_id, &source_path) || m.is_from_parameter(resource_id, &source_path) {
+            if !is_authored_literal(m, resource_id, path, &conditions) {
                 return None;
             }
             Some(LiteralScenario { value: convert(value)?, conditions })
@@ -1588,33 +1721,75 @@ fn referenced_resource_scenarios<'a>(
         .collect()
 }
 
+/// One item of a list-valued property, addressed by its effective index path, in
+/// the deployments that select the list containing it.
+struct ListItemScenario {
+    item_path: String,
+    conditions: HashMap<String, bool>,
+}
+
+/// The items of the list at `list_path` in each provably reachable deployment
+/// that authors it as a list. A whole list selected by `Fn::If` contributes its
+/// branches' items under each branch's conditions, so an item index that only
+/// one branch reaches carries that branch's conditions; a branch that omits the
+/// property or supplies the list from a parameter or intrinsic function has no
+/// items known before deployment and contributes none. Conditions nested inside
+/// an item are left to the per-item resolution, so a literal list yields exactly
+/// one scenario per item.
+fn list_item_scenarios(m: &SemanticModel, resource_id: &str, list_path: &str) -> Vec<ListItemScenario> {
+    m.resolve_outer_scenarios(resource_id, list_path)
+        .into_iter()
+        .filter_map(|(list, branch_conditions)| {
+            let item_count = match &list {
+                ResolvedValue::Concrete { value } => value.as_array()?.len(),
+                ResolvedValue::List { items } => items.len(),
+                _ => return None,
+            };
+            let conditions = m.merge_provably_reachable_conditions(resource_id, &branch_conditions, &HashMap::new())?;
+            Some((item_count, conditions))
+        })
+        .flat_map(|(item_count, conditions)| {
+            (0..item_count).map(move |item_index| ListItemScenario {
+                item_path: format!("{list_path}.{item_index}"),
+                conditions: conditions.clone(),
+            })
+        })
+        .collect()
+}
+
 /// GuardDuty rejects a detector that configures both the legacy `DataSources` and
-/// the `Features` that replace them, so any reachable deployment that sets both
-/// fails. Each such deployment is reported at the authored properties it uses.
+/// the `Features` that replace them, so any provably reachable deployment that
+/// sets both fails. Each such deployment is reported once, at the authored
+/// properties it uses, with the condition values that select it.
 fn guardduty_detector_configuration_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for detector_id in m.resources_of_type(GUARDDUTY_DETECTOR_TYPE) {
-        let conflicting_source_paths: BTreeSet<String> = m
-            .resolve_properties_scenarios_projected(
-                detector_id,
-                &[GUARDDUTY_DATA_SOURCES_PROPERTY, GUARDDUTY_FEATURES_PROPERTY],
-            )
-            .iter()
-            .filter(|(properties, conditions)| {
-                scenario_has_effective_property(properties, GUARDDUTY_DATA_SOURCES_PROPERTY)
-                    && scenario_has_effective_property(properties, GUARDDUTY_FEATURES_PROPERTY)
-                    && scenario_is_reachable(m, detector_id, conditions)
-            })
-            .map(|(_, conditions)| scenario_source_path_or_effective(m, detector_id, KEY_PROPERTIES, conditions))
-            .collect();
-        for source_path in conflicting_source_paths {
-            diagnostics.push(make_resource_diagnostic_at_source(
+        let mut reported_scenarios = BTreeSet::new();
+        let configuration_scenarios = m.resolve_properties_scenarios_projected(
+            detector_id,
+            &[GUARDDUTY_DATA_SOURCES_PROPERTY, GUARDDUTY_FEATURES_PROPERTY],
+        );
+        for (properties, branch_conditions) in configuration_scenarios.iter() {
+            if !scenario_has_effective_property(properties, GUARDDUTY_DATA_SOURCES_PROPERTY)
+                || !scenario_has_effective_property(properties, GUARDDUTY_FEATURES_PROPERTY)
+            {
+                continue;
+            }
+            let Some(conditions) =
+                m.merge_provably_reachable_conditions(detector_id, branch_conditions, &HashMap::new())
+            else {
+                continue;
+            };
+            if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                continue;
+            }
+            diagnostics.push(make_scenario_diagnostic(
                 "E3063",
                 "'DataSources' and 'Features' cannot both be specified",
                 m,
                 detector_id,
                 KEY_PROPERTIES,
-                &source_path,
+                conditions,
                 Some("Remove 'DataSources' and configure the detector with 'Features'"),
             ));
         }
@@ -1635,22 +1810,25 @@ fn is_domain_or_subdomain(domain_name: &str, parent_domain: &str) -> bool {
 fn certificate_validation_domain_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for certificate_id in m.resources_of_type(ACM_CERTIFICATE_TYPE) {
-        let Some(option_count) = resolved_item_count(m, certificate_id, DOMAIN_VALIDATION_OPTIONS_PATH) else {
-            continue;
-        };
-        for option_index in 0..option_count {
-            let option_path = format!("{DOMAIN_VALIDATION_OPTIONS_PATH}.{option_index}");
-            let domain_name_path = format!("{option_path}.DomainName");
+        for option in list_item_scenarios(m, certificate_id, DOMAIN_VALIDATION_OPTIONS_PATH) {
+            let domain_name_path = format!("{}.DomainName", option.item_path);
             let validation_domains =
-                literal_string_scenarios(m, certificate_id, &format!("{option_path}.ValidationDomain"));
+                literal_string_scenarios(m, certificate_id, &format!("{}.ValidationDomain", option.item_path));
             for domain_name in literal_string_scenarios(m, certificate_id, &domain_name_path) {
                 for validation_domain in &validation_domains {
                     if is_domain_or_subdomain(&domain_name.value, &validation_domain.value) {
                         continue;
                     }
+                    let Some(option_and_domain_conditions) = m.merge_provably_reachable_conditions(
+                        certificate_id,
+                        &option.conditions,
+                        &domain_name.conditions,
+                    ) else {
+                        continue;
+                    };
                     let Some(conditions) = m.merge_provably_reachable_conditions(
                         certificate_id,
-                        &domain_name.conditions,
+                        &option_and_domain_conditions,
                         &validation_domain.conditions,
                     ) else {
                         continue;
@@ -1776,12 +1954,8 @@ fn lambda_layer_arn_length_diagnostics(m: &SemanticModel, configured_region: Opt
     let mut diagnostics = Vec::new();
     for resource_type in LAMBDA_FUNCTION_RESOURCE_TYPES {
         for function_id in m.resources_of_type(resource_type) {
-            let Some(layer_count) = resolved_item_count(m, function_id, LAMBDA_LAYERS_PATH) else {
-                continue;
-            };
-            for layer_index in 0..layer_count {
-                let layer_path = format!("{LAMBDA_LAYERS_PATH}.{layer_index}");
-                for layer_arn in literal_string_scenarios(m, function_id, &layer_path) {
+            for layer in list_item_scenarios(m, function_id, LAMBDA_LAYERS_PATH) {
+                for layer_arn in literal_string_scenarios(m, function_id, &layer.item_path) {
                     let Some((partition, region)) = arn_partition_and_region(&layer_arn.value) else {
                         continue;
                     };
@@ -1792,13 +1966,18 @@ fn lambda_layer_arn_length_diagnostics(m: &SemanticModel, configured_region: Opt
                     if layer_arn.value.chars().count() <= max_length {
                         continue;
                     }
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(function_id, &layer.conditions, &layer_arn.conditions)
+                    else {
+                        continue;
+                    };
                     diagnostics.push(make_scenario_diagnostic(
                         "E3716",
                         &format!("'{}' is longer than {max_length} in '{region}'", layer_arn.value),
                         m,
                         function_id,
-                        &layer_path,
-                        layer_arn.conditions,
+                        &layer.item_path,
+                        conditions,
                         Some(&format!("Use a layer version ARN of at most {max_length} characters")),
                     ));
                 }
@@ -1808,14 +1987,314 @@ fn lambda_layer_arn_length_diagnostics(m: &SemanticModel, configured_region: Opt
     diagnostics
 }
 
-/// Whether a DB cluster's storage is encrypted in each deployment whose template
-/// settles it. An omitted `StorageEncrypted` leaves the cluster unencrypted
-/// unless the cluster inherits its encryption from a snapshot, source cluster,
-/// or global database.
-fn db_cluster_storage_encrypted_scenarios(m: &SemanticModel, cluster_id: &str) -> Vec<LiteralScenario<bool>> {
-    if DB_CLUSTER_ENCRYPTION_SOURCE_PROPERTIES.iter().any(|property| m.has_property(cluster_id, property)) {
-        return Vec::new();
+/// The service field of an ARN.
+fn arn_service(arn: &str) -> Option<&str> {
+    let mut fields = arn.split(':');
+    if fields.next()? != "arn" || !fields.next()?.starts_with("aws") {
+        return None;
     }
+    fields.next()
+}
+
+/// The deployments in which the property at `path` is authored with a value. A
+/// value supplied by a parameter or intrinsic function still specifies the
+/// property, so only `AWS::NoValue` and an omitted property count as absent.
+fn json_value_has_effective_path(value: &serde_json::Value, path: &[&str]) -> bool {
+    let Some((property_name, nested_path)) = path.split_first() else {
+        return !value.is_null();
+    };
+    value.get(property_name).is_some_and(|nested| json_value_has_effective_path(nested, nested_path))
+}
+
+fn resolved_value_has_effective_path(value: &ResolvedValue, path: &[&str]) -> bool {
+    let Some((property_name, nested_path)) = path.split_first() else {
+        return !matches!(value, ResolvedValue::Concrete { value } if value.is_null());
+    };
+    match value {
+        ResolvedValue::Map { entries } => entries
+            .iter()
+            .find(|entry| entry.key == *property_name)
+            .is_some_and(|entry| resolved_value_has_effective_path(&entry.value, nested_path)),
+        ResolvedValue::Concrete { value } => json_value_has_effective_path(value, path),
+        _ => false,
+    }
+}
+
+fn property_presence_scenarios(m: &SemanticModel, resource_id: &str, path: &str) -> Vec<HashMap<String, bool>> {
+    let property_path = path.strip_prefix("Properties.").unwrap_or(path);
+    let path_segments: Vec<&str> = property_path.split('.').collect();
+    let Some(property_name) = path_segments.first() else {
+        return Vec::new();
+    };
+    m.resolve_properties_scenarios_projected(resource_id, &[*property_name])
+        .iter()
+        .filter(|(properties, _)| resolved_value_has_effective_path(properties, &path_segments))
+        .filter_map(|(_, conditions)| m.merge_provably_reachable_conditions(resource_id, conditions, &HashMap::new()))
+        .collect()
+}
+
+/// The service of each literally authored event source ARN, with the
+/// deployments that select it. A referenced resource's ARN is not known before
+/// deployment, so its service is not judged.
+fn event_source_service_scenarios(m: &SemanticModel, mapping_id: &str) -> Vec<LiteralScenario<String>> {
+    literal_scenarios_with(m, mapping_id, EVENT_SOURCE_ARN_PATH, |value| {
+        value.as_str().and_then(arn_service).map(String::from)
+    })
+}
+
+/// Lambda reads a Kinesis stream, DynamoDB stream or Kafka topic from a position
+/// the mapping names, so a mapping onto one of them is rejected without
+/// `StartingPosition`. Each deployment that pairs such a source with an absent
+/// position is reported once.
+fn event_source_mapping_stream_starting_position_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for mapping_id in m.resources_of_type(LAMBDA_EVENT_SOURCE_MAPPING_TYPE) {
+        let mut reported_scenarios = BTreeSet::new();
+        for source in event_source_service_scenarios(m, mapping_id) {
+            if !STREAM_EVENT_SOURCE_SERVICES.contains(&source.value.as_str()) {
+                continue;
+            }
+            for absence in m.property_absence_scenarios(mapping_id, STARTING_POSITION_PROPERTY) {
+                let Some(conditions) = m.merge_provably_reachable_conditions(mapping_id, &source.conditions, &absence)
+                else {
+                    continue;
+                };
+                if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                    continue;
+                }
+                diagnostics.push(make_scenario_diagnostic(
+                    "E3633",
+                    "'StartingPosition' is a required property",
+                    m,
+                    mapping_id,
+                    KEY_PROPERTIES,
+                    conditions,
+                    Some("Set StartingPosition to TRIM_HORIZON, LATEST or AT_TIMESTAMP"),
+                ));
+            }
+        }
+    }
+    diagnostics
+}
+
+/// An SQS queue has no stream position, so Lambda rejects a mapping onto a queue
+/// that sets `StartingPosition`.
+fn event_source_mapping_queue_starting_position_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for mapping_id in m.resources_of_type(LAMBDA_EVENT_SOURCE_MAPPING_TYPE) {
+        let mut reported_scenarios = BTreeSet::new();
+        for source in event_source_service_scenarios(m, mapping_id) {
+            if source.value != SQS_SERVICE {
+                continue;
+            }
+            for presence in property_presence_scenarios(m, mapping_id, STARTING_POSITION_PATH) {
+                let Some(conditions) = m.merge_provably_reachable_conditions(mapping_id, &source.conditions, &presence)
+                else {
+                    continue;
+                };
+                if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                    continue;
+                }
+                diagnostics.push(make_scenario_diagnostic(
+                    "E3634",
+                    "Additional properties are not allowed ('StartingPosition')",
+                    m,
+                    mapping_id,
+                    STARTING_POSITION_PATH,
+                    conditions,
+                    Some("Remove StartingPosition"),
+                ));
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Inline `ZipFile` code carries no package that could name its runtime, so
+/// Lambda rejects a function deployed from it without `Runtime`.
+fn lambda_zip_file_runtime_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for function_id in m.resources_of_type(LAMBDA_FUNCTION_TYPE) {
+        let mut reported_scenarios = BTreeSet::new();
+        for zip_file in property_presence_scenarios(m, function_id, LAMBDA_CODE_ZIP_FILE_PATH) {
+            for absence in m.property_absence_scenarios(function_id, LAMBDA_RUNTIME_PROPERTY) {
+                let Some(conditions) = m.merge_provably_reachable_conditions(function_id, &zip_file, &absence) else {
+                    continue;
+                };
+                if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                    continue;
+                }
+                diagnostics.push(make_scenario_diagnostic(
+                    "E3678",
+                    "'Runtime' is a required property",
+                    m,
+                    function_id,
+                    KEY_PROPERTIES,
+                    conditions,
+                    Some("Add Runtime"),
+                ));
+            }
+        }
+    }
+    diagnostics
+}
+
+fn resolved_object_string_property<'a>(value: &'a ResolvedValue, property_name: &str) -> Option<&'a str> {
+    match value {
+        ResolvedValue::Map { entries } => {
+            entries.iter().find(|entry| entry.key == property_name).and_then(|entry| match &entry.value {
+                ResolvedValue::Concrete { value } => value.as_str(),
+                _ => None,
+            })
+        }
+        ResolvedValue::Concrete { value } => value.get(property_name)?.as_str(),
+        _ => None,
+    }
+}
+
+fn dynamodb_key_type_at(key_schema: &ResolvedValue, index: usize) -> Option<&str> {
+    match key_schema {
+        ResolvedValue::List { items } => resolved_object_string_property(items.get(index)?, "KeyType"),
+        ResolvedValue::Concrete { value } => value.as_array()?.get(index)?.get("KeyType")?.as_str(),
+        _ => None,
+    }
+}
+
+/// On-demand tables reject nonzero table-level provisioned capacity. The
+/// extension contract does not apply this check to global secondary indexes.
+/// When both capacity values fail in one deployment, the first property follows
+/// the schema validator's reporting order.
+fn dynamodb_on_demand_throughput_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for table_id in m.resources_of_type(DYNAMODB_TABLE_TYPE) {
+        let mut reported_scenarios = BTreeSet::new();
+        for billing_mode in literal_string_scenarios(m, table_id, DYNAMODB_BILLING_MODE_PATH) {
+            if billing_mode.value != DYNAMODB_PAY_PER_REQUEST {
+                continue;
+            }
+            for capacity_property in DYNAMODB_CAPACITY_PROPERTIES {
+                let capacity_path = format!("{DYNAMODB_PROVISIONED_THROUGHPUT_PATH}.{capacity_property}");
+                for capacity in literal_scenarios_with(m, table_id, &capacity_path, coerce_to_integer) {
+                    if capacity.value == 0 {
+                        continue;
+                    }
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(table_id, &billing_mode.conditions, &capacity.conditions)
+                    else {
+                        continue;
+                    };
+                    if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                        continue;
+                    }
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3638",
+                        "0 was expected",
+                        m,
+                        table_id,
+                        &capacity_path,
+                        conditions,
+                        Some(&format!("Set {capacity_property} to 0 or remove ProvisionedThroughput")),
+                    ));
+                }
+            }
+        }
+    }
+    diagnostics
+}
+
+/// DynamoDB requires a composite key schema to list the partition key before
+/// the optional sort key.
+fn dynamodb_key_schema_order_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for table_id in m.resources_of_type(DYNAMODB_TABLE_TYPE) {
+        let mut reported = BTreeSet::new();
+        for (key_schema, scenario_conditions) in m.resolve_scenarios_shared(table_id, DYNAMODB_KEY_SCHEMA_PATH).iter() {
+            let Some(conditions) =
+                m.merge_provably_reachable_conditions(table_id, scenario_conditions, &HashMap::new())
+            else {
+                continue;
+            };
+            for (index, expected_key_type) in DYNAMODB_KEY_TYPE_ORDER.iter().enumerate() {
+                let Some(actual_key_type) = dynamodb_key_type_at(key_schema, index) else {
+                    continue;
+                };
+                if actual_key_type == *expected_key_type {
+                    continue;
+                }
+                let key_type_path = format!("{DYNAMODB_KEY_SCHEMA_PATH}.{index}.KeyType");
+                if !reported.insert((key_type_path.clone(), sorted_scenario_conditions(&conditions))) {
+                    continue;
+                }
+                diagnostics.push(make_scenario_diagnostic(
+                    "E3002",
+                    &format!("'{expected_key_type}' was expected"),
+                    m,
+                    table_id,
+                    &key_type_path,
+                    conditions.clone(),
+                    Some(&format!("Set KeyType to {expected_key_type}")),
+                ));
+            }
+        }
+    }
+    diagnostics
+}
+
+/// Valkey replication groups require an explicit transit-encryption setting in
+/// every reachable deployment that selects the Valkey engine.
+fn replication_group_valkey_transit_encryption_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for group_id in m.resources_of_type(ELASTICACHE_REPLICATION_GROUP_TYPE) {
+        let mut reported_scenarios = BTreeSet::new();
+        for engine in literal_string_scenarios(m, group_id, ELASTICACHE_ENGINE_PATH) {
+            if engine.value != "valkey" {
+                continue;
+            }
+            for absence in m.property_absence_scenarios(group_id, TRANSIT_ENCRYPTION_ENABLED_PROPERTY) {
+                let Some(conditions) = m.merge_provably_reachable_conditions(group_id, &engine.conditions, &absence)
+                else {
+                    continue;
+                };
+                if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                    continue;
+                }
+                diagnostics.push(make_scenario_diagnostic(
+                    "E3704",
+                    "TransitEncryptionEnabled must be explicitly set when Engine is 'valkey'",
+                    m,
+                    group_id,
+                    TRANSIT_ENCRYPTION_ENABLED_PATH,
+                    conditions,
+                    Some("Set TransitEncryptionEnabled explicitly in every Valkey deployment"),
+                ));
+            }
+        }
+    }
+    diagnostics
+}
+
+/// The deployments in which none of the cluster's encryption sources is present,
+/// so the cluster's own `StorageEncrypted` settles whether it is encrypted. A
+/// source authored in only some deployments leaves the others to the cluster
+/// itself; a source authored in every deployment leaves none.
+fn db_cluster_own_encryption_scenarios(m: &SemanticModel, cluster_id: &str) -> Vec<HashMap<String, bool>> {
+    DB_CLUSTER_ENCRYPTION_SOURCE_PROPERTIES.iter().fold(vec![HashMap::new()], |scenarios, source_property| {
+        let source_absences = m.property_absence_scenarios(cluster_id, source_property);
+        scenarios
+            .iter()
+            .flat_map(|scenario| {
+                source_absences
+                    .iter()
+                    .filter_map(move |absence| m.merge_provably_reachable_conditions(cluster_id, scenario, absence))
+            })
+            .collect()
+    })
+}
+
+/// The `StorageEncrypted` value a DB cluster declares in each deployment whose
+/// template settles it; an omitted `StorageEncrypted` declares the unencrypted
+/// default in every deployment that creates the cluster.
+fn db_cluster_declared_storage_encrypted_scenarios(m: &SemanticModel, cluster_id: &str) -> Vec<LiteralScenario<bool>> {
     if !m.has_property(cluster_id, STORAGE_ENCRYPTED_PATH) {
         return resource_creation_conditions(m, cluster_id)
             .map(|conditions| LiteralScenario { value: false, conditions })
@@ -1823,6 +2302,24 @@ fn db_cluster_storage_encrypted_scenarios(m: &SemanticModel, cluster_id: &str) -
             .collect();
     }
     literal_scenarios_with(m, cluster_id, STORAGE_ENCRYPTED_PATH, coerce_to_bool)
+}
+
+/// Whether a DB cluster's storage is encrypted in each deployment whose template
+/// settles it: the deployments in which the cluster inherits nothing from a
+/// snapshot, source cluster, or global database, joined with the value it
+/// declares there.
+fn db_cluster_storage_encrypted_scenarios(m: &SemanticModel, cluster_id: &str) -> Vec<LiteralScenario<bool>> {
+    let declared_scenarios = db_cluster_declared_storage_encrypted_scenarios(m, cluster_id);
+    db_cluster_own_encryption_scenarios(m, cluster_id)
+        .iter()
+        .flat_map(|own_encryption_conditions| {
+            declared_scenarios.iter().filter_map(move |declared| {
+                let conditions =
+                    m.merge_provably_reachable_conditions(cluster_id, own_encryption_conditions, &declared.conditions)?;
+                Some(LiteralScenario { value: declared.value, conditions })
+            })
+        })
+        .collect()
 }
 
 /// The DB cluster manages storage encryption for its instances, and RDS rejects
@@ -1873,26 +2370,899 @@ fn db_instance_cluster_storage_encrypted_diagnostics(m: &SemanticModel) -> Vec<D
     diagnostics
 }
 
-/// Every place a listener rule names a target group: an action's
-/// `TargetGroupArn` and each target group of a weighted `ForwardConfig`.
-fn listener_rule_target_group_paths(m: &SemanticModel, rule_id: &str) -> Vec<String> {
-    let Some(action_count) = resolved_item_count(m, rule_id, "Properties.Actions") else {
-        return Vec::new();
-    };
-    let mut paths = Vec::new();
-    for action_index in 0..action_count {
-        let action_path = format!("Properties.Actions.{action_index}");
-        paths.push(format!("{action_path}.TargetGroupArn"));
-        let forward_target_groups_path = format!("{action_path}.ForwardConfig.TargetGroups");
-        if let Some(target_group_count) = resolved_item_count(m, rule_id, &forward_target_groups_path) {
-            paths.extend(
-                (0..target_group_count).map(|target_group_index| {
-                    format!("{forward_target_groups_path}.{target_group_index}.TargetGroupArn")
-                }),
-            );
+/// The deployments in which a DB instance has none of the properties that make
+/// another resource manage its backups, each joined with `conditions`.
+fn db_instance_standalone_scenarios(
+    m: &SemanticModel,
+    instance_id: &str,
+    conditions: &HashMap<String, bool>,
+) -> Vec<HashMap<String, bool>> {
+    DB_INSTANCE_BACKUP_RETENTION_SOURCE_PROPERTIES.iter().fold(vec![conditions.clone()], |scenarios, property| {
+        scenarios
+            .iter()
+            .flat_map(|scenario| {
+                m.property_absence_scenarios(instance_id, property)
+                    .into_iter()
+                    .filter_map(|absence| m.merge_provably_reachable_conditions(instance_id, scenario, &absence))
+            })
+            .collect()
+    })
+}
+
+/// RDS keeps automated backups of a standalone non-Aurora DB instance for at most
+/// 35 days and rejects a longer retention period. Aurora instances, cluster
+/// members and read replicas take their retention from the cluster or source
+/// instance, which ignores the value they declare.
+fn db_instance_backup_retention_period_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for instance_id in m.resources_of_type(RDS_DB_INSTANCE_TYPE) {
+        let mut reported_scenarios = BTreeSet::new();
+        let retention_scenarios =
+            literal_scenarios_with(m, instance_id, DB_INSTANCE_BACKUP_RETENTION_PERIOD_PATH, coerce_to_integer);
+        for engine in literal_string_scenarios(m, instance_id, DB_INSTANCE_ENGINE_PATH) {
+            if engine.value.starts_with(AURORA_ENGINE_PREFIX) {
+                continue;
+            }
+            for retention in &retention_scenarios {
+                if retention.value <= DB_INSTANCE_BACKUP_RETENTION_MAXIMUM_DAYS {
+                    continue;
+                }
+                let Some(engine_and_retention) =
+                    m.merge_provably_reachable_conditions(instance_id, &engine.conditions, &retention.conditions)
+                else {
+                    continue;
+                };
+                for conditions in db_instance_standalone_scenarios(m, instance_id, &engine_and_retention) {
+                    if !reported_scenarios.insert(sorted_scenario_conditions(&conditions)) {
+                        continue;
+                    }
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3719",
+                        &format!(
+                            "{} exceeds maximum {DB_INSTANCE_BACKUP_RETENTION_MAXIMUM_DAYS} for a non-Aurora engine",
+                            retention.value
+                        ),
+                        m,
+                        instance_id,
+                        DB_INSTANCE_BACKUP_RETENTION_PERIOD_PATH,
+                        conditions,
+                        Some("Set BackupRetentionPeriod to at most 35 days"),
+                    ));
+                }
+            }
         }
     }
-    paths
+    diagnostics
+}
+
+fn is_valid_alarm_period(period_seconds: i64) -> bool {
+    CLOUDWATCH_ALARM_SUB_MINUTE_PERIODS.contains(&period_seconds)
+        || (period_seconds >= CLOUDWATCH_ALARM_MINUTE_SECONDS && period_seconds % CLOUDWATCH_ALARM_MINUTE_SECONDS == 0)
+}
+
+/// CloudWatch evaluates an alarm over periods of 10, 20, 30 or 60 seconds or a
+/// whole number of minutes and rejects any other period.
+fn cloudwatch_alarm_period_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for alarm_id in m.resources_of_type(CLOUDWATCH_ALARM_TYPE) {
+        for period in literal_scenarios_with(m, alarm_id, CLOUDWATCH_ALARM_PERIOD_PATH, coerce_to_integer) {
+            if is_valid_alarm_period(period.value) {
+                continue;
+            }
+            diagnostics.push(make_scenario_diagnostic(
+                "E3615",
+                &format!("{} is not one of [10, 20, 30, 60] or a multiple of 60", period.value),
+                m,
+                alarm_id,
+                CLOUDWATCH_ALARM_PERIOD_PATH,
+                period.conditions,
+                Some("Set Period to 10, 20, 30, 60 or a multiple of 60 seconds"),
+            ));
+        }
+    }
+    diagnostics
+}
+
+/// The findings of one rule on one resource. Several scenario joins can select
+/// the same deployment for the same finding, so each distinct finding is
+/// reported once per deployment.
+struct ScenarioFindings<'a> {
+    m: &'a SemanticModel,
+    resource_id: &'a str,
+    rule_id: &'static str,
+    reported: BTreeSet<(String, String, Vec<(String, bool)>)>,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl<'a> ScenarioFindings<'a> {
+    fn new(m: &'a SemanticModel, resource_id: &'a str, rule_id: &'static str) -> Self {
+        Self { m, resource_id, rule_id, reported: BTreeSet::new(), diagnostics: Vec::new() }
+    }
+
+    fn report(&mut self, effective_path: &str, conditions: HashMap<String, bool>, message: &str, suggested_fix: &str) {
+        let finding = (effective_path.to_string(), message.to_string(), sorted_scenario_conditions(&conditions));
+        if !self.reported.insert(finding) {
+            return;
+        }
+        self.diagnostics.push(make_scenario_diagnostic(
+            self.rule_id,
+            message,
+            self.m,
+            self.resource_id,
+            effective_path,
+            conditions,
+            Some(suggested_fix),
+        ));
+    }
+}
+
+/// The deployments identified by `conditions` in which the top-level property
+/// `property_name` is also authored, each as the joined assignment.
+fn scenarios_with_property(
+    m: &SemanticModel,
+    resource_id: &str,
+    conditions: &HashMap<String, bool>,
+    property_name: &str,
+) -> Vec<HashMap<String, bool>> {
+    property_presence_scenarios(m, resource_id, &format!("{KEY_PROPERTIES}.{property_name}"))
+        .iter()
+        .filter_map(|presence| m.merge_provably_reachable_conditions(resource_id, conditions, presence))
+        .collect()
+}
+
+/// The deployments identified by `conditions` in which the top-level property
+/// `property_name` is absent, each as the joined assignment.
+fn scenarios_without_property(
+    m: &SemanticModel,
+    resource_id: &str,
+    conditions: &HashMap<String, bool>,
+    property_name: &str,
+) -> Vec<HashMap<String, bool>> {
+    m.property_absence_scenarios(resource_id, property_name)
+        .iter()
+        .filter_map(|absence| m.merge_provably_reachable_conditions(resource_id, conditions, absence))
+        .collect()
+}
+
+/// Whether the value at `effective_path` in the deployment `conditions` is
+/// authored literally rather than supplied by a parameter or intrinsic function,
+/// whose value is unknown before deployment.
+fn is_authored_literal(
+    m: &SemanticModel,
+    resource_id: &str,
+    effective_path: &str,
+    conditions: &HashMap<String, bool>,
+) -> bool {
+    let source_path = scenario_source_path_or_effective(m, resource_id, effective_path, conditions);
+    !m.is_from_intrinsic(resource_id, &source_path) && !m.is_from_parameter(resource_id, &source_path)
+}
+
+/// The named top-level properties in each provably reachable deployment of the
+/// resource, rendered as JSON in which references and values unknown before
+/// deployment appear as objects, so a scalar read from it was authored as one.
+fn projected_properties_json_scenarios(
+    m: &SemanticModel,
+    resource_id: &str,
+    property_names: &[&str],
+) -> Vec<(serde_json::Map<String, serde_json::Value>, HashMap<String, bool>)> {
+    m.resolve_properties_scenarios_projected(resource_id, property_names)
+        .iter()
+        .filter_map(|(properties, conditions)| {
+            let conditions = m.merge_provably_reachable_conditions(resource_id, conditions, &HashMap::new())?;
+            let projected = property_names
+                .iter()
+                .filter_map(|name| Some(((*name).to_string(), scenario_property_json(properties, name)?)))
+                .collect();
+            Some((projected, conditions))
+        })
+        .collect()
+}
+
+fn json_property_is_present(object: &serde_json::Value, property_name: &str) -> bool {
+    object.get(property_name).is_some_and(|value| !value.is_null())
+}
+
+/// The value at `path` in each provably reachable deployment that satisfies
+/// `conditions`, with every nested `Fn::If` expanded and rendered as JSON in which
+/// references and values unknown before deployment appear as objects, so a scalar
+/// read from it was authored as one. Only the conditions that select this value
+/// join `conditions`, so sibling values never multiply the scenarios.
+fn rendered_value_scenarios(
+    m: &SemanticModel,
+    resource_id: &str,
+    path: &str,
+    conditions: &HashMap<String, bool>,
+) -> Vec<(serde_json::Value, HashMap<String, bool>)> {
+    m.resolve_scenarios_shared(resource_id, path)
+        .iter()
+        .filter_map(|(value, value_conditions)| {
+            let conditions = m.merge_provably_reachable_conditions(resource_id, conditions, value_conditions)?;
+            Some((resolved_to_route53_scenario_json(value), conditions))
+        })
+        .collect()
+}
+
+/// RDS rejects a cluster member that sets storage or a master password, and the
+/// DB cluster manages the remaining settings for every Aurora instance, so a
+/// value declared on the instance has no effect.
+fn aurora_instance_cluster_managed_property_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for instance_id in m.resources_of_type(RDS_DB_INSTANCE_TYPE) {
+        let mut findings = ScenarioFindings::new(m, instance_id, "E3682");
+        for engine in literal_string_scenarios(m, instance_id, DB_INSTANCE_ENGINE_PATH) {
+            if !engine.value.starts_with(AURORA_ENGINE_PREFIX) {
+                continue;
+            }
+            for property_name in AURORA_INSTANCE_CLUSTER_MANAGED_PROPERTIES {
+                for conditions in scenarios_with_property(m, instance_id, &engine.conditions, property_name) {
+                    findings.report(
+                        &format!("{KEY_PROPERTIES}.{property_name}"),
+                        conditions,
+                        &format!(
+                            "'{property_name}' is not allowed for Aurora DB instance engine '{}'; the DB cluster manages it",
+                            engine.value
+                        ),
+                        &format!("Remove {property_name} from the DB instance and configure it on the DB cluster"),
+                    );
+                }
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+/// The values of a string-valued top-level property that fall outside
+/// `allowed_values`, in each provably reachable deployment that authors one
+/// literally and satisfies `conditions`.
+fn literal_values_outside(
+    m: &SemanticModel,
+    resource_id: &str,
+    path: &str,
+    allowed_values: &[&str],
+    conditions: &HashMap<String, bool>,
+) -> Vec<LiteralScenario<String>> {
+    literal_string_scenarios(m, resource_id, path)
+        .into_iter()
+        .filter(|scenario| !allowed_values.contains(&scenario.value.as_str()))
+        .filter_map(|scenario| {
+            let conditions = m.merge_provably_reachable_conditions(resource_id, conditions, &scenario.conditions)?;
+            Some(LiteralScenario { value: scenario.value, conditions })
+        })
+        .collect()
+}
+
+/// An Aurora DB cluster manages its storage volume and its instances carry their
+/// own class and network settings, so the storage, class and accessibility
+/// properties of a Multi-AZ DB cluster are rejected, and its storage type is one
+/// of the Aurora types.
+fn aurora_cluster_configuration_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for cluster_id in m.resources_of_type(RDS_DB_CLUSTER_TYPE) {
+        let mut findings = ScenarioFindings::new(m, cluster_id, "E3693");
+        for engine in literal_string_scenarios(m, cluster_id, DB_CLUSTER_ENGINE_PATH) {
+            if !AURORA_CLUSTER_ENGINES.contains(&engine.value.as_str()) {
+                continue;
+            }
+            for property_name in AURORA_CLUSTER_MULTI_AZ_ONLY_PROPERTIES {
+                for conditions in scenarios_with_property(m, cluster_id, &engine.conditions, property_name) {
+                    findings.report(
+                        &format!("{KEY_PROPERTIES}.{property_name}"),
+                        conditions,
+                        &format!("'{property_name}' is not allowed for Aurora DB cluster engine '{}'", engine.value),
+                        &format!("Remove {property_name}"),
+                    );
+                }
+            }
+            for storage_type in literal_values_outside(
+                m,
+                cluster_id,
+                DB_CLUSTER_STORAGE_TYPE_PATH,
+                &AURORA_CLUSTER_STORAGE_TYPES,
+                &engine.conditions,
+            ) {
+                findings.report(
+                    DB_CLUSTER_STORAGE_TYPE_PATH,
+                    storage_type.conditions,
+                    &format!(
+                        "'{}' is not one of {} for Aurora DB cluster engine '{}'",
+                        storage_type.value,
+                        render_str_list(AURORA_CLUSTER_STORAGE_TYPES),
+                        engine.value
+                    ),
+                    "Set StorageType to aurora or aurora-iopt1",
+                );
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+/// A Multi-AZ DB cluster provisions a class of instances with their own storage,
+/// so it requires the class, storage and provisioned IOPS that Aurora clusters
+/// manage themselves and rejects the Aurora-only settings. A read replica takes
+/// its storage from the replication source.
+fn multi_az_cluster_configuration_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for cluster_id in m.resources_of_type(RDS_DB_CLUSTER_TYPE) {
+        let mut findings = ScenarioFindings::new(m, cluster_id, "E3692");
+        for engine in literal_string_scenarios(m, cluster_id, DB_CLUSTER_ENGINE_PATH) {
+            if !MULTI_AZ_CLUSTER_ENGINES.contains(&engine.value.as_str()) {
+                continue;
+            }
+            let cluster_kind = format!("Multi-AZ DB cluster engine '{}'", engine.value);
+            for property_name in MULTI_AZ_CLUSTER_AURORA_ONLY_PROPERTIES {
+                for conditions in scenarios_with_property(m, cluster_id, &engine.conditions, property_name) {
+                    findings.report(
+                        &format!("{KEY_PROPERTIES}.{property_name}"),
+                        conditions,
+                        &format!("'{property_name}' is not allowed for {cluster_kind}"),
+                        &format!("Remove {property_name}"),
+                    );
+                }
+            }
+            for storage_type in literal_values_outside(
+                m,
+                cluster_id,
+                DB_CLUSTER_STORAGE_TYPE_PATH,
+                &MULTI_AZ_CLUSTER_STORAGE_TYPES,
+                &engine.conditions,
+            ) {
+                findings.report(
+                    DB_CLUSTER_STORAGE_TYPE_PATH,
+                    storage_type.conditions,
+                    &format!(
+                        "'{}' is not one of {} for {cluster_kind}",
+                        storage_type.value,
+                        render_str_list(MULTI_AZ_CLUSTER_STORAGE_TYPES)
+                    ),
+                    "Set StorageType to io1, io2 or gp3",
+                );
+            }
+            for conditions in
+                scenarios_without_property(m, cluster_id, &engine.conditions, DB_CLUSTER_INSTANCE_CLASS_PROPERTY)
+            {
+                findings.report(
+                    KEY_PROPERTIES,
+                    conditions,
+                    &format!("'{DB_CLUSTER_INSTANCE_CLASS_PROPERTY}' is a required property for {cluster_kind}"),
+                    "Add DBClusterInstanceClass",
+                );
+            }
+            for replica in
+                scenarios_with_property(m, cluster_id, &engine.conditions, DB_CLUSTER_REPLICATION_SOURCE_PROPERTY)
+            {
+                for conditions in
+                    scenarios_with_property(m, cluster_id, &replica, DB_CLUSTER_ALLOCATED_STORAGE_PROPERTY)
+                {
+                    findings.report(
+                        &format!("{KEY_PROPERTIES}.{DB_CLUSTER_ALLOCATED_STORAGE_PROPERTY}"),
+                        conditions,
+                        &format!(
+                            "'{DB_CLUSTER_ALLOCATED_STORAGE_PROPERTY}' is not allowed on a Multi-AZ DB cluster read replica ({DB_CLUSTER_REPLICATION_SOURCE_PROPERTY} is set)"
+                        ),
+                        "Remove AllocatedStorage; the replica takes its storage from the replication source",
+                    );
+                }
+            }
+            for standalone in
+                scenarios_without_property(m, cluster_id, &engine.conditions, DB_CLUSTER_REPLICATION_SOURCE_PROPERTY)
+            {
+                for conditions in
+                    scenarios_without_property(m, cluster_id, &standalone, DB_CLUSTER_ALLOCATED_STORAGE_PROPERTY)
+                {
+                    findings.report(
+                        KEY_PROPERTIES,
+                        conditions,
+                        &format!("'{DB_CLUSTER_ALLOCATED_STORAGE_PROPERTY}' is a required property for {cluster_kind}"),
+                        "Add AllocatedStorage",
+                    );
+                }
+            }
+            for storage_type in literal_string_scenarios(m, cluster_id, DB_CLUSTER_STORAGE_TYPE_PATH) {
+                if !MULTI_AZ_CLUSTER_PROVISIONED_IOPS_STORAGE_TYPES.contains(&storage_type.value.as_str()) {
+                    continue;
+                }
+                let Some(provisioned) =
+                    m.merge_provably_reachable_conditions(cluster_id, &engine.conditions, &storage_type.conditions)
+                else {
+                    continue;
+                };
+                for conditions in scenarios_without_property(m, cluster_id, &provisioned, DB_CLUSTER_IOPS_PROPERTY) {
+                    findings.report(
+                        KEY_PROPERTIES,
+                        conditions,
+                        &format!(
+                            "'{DB_CLUSTER_IOPS_PROPERTY}' is a required property when {DB_CLUSTER_STORAGE_TYPE_PROPERTY} is '{}'",
+                            storage_type.value
+                        ),
+                        "Add Iops",
+                    );
+                }
+            }
+            for default_storage in
+                scenarios_without_property(m, cluster_id, &engine.conditions, DB_CLUSTER_STORAGE_TYPE_PROPERTY)
+            {
+                for conditions in scenarios_without_property(m, cluster_id, &default_storage, DB_CLUSTER_IOPS_PROPERTY)
+                {
+                    findings.report(
+                        KEY_PROPERTIES,
+                        conditions,
+                        &format!(
+                            "'{DB_CLUSTER_IOPS_PROPERTY}' is a required property when {DB_CLUSTER_STORAGE_TYPE_PROPERTY} is omitted; Multi-AZ DB clusters default to io1 storage"
+                        ),
+                        "Add Iops or set StorageType to gp3",
+                    );
+                }
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+/// `ScalingConfiguration` configures Aurora Serverless v1, which only the
+/// `serverless` engine mode runs, and `ServerlessV2ScalingConfiguration`
+/// configures Serverless v2 instances, which that mode cannot host. An omitted
+/// engine mode defaults to `provisioned`.
+fn db_cluster_scaling_configuration_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for cluster_id in m.resources_of_type(RDS_DB_CLUSTER_TYPE) {
+        let mut findings = ScenarioFindings::new(m, cluster_id, "E3686");
+        for engine_mode in literal_string_scenarios(m, cluster_id, DB_CLUSTER_ENGINE_MODE_PATH) {
+            let rejected_property = match engine_mode.value.as_str() {
+                DB_CLUSTER_PROVISIONED_ENGINE_MODE => DB_CLUSTER_SERVERLESS_V1_SCALING_PROPERTY,
+                DB_CLUSTER_SERVERLESS_ENGINE_MODE => DB_CLUSTER_SERVERLESS_V2_SCALING_PROPERTY,
+                _ => continue,
+            };
+            for conditions in scenarios_with_property(m, cluster_id, &engine_mode.conditions, rejected_property) {
+                findings.report(
+                    &format!("{KEY_PROPERTIES}.{rejected_property}"),
+                    conditions,
+                    &format!(
+                        "'{rejected_property}' is not allowed when {DB_CLUSTER_ENGINE_MODE_PROPERTY} is '{}'",
+                        engine_mode.value
+                    ),
+                    &format!("Remove {rejected_property}"),
+                );
+            }
+        }
+        for default_mode in m.property_absence_scenarios(cluster_id, DB_CLUSTER_ENGINE_MODE_PROPERTY) {
+            for conditions in
+                scenarios_with_property(m, cluster_id, &default_mode, DB_CLUSTER_SERVERLESS_V1_SCALING_PROPERTY)
+            {
+                findings.report(
+                    &format!("{KEY_PROPERTIES}.{DB_CLUSTER_SERVERLESS_V1_SCALING_PROPERTY}"),
+                    conditions,
+                    &format!(
+                        "'{DB_CLUSTER_SERVERLESS_V1_SCALING_PROPERTY}' is not allowed when {DB_CLUSTER_ENGINE_MODE_PROPERTY} is omitted; the default engine mode is provisioned"
+                    ),
+                    "Set EngineMode to serverless or remove ScalingConfiguration",
+                );
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+/// A Lambda target group routes to a function instead of a network address, so
+/// it rejects the port, protocol, VPC and health check settings that describe
+/// one, and every other target type requires the port, protocol and VPC.
+fn target_group_target_type_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for target_group_id in m.resources_of_type(TARGET_GROUP_TYPE) {
+        let mut findings = ScenarioFindings::new(m, target_group_id, "E3681");
+        for target_type in literal_string_scenarios(m, target_group_id, TARGET_GROUP_TARGET_TYPE_PATH) {
+            if target_type.value == LAMBDA_TARGET_TYPE {
+                for property_name in LAMBDA_TARGET_GROUP_REJECTED_PROPERTIES {
+                    for conditions in
+                        scenarios_with_property(m, target_group_id, &target_type.conditions, property_name)
+                    {
+                        findings.report(
+                            &format!("{KEY_PROPERTIES}.{property_name}"),
+                            conditions,
+                            &format!("'{property_name}' is not allowed when TargetType is '{LAMBDA_TARGET_TYPE}'"),
+                            &format!("Remove {property_name}"),
+                        );
+                    }
+                }
+                continue;
+            }
+            for property_name in TARGET_GROUP_NETWORK_PROPERTIES {
+                for conditions in scenarios_without_property(m, target_group_id, &target_type.conditions, property_name)
+                {
+                    findings.report(
+                        KEY_PROPERTIES,
+                        conditions,
+                        &format!("'{property_name}' is a required property when TargetType is '{}'", target_type.value),
+                        &format!("Add {property_name}"),
+                    );
+                }
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+fn json_object_has_properties(value: &serde_json::Value) -> bool {
+    value.as_object().is_some_and(|object| !object.is_empty())
+}
+
+/// Only HTTP and HTTPS health checks read a response code, so a target group
+/// whose health check uses another protocol rejects a `Matcher` with codes and
+/// the HTTP `ProtocolVersion`.
+fn target_group_health_check_protocol_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for target_group_id in m.resources_of_type(TARGET_GROUP_TYPE) {
+        let mut findings = ScenarioFindings::new(m, target_group_id, "E3684");
+        for health_check_protocol in
+            literal_string_scenarios(m, target_group_id, TARGET_GROUP_HEALTH_CHECK_PROTOCOL_PATH)
+        {
+            if HTTP_HEALTH_CHECK_PROTOCOLS.contains(&health_check_protocol.value.as_str()) {
+                continue;
+            }
+            for (properties, matcher_conditions) in
+                projected_properties_json_scenarios(m, target_group_id, &[TARGET_GROUP_MATCHER_PROPERTY])
+            {
+                if !properties.get(TARGET_GROUP_MATCHER_PROPERTY).is_some_and(json_object_has_properties) {
+                    continue;
+                }
+                let Some(conditions) = m.merge_provably_reachable_conditions(
+                    target_group_id,
+                    &health_check_protocol.conditions,
+                    &matcher_conditions,
+                ) else {
+                    continue;
+                };
+                findings.report(
+                    TARGET_GROUP_MATCHER_PATH,
+                    conditions,
+                    &format!("'Matcher' is not allowed when HealthCheckProtocol is '{}'", health_check_protocol.value),
+                    "Remove Matcher or use an HTTP or HTTPS health check",
+                );
+            }
+            for conditions in scenarios_with_property(
+                m,
+                target_group_id,
+                &health_check_protocol.conditions,
+                TARGET_GROUP_PROTOCOL_VERSION_PROPERTY,
+            ) {
+                findings.report(
+                    TARGET_GROUP_PROTOCOL_VERSION_PATH,
+                    conditions,
+                    &format!(
+                        "'ProtocolVersion' is not allowed when HealthCheckProtocol is '{}'",
+                        health_check_protocol.value
+                    ),
+                    "Remove ProtocolVersion or use an HTTP or HTTPS health check",
+                );
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+/// The `awslogs` driver ships container logs to a CloudWatch Logs group in a
+/// region, so ECS rejects a container that selects it without naming both in
+/// its options.
+fn container_awslogs_options_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for task_definition_id in m.resources_of_type(ECS_TASK_DEFINITION_TYPE) {
+        let mut findings = ScenarioFindings::new(m, task_definition_id, "E3046");
+        for container in
+            list_item_scenarios(m, task_definition_id, &format!("{KEY_PROPERTIES}.{CONTAINER_DEFINITIONS_PROPERTY}"))
+        {
+            let log_configuration_path = format!("{}.{CONTAINER_LOG_CONFIGURATION_PROPERTY}", container.item_path);
+            let log_driver_path = format!("{log_configuration_path}.{LOG_DRIVER_PROPERTY}");
+            for (log_configuration, conditions) in
+                rendered_value_scenarios(m, task_definition_id, &log_configuration_path, &container.conditions)
+            {
+                if log_configuration.get(LOG_DRIVER_PROPERTY).and_then(|value| value.as_str())
+                    != Some(AWSLOGS_LOG_DRIVER)
+                    || !is_authored_literal(m, task_definition_id, &log_driver_path, &conditions)
+                {
+                    continue;
+                }
+                let Some(options) = log_configuration.get(LOG_OPTIONS_PROPERTY).filter(|value| !value.is_null()) else {
+                    findings.report(
+                        &log_configuration_path,
+                        conditions.clone(),
+                        &format!("'{LOG_OPTIONS_PROPERTY}' is a required property when {LOG_DRIVER_PROPERTY} is '{AWSLOGS_LOG_DRIVER}'"),
+                        "Add Options with awslogs-group and awslogs-region",
+                    );
+                    continue;
+                };
+                if !options.is_object() {
+                    continue;
+                }
+                for option_name in AWSLOGS_REQUIRED_OPTIONS {
+                    if json_property_is_present(options, option_name) {
+                        continue;
+                    }
+                    findings.report(
+                        &format!("{log_configuration_path}.{LOG_OPTIONS_PROPERTY}"),
+                        conditions.clone(),
+                        &format!("'{option_name}' is a required property when {LOG_DRIVER_PROPERTY} is '{AWSLOGS_LOG_DRIVER}'"),
+                        &format!("Add the {option_name} option"),
+                    );
+                }
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    diagnostics
+}
+
+/// Reports each address specification in the list at `list_path` that marks its
+/// address primary, in the deployments identified by `conditions`.
+fn report_primary_address_conflicts(
+    findings: &mut ScenarioFindings<'_>,
+    list_path: &str,
+    conditions: &HashMap<String, bool>,
+) {
+    const PRIMARY_CONFLICT_MESSAGE: &str = "'Primary' cannot be true when 'PrivateIpAddress' is specified";
+    const PRIMARY_CONFLICT_FIX: &str = "Remove PrivateIpAddress or set Primary to false";
+    let (m, resource_id) = (findings.m, findings.resource_id);
+    for specification in list_item_scenarios(m, resource_id, list_path) {
+        let Some(conditions) =
+            m.merge_provably_reachable_conditions(resource_id, conditions, &specification.conditions)
+        else {
+            continue;
+        };
+        let primary_path = format!("{}.{PRIMARY_PRIVATE_IP_PROPERTY}", specification.item_path);
+        for (primary, conditions) in rendered_value_scenarios(m, resource_id, &primary_path, &conditions) {
+            if coerce_to_bool(&primary) == Some(true) && is_authored_literal(m, resource_id, &primary_path, &conditions)
+            {
+                findings.report(&primary_path, conditions, PRIMARY_CONFLICT_MESSAGE, PRIMARY_CONFLICT_FIX);
+            }
+        }
+    }
+}
+
+/// A resource's `PrivateIpAddress` is already its primary address, so EC2 rejects
+/// a second designation of a primary address beside it: an address marked
+/// `Primary` in its own address list, and for an instance also a network
+/// interface that carries its own `PrivateIpAddress` or a primary address.
+fn private_ip_address_primary_conflict_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for resource_type in [EC2_INSTANCE_TYPE, EC2_NETWORK_INTERFACE_TYPE] {
+        for resource_id in m.resources_of_type(resource_type) {
+            let mut findings = ScenarioFindings::new(m, resource_id, "E3674");
+            for address_present in
+                property_presence_scenarios(m, resource_id, &format!("{KEY_PROPERTIES}.{PRIVATE_IP_ADDRESS_PROPERTY}"))
+            {
+                report_primary_address_conflicts(
+                    &mut findings,
+                    &format!("{KEY_PROPERTIES}.{PRIVATE_IP_ADDRESSES_PROPERTY}"),
+                    &address_present,
+                );
+                if resource_type != EC2_INSTANCE_TYPE {
+                    continue;
+                }
+                for interface in
+                    list_item_scenarios(m, resource_id, &format!("{KEY_PROPERTIES}.{NETWORK_INTERFACES_PROPERTY}"))
+                {
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(resource_id, &address_present, &interface.conditions)
+                    else {
+                        continue;
+                    };
+                    let interface_address_path = format!("{}.{PRIVATE_IP_ADDRESS_PROPERTY}", interface.item_path);
+                    for (address, conditions) in
+                        rendered_value_scenarios(m, resource_id, &interface_address_path, &conditions)
+                    {
+                        if address.is_null() {
+                            continue;
+                        }
+                        findings.report(
+                            &interface_address_path,
+                            conditions,
+                            "'PrivateIpAddress' is not allowed in a network interface when the instance specifies 'PrivateIpAddress'",
+                            "Specify the private IP address on the instance or on the network interface, not both",
+                        );
+                    }
+                    report_primary_address_conflicts(
+                        &mut findings,
+                        &format!("{}.{PRIVATE_IP_ADDRESSES_PROPERTY}", interface.item_path),
+                        &conditions,
+                    );
+                }
+            }
+            diagnostics.append(&mut findings.diagnostics);
+        }
+    }
+    diagnostics
+}
+
+/// How a security group rule's ports pair when one of them is `-1`: a TCP or UDP
+/// rule that opens every port must say so at both ends, an ICMP rule that
+/// matches every type must also match every code, and a rule for every protocol
+/// carries no port constraint.
+enum AllPortsPairing {
+    BothDirections,
+    FromPortOnly,
+    Unconstrained,
+}
+
+fn all_ports_pairing(protocol: Option<&serde_json::Value>) -> AllPortsPairing {
+    match protocol.and_then(coerce_to_string).map(|protocol| protocol.to_ascii_lowercase()) {
+        Some(protocol) if protocol == ALL_PROTOCOLS => AllPortsPairing::Unconstrained,
+        Some(protocol) if ICMP_PROTOCOLS.contains(&protocol.as_str()) => AllPortsPairing::FromPortOnly,
+        _ => AllPortsPairing::BothDirections,
+    }
+}
+
+/// The port the rule at `rule_path` authors literally under `property_name`:
+/// `Some(Some(port))` for a literal, `Some(None)` for an absent port, and `None`
+/// for a value unknown before deployment.
+fn literal_rule_port(
+    m: &SemanticModel,
+    resource_id: &str,
+    rule: &serde_json::Value,
+    rule_path: &str,
+    property_name: &str,
+    conditions: &HashMap<String, bool>,
+) -> Option<Option<i64>> {
+    let Some(authored) = rule.get(property_name).filter(|value| !value.is_null()) else {
+        return Some(None);
+    };
+    let port = coerce_to_integer(authored)?;
+    is_authored_literal(m, resource_id, &format!("{rule_path}.{property_name}"), conditions).then_some(Some(port))
+}
+
+/// Reports the rule at `rule_path` when the port named by `all_ports_property` is
+/// `-1` and the one named by `paired_property` is not.
+fn report_unpaired_all_ports(
+    findings: &mut ScenarioFindings<'_>,
+    rule: &serde_json::Value,
+    rule_path: &str,
+    conditions: &HashMap<String, bool>,
+    all_ports_property: &str,
+    paired_property: &str,
+) {
+    let rule_ports =
+        |property_name| literal_rule_port(findings.m, findings.resource_id, rule, rule_path, property_name, conditions);
+    let (Some(all_ports), Some(paired)) = (rule_ports(all_ports_property), rule_ports(paired_property)) else {
+        return;
+    };
+    if all_ports != Some(ALL_PORTS) || paired == Some(ALL_PORTS) {
+        return;
+    }
+    let message = format!("{paired_property} must be {ALL_PORTS} when {all_ports_property} is {ALL_PORTS}");
+    let suggested_fix = format!("Set {paired_property} to {ALL_PORTS}");
+    let anchor_path = match paired {
+        Some(_) => format!("{rule_path}.{paired_property}"),
+        None => rule_path.to_string(),
+    };
+    findings.report(&anchor_path, conditions.clone(), &message, &suggested_fix);
+}
+
+fn security_group_rule_all_ports_findings(
+    findings: &mut ScenarioFindings<'_>,
+    rule: &serde_json::Value,
+    rule_path: &str,
+    conditions: &HashMap<String, bool>,
+) {
+    let protocol = rule.get(IP_PROTOCOL_PROPERTY).filter(|value| !value.is_null());
+    if protocol.is_some()
+        && !is_authored_literal(
+            findings.m,
+            findings.resource_id,
+            &format!("{rule_path}.{IP_PROTOCOL_PROPERTY}"),
+            conditions,
+        )
+    {
+        return;
+    }
+    match all_ports_pairing(protocol) {
+        AllPortsPairing::Unconstrained => {}
+        AllPortsPairing::FromPortOnly => {
+            report_unpaired_all_ports(findings, rule, rule_path, conditions, FROM_PORT_PROPERTY, TO_PORT_PROPERTY);
+        }
+        AllPortsPairing::BothDirections => {
+            report_unpaired_all_ports(findings, rule, rule_path, conditions, FROM_PORT_PROPERTY, TO_PORT_PROPERTY);
+            report_unpaired_all_ports(findings, rule, rule_path, conditions, TO_PORT_PROPERTY, FROM_PORT_PROPERTY);
+        }
+    }
+}
+
+/// The protocol and ports of the inline rule at `rule_path`, joined into one
+/// object per provably reachable deployment that satisfies `conditions`. Each
+/// field is rendered on its own so the rule's other fields never multiply the
+/// scenarios, and a field with no authored value renders as null so the pairing
+/// check can tell an absent port from one unknown before deployment.
+fn security_group_rule_port_scenarios(
+    m: &SemanticModel,
+    group_id: &str,
+    rule_path: &str,
+    conditions: &HashMap<String, bool>,
+    port_properties: &[&str],
+) -> Vec<(serde_json::Value, HashMap<String, bool>)> {
+    let seed: Vec<(serde_json::Map<String, serde_json::Value>, HashMap<String, bool>)> =
+        vec![(serde_json::Map::new(), conditions.clone())];
+    port_properties
+        .iter()
+        .fold(seed, |scenarios, property| {
+            scenarios
+                .into_iter()
+                .flat_map(|(fields, conditions)| {
+                    let mut values =
+                        rendered_value_scenarios(m, group_id, &format!("{rule_path}.{property}"), &conditions);
+                    if values.is_empty() {
+                        values.push((serde_json::Value::Null, conditions));
+                    }
+                    values.into_iter().map(move |(value, conditions)| {
+                        let mut fields = fields.clone();
+                        fields.insert((*property).to_string(), value);
+                        (fields, conditions)
+                    })
+                })
+                .collect()
+        })
+        .into_iter()
+        .map(|(fields, conditions)| (serde_json::Value::Object(fields), conditions))
+        .collect()
+}
+
+/// A port of `-1` opens every port of a TCP or UDP rule, or every ICMP type or
+/// code, only when the paired port agrees, so EC2 rejects a rule that pairs it
+/// with a specific port. Every inline rule of a security group and every
+/// standalone rule resource is judged in each provably reachable deployment.
+fn security_group_all_ports_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
+    const RULE_PROPERTIES: [&str; 3] = [IP_PROTOCOL_PROPERTY, FROM_PORT_PROPERTY, TO_PORT_PROPERTY];
+    let mut diagnostics = Vec::new();
+    for group_id in m.resources_of_type(EC2_SECURITY_GROUP_TYPE) {
+        let mut findings = ScenarioFindings::new(m, group_id, "E3688");
+        for direction in SECURITY_GROUP_RULE_DIRECTIONS {
+            for rule in list_item_scenarios(m, group_id, &format!("{KEY_PROPERTIES}.{direction}")) {
+                for (ports, conditions) in
+                    security_group_rule_port_scenarios(m, group_id, &rule.item_path, &rule.conditions, &RULE_PROPERTIES)
+                {
+                    security_group_rule_all_ports_findings(&mut findings, &ports, &rule.item_path, &conditions);
+                }
+            }
+        }
+        diagnostics.append(&mut findings.diagnostics);
+    }
+    for rule_type in SECURITY_GROUP_RULE_TYPES {
+        for rule_id in m.resources_of_type(rule_type) {
+            let mut findings = ScenarioFindings::new(m, rule_id, "E3688");
+            for (properties, conditions) in projected_properties_json_scenarios(m, rule_id, &RULE_PROPERTIES) {
+                let rule = serde_json::Value::Object(properties);
+                security_group_rule_all_ports_findings(&mut findings, &rule, KEY_PROPERTIES, &conditions);
+            }
+            diagnostics.append(&mut findings.diagnostics);
+        }
+    }
+    diagnostics
+}
+
+/// Every place a listener rule names a target group, with the deployments that
+/// author it: an action's `TargetGroupArn` and each target group of a weighted
+/// `ForwardConfig`, whose own list conditions are merged into the action's.
+fn listener_rule_target_group_paths(m: &SemanticModel, rule_id: &str) -> Vec<ListItemScenario> {
+    let mut target_group_paths = Vec::new();
+    for action in list_item_scenarios(m, rule_id, "Properties.Actions") {
+        target_group_paths.push(ListItemScenario {
+            item_path: format!("{}.TargetGroupArn", action.item_path),
+            conditions: action.conditions.clone(),
+        });
+        let forward_target_groups_path = format!("{}.ForwardConfig.TargetGroups", action.item_path);
+        for target_group in list_item_scenarios(m, rule_id, &forward_target_groups_path) {
+            let Some(conditions) =
+                m.merge_provably_reachable_conditions(rule_id, &action.conditions, &target_group.conditions)
+            else {
+                continue;
+            };
+            target_group_paths
+                .push(ListItemScenario { item_path: format!("{}.TargetGroupArn", target_group.item_path), conditions });
+        }
+    }
+    target_group_paths
 }
 
 /// Only Gateway Load Balancers support GENEVE target groups, and they have no
@@ -1903,13 +3273,22 @@ fn listener_rule_geneve_target_group_diagnostics(m: &SemanticModel) -> Vec<Diagn
     let mut reported_target_group_scenarios = BTreeSet::new();
     for rule_id in m.resources_of_type(LISTENER_RULE_TYPE) {
         for target_group_path in listener_rule_target_group_paths(m, rule_id) {
-            for target_group in referenced_resource_scenarios(m, rule_id, &target_group_path, TARGET_GROUP_TYPE) {
+            for target_group in
+                referenced_resource_scenarios(m, rule_id, &target_group_path.item_path, TARGET_GROUP_TYPE)
+            {
+                let Some(forwarding_conditions) = m.merge_provably_reachable_conditions(
+                    rule_id,
+                    &target_group_path.conditions,
+                    &target_group.conditions,
+                ) else {
+                    continue;
+                };
                 for protocol in literal_string_scenarios(m, target_group.value, TARGET_GROUP_PROTOCOL_PATH) {
                     if protocol.value != GENEVE_PROTOCOL {
                         continue;
                     }
                     let Some(conditions) =
-                        m.merge_provably_reachable_conditions(rule_id, &target_group.conditions, &protocol.conditions)
+                        m.merge_provably_reachable_conditions(rule_id, &forwarding_conditions, &protocol.conditions)
                     else {
                         continue;
                     };
@@ -2003,12 +3382,32 @@ fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diag
     diagnostics
 }
 
-/// The deployments in which a service launches on Fargate.
+/// The deployments in which a service launches on Fargate: those that select the
+/// FARGATE launch type and those whose capacity provider strategy names the
+/// FARGATE or FARGATE_SPOT capacity provider. A strategy that names both Fargate
+/// providers runs on Fargate once, so each deployment appears once. The cluster's
+/// default capacity provider strategy, which applies when the service sets
+/// neither, is not consulted.
 fn fargate_service_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
-    literal_string_scenarios(m, service_id, ECS_SERVICE_LAUNCH_TYPE_PATH)
+    let launch_type_scenarios = literal_string_scenarios(m, service_id, ECS_SERVICE_LAUNCH_TYPE_PATH)
         .into_iter()
         .filter(|launch_type| launch_type.value == FARGATE_LAUNCH_TYPE)
-        .map(|launch_type| launch_type.conditions)
+        .map(|launch_type| launch_type.conditions);
+    let capacity_provider_scenarios = list_item_scenarios(m, service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH)
+        .into_iter()
+        .flat_map(|strategy| {
+            let capacity_provider_path = format!("{}.CapacityProvider", strategy.item_path);
+            literal_string_scenarios(m, service_id, &capacity_provider_path)
+                .into_iter()
+                .filter(|provider| FARGATE_CAPACITY_PROVIDERS.contains(&provider.value.as_str()))
+                .filter_map(move |provider| {
+                    m.merge_provably_reachable_conditions(service_id, &strategy.conditions, &provider.conditions)
+                })
+        });
+    let mut distinct_scenarios = BTreeSet::new();
+    launch_type_scenarios
+        .chain(capacity_provider_scenarios)
+        .filter(|conditions| distinct_scenarios.insert(sorted_scenario_conditions(conditions)))
         .collect()
 }
 
@@ -2030,17 +3429,19 @@ fn fargate_service_log_driver_diagnostics(
             referenced_resource_scenarios(m, service_id, "Properties.TaskDefinition", ECS_TASK_DEFINITION_TYPE)
         {
             let task_definition_id = task_definition.value;
-            let Some(container_count) = resolved_item_count(m, task_definition_id, "Properties.ContainerDefinitions")
-            else {
-                continue;
-            };
-            for container_index in 0..container_count {
-                let log_driver_path =
-                    format!("Properties.ContainerDefinitions.{container_index}.LogConfiguration.LogDriver");
+            for container in list_item_scenarios(m, task_definition_id, "Properties.ContainerDefinitions") {
+                let log_driver_path = format!("{}.LogConfiguration.LogDriver", container.item_path);
                 for log_driver in literal_string_scenarios(m, task_definition_id, &log_driver_path) {
                     if supported_log_drivers.contains(&log_driver.value) {
                         continue;
                     }
+                    let Some(container_conditions) = m.merge_provably_reachable_conditions(
+                        task_definition_id,
+                        &container.conditions,
+                        &log_driver.conditions,
+                    ) else {
+                        continue;
+                    };
                     for service_conditions in &service_scenarios {
                         let Some(service_and_task_conditions) = m.merge_provably_reachable_conditions(
                             task_definition_id,
@@ -2051,7 +3452,7 @@ fn fargate_service_log_driver_diagnostics(
                         };
                         let Some(conditions) = m.merge_provably_reachable_conditions(
                             task_definition_id,
-                            &log_driver.conditions,
+                            &container_conditions,
                             &service_and_task_conditions,
                         ) else {
                             continue;
@@ -2114,94 +3515,157 @@ fn vpcs_provably_differ(left: &VpcReference<'_>, right: &VpcReference<'_>) -> bo
 }
 
 /// The resources of `resource_type` referenced by each member of the list at
-/// `list_path`, or by `member_property` of each member when one is given, in each
-/// reachable deployment.
+/// `list_path`, in each reachable deployment.
 fn referenced_list_member_resources<'a>(
     m: &'a SemanticModel,
     resource_id: &str,
     list_path: &str,
-    member_property: Option<&str>,
     resource_type: &str,
 ) -> Vec<LiteralScenario<&'a str>> {
-    let Some(member_count) = resolved_item_count(m, resource_id, list_path) else {
-        return Vec::new();
-    };
-    (0..member_count)
-        .flat_map(|member_index| {
-            let member_path = match member_property {
-                Some(property) => format!("{list_path}.{member_index}.{property}"),
-                None => format!("{list_path}.{member_index}"),
-            };
-            referenced_resource_scenarios(m, resource_id, &member_path, resource_type)
+    list_item_scenarios(m, resource_id, list_path)
+        .into_iter()
+        .flat_map(|member| {
+            referenced_resource_scenarios(m, resource_id, &member.item_path, resource_type).into_iter().filter_map(
+                move |referenced| {
+                    let conditions =
+                        m.merge_provably_reachable_conditions(resource_id, &member.conditions, &referenced.conditions)?;
+                    Some(LiteralScenario { value: referenced.value, conditions })
+                },
+            )
         })
         .collect()
 }
 
+/// The subnet a launch template's network interface names, in the deployments
+/// that author both the interface and the subnet reference.
+struct InterfaceSubnet<'a> {
+    interface_path: String,
+    subnet_id: &'a str,
+    conditions: HashMap<String, bool>,
+}
+
+fn launch_template_interface_subnets<'a>(m: &'a SemanticModel, launch_template_id: &str) -> Vec<InterfaceSubnet<'a>> {
+    list_item_scenarios(m, launch_template_id, LAUNCH_TEMPLATE_NETWORK_INTERFACES_PATH)
+        .into_iter()
+        .flat_map(|interface| {
+            let subnet_path = format!("{}.SubnetId", interface.item_path);
+            referenced_resource_scenarios(m, launch_template_id, &subnet_path, EC2_SUBNET_TYPE).into_iter().filter_map(
+                move |subnet| {
+                    let conditions = m.merge_provably_reachable_conditions(
+                        launch_template_id,
+                        &interface.conditions,
+                        &subnet.conditions,
+                    )?;
+                    Some(InterfaceSubnet {
+                        interface_path: interface.item_path.clone(),
+                        subnet_id: subnet.value,
+                        conditions,
+                    })
+                },
+            )
+        })
+        .collect()
+}
+
+/// A security group a launch template names, with a network interface subnet
+/// whose VPC it must belong to, in the deployments that name both.
+struct SecurityGroupSubnetPairing<'a> {
+    security_group_id: &'a str,
+    subnet_id: &'a str,
+    conditions: HashMap<String, bool>,
+}
+
+fn security_group_subnet_pairing<'a>(
+    m: &SemanticModel,
+    launch_template_id: &str,
+    security_group: &LiteralScenario<&'a str>,
+    subnet: &InterfaceSubnet<'a>,
+) -> Option<SecurityGroupSubnetPairing<'a>> {
+    let conditions =
+        m.merge_provably_reachable_conditions(launch_template_id, &security_group.conditions, &subnet.conditions)?;
+    Some(SecurityGroupSubnetPairing {
+        security_group_id: security_group.value,
+        subnet_id: subnet.subnet_id,
+        conditions,
+    })
+}
+
+/// Instance-level security groups apply to every network interface, so each is
+/// paired with every interface's subnet; a group set on one interface applies to
+/// that interface alone, so it is paired with that interface's subnet only.
+fn launch_template_security_group_subnet_pairings<'a>(
+    m: &'a SemanticModel,
+    launch_template_id: &str,
+) -> Vec<SecurityGroupSubnetPairing<'a>> {
+    let interface_subnets = launch_template_interface_subnets(m, launch_template_id);
+    let mut pairings = Vec::new();
+    for security_group in referenced_list_member_resources(
+        m,
+        launch_template_id,
+        LAUNCH_TEMPLATE_SECURITY_GROUP_IDS_PATH,
+        EC2_SECURITY_GROUP_TYPE,
+    ) {
+        for subnet in &interface_subnets {
+            pairings.extend(security_group_subnet_pairing(m, launch_template_id, &security_group, subnet));
+        }
+    }
+    for subnet in &interface_subnets {
+        let interface_groups_path = format!("{}.Groups", subnet.interface_path);
+        for security_group in
+            referenced_list_member_resources(m, launch_template_id, &interface_groups_path, EC2_SECURITY_GROUP_TYPE)
+        {
+            pairings.extend(security_group_subnet_pairing(m, launch_template_id, &security_group, subnet));
+        }
+    }
+    pairings
+}
+
 /// An instance launched from the template sits in the VPC of its network
 /// interface subnets, so every security group it names must belong to that VPC
-/// in every reachable deployment of the template.
+/// in every reachable deployment of the template. A mismatch is reported once per
+/// security group, subnet VPC, and deployment.
 fn launch_template_security_group_vpc_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
+    let mut reported_mismatches = BTreeSet::new();
     for launch_template_id in m.resources_of_type(EC2_LAUNCH_TEMPLATE_TYPE) {
-        let security_group_ids = referenced_list_member_resources(
-            m,
-            launch_template_id,
-            "Properties.LaunchTemplateData.SecurityGroupIds",
-            None,
-            EC2_SECURITY_GROUP_TYPE,
-        );
-        let subnet_ids = referenced_list_member_resources(
-            m,
-            launch_template_id,
-            "Properties.LaunchTemplateData.NetworkInterfaces",
-            Some("SubnetId"),
-            EC2_SUBNET_TYPE,
-        );
-        for security_group in &security_group_ids {
-            let security_group_id = security_group.value;
-            let security_group_vpcs = vpc_reference_scenarios(m, security_group_id);
-            for subnet in &subnet_ids {
-                let Some(membership_conditions) = m.merge_provably_reachable_conditions(
-                    launch_template_id,
-                    &security_group.conditions,
-                    &subnet.conditions,
-                ) else {
-                    continue;
-                };
-                for subnet_vpc in vpc_reference_scenarios(m, subnet.value) {
-                    for security_group_vpc in &security_group_vpcs {
-                        if !vpcs_provably_differ(&security_group_vpc.value, &subnet_vpc.value) {
-                            continue;
-                        }
-                        let Some(vpc_conditions) = m.merge_provably_reachable_conditions(
-                            security_group_id,
-                            &security_group_vpc.conditions,
-                            &subnet_vpc.conditions,
-                        ) else {
-                            continue;
-                        };
-                        let Some(conditions) = m.merge_provably_reachable_conditions(
-                            launch_template_id,
-                            &vpc_conditions,
-                            &membership_conditions,
-                        ) else {
-                            continue;
-                        };
-                        diagnostics.push(make_scenario_diagnostic(
-                            "E3714",
-                            &format!(
-                                "Security group VPC '{}' does not match VPC '{}' of a subnet in the same launch \
-                                 template",
-                                security_group_vpc.value.name(),
-                                subnet_vpc.value.name()
-                            ),
-                            m,
-                            security_group_id,
-                            VPC_ID_PATH,
-                            conditions,
-                            Some("Use security groups and subnets from the same VPC"),
-                        ));
+        for pairing in launch_template_security_group_subnet_pairings(m, launch_template_id) {
+            let security_group_vpcs = vpc_reference_scenarios(m, pairing.security_group_id);
+            for subnet_vpc in vpc_reference_scenarios(m, pairing.subnet_id) {
+                for security_group_vpc in &security_group_vpcs {
+                    if !vpcs_provably_differ(&security_group_vpc.value, &subnet_vpc.value) {
+                        continue;
                     }
+                    let Some(vpc_conditions) = m.merge_provably_reachable_conditions(
+                        pairing.security_group_id,
+                        &security_group_vpc.conditions,
+                        &subnet_vpc.conditions,
+                    ) else {
+                        continue;
+                    };
+                    let Some(conditions) =
+                        m.merge_provably_reachable_conditions(launch_template_id, &vpc_conditions, &pairing.conditions)
+                    else {
+                        continue;
+                    };
+                    let message = format!(
+                        "Security group VPC '{}' does not match VPC '{}' of a subnet in the same launch template",
+                        security_group_vpc.value.name(),
+                        subnet_vpc.value.name()
+                    );
+                    let mismatch =
+                        (pairing.security_group_id, message.clone(), sorted_scenario_conditions(&conditions));
+                    if !reported_mismatches.insert(mismatch) {
+                        continue;
+                    }
+                    diagnostics.push(make_scenario_diagnostic(
+                        "E3714",
+                        &message,
+                        m,
+                        pairing.security_group_id,
+                        VPC_ID_PATH,
+                        conditions,
+                        Some("Use security groups and subnets from the same VPC"),
+                    ));
                 }
             }
         }
@@ -3611,7 +5075,24 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     out.extend(certificate_validation_domain_diagnostics(m));
     out.extend(lambda_environment_size_diagnostics(m));
     out.extend(lambda_layer_arn_length_diagnostics(m, ctx.region.as_deref()));
+    out.extend(event_source_mapping_stream_starting_position_diagnostics(m));
+    out.extend(event_source_mapping_queue_starting_position_diagnostics(m));
+    out.extend(lambda_zip_file_runtime_diagnostics(m));
+    out.extend(dynamodb_on_demand_throughput_diagnostics(m));
+    out.extend(dynamodb_key_schema_order_diagnostics(m));
+    out.extend(replication_group_valkey_transit_encryption_diagnostics(m));
     out.extend(db_instance_cluster_storage_encrypted_diagnostics(m));
+    out.extend(db_instance_backup_retention_period_diagnostics(m));
+    out.extend(cloudwatch_alarm_period_diagnostics(m));
+    out.extend(aurora_instance_cluster_managed_property_diagnostics(m));
+    out.extend(aurora_cluster_configuration_diagnostics(m));
+    out.extend(multi_az_cluster_configuration_diagnostics(m));
+    out.extend(db_cluster_scaling_configuration_diagnostics(m));
+    out.extend(target_group_target_type_diagnostics(m));
+    out.extend(target_group_health_check_protocol_diagnostics(m));
+    out.extend(container_awslogs_options_diagnostics(m));
+    out.extend(private_ip_address_primary_conflict_diagnostics(m));
+    out.extend(security_group_all_ports_diagnostics(m));
     out.extend(listener_rule_geneve_target_group_diagnostics(m));
     out.extend(target_tracking_scaling_group_size_diagnostics(m));
     out.extend(fargate_service_log_driver_diagnostics(
@@ -4568,10 +6049,11 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     // E3671: an EBS block device mapping's Iops must satisfy the per-VolumeType
     // rules. io1/io2 require Iops and bound it (io1 100..=64000, io2
     // 100..=256000); gp3 does not require Iops but bounds it (3000..=16000).
-    // This applies to the `BlockDeviceMappings[*].Ebs` blocks of launch
-    // configurations, instances, launch templates, spot fleets, and OpsWorks
-    // instances - NOT to a standalone AWS::EC2::Volume (whose Iops rules are
-    // enforced by the resource schema directly).
+    // This applies to the `BlockDeviceMappings[*].Ebs` blocks of instances and
+    // launch configurations only: launch templates and spot fleets are checked
+    // at launch time, so their mappings are the warning the schema validator
+    // reports from the reviewed extension, and a standalone AWS::EC2::Volume
+    // has its Iops rules enforced by the resource schema directly.
     let emit_ebs_iops = |name: &str, bdm_path: &str, ebs: &serde_json::Value, out: &mut Vec<Diagnostic>| {
         let Some(vtype) = ebs.get("VolumeType").and_then(|v| v.as_str()) else {
             return;
@@ -4630,77 +6112,14 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     };
     for rpp in &ctx.cached_data.rule_tables.ebs_iops_property_paths {
-        let wc_count = wildcard_count(rpp);
-        if wc_count == 1 {
-            // Single-wildcard: iterate over the array at the prefix path
-            let prefix = property_path_prefix(rpp);
-            for name in m.resources_of_type(&rpp.resource_type) {
-                for (bdm_path, ebs) in ebs_block_device_mappings(m, name, &prefix) {
-                    emit_ebs_iops(name, &bdm_path, &ebs, &mut out);
-                }
-            }
-        } else if wc_count == 2 {
-            // Double-wildcard (SpotFleet pattern): outer array then inner
-            // BlockDeviceMappings. The prefix is the path up to the FIRST
-            // wildcard; the middle segments are between the two wildcards.
-            let Some(first_wc) = rpp.segments.iter().position(|s| matches!(s, PathSegment::Wildcard)) else {
-                continue;
-            };
-            let outer_prefix: String = rpp.segments[..first_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            // Middle segments between first and second wildcard
-            let Some(second_wc) = rpp.segments.iter().rposition(|s| matches!(s, PathSegment::Wildcard)) else {
-                continue;
-            };
-            let middle_segments: String = rpp.segments[first_wc + 1..second_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            for name in m.resources_of_type(&rpp.resource_type) {
-                if let Some(serde_json::Value::Array(specs)) = resolve_concrete(m, name, &outer_prefix) {
-                    for (spec_idx, spec) in specs.iter().enumerate() {
-                        let inner_val = if middle_segments.is_empty() {
-                            Some(spec)
-                        } else {
-                            navigate_json_path(spec, &middle_segments)
-                        };
-                        let Some(serde_json::Value::Array(mappings)) = inner_val else {
-                            continue;
-                        };
-                        for (idx, mapping) in mappings.iter().enumerate() {
-                            if let Some(ebs) = mapping.get("Ebs") {
-                                let path = format!("{}.{}.{}.{}", outer_prefix, spec_idx, middle_segments, idx);
-                                emit_ebs_iops(name, &path, ebs, &mut out);
-                            }
-                        }
-                    }
-                }
-            }
+        if !EBS_IOPS_ERROR_RESOURCE_TYPES.contains(&rpp.resource_type.as_str()) || wildcard_count(rpp) != 1 {
+            continue;
         }
-    }
-
-    for name in m.resources_of_type("AWS::ElastiCache::ReplicationGroup") {
-        if resolve_concrete(m, name, "Properties.Engine").as_ref().and_then(|v| v.as_str()) == Some("valkey")
-            && !m.has_property(name, "Properties.TransitEncryptionEnabled")
-        {
-            out.push(make_resource_diagnostic(
-                "E3704",
-                "TransitEncryptionEnabled must be explicitly set when Engine is 'valkey'",
-                m,
-                name,
-                "Properties.TransitEncryptionEnabled",
-                None,
-            ));
+        let prefix = property_path_prefix(rpp);
+        for name in m.resources_of_type(&rpp.resource_type) {
+            for (bdm_path, ebs) in ebs_block_device_mappings(m, name, &prefix) {
+                emit_ebs_iops(name, &bdm_path, &ebs, &mut out);
+            }
         }
     }
 
@@ -4901,25 +6320,15 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
             // case-insensitively for DBInstance (the Engine value is lowercased
             // before evaluating this schema). With no region configured the class
             // is validated against the union of all regions.
-            for name in m.resources_of_type("AWS::RDS::DBInstance") {
-                let Some(val) = resolve_enum_string(m, name, "Properties.DBInstanceClass") else {
-                    continue;
-                };
-                if let Some(mismatch) =
-                    region_enums::conditional_enum_mismatch(region_map, region, "DBInstanceClass", true, &val, |prop| {
-                        resolve_enum_string(m, name, &format!("Properties.{}", prop))
-                    })
-                {
-                    out.push(make_resource_diagnostic(
-                        "E3025",
-                        &region_enums::conditional_mismatch_message(&val, &mismatch, region),
-                        m,
-                        name,
-                        "Properties.DBInstanceClass",
-                        None,
-                    ));
-                }
-            }
+            out.extend(rds_instance_class_scenario_diagnostics(
+                m,
+                region_map,
+                region,
+                "E3025",
+                "AWS::RDS::DBInstance",
+                "DBInstanceClass",
+                true,
+            ));
         }
 
         // RDS DBCluster DBClusterInstanceClass uses a conditional schema keyed
@@ -4928,28 +6337,15 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         if let Some(region_map) =
             region_map_for_key(&ctx.cached_data.enum_data, "data/aws_rds_dbcluster_dbclusterinstanceclass_enum")
         {
-            for name in m.resources_of_type("AWS::RDS::DBCluster") {
-                let Some(val) = resolve_enum_string(m, name, "Properties.DBClusterInstanceClass") else {
-                    continue;
-                };
-                if let Some(mismatch) = region_enums::conditional_enum_mismatch(
-                    region_map,
-                    region,
-                    "DBClusterInstanceClass",
-                    false,
-                    &val,
-                    |prop| resolve_enum_string(m, name, &format!("Properties.{}", prop)),
-                ) {
-                    out.push(make_resource_diagnostic(
-                        "E3694",
-                        &region_enums::conditional_mismatch_message(&val, &mismatch, region),
-                        m,
-                        name,
-                        "Properties.DBClusterInstanceClass",
-                        None,
-                    ));
-                }
-            }
+            out.extend(rds_instance_class_scenario_diagnostics(
+                m,
+                region_map,
+                region,
+                "E3694",
+                "AWS::RDS::DBCluster",
+                "DBClusterInstanceClass",
+                false,
+            ));
         }
 
         let amazonmq_brokers = m.resources_of_type("AWS::AmazonMQ::Broker");
@@ -5939,10 +7335,81 @@ fn region_flat_allowed<'a>(
     region_enums::flat_allowed_value_set(region_map_for_key(enum_data, enum_key)?, region)
 }
 
+/// The RDS instance-class documents are conditional schemas: each branch's
+/// `if.required` consts (Engine/LicenseModel) select which `then.enum` of classes
+/// applies, and a class must be in every matching branch's enum. Each alternative
+/// of an `Fn::If` around the whole `Properties` is judged with the engine it
+/// deploys with and anchored at that alternative. Within an alternative only
+/// values written directly are judged: a class or selector chosen by an `Fn::If`
+/// of its own, referenced or unknown before deployment leaves no matching branch.
+fn rds_instance_class_scenario_diagnostics(
+    m: &SemanticModel,
+    region_map: &serde_json::Map<String, serde_json::Value>,
+    region: Option<&str>,
+    rule_id: &str,
+    resource_type: &str,
+    class_property: &str,
+    normalize_engine_case: bool,
+) -> Vec<Diagnostic> {
+    let class_path = format!("{KEY_PROPERTIES}.{class_property}");
+    let projected_properties: Vec<&str> =
+        [class_property].into_iter().chain(RDS_INSTANCE_CLASS_SELECTOR_PROPERTIES).collect();
+    let mut diagnostics = Vec::new();
+    for name in m.resources_of_type(resource_type) {
+        for (properties, conditions) in projected_properties_json_scenarios(m, name, &projected_properties) {
+            let alternative_string = |property: &str| {
+                let value = properties.get(property)?.as_str()?;
+                is_authored_in_alternative(m, name, &format!("{KEY_PROPERTIES}.{property}"), &conditions)
+                    .then(|| value.to_string())
+            };
+            let Some(class) = alternative_string(class_property) else {
+                continue;
+            };
+            let Some(mismatch) = region_enums::conditional_enum_mismatch(
+                region_map,
+                region,
+                class_property,
+                normalize_engine_case,
+                &class,
+                alternative_string,
+            ) else {
+                continue;
+            };
+            diagnostics.push(make_scenario_diagnostic(
+                rule_id,
+                &region_enums::conditional_mismatch_message(&class, &mismatch, region),
+                m,
+                name,
+                &class_path,
+                conditions,
+                None,
+            ));
+        }
+    }
+    diagnostics
+}
+
+/// The properties the RDS instance-class documents key on besides the class
+/// itself; a branch whose consts name one applies only when it resolves.
+const RDS_INSTANCE_CLASS_SELECTOR_PROPERTIES: [&str; 2] = ["Engine", "LicenseModel"];
+
+/// Whether the value at `effective_path` is written directly in the `Properties`
+/// alternative the deployment `conditions` select, rather than chosen by an
+/// `Fn::If` of its own: its source path then still ends in the property name.
+fn is_authored_in_alternative(
+    m: &SemanticModel,
+    resource_id: &str,
+    effective_path: &str,
+    conditions: &HashMap<String, bool>,
+) -> bool {
+    let source_path = scenario_source_path_or_effective(m, resource_id, effective_path, conditions);
+    source_path.rsplit('.').next() == effective_path.rsplit('.').next()
+}
+
 /// A scalar string property value, collapsing an `Fn::If`-wrapped value to its
-/// true branch, so the region-scoped enum rules that key on this (instance class
-/// plus the Engine/LicenseModel consts) see the concrete value. `resolve_concrete`
-/// alone is `Conditional`-blind and would silently skip `Fn::If`-wrapped values.
+/// true branch, so the region-scoped enum rules that key on this see the concrete
+/// value. `resolve_concrete` alone is `Conditional`-blind and would silently skip
+/// `Fn::If`-wrapped values.
 fn resolve_enum_string(m: &SemanticModel, rid: &str, path: &str) -> Option<String> {
     let resolved = m.resolve_deep(rid, path).or_else(|| m.resolve(rid, path).cloned())?;
     match resolved_to_json_best_effort(&resolved) {
@@ -6455,5 +7922,1023 @@ mod tests {
     fn arn_short_still_rejects_service_mismatch() {
         // Padding does not mask a concrete mismatch in a present part.
         assert!(!arn_matches_format("arn:aws:ec2", "arn:aws:s3:::*"));
+    }
+
+    #[test]
+    fn event_source_starting_position_rules_report_only_the_invalid_conditional_world() {
+        let template = serde_json::json!({
+            "Parameters": { "SourceKind": { "Type": "String" } },
+            "Conditions": {
+                "ReadsStream": { "Fn::Equals": [{ "Ref": "SourceKind" }, "stream"] }
+            },
+            "Resources": {
+                "ConditionalMapping": {
+                    "Type": "AWS::Lambda::EventSourceMapping",
+                    "Properties": {
+                        "FunctionName": "orders",
+                        "EventSourceArn": {
+                            "Fn::If": [
+                                "ReadsStream",
+                                "arn:aws:kinesis:us-east-1:123456789012:stream/orders",
+                                "arn:aws:sqs:us-east-1:123456789012:orders"
+                            ]
+                        },
+                        "StartingPosition": {
+                            "Fn::If": ["ReadsStream", { "Ref": "AWS::NoValue" }, "LATEST"]
+                        }
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let stream_diagnostics = event_source_mapping_stream_starting_position_diagnostics(&model);
+        let queue_diagnostics = event_source_mapping_queue_starting_position_diagnostics(&model);
+
+        assert_eq!(stream_diagnostics.len(), 1, "the stream branch lacks StartingPosition: {stream_diagnostics:?}");
+        assert_eq!(stream_diagnostics[0].rule_id, "E3633");
+        assert_eq!(stream_diagnostics[0].condition_scenario, Some(HashMap::from([("ReadsStream".to_string(), true)])));
+        assert_eq!(queue_diagnostics.len(), 1, "the queue branch sets StartingPosition: {queue_diagnostics:?}");
+        assert_eq!(queue_diagnostics[0].rule_id, "E3634");
+        assert_eq!(queue_diagnostics[0].condition_scenario, Some(HashMap::from([("ReadsStream".to_string(), false)])));
+    }
+
+    #[test]
+    fn backup_retention_rule_holds_only_standalone_non_aurora_instances_to_the_maximum() {
+        let template = serde_json::json!({
+            "Parameters": { "Topology": { "Type": "String" } },
+            "Conditions": {
+                "JoinsCluster": { "Fn::Equals": [{ "Ref": "Topology" }, "cluster"] }
+            },
+            "Resources": {
+                "StandaloneOverLimit": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": { "Engine": "postgres", "BackupRetentionPeriod": "36" }
+                },
+                "StandaloneAtLimit": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": { "Engine": "postgres", "BackupRetentionPeriod": 35 }
+                },
+                "AuroraMember": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": { "Engine": "aurora-mysql", "DBClusterIdentifier": "cluster", "BackupRetentionPeriod": 40 }
+                },
+                "ReadReplica": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": { "Engine": "mysql", "SourceDBInstanceIdentifier": "primary", "BackupRetentionPeriod": 40 }
+                },
+                "ConditionalMember": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": {
+                        "Engine": "mysql",
+                        "DBClusterIdentifier": { "Fn::If": ["JoinsCluster", "cluster", { "Ref": "AWS::NoValue" }] },
+                        "BackupRetentionPeriod": 40
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = db_instance_backup_retention_period_diagnostics(&model);
+
+        let reported: Vec<(&str, Option<&HashMap<String, bool>>)> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.entity.as_ref().map(|entity| entity.logical_id.as_str()).unwrap_or_default(),
+                    diagnostic.condition_scenario.as_ref(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            reported,
+            [
+                ("StandaloneOverLimit", None),
+                ("ConditionalMember", Some(&HashMap::from([("JoinsCluster".to_string(), false)]))),
+            ],
+            "{diagnostics:?}"
+        );
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3719"), "{diagnostics:?}");
+        assert_eq!(diagnostics[0].message, "36 exceeds maximum 35 for a non-Aurora engine");
+    }
+
+    #[test]
+    fn zip_file_runtime_rule_reports_only_the_world_without_runtime() {
+        let template = serde_json::json!({
+            "Parameters": { "IncludeRuntime": { "Type": "String" } },
+            "Conditions": {
+                "HasRuntime": { "Fn::Equals": [{ "Ref": "IncludeRuntime" }, "yes"] }
+            },
+            "Resources": {
+                "ConditionalFunction": {
+                    "Type": "AWS::Lambda::Function",
+                    "Properties": {
+                        "Code": { "ZipFile": "def handler(event, context): return event" },
+                        "Runtime": {
+                            "Fn::If": ["HasRuntime", "python3.12", { "Ref": "AWS::NoValue" }]
+                        }
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = lambda_zip_file_runtime_diagnostics(&model);
+
+        assert_eq!(diagnostics.len(), 1, "only the branch without Runtime is invalid: {diagnostics:?}");
+        assert_eq!(diagnostics[0].rule_id, "E3678");
+        assert_eq!(diagnostics[0].condition_scenario, Some(HashMap::from([("HasRuntime".to_string(), false)])));
+    }
+
+    #[test]
+    fn queue_starting_position_supplied_by_unresolved_parameter_is_present() {
+        let template = serde_json::json!({
+            "Parameters": { "StartingPosition": { "Type": "String" } },
+            "Resources": {
+                "QueueMapping": {
+                    "Type": "AWS::Lambda::EventSourceMapping",
+                    "Properties": {
+                        "FunctionName": "orders",
+                        "EventSourceArn": "arn:aws:sqs:us-east-1:123456789012:orders",
+                        "StartingPosition": { "Ref": "StartingPosition" }
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = event_source_mapping_queue_starting_position_diagnostics(&model);
+
+        assert_eq!(diagnostics.len(), 1, "the unresolved parameter still authors StartingPosition: {diagnostics:?}");
+        assert_eq!(diagnostics[0].rule_id, "E3634");
+        assert_eq!(diagnostics[0].property_path.as_deref(), Some(STARTING_POSITION_PATH));
+        assert_eq!(diagnostics[0].condition_scenario, None);
+    }
+
+    #[test]
+    fn zip_file_supplied_by_dynamic_substitution_is_present() {
+        let template = serde_json::json!({
+            "Resources": {
+                "Bucket": { "Type": "AWS::S3::Bucket" },
+                "DynamicFunction": {
+                    "Type": "AWS::Lambda::Function",
+                    "Properties": {
+                        "Code": {
+                            "ZipFile": {
+                                "Fn::Sub": "def handler(event, context): return '${Bucket}'"
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = lambda_zip_file_runtime_diagnostics(&model);
+
+        assert_eq!(diagnostics.len(), 1, "the dynamic substitution still authors Code.ZipFile: {diagnostics:?}");
+        assert_eq!(diagnostics[0].rule_id, "E3678");
+        assert_eq!(diagnostics[0].property_path.as_deref(), Some(KEY_PROPERTIES));
+        assert_eq!(diagnostics[0].condition_scenario, None);
+    }
+
+    #[test]
+    fn on_demand_throughput_reports_the_first_nonzero_capacity_in_each_deployment() {
+        let template = serde_json::json!({
+            "Resources": {
+                "BothNonzero": {
+                    "Type": "AWS::DynamoDB::Table",
+                    "Properties": {
+                        "BillingMode": "PAY_PER_REQUEST",
+                        "ProvisionedThroughput": { "ReadCapacityUnits": 5, "WriteCapacityUnits": 5 }
+                    }
+                },
+                "WriteNonzero": {
+                    "Type": "AWS::DynamoDB::Table",
+                    "Properties": {
+                        "BillingMode": "PAY_PER_REQUEST",
+                        "ProvisionedThroughput": { "ReadCapacityUnits": 0, "WriteCapacityUnits": 5 }
+                    }
+                },
+                "BothZero": {
+                    "Type": "AWS::DynamoDB::Table",
+                    "Properties": {
+                        "BillingMode": "PAY_PER_REQUEST",
+                        "ProvisionedThroughput": { "ReadCapacityUnits": 0, "WriteCapacityUnits": 0 }
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = dynamodb_on_demand_throughput_diagnostics(&model);
+        let findings: BTreeSet<(&str, Option<&str>)> = diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.resource_logical_id().unwrap_or(""), diagnostic.property_path.as_deref()))
+            .collect();
+
+        assert_eq!(
+            findings,
+            BTreeSet::from([
+                ("BothNonzero", Some("Properties.ProvisionedThroughput.ReadCapacityUnits")),
+                ("WriteNonzero", Some("Properties.ProvisionedThroughput.WriteCapacityUnits")),
+            ])
+        );
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.message == "0 was expected"));
+    }
+
+    #[test]
+    fn key_schema_order_reports_each_key_type_in_the_wrong_position() {
+        let template = serde_json::json!({
+            "Resources": {
+                "RangeFirst": {
+                    "Type": "AWS::DynamoDB::Table",
+                    "Properties": {
+                        "KeySchema": [
+                            { "AttributeName": "sk", "KeyType": "RANGE" },
+                            { "AttributeName": "pk", "KeyType": "HASH" }
+                        ]
+                    }
+                },
+                "HashFirst": {
+                    "Type": "AWS::DynamoDB::Table",
+                    "Properties": {
+                        "KeySchema": [
+                            { "AttributeName": "pk", "KeyType": "HASH" },
+                            { "AttributeName": "sk", "KeyType": "RANGE" }
+                        ]
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = dynamodb_key_schema_order_diagnostics(&model);
+        let findings: BTreeSet<(Option<&str>, &str)> = diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.property_path.as_deref(), diagnostic.message.as_str()))
+            .collect();
+
+        assert_eq!(
+            findings,
+            BTreeSet::from([
+                (Some("Properties.KeySchema.0.KeyType"), "'HASH' was expected"),
+                (Some("Properties.KeySchema.1.KeyType"), "'RANGE' was expected"),
+            ])
+        );
+    }
+
+    #[test]
+    fn valkey_transit_encryption_is_required_only_in_reachable_valkey_worlds() {
+        let template = serde_json::json!({
+            "Parameters": { "CacheEngine": { "Type": "String" } },
+            "Conditions": {
+                "UseValkey": { "Fn::Equals": [{ "Ref": "CacheEngine" }, "valkey"] }
+            },
+            "Resources": {
+                "MissingInValkeyWorld": {
+                    "Type": "AWS::ElastiCache::ReplicationGroup",
+                    "Properties": {
+                        "Engine": { "Fn::If": ["UseValkey", "valkey", "redis"] }
+                    }
+                },
+                "PresentInValkeyWorld": {
+                    "Type": "AWS::ElastiCache::ReplicationGroup",
+                    "Properties": {
+                        "Engine": { "Fn::If": ["UseValkey", "valkey", "redis"] },
+                        "TransitEncryptionEnabled": {
+                            "Fn::If": ["UseValkey", true, { "Ref": "AWS::NoValue" }]
+                        }
+                    }
+                }
+            }
+        });
+        let model = SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses");
+
+        let diagnostics = replication_group_valkey_transit_encryption_diagnostics(&model);
+
+        assert_eq!(diagnostics.len(), 1, "only the missing Valkey world is invalid: {diagnostics:?}");
+        assert_eq!(diagnostics[0].resource_logical_id(), Some("MissingInValkeyWorld"));
+        assert_eq!(diagnostics[0].rule_id, "E3704");
+        assert_eq!(diagnostics[0].condition_scenario, Some(HashMap::from([("UseValkey".to_string(), true)])));
+    }
+
+    /// Resource, effective path, sorted condition scenario, and authored start
+    /// position of every finding, so a test pins where each reachable branch lands.
+    fn scenario_finding_keys(diagnostics: &[Diagnostic]) -> BTreeSet<(&str, &str, Vec<(String, bool)>, (u32, u32))> {
+        diagnostics
+            .iter()
+            .map(|diagnostic| {
+                let location = diagnostic.location.as_ref().expect("finding carries a span");
+                (
+                    diagnostic.resource_logical_id().unwrap_or(""),
+                    diagnostic.property_path.as_deref().unwrap_or(""),
+                    sorted_scenario_conditions(diagnostic.condition_scenario.as_ref().unwrap_or(&HashMap::new())),
+                    (location.start_line, location.start_column),
+                )
+            })
+            .collect()
+    }
+
+    fn scenario(conditions: &[(&str, bool)]) -> Vec<(String, bool)> {
+        conditions.iter().map(|(condition, value)| (condition.to_string(), *value)).collect()
+    }
+
+    const LONG_LAYER_ARN: &str = "arn:aws:lambda:us-east-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1";
+
+    #[test]
+    fn conditional_layers_list_reports_each_reachable_branch_item_under_its_conditions() {
+        let template = format!(
+            "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  Environment: {{Type: String}}
+  ExternalLayers: {{Type: CommaDelimitedList}}
+Resources:
+  LiteralList:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers:
+        - arn:aws:lambda:us-east-1:123456789012:layer:short:1
+        - {LONG_LAYER_ARN}
+  ListOrNoValue:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers: !If
+        - IsProduction
+        - - {LONG_LAYER_ARN}
+        - !Ref AWS::NoValue
+  ListInBothBranches:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers: !If
+        - IsProduction
+        - - arn:aws:lambda:us-east-1:123456789012:layer:short:1
+          - {LONG_LAYER_ARN}
+        - - {LONG_LAYER_ARN}
+  ListOrParameter:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers: !If [IsProduction, !Ref ExternalLayers, [{LONG_LAYER_ARN}]]
+  GatedFunction:
+    Type: AWS::Lambda::Function
+    Condition: IsProduction
+    Properties:
+      Layers: !If [IsProduction, [{LONG_LAYER_ARN}], [{LONG_LAYER_ARN}]]
+"
+        );
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = lambda_layer_arn_length_diagnostics(&model, None);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3716"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                ("LiteralList", "Properties.Layers.1", scenario(&[]), (12, 11)),
+                ("ListOrNoValue", "Properties.Layers.0", scenario(&[("IsProduction", true)]), (18, 13)),
+                ("ListInBothBranches", "Properties.Layers.1", scenario(&[("IsProduction", true)]), (26, 13)),
+                ("ListInBothBranches", "Properties.Layers.0", scenario(&[("IsProduction", false)]), (27, 13)),
+                ("ListOrParameter", "Properties.Layers.0", scenario(&[("IsProduction", false)]), (31, 56)),
+                ("GatedFunction", "Properties.Layers.0", scenario(&[("IsProduction", true)]), (36, 35)),
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_domain_validation_options_report_only_reachable_branch_options() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  Environment: {Type: String}
+Resources:
+  OptionsOrNoValue:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      DomainValidationOptions: !If
+        - IsProduction
+        - - DomainName: www.example.com
+            ValidationDomain: example.org
+        - !Ref AWS::NoValue
+  OptionsInBothBranches:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      DomainValidationOptions: !If
+        - IsProduction
+        - - DomainName: www.example.com
+            ValidationDomain: example.com
+          - DomainName: api.example.net
+            ValidationDomain: example.org
+        - - DomainName: www.example.com
+            ValidationDomain: bar.com
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = certificate_validation_domain_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3503"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                (
+                    "OptionsOrNoValue",
+                    "Properties.DomainValidationOptions.0.DomainName",
+                    scenario(&[("IsProduction", true)]),
+                    (12, 13)
+                ),
+                (
+                    "OptionsInBothBranches",
+                    "Properties.DomainValidationOptions.1.DomainName",
+                    scenario(&[("IsProduction", true)]),
+                    (23, 13)
+                ),
+                (
+                    "OptionsInBothBranches",
+                    "Properties.DomainValidationOptions.0.DomainName",
+                    scenario(&[("IsProduction", false)]),
+                    (25, 13)
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_action_lists_merge_the_conditions_of_every_list_that_selects_the_target_group() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  UseWeighted: !Equals [!Ref Forwarding, weighted]
+Parameters:
+  Environment: {Type: String}
+  Forwarding: {Type: String}
+Resources:
+  GeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+  NestedGeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+  HttpTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: HTTP
+  ActionsOrNoValueRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      Actions: !If
+        - IsProduction
+        - - Type: forward
+            TargetGroupArn: !Ref GeneveTargetGroup
+        - !Ref AWS::NoValue
+  NestedListsRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      Actions: !If
+        - IsProduction
+        - - Type: forward
+            ForwardConfig:
+              TargetGroups: !If
+                - UseWeighted
+                - - TargetGroupArn: !Ref NestedGeneveTargetGroup
+                - - TargetGroupArn: !Ref HttpTargetGroup
+        - - Type: forward
+            TargetGroupArn: !Ref HttpTargetGroup
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = listener_rule_geneve_target_group_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3711"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                ("GeneveTargetGroup", "Properties.Protocol", scenario(&[("IsProduction", true)]), (11, 7)),
+                (
+                    "NestedGeneveTargetGroup",
+                    "Properties.Protocol",
+                    scenario(&[("IsProduction", true), ("UseWeighted", true)]),
+                    (15, 7)
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_container_definitions_report_only_branches_a_fargate_deployment_runs() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  Environment: {Type: String}
+Resources:
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: !If
+        - IsProduction
+        - - Name: app
+            LogConfiguration: {LogDriver: json-file}
+        - - Name: app
+            LogConfiguration: {LogDriver: awslogs}
+          - Name: sidecar
+            LogConfiguration: {LogDriver: journald}
+  NoValueTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: !If
+        - IsProduction
+        - !Ref AWS::NoValue
+        - - Name: app
+            LogConfiguration: {LogDriver: syslog}
+  FargateService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref TaskDefinition
+  ProductionOnlyFargateService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, FARGATE, EC2]
+      TaskDefinition: !Ref NoValueTaskDefinition
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = fargate_service_log_driver_diagnostics(
+            &model,
+            &["awslogs".to_string(), "splunk".to_string(), "awsfirelens".to_string()],
+            "Use a supported log driver",
+        );
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3713"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                (
+                    "TaskDefinition",
+                    "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+                    scenario(&[("IsProduction", true)]),
+                    (12, 32)
+                ),
+                (
+                    "TaskDefinition",
+                    "Properties.ContainerDefinitions.1.LogConfiguration.LogDriver",
+                    scenario(&[("IsProduction", false)]),
+                    (16, 32)
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_security_group_and_interface_lists_report_each_reachable_branch_member() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  Environment: {Type: String}
+  ExternalSecurityGroupIds: {Type: List<AWS::EC2::SecurityGroup::Id>}
+Resources:
+  VpcA: {Type: AWS::EC2::VPC}
+  VpcB: {Type: AWS::EC2::VPC}
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref VpcA}
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref VpcB}
+  SecurityGroupA:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcA}
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  FallbackSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  GroupsOrNoValueLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: !If [IsProduction, [!Ref SecurityGroupB], !Ref AWS::NoValue]
+        NetworkInterfaces:
+          - SubnetId: !Ref SubnetA
+  GroupsOrParameterLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: !If [IsProduction, !Ref ExternalSecurityGroupIds, [!Ref FallbackSecurityGroupB]]
+        NetworkInterfaces:
+          - SubnetId: !Ref SubnetA
+  ConditionalInterfacesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: [!Ref SecurityGroupA]
+        NetworkInterfaces: !If
+          - IsProduction
+          - - SubnetId: !Ref SubnetB
+          - - SubnetId: !Ref SubnetA
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = launch_template_security_group_vpc_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3714"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                ("SecurityGroupB", "Properties.VpcId", scenario(&[("IsProduction", true)]), (20, 18)),
+                ("FallbackSecurityGroupB", "Properties.VpcId", scenario(&[("IsProduction", false)]), (23, 18)),
+                ("SecurityGroupA", "Properties.VpcId", scenario(&[("IsProduction", true)]), (17, 18)),
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_restore_sources_report_only_the_deployments_without_a_source() {
+        let template = "Conditions:
+  RestoreFromSnapshot: !Equals [!Ref RestoreMode, snapshot]
+  CloneSourceCluster: !Equals [!Ref RestoreMode, clone]
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Parameters:
+  RestoreMode: {Type: String, AllowedValues: [fresh, snapshot, clone]}
+  Environment: {Type: String}
+Resources:
+  SnapshotOrUnencryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [RestoreFromSnapshot, nightly, !Ref AWS::NoValue]
+      StorageEncrypted: false
+  SnapshotOrDefaultCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [RestoreFromSnapshot, nightly, !Ref AWS::NoValue]
+  SnapshotOrCloneOrEncryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [RestoreFromSnapshot, nightly, !Ref AWS::NoValue]
+      SourceDBClusterIdentifier: !If [CloneSourceCluster, primary, !Ref AWS::NoValue]
+      StorageEncrypted: true
+  ProductionSnapshotCluster:
+    Type: AWS::RDS::DBCluster
+    Condition: IsProduction
+    Properties:
+      SnapshotIdentifier: !If [RestoreFromSnapshot, nightly, !Ref AWS::NoValue]
+      StorageEncrypted: false
+  SnapshotOrCloneCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [RestoreFromSnapshot, nightly, !Ref AWS::NoValue]
+      SourceDBClusterIdentifier: !If [RestoreFromSnapshot, !Ref AWS::NoValue, primary]
+  SnapshotChoiceCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [RestoreFromSnapshot, nightly, weekly]
+      StorageEncrypted: false
+  UnreachablyFreshCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [Never, !Ref AWS::NoValue, nightly]
+      StorageEncrypted: false
+  OnSnapshotOrUnencrypted:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref SnapshotOrUnencryptedCluster, StorageEncrypted: true}
+  OnSnapshotOrDefault:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref SnapshotOrDefaultCluster, StorageEncrypted: true}
+  OnSnapshotOrCloneOrEncrypted:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref SnapshotOrCloneOrEncryptedCluster, StorageEncrypted: false}
+  OnProductionSnapshot:
+    Type: AWS::RDS::DBInstance
+    Condition: IsProduction
+    Properties: {DBClusterIdentifier: !Ref ProductionSnapshotCluster, StorageEncrypted: true}
+  OnSnapshotOrClone:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref SnapshotOrCloneCluster, StorageEncrypted: true}
+  OnSnapshotChoice:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref SnapshotChoiceCluster, StorageEncrypted: true}
+  OnUnreachablyFresh:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref UnreachablyFreshCluster, StorageEncrypted: true}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = db_instance_cluster_storage_encrypted_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3709"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                (
+                    "OnSnapshotOrUnencrypted",
+                    "Properties.StorageEncrypted",
+                    scenario(&[("RestoreFromSnapshot", false)]),
+                    (48, 74)
+                ),
+                (
+                    "OnSnapshotOrDefault",
+                    "Properties.StorageEncrypted",
+                    scenario(&[("RestoreFromSnapshot", false)]),
+                    (51, 70)
+                ),
+                (
+                    "OnSnapshotOrCloneOrEncrypted",
+                    "Properties.StorageEncrypted",
+                    scenario(&[("CloneSourceCluster", false), ("RestoreFromSnapshot", false)]),
+                    (54, 79)
+                ),
+                (
+                    "OnProductionSnapshot",
+                    "Properties.StorageEncrypted",
+                    scenario(&[("IsProduction", true), ("RestoreFromSnapshot", false)]),
+                    (58, 71)
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn conditional_detector_configurations_report_each_conflicting_deployment_with_its_conditions() {
+        let template = "Conditions:
+  UseFeatures: !Equals [!Ref FeatureRollout, features]
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  FeatureRollout: {Type: String}
+  Environment: {Type: String}
+Resources:
+  BothConfigured:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      DataSources: {S3Logs: {Enable: true}}
+      Features: [{Name: S3_DATA_EVENTS, Status: ENABLED}]
+  ConditionalFeatures:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      DataSources: {S3Logs: {Enable: true}}
+      Features: !If [UseFeatures, [{Name: S3_DATA_EVENTS, Status: ENABLED}], !Ref AWS::NoValue]
+  IndependentlyConditional:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      DataSources: !If [IsProduction, {S3Logs: {Enable: true}}, !Ref AWS::NoValue]
+      Features: !If [UseFeatures, [{Name: RUNTIME_MONITORING, Status: ENABLED}], !Ref AWS::NoValue]
+  ProductionConditionalFeatures:
+    Type: AWS::GuardDuty::Detector
+    Condition: IsProduction
+    Properties:
+      DataSources: {S3Logs: {Enable: true}}
+      Features: !If [UseFeatures, [{Name: EBS_MALWARE_PROTECTION, Status: ENABLED}], !Ref AWS::NoValue]
+  MutuallyExclusive:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      DataSources: !If [UseFeatures, !Ref AWS::NoValue, {S3Logs: {Enable: true}}]
+      Features: !If [UseFeatures, [{Name: S3_DATA_EVENTS, Status: ENABLED}], !Ref AWS::NoValue]
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = guardduty_detector_configuration_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3063"), "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                ("BothConfigured", "Properties", scenario(&[]), (10, 5)),
+                ("ConditionalFeatures", "Properties", scenario(&[("UseFeatures", true)]), (15, 5)),
+                (
+                    "IndependentlyConditional",
+                    "Properties",
+                    scenario(&[("IsProduction", true), ("UseFeatures", true)]),
+                    (20, 5)
+                ),
+                (
+                    "ProductionConditionalFeatures",
+                    "Properties",
+                    scenario(&[("IsProduction", true), ("UseFeatures", true)]),
+                    (26, 5)
+                ),
+            ])
+        );
+    }
+
+    #[test]
+    fn fargate_capacity_provider_strategies_report_each_provably_fargate_deployment_once() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  UseSpot: !Equals [!Ref SpotTolerance, spot]
+  Never: !Equals [always, never]
+Parameters:
+  Environment: {Type: String}
+  SpotTolerance: {Type: String}
+  CapacityProviderName: {Type: String}
+Resources:
+  AsgProvider: {Type: AWS::ECS::CapacityProvider}
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}
+  BothFargateProvidersService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 1, Weight: 1}
+        - {CapacityProvider: FARGATE_SPOT, Weight: 3}
+  StrategyOrNoValueService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy: !If [IsProduction, [{CapacityProvider: FARGATE_SPOT, Weight: 1}], !Ref AWS::NoValue]
+  ProviderOrAsgService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: !If [IsProduction, FARGATE, !Ref AsgProvider], Weight: 1}
+  SpotOrOnDemandService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: !If [UseSpot, FARGATE_SPOT, FARGATE], Weight: 1}
+  AsgService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  ParameterProviderService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: !Ref CapacityProviderName, Weight: 1}
+  UnreachableFargateService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: !If [Never, FARGATE, !Ref AsgProvider], Weight: 1}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
+            "BothFargateProvidersService",
+            "StrategyOrNoValueService",
+            "ProviderOrAsgService",
+            "SpotOrOnDemandService",
+            "AsgService",
+            "ParameterProviderService",
+            "UnreachableFargateService",
+        ]
+        .into_iter()
+        .map(|service_id| {
+            let scenarios = fargate_service_scenarios(&model, service_id);
+            let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
+                scenarios.iter().map(sorted_scenario_conditions).collect();
+            assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
+            (service_id, distinct_scenarios)
+        })
+        .collect();
+
+        assert_eq!(
+            fargate_scenarios,
+            BTreeMap::from([
+                ("BothFargateProvidersService", BTreeSet::from([scenario(&[])])),
+                ("StrategyOrNoValueService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("ProviderOrAsgService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                (
+                    "SpotOrOnDemandService",
+                    BTreeSet::from([scenario(&[("UseSpot", false)]), scenario(&[("UseSpot", true)])])
+                ),
+                ("AsgService", BTreeSet::new()),
+                ("ParameterProviderService", BTreeSet::new()),
+                ("UnreachableFargateService", BTreeSet::new()),
+            ])
+        );
+    }
+
+    #[test]
+    fn interface_groups_are_judged_against_their_own_interface_subnet_only() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Parameters:
+  Environment: {Type: String}
+  SubnetId: {Type: AWS::EC2::Subnet::Id}
+Resources:
+  VpcA: {Type: AWS::EC2::VPC}
+  VpcB: {Type: AWS::EC2::VPC}
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref VpcA}
+  SecondSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref VpcA}
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref VpcB}
+  SecurityGroupA:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcA}
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  SecondInterfaceSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !GetAtt VpcB.VpcId}
+  ProductionSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  ConditionalMemberSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  ConditionalInterfaceSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  UnreachableSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  InstanceLevelSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {VpcId: !Ref VpcB}
+  PerInterfaceGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - {DeviceIndex: 0, SubnetId: !Ref SubnetA, Groups: [!Ref SecurityGroupA, !Ref SecurityGroupB]}
+          - {DeviceIndex: 1, SubnetId: !Ref SecondSubnetA, Groups: [!GetAtt SecondInterfaceSecurityGroupB.GroupId]}
+  ConditionalGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups: !If [IsProduction, [!Ref ProductionSecurityGroupB], !Ref AWS::NoValue]
+  ConditionalMemberLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups: [!If [IsProduction, !Ref ConditionalMemberSecurityGroupB, !Ref SecurityGroupA]]
+  ConditionalInterfacesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces: !If
+          - IsProduction
+          - - {DeviceIndex: 0, SubnetId: !Ref SubnetA, Groups: [!Ref ConditionalInterfaceSecurityGroupB]}
+          - - {DeviceIndex: 0, SubnetId: !Ref SubnetB, Groups: [!Ref ConditionalInterfaceSecurityGroupB]}
+  UnreachableGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups: !If [Never, [!Ref UnreachableSecurityGroupB], [!Ref SecurityGroupA]]
+  ExistingSubnetLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - {DeviceIndex: 0, SubnetId: !Ref SubnetId, Groups: [!Ref SecurityGroupB]}
+  InstanceLevelLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: [!Ref InstanceLevelSecurityGroupB]
+        NetworkInterfaces:
+          - {DeviceIndex: 0, SubnetId: !Ref SubnetA}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = launch_template_security_group_vpc_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3714"), "{diagnostics:?}");
+        assert_eq!(diagnostics.len(), 6, "each mismatch is reported once: {diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                ("SecurityGroupB", "Properties.VpcId", scenario(&[]), (24, 18)),
+                ("SecondInterfaceSecurityGroupB", "Properties.VpcId", scenario(&[]), (27, 18)),
+                ("ProductionSecurityGroupB", "Properties.VpcId", scenario(&[("IsProduction", true)]), (30, 18)),
+                ("ConditionalMemberSecurityGroupB", "Properties.VpcId", scenario(&[("IsProduction", true)]), (33, 18)),
+                (
+                    "ConditionalInterfaceSecurityGroupB",
+                    "Properties.VpcId",
+                    scenario(&[("IsProduction", true)]),
+                    (36, 18)
+                ),
+                ("InstanceLevelSecurityGroupB", "Properties.VpcId", scenario(&[]), (42, 18)),
+            ])
+        );
     }
 }

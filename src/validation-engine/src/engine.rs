@@ -1075,8 +1075,8 @@ pub(crate) fn build_context(
                 actual_value = resolve_val(property_path).map(Into::into);
             }
         }
-        "F3030" | "W3030" | "E3030" | "F3031" | "E3031" | "F3034" | "E3034" | "F3037" | "W3045" | "E1103" | "E1150"
-        | "E1151" | "E1152" | "E1153" | "E1154" | "E1155" | "E1156" | "E1165" => {
+        "F3030" | "W3030" | "F3031" | "E3031" | "F3034" | "E3034" | "F3037" | "W3045" | "E1103" | "E1150" | "E1151"
+        | "E1152" | "E1153" | "E1154" | "E1155" | "E1156" | "E1165" => {
             actual_value = resolve_val(property_path).map(Into::into);
         }
         "F3033" | "W9006" => {
@@ -2836,11 +2836,11 @@ Resources:
     }
 
     #[test]
-    fn build_context_e3030_resolves_actual_value() {
+    fn build_context_w3030_resolves_actual_value() {
         let model = minimal_model();
-        let ctx = build_context("E3030", Some("Bucket"), "Properties.BucketName", &model)
-            .expect("E3030 should return context");
-        assert!(ctx.actual_value.is_some(), "E3030 context should have actual_value");
+        let ctx = build_context("W3030", Some("Bucket"), "Properties.BucketName", &model)
+            .expect("W3030 should return context");
+        assert!(ctx.actual_value.is_some(), "W3030 context should have actual_value");
     }
 
     #[test]
