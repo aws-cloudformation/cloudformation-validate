@@ -115,6 +115,29 @@ pub fn scenario_source_path_at(
     scenario_source_path_segments(value, &segments, conditions, source_path)
 }
 
+/// Like [`scenario_source_path_at`], starting from a resource's top-level
+/// property map instead of one resolved value. Borrowing the map directly
+/// keeps the lookup O(path depth): callers never materialize the whole
+/// `Properties` object to locate a single path.
+pub(crate) fn scenario_source_path_in_properties(
+    properties: &HashMap<String, ResolvedValue>,
+    effective_path: &str,
+    conditions: &HashMap<String, bool>,
+    source_path: &str,
+) -> Option<String> {
+    let segments: Vec<&str> = effective_path.split('.').filter(|segment| !segment.is_empty()).collect();
+    let Some((property_name, remaining)) = segments.split_first() else {
+        return Some(source_path.to_string());
+    };
+    let property_value = properties.get(*property_name)?;
+    scenario_source_path_segments(
+        property_value,
+        remaining,
+        conditions,
+        &append_source_path(source_path, property_name),
+    )
+}
+
 fn scenario_source_path_segments(
     value: &ResolvedValue,
     segments: &[&str],
