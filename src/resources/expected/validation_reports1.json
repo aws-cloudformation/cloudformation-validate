@@ -3978,7 +3978,7 @@
       "resourcesScanned": 3,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 15,
         "debug": 0
@@ -3988,6 +3988,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3046",
+        "severity": "ERROR",
+        "message": "'Options' is a required property when LogDriver is 'awslogs'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "AwslogsWithoutOptions",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration",
+        "suggestedFix": "Add Options with awslogs-group and awslogs-region",
+        "category": "Resource",
+        "startLine": 30,
+        "startColumn": 11,
+        "endLine": 30,
+        "endColumn": 27,
+        "ruleDescription": "ECS container awslogs log driver requires Options with awslogs-group and awslogs-region",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -7476,7 +7496,7 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 2,
         "debug": 0
@@ -7486,6 +7506,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3615",
+        "severity": "ERROR",
+        "message": "50 is not one of [10, 20, 30, 60] or a multiple of 60",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "PeriodNotAllowed",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::Alarm"
+        },
+        "propertyPath": "Properties.Period",
+        "suggestedFix": "Set Period to 10, 20, 30, 60 or a multiple of 60 seconds",
+        "category": "Resource",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 13,
+        "ruleDescription": "CloudWatch alarm Period must be 10, 20, 30, 60, or a multiple of 60 seconds",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9040",
         "severity": "INFO",
@@ -8577,7 +8617,7 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 2,
         "debug": 0
@@ -8587,6 +8627,27 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3661",
+        "severity": "ERROR",
+        "message": "'AlarmIdentifier' is a required property when 'Type' is 'CLOUDWATCH_METRIC'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MetricCheckWithoutAlarm",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::HealthCheck"
+        },
+        "propertyPath": "Properties.HealthCheckConfig",
+        "suggestedFix": "Add 'AlarmIdentifier'",
+        "category": "Resource",
+        "startLine": 8,
+        "startColumn": 7,
+        "endLine": 8,
+        "endColumn": 24,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53.git",
+        "ruleDescription": "Route 53 CLOUDWATCH_METRIC health check requires AlarmIdentifier",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -8699,7 +8760,7 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 8,
         "debug": 0
@@ -8709,6 +8770,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3674",
+        "severity": "ERROR",
+        "message": "'Primary' cannot be true when 'PrivateIpAddress' is specified",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "PrimaryAddressConflict",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::NetworkInterface"
+        },
+        "propertyPath": "Properties.PrivateIpAddresses.0.Primary",
+        "suggestedFix": "Remove PrivateIpAddress or set Primary to false",
+        "category": "Resource",
+        "startLine": 16,
+        "startColumn": 11,
+        "endLine": 16,
+        "endColumn": 18,
+        "ruleDescription": "EC2 instance with PrivateIpAddress must not set a network interface PrivateIpAddress or a primary private IP",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -9508,7 +9589,7 @@
       "resourcesScanned": 3,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 11,
         "debug": 0
@@ -9518,6 +9599,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3681",
+        "severity": "ERROR",
+        "message": "'Port' is a required property when TargetType is 'instance'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "InstanceTargetWithoutPort",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add Port",
+        "category": "Resource",
+        "startLine": 12,
+        "startColumn": 5,
+        "endLine": 12,
+        "endColumn": 15,
+        "ruleDescription": "ELBv2 target group Port, Protocol and VpcId are required for non-lambda target types and not allowed for lambda targets",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -9765,7 +9866,7 @@
       "resourcesScanned": 3,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 10,
         "debug": 0
@@ -9775,6 +9876,25 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3683",
+        "severity": "ERROR",
+        "message": "'6082' is not one of [6081, '6081'] when 'Protocol' is specified and 'Protocol' is one of ['GENEVE']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "GeneveWrongPort",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
+        },
+        "propertyPath": "Properties.Port",
+        "category": "Resource",
+        "startLine": 13,
+        "startColumn": 7,
+        "endLine": 13,
+        "endColumn": 11,
+        "ruleDescription": "ELBv2 target group using the GENEVE protocol must use port 6081",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -10000,7 +10120,7 @@
       "resourcesScanned": 3,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 10,
         "debug": 0
@@ -10010,6 +10130,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3684",
+        "severity": "ERROR",
+        "message": "'Matcher' is not allowed when HealthCheckProtocol is 'TCP'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "TcpHealthCheckWithMatcher",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
+        },
+        "propertyPath": "Properties.Matcher",
+        "suggestedFix": "Remove Matcher or use an HTTP or HTTPS health check",
+        "category": "Resource",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 14,
+        "ruleDescription": "ELBv2 target group Matcher and ProtocolVersion require an HTTP or HTTPS health check protocol",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -10235,9 +10375,9 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
-        "informational": 11,
+        "informational": 10,
         "debug": 0
       },
       "suppressed": 0,
@@ -10245,6 +10385,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3686",
+        "severity": "ERROR",
+        "message": "'ServerlessV2ScalingConfiguration' is not allowed when EngineMode is 'serverless'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ServerlessWithV2Scaling",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.ServerlessV2ScalingConfiguration",
+        "suggestedFix": "Remove ServerlessV2ScalingConfiguration",
+        "category": "Resource",
+        "startLine": 17,
+        "startColumn": 7,
+        "endLine": 17,
+        "endColumn": 39,
+        "ruleDescription": "RDS DB cluster ScalingConfiguration and ServerlessV2ScalingConfiguration must match the EngineMode",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -10430,26 +10590,6 @@
         }
       },
       {
-        "ruleId": "I9002",
-        "severity": "INFO",
-        "message": "'ServerlessV2ScalingConfiguration' is ignored in this configuration (from extension)",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ServerlessWithV2Scaling",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.ServerlessV2ScalingConfiguration",
-        "category": "Best Practice",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 39,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Property is ignored in this configuration (from extension)",
-        "phase": "SCHEMA"
-      },
-      {
         "ruleId": "I9040",
         "severity": "INFO",
         "message": "Resource 'ServerlessWithV2Scaling' of type 'AWS::RDS::DBCluster' supports Tags but none are configured",
@@ -10509,34 +10649,24 @@
     },
     "diagnostics": [
       {
-        "ruleId": "E9002",
+        "ruleId": "E3688",
         "severity": "ERROR",
-        "message": "FromPort 22 is greater than ToPort -1",
-        "source": "ENGINE",
+        "message": "FromPort must be -1 when ToPort is -1",
+        "source": "CFN_LINT",
         "entity": {
           "logicalId": "OnePortAll",
           "entityType": "Resource",
           "resourceType": "AWS::EC2::SecurityGroup"
         },
-        "propertyPath": "Properties.SecurityGroupIngress.0",
-        "suggestedFix": "Set FromPort to a value less than or equal to ToPort",
+        "propertyPath": "Properties.SecurityGroupIngress.0.FromPort",
+        "suggestedFix": "Set FromPort to -1",
         "category": "Resource",
-        "startLine": 16,
-        "startColumn": 17,
-        "endLine": 16,
-        "endColumn": 18,
-        "ruleDescription": "SecurityGroup FromPort must be <= ToPort for the TCP and UDP protocols",
-        "phase": "LINT",
-        "context": {
-          "actualValue": [
-            {
-              "CidrIp": "10.0.0.0/24",
-              "IpProtocol": "tcp",
-              "FromPort": 22,
-              "ToPort": -1
-            }
-          ]
-        }
+        "startLine": 18,
+        "startColumn": 11,
+        "endLine": 18,
+        "endColumn": 19,
+        "ruleDescription": "EC2 security group rule FromPort and ToPort must both be -1 when either is -1",
+        "phase": "LINT"
       },
       {
         "ruleId": "I9001",
@@ -10732,7 +10862,7 @@
       {
         "ruleId": "E3691",
         "severity": "ERROR",
-        "message": "'5.5.1' is not one of ['5.5', '5.5.62', '5.6', '5.6.51', '5.7', '5.7.33', '5.7.34', '5.7.36', '5.7.37', '5.7.38', '5.7.39', '5.7.40', '5.7.41', '5.7.42', '5.7.43', '5.7.44', '5.7.44-rds.20240408', '5.7.44-rds.20240529', '5.7.44-rds.20240808', '5.7.44-rds.20250103', '5.7.44-rds.20250213', '5.7.44-rds.20250508', '5.7.44-rds.20250818', '5.7.44-rds.20251212', '5.7.44-rds.20260212', '5.7.44-rds.20260521', '5.7.44-rds.20260624', '5.7.44-rds.20260902', '8.0', '8.0.11', '8.0.13', '8.0.15', '8.0.16', '8.0.17', '8.0.19', '8.0.20', '8.0.21', '8.0.23', '8.0.25', '8.0.26', '8.0.27', '8.0.28', '8.0.29', '8.0.30', '8.0.31', '8.0.32', '8.0.33', '8.0.34', '8.0.35', '8.0.36', '8.0.37', '8.0.39', '8.0.40', '8.0.41', '8.0.42', '8.0.43', '8.0.44', '8.0.45', '8.0.46', '8.0.46-rds.20260624', '8.0.46-rds.20260908', '8.4', '8.4.10', '8.4.11', '8.4.13', '8.4.3', '8.4.4', '8.4.5', '8.4.6', '8.4.7', '8.4.8', '8.4.9', '9.7', '9.7.4']",
+        "message": "'5.5.1' is not one of ['5.5', '5.5.62', '5.6', '5.6.51', '5.7', '5.7.33', '5.7.34', '5.7.36', '5.7.37', '5.7.38', '5.7.39', '5.7.40', '5.7.41', '5.7.42', '5.7.43', '5.7.44', '5.7.44-rds.20240408', '5.7.44-rds.20240529', '5.7.44-rds.20240808', '5.7.44-rds.20250103', '5.7.44-rds.20250213', '5.7.44-rds.20250508', '5.7.44-rds.20250818', '5.7.44-rds.20251212', '5.7.44-rds.20260212', '5.7.44-rds.20260521', '5.7.44-rds.20260624', '5.7.44-rds.20260902', '8.0', '8.0.11', '8.0.13', '8.0.15', '8.0.16', '8.0.17', '8.0.19', '8.0.20', '8.0.21', '8.0.23', '8.0.25', '8.0.26', '8.0.27', '8.0.28', '8.0.29', '8.0.30', '8.0.31', '8.0.32', '8.0.33', '8.0.34', '8.0.35', '8.0.36', '8.0.37', '8.0.39', '8.0.40', '8.0.41', '8.0.42', '8.0.43', '8.0.44', '8.0.45', '8.0.46', '8.0.46-rds.20260624', '8.0.46-rds.20260908', '8.4', '8.4.10', '8.4.11', '8.4.13', '8.4.3', '8.4.4', '8.4.5', '8.4.6', '8.4.7', '8.4.8', '8.4.9', '9.7', '9.7.4'] when 'Engine' is 'mysql' and 'EngineVersion' is specified",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "UnsupportedEngineVersion",
@@ -10977,7 +11107,7 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 9,
         "debug": 0
@@ -10987,6 +11117,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3692",
+        "severity": "ERROR",
+        "message": "'AllocatedStorage' is a required property for Multi-AZ DB cluster engine 'mysql'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MultiAzWithoutStorage",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add AllocatedStorage",
+        "category": "Resource",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "RDS Multi-AZ DB cluster requires AllocatedStorage and either Iops or gp3 storage",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -11183,9 +11333,9 @@
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
-        "informational": 9,
+        "informational": 8,
         "debug": 0
       },
       "suppressed": 0,
@@ -11193,6 +11343,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3693",
+        "severity": "ERROR",
+        "message": "'AllocatedStorage' is not allowed for Aurora DB cluster engine 'aurora-mysql'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "AuroraWithAllocatedStorage",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.AllocatedStorage",
+        "suggestedFix": "Remove AllocatedStorage",
+        "category": "Resource",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 23,
+        "ruleDescription": "RDS Aurora DB cluster must not set AllocatedStorage, DBClusterInstanceClass, Iops or PubliclyAccessible",
+        "phase": "LINT"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",
@@ -11332,26 +11502,6 @@
         }
       },
       {
-        "ruleId": "I9002",
-        "severity": "INFO",
-        "message": "'AllocatedStorage' is ignored in this configuration (from extension)",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "AuroraWithAllocatedStorage",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.AllocatedStorage",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 7,
-        "endLine": 16,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Property is ignored in this configuration (from extension)",
-        "phase": "SCHEMA"
-      },
-      {
         "ruleId": "I9040",
         "severity": "INFO",
         "message": "Resource 'AuroraWithAllocatedStorage' of type 'AWS::RDS::DBCluster' supports Tags but none are configured",
@@ -11413,7 +11563,7 @@
       {
         "ruleId": "E3695",
         "severity": "ERROR",
-        "message": "'3.2.4' is not one of ['4.0.10', '5.0.6', '6.0', '6.2', '6.x', '7.0', '7.1']",
+        "message": "'3.2.4' is not one of ['4.0.10', '5.0.6', '6.0', '6.2', '6.x', '7.0', '7.1'] when 'Engine' is 'redis' and 'EngineVersion' is specified",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "UnsupportedEngineVersion",
@@ -17761,6 +17911,707 @@
       }
     ]
   },
+  "bad/E3713_fargate_capacity_provider_unsupported_log_driver.yaml": {
+    "filePath": "bad/E3713_fargate_capacity_provider_unsupported_log_driver.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 9,
+      "counts": {
+        "fatal": 0,
+        "errors": 4,
+        "warnings": 0,
+        "informational": 27,
+        "debug": 0
+      },
+      "suppressed": 1,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3713",
+        "severity": "ERROR",
+        "message": "Log driver 'json-file' is not supported for services with the FARGATE launch type",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "JsonFileTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+        "suggestedFix": "Use 'awslogs', 'splunk', or 'awsfirelens'",
+        "category": "Resource",
+        "startLine": 31,
+        "startColumn": 13,
+        "endLine": 31,
+        "endColumn": 22,
+        "ruleDescription": "ECS services using the FARGATE launch type require Fargate-supported container log drivers",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3713",
+        "severity": "ERROR",
+        "message": "Log driver 'syslog' is not supported for services with the FARGATE launch type",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SyslogTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+        "suggestedFix": "Use 'awslogs', 'splunk', or 'awsfirelens'",
+        "category": "Resource",
+        "startLine": 42,
+        "startColumn": 13,
+        "endLine": 42,
+        "endColumn": 22,
+        "conditionScenario": {
+          "IsProduction": true
+        },
+        "ruleDescription": "ECS services using the FARGATE launch type require Fargate-supported container log drivers",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3713",
+        "severity": "ERROR",
+        "message": "Log driver 'journald' is not supported for services with the FARGATE launch type",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "JournaldTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+        "suggestedFix": "Use 'awslogs', 'splunk', or 'awsfirelens'",
+        "category": "Resource",
+        "startLine": 53,
+        "startColumn": 13,
+        "endLine": 53,
+        "endColumn": 22,
+        "conditionScenario": {
+          "IsProduction": true
+        },
+        "ruleDescription": "ECS services using the FARGATE launch type require Fargate-supported container log drivers",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3713",
+        "severity": "ERROR",
+        "message": "Log driver 'fluentd' is not supported for services with the FARGATE launch type",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "FluentdTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+        "suggestedFix": "Use 'awslogs', 'splunk', or 'awsfirelens'",
+        "category": "Resource",
+        "startLine": 64,
+        "startColumn": 13,
+        "endLine": 64,
+        "endColumn": 22,
+        "conditionScenario": {
+          "UseSpot": false
+        },
+        "ruleDescription": "ECS services using the FARGATE launch type require Fargate-supported container log drivers",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'NetworkMode' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JsonFileTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.NetworkMode",
+        "category": "Best Practice",
+        "startLine": 24,
+        "startColumn": 7,
+        "endLine": 24,
+        "endColumn": 18,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Cpu' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JsonFileTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Cpu",
+        "category": "Best Practice",
+        "startLine": 25,
+        "startColumn": 7,
+        "endLine": 25,
+        "endColumn": 10,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Memory' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JsonFileTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Memory",
+        "category": "Best Practice",
+        "startLine": 26,
+        "startColumn": 7,
+        "endLine": 26,
+        "endColumn": 13,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JsonFileTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions",
+        "category": "Best Practice",
+        "startLine": 27,
+        "startColumn": 7,
+        "endLine": 27,
+        "endColumn": 27,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'NetworkMode' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SyslogTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.NetworkMode",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 18,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Cpu' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SyslogTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Cpu",
+        "category": "Best Practice",
+        "startLine": 36,
+        "startColumn": 7,
+        "endLine": 36,
+        "endColumn": 10,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Memory' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SyslogTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Memory",
+        "category": "Best Practice",
+        "startLine": 37,
+        "startColumn": 7,
+        "endLine": 37,
+        "endColumn": 13,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SyslogTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions",
+        "category": "Best Practice",
+        "startLine": 38,
+        "startColumn": 7,
+        "endLine": 38,
+        "endColumn": 27,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'NetworkMode' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JournaldTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.NetworkMode",
+        "category": "Best Practice",
+        "startLine": 46,
+        "startColumn": 7,
+        "endLine": 46,
+        "endColumn": 18,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Cpu' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JournaldTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Cpu",
+        "category": "Best Practice",
+        "startLine": 47,
+        "startColumn": 7,
+        "endLine": 47,
+        "endColumn": 10,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Memory' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JournaldTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Memory",
+        "category": "Best Practice",
+        "startLine": 48,
+        "startColumn": 7,
+        "endLine": 48,
+        "endColumn": 13,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JournaldTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions",
+        "category": "Best Practice",
+        "startLine": 49,
+        "startColumn": 7,
+        "endLine": 49,
+        "endColumn": 27,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'NetworkMode' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "FluentdTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.NetworkMode",
+        "category": "Best Practice",
+        "startLine": 57,
+        "startColumn": 7,
+        "endLine": 57,
+        "endColumn": 18,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Cpu' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "FluentdTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Cpu",
+        "category": "Best Practice",
+        "startLine": 58,
+        "startColumn": 7,
+        "endLine": 58,
+        "endColumn": 10,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Memory' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "FluentdTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Memory",
+        "category": "Best Practice",
+        "startLine": 59,
+        "startColumn": 7,
+        "endLine": 59,
+        "endColumn": 13,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "FluentdTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions",
+        "category": "Best Practice",
+        "startLine": 60,
+        "startColumn": 7,
+        "endLine": 60,
+        "endColumn": 27,
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'AutoScalingGroupProvider.AutoScalingGroupArn' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "AutoScalingGroupCapacityProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::CapacityProvider"
+        },
+        "propertyPath": "Properties.AutoScalingGroupProvider.AutoScalingGroupArn",
+        "category": "Best Practice",
+        "startLine": 69,
+        "startColumn": 9,
+        "endLine": 69,
+        "endColumn": 28,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalStrategyService",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::Service"
+        },
+        "propertyPath": "Properties.LaunchType",
+        "category": "Best Practice",
+        "startLine": 95,
+        "startColumn": 7,
+        "endLine": 95,
+        "endColumn": 17,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only",
+          "resolutionSource": "Fn::If on condition 'IsProduction'"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JsonFileTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 23,
+        "startColumn": 5,
+        "endLine": 23,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SyslogTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SyslogTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 34,
+        "startColumn": 5,
+        "endLine": 34,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'JournaldTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JournaldTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 45,
+        "startColumn": 5,
+        "endLine": 45,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'FluentdTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "FluentdTaskDefinition",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 56,
+        "startColumn": 5,
+        "endLine": 56,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'AutoScalingGroupCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "AutoScalingGroupCapacityProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::CapacityProvider"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 67,
+        "startColumn": 5,
+        "endLine": 67,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SpotStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SpotStrategyService",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::Service"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 72,
+        "startColumn": 5,
+        "endLine": 72,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalStrategyService",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::Service"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 87,
+        "startColumn": 5,
+        "endLine": 87,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalProviderService' of type 'AWS::ECS::Service' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalProviderService",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::Service"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 102,
+        "startColumn": 5,
+        "endLine": 102,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SpotOrOnDemandProviderService' of type 'AWS::ECS::Service' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SpotOrOnDemandProviderService",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::Service"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 114,
+        "startColumn": 5,
+        "endLine": 114,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E3713_fargate_service_unsupported_log_driver.yaml": {
     "filePath": "bad/E3713_fargate_service_unsupported_log_driver.yaml",
     "status": "OK",
@@ -19150,6 +20001,973 @@
         "startLine": 57,
         "startColumn": 5,
         "endLine": 57,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E3714_launch_template_interface_groups_other_vpc.yaml": {
+    "filePath": "bad/E3714_launch_template_interface_groups_other_vpc.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 20,
+      "counts": {
+        "fatal": 0,
+        "errors": 7,
+        "warnings": 0,
+        "informational": 37,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 47,
+        "startColumn": 7,
+        "endLine": 47,
+        "endColumn": 12,
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "SecondInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 52,
+        "startColumn": 7,
+        "endLine": 52,
+        "endColumn": 12,
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "GetAttSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 57,
+        "startColumn": 7,
+        "endLine": 57,
+        "endColumn": 12,
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ProductionSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 62,
+        "startColumn": 7,
+        "endLine": 62,
+        "endColumn": 12,
+        "conditionScenario": {
+          "IsProduction": true
+        },
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalMemberSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 67,
+        "startColumn": 7,
+        "endLine": 67,
+        "endColumn": 12,
+        "conditionScenario": {
+          "IsProduction": true
+        },
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ConditionalInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 72,
+        "startColumn": 7,
+        "endLine": 72,
+        "endColumn": 12,
+        "conditionScenario": {
+          "IsProduction": true
+        },
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3714",
+        "severity": "ERROR",
+        "message": "Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "InstanceLevelSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "suggestedFix": "Use security groups and subnets from the same VPC",
+        "category": "Resource",
+        "startLine": 77,
+        "startColumn": 7,
+        "endLine": 77,
+        "endColumn": 12,
+        "ruleDescription": "Launch template security groups must be in the VPC of the template's network interface subnets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "VpcA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::VPC"
+        },
+        "propertyPath": "Properties.CidrBlock",
+        "category": "Best Practice",
+        "startLine": 18,
+        "startColumn": 7,
+        "endLine": 18,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "VpcB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::VPC"
+        },
+        "propertyPath": "Properties.CidrBlock",
+        "category": "Best Practice",
+        "startLine": 22,
+        "startColumn": 7,
+        "endLine": 22,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubnetA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 26,
+        "startColumn": 7,
+        "endLine": 26,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcA'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubnetA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.CidrBlock",
+        "category": "Best Practice",
+        "startLine": 27,
+        "startColumn": 7,
+        "endLine": 27,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecondSubnetA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 31,
+        "startColumn": 7,
+        "endLine": 31,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcA'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecondSubnetA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.CidrBlock",
+        "category": "Best Practice",
+        "startLine": 32,
+        "startColumn": 7,
+        "endLine": 32,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubnetB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 36,
+        "startColumn": 7,
+        "endLine": 36,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubnetB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.CidrBlock",
+        "category": "Best Practice",
+        "startLine": 37,
+        "startColumn": 7,
+        "endLine": 37,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecurityGroupA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 41,
+        "startColumn": 7,
+        "endLine": 41,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecurityGroupA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 42,
+        "startColumn": 7,
+        "endLine": 42,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcA'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 46,
+        "startColumn": 7,
+        "endLine": 46,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 47,
+        "startColumn": 7,
+        "endLine": 47,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecondInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 51,
+        "startColumn": 7,
+        "endLine": 51,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecondInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 52,
+        "startColumn": 7,
+        "endLine": 52,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "GetAttSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 56,
+        "startColumn": 7,
+        "endLine": 56,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "GetAttSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 57,
+        "startColumn": 7,
+        "endLine": 57,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "GetAtt VpcB.VpcId"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ProductionSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 61,
+        "startColumn": 7,
+        "endLine": 61,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ProductionSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 62,
+        "startColumn": 7,
+        "endLine": 62,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMemberSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 66,
+        "startColumn": 7,
+        "endLine": 66,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMemberSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 67,
+        "startColumn": 7,
+        "endLine": 67,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 71,
+        "startColumn": 7,
+        "endLine": 71,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 72,
+        "startColumn": 7,
+        "endLine": 72,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "InstanceLevelSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 76,
+        "startColumn": 7,
+        "endLine": 76,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "InstanceLevelSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.VpcId",
+        "category": "Best Practice",
+        "startLine": 77,
+        "startColumn": 7,
+        "endLine": 77,
+        "endColumn": 12,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'VpcB'"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'VpcA' of type 'AWS::EC2::VPC' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "VpcA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::VPC"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 17,
+        "startColumn": 5,
+        "endLine": 17,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'VpcB' of type 'AWS::EC2::VPC' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "VpcB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::VPC"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 21,
+        "startColumn": 5,
+        "endLine": 21,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SubnetA' of type 'AWS::EC2::Subnet' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubnetA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 25,
+        "startColumn": 5,
+        "endLine": 25,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SecondSubnetA' of type 'AWS::EC2::Subnet' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecondSubnetA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 30,
+        "startColumn": 5,
+        "endLine": 30,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SubnetB' of type 'AWS::EC2::Subnet' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubnetB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Subnet"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 5,
+        "endLine": 35,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SecurityGroupA' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecurityGroupA",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 40,
+        "startColumn": 5,
+        "endLine": 40,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 45,
+        "startColumn": 5,
+        "endLine": 45,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SecondInterfaceSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SecondInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 50,
+        "startColumn": 5,
+        "endLine": 50,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'GetAttSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "GetAttSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 55,
+        "startColumn": 5,
+        "endLine": 55,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ProductionSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ProductionSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 60,
+        "startColumn": 5,
+        "endLine": 60,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalMemberSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalMemberSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 65,
+        "startColumn": 5,
+        "endLine": 65,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalInterfaceSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalInterfaceSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 70,
+        "startColumn": 5,
+        "endLine": 70,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'InstanceLevelSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "InstanceLevelSecurityGroupB",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 75,
+        "startColumn": 5,
+        "endLine": 75,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -20550,7 +22368,7 @@
       {
         "ruleId": "E3718",
         "severity": "ERROR",
-        "message": "4000 exceeds maximum 3600 for a TOKEN or REQUEST authorizer",
+        "message": "4000 is greater than the maximum of 3600 when 'Type' is one of ['TOKEN', 'REQUEST']",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "TokenAuthorizerTtlTooLong",
@@ -20578,14 +22396,14 @@
           "resourceType": "AWS::RDS::DBInstance"
         },
         "propertyPath": "Properties.BackupRetentionPeriod",
+        "suggestedFix": "Set BackupRetentionPeriod to at most 35 days",
         "category": "Resource",
         "startLine": 67,
         "startColumn": 7,
         "endLine": 67,
         "endColumn": 28,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days",
-        "phase": "SCHEMA"
+        "phase": "LINT"
       },
       {
         "ruleId": "E3723",
@@ -28438,208 +30256,6 @@
           "logicalId": "MyConnection",
           "entityType": "Resource",
           "resourceType": "AWS::DMS::Endpoint"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W1053_dynref_spaces.yaml": {
-    "filePath": "bad/W1053_dynref_spaces.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 1,
-        "informational": 2,
-        "debug": 0
-      },
-      "suppressed": 1,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W1053",
-        "severity": "WARN",
-        "message": "'{{ resolve:ssm:/my/param }}' has spaces and will not be resolved as a dynamic reference. Remove spaces from '{{resolve:...}}'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyBucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName",
-        "suggestedFix": "Remove spaces from the dynamic reference",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 7,
-        "endLine": 8,
-        "endColumn": 17,
-        "ruleDescription": "Dynamic references should not contain spaces",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'BucketName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "MyBucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 7,
-        "endLine": 8,
-        "endColumn": 17,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'MyBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "MyBucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W1054_raw_pseudo_param.yaml": {
-    "filePath": "bad/W1054_raw_pseudo_param.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 1,
-        "errors": 0,
-        "warnings": 2,
-        "informational": 2,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'Role' is a required property",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "MyFunction",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add the required property 'Role'",
-        "category": "Schema",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W1054",
-        "severity": "WARN",
-        "message": "Found a string 'AWS::Region' that appears to be a pseudo parameter reference; use 'Ref: AWS::Region' instead",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyFunction",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.Environment.Variables.REGION",
-        "suggestedFix": "Use Ref to reference pseudo parameters instead of embedding them as literal strings",
-        "category": "Intrinsic Function",
-        "startLine": 15,
-        "startColumn": 11,
-        "endLine": 15,
-        "endColumn": 17,
-        "ruleDescription": "String value matches a pseudo parameter; use Ref instead",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W1054",
-        "severity": "WARN",
-        "message": "Found a string 'AWS::AccountId' that appears to be a pseudo parameter reference; use 'Ref: AWS::AccountId' instead",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyFunction",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.Environment.Variables.ACCOUNT",
-        "suggestedFix": "Use Ref to reference pseudo parameters instead of embedding them as literal strings",
-        "category": "Intrinsic Function",
-        "startLine": 16,
-        "startColumn": 11,
-        "endLine": 16,
-        "endColumn": 18,
-        "ruleDescription": "String value matches a pseudo parameter; use Ref instead",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'FunctionName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "MyFunction",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.FunctionName",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 19,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'MyFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "MyFunction",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
         },
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",

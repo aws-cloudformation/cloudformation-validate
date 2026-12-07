@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Alarm periods of 10, 20, 30, 60 seconds or any multiple of 60 are accepted,
+  including a string-typed value and a period chosen per deployment.
+Parameters:
+  HighResolution:
+    Type: String
+    Default: "false"
+Conditions:
+  UsesHighResolution: !Equals [!Ref HighResolution, "true"]
+Resources:
+  TenSecondPeriod:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: 10
+      Statistic: Sum
+      Threshold: 1
+  ThirtySecondPeriodAsString:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: "30"
+      Statistic: Sum
+      Threshold: 1
+  FiveMinutePeriod:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: 300
+      Statistic: Sum
+      Threshold: 1
+  PeriodChosenPerDeployment:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: !If [UsesHighResolution, 20, 60]
+      Statistic: Sum
+      Threshold: 1
