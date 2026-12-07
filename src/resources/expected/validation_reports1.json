@@ -11628,6 +11628,604 @@
       }
     ]
   },
+  "bad/E9021_omni_dashboard_body_shape.yaml": {
+    "filePath": "bad/E9021_omni_dashboard_body_shape.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 11,
+      "counts": {
+        "fatal": 0,
+        "errors": 6,
+        "warnings": 0,
+        "informational": 22,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 21,
+        "startColumn": 7,
+        "endLine": 21,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 27,
+        "startColumn": 7,
+        "endLine": 27,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 33,
+        "startColumn": 7,
+        "endLine": 33,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 39,
+        "startColumn": 7,
+        "endLine": 39,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 45,
+        "startColumn": 7,
+        "endLine": 45,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 51,
+        "startColumn": 7,
+        "endLine": 51,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I1022",
+        "severity": "INFO",
+        "message": "Prefer using Fn::Sub over Fn::Join with an empty delimiter",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "JoinBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body.Fn::Join",
+        "category": "Intrinsic Function",
+        "startLine": 78,
+        "startColumn": 7,
+        "endLine": 78,
+        "endColumn": 15,
+        "ruleDescription": "Use Sub instead of Join",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 19,
+        "startColumn": 7,
+        "endLine": 19,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 25,
+        "startColumn": 7,
+        "endLine": 25,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 31,
+        "startColumn": 7,
+        "endLine": 31,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 37,
+        "startColumn": 7,
+        "endLine": 37,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 43,
+        "startColumn": 7,
+        "endLine": 43,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 49,
+        "startColumn": 7,
+        "endLine": 49,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ParameterBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 58,
+        "startColumn": 7,
+        "endLine": 58,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 64,
+        "startColumn": 7,
+        "endLine": 64,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 70,
+        "startColumn": 7,
+        "endLine": 70,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 76,
+        "startColumn": 7,
+        "endLine": 76,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'MalformedJsonDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 18,
+        "startColumn": 5,
+        "endLine": 18,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'WidgetsOnlyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 24,
+        "startColumn": 5,
+        "endLine": 24,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ExtraMemberDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 30,
+        "startColumn": 5,
+        "endLine": 30,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'TopLevelArrayDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 36,
+        "startColumn": 5,
+        "endLine": 36,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'PanelsObjectDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 42,
+        "startColumn": 5,
+        "endLine": 42,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'BlockScalarDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 48,
+        "startColumn": 5,
+        "endLine": 48,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ParameterBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ParameterBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 57,
+        "startColumn": 5,
+        "endLine": 57,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 63,
+        "startColumn": 5,
+        "endLine": 63,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SubBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 69,
+        "startColumn": 5,
+        "endLine": 69,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'JoinBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 75,
+        "startColumn": 5,
+        "endLine": 75,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalPropertiesDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalPropertiesDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 81,
+        "startColumn": 5,
+        "endLine": 81,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E9106_condition_cycle.yaml": {
     "filePath": "bad/E9106_condition_cycle.yaml",
     "status": "OK",
@@ -24977,38 +25575,6 @@
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
-      }
-    ]
-  },
-  "bad/core/parse_invalid_map.yaml": {
-    "filePath": "bad/core/parse_invalid_map.yaml",
-    "status": "ERROR",
-    "metadata": {
-      "resourcesScanned": 0,
-      "counts": {
-        "fatal": 1,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F1101",
-        "severity": "FATAL",
-        "message": "Complex key not supported (line 18)",
-        "source": "SCHEMA",
-        "category": "Structure",
-        "startLine": 18,
-        "startColumn": 54,
-        "endLine": 18,
-        "endColumn": 54,
-        "ruleDescription": "Invalid YAML/JSON syntax",
-        "phase": "PARSE"
       }
     ]
   }

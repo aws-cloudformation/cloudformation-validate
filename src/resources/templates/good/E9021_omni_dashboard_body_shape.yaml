@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Dashboard bodies that CloudWatch Omni accepts: an empty panels array, panels
+  with definitions, surrounding whitespace, a block scalar, and bodies built
+  with Fn::Sub and Fn::If whose every outcome is a panels document.
+Conditions:
+  IsProd: !Equals [!Ref "AWS::Region", us-east-1]
+Resources:
+  EmptyPanelsDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: empty-panels
+      Body: '{"panels": []}'
+  PanelsDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: panels
+      Description: Panel contents are not checked
+      Body: >-
+        {"panels":[{"type":"markdown","title":"Overview","layout":{"x":0,"y":0,"w":60,"h":120},
+        "config":{"content":"Service health"}}]}
+  WhitespaceDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: whitespace
+      Body: '  { "panels" : [ ] }  '
+  BlockScalarDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: block-scalar
+      Body: |
+        {
+          "panels": [
+            {"type": "markdown", "config": {"content": "Notes"}}
+          ]
+        }
+  SubDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: sub
+      Body: !Sub '{"panels": [{"type": "markdown", "config": {"content": "${AWS::Region}"}}]}'
+  ConditionalDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: conditional
+      Body: !If [IsProd, '{"panels": []}', '{"panels": [{"type": "markdown"}]}']

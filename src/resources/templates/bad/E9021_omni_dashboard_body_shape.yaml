@@ -1,0 +1,88 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  CloudWatch Omni rejects a dashboard whose Body is not a JSON object holding
+  only a top-level panels array: malformed JSON, a body without panels, a body
+  with a member beside panels, a top-level array, panels that is not an array,
+  and malformed JSON in a block scalar. Bodies that are only known at
+  deployment (a parameter, Fn::If, Fn::Sub, Fn::Join, or a conditional
+  Properties block) are not judged, even when a branch or default is bad.
+Conditions:
+  IsProd: !Equals [!Ref "AWS::Region", us-east-1]
+Parameters:
+  DashboardBody:
+    Type: String
+    Default: '{"widgets": []}'
+Resources:
+  MalformedJsonDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: malformed-json
+      Body: '{"panels": [}'
+  WidgetsOnlyDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: widgets-only
+      Body: '{"widgets": []}'
+  ExtraMemberDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: extra-member
+      Body: '{"panels": [], "widgets": []}'
+  TopLevelArrayDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: top-level-array
+      Body: '[{"panels": []}]'
+  PanelsObjectDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: panels-object
+      Body: '{"panels": {}}'
+  BlockScalarDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: block-scalar
+      Body: |
+        {
+          "panels": [],
+        }
+  ParameterBodyDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: parameter-body
+      Body: !Ref DashboardBody
+  ConditionalBodyDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: conditional-body
+      Body: !If [IsProd, '{"widgets": []}', '{"panels": []}']
+  SubBodyDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: sub-body
+      Body: !Sub '{"widgets": [], "region": "${AWS::Region}"}'
+  JoinBodyDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: join-body
+      Body: !Join ["", ['{"widgets": ', "[]}"]]
+  ConditionalPropertiesDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties: !If
+      - IsProd
+      - SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+        Name: conditional-properties
+        Body: '{"widgets": []}'
+      - SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+        Name: conditional-properties
+        Body: '{"panels": []}'

@@ -943,6 +943,37 @@ fn e2e_e9020_valid_s3_replication_destination_versioning() {
 }
 
 #[test]
+fn e2e_e9021_literal_omni_dashboard_bodies_without_panels_only() {
+    let report = validate_fixture("bad/E9021_omni_dashboard_body_shape.yaml");
+    let mut flagged: Vec<&str> = report
+        .diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.rule_id == "E9021")
+        .filter_map(|diagnostic| diagnostic.resource_logical_id())
+        .collect();
+    flagged.sort_unstable();
+    assert_eq!(
+        flagged,
+        [
+            "BlockScalarDashboard",
+            "ExtraMemberDashboard",
+            "MalformedJsonDashboard",
+            "PanelsObjectDashboard",
+            "TopLevelArrayDashboard",
+            "WidgetsOnlyDashboard",
+        ],
+        "Expected one E9021 per literal bad body and none for deploy-time bodies, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn e2e_e9021_valid_omni_dashboard_bodies() {
+    let report = validate_fixture("good/E9021_omni_dashboard_body_shape.yaml");
+    assert!(!has_rule(&report, "E9021"), "Expected no E9021, got: {:?}", report.diagnostics);
+}
+
+#[test]
 fn e2e_e9014_invalid_event_patterns() {
     let report = validate_fixture("bad/E9014_invalid_event_patterns.yaml");
     let event_pattern_findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9014").count();

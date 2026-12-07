@@ -1454,6 +1454,61 @@ fn sg_protocol_ignores_ports(protocol: Option<&serde_json::Value>) -> bool {
         .unwrap_or(false)
 }
 
+const OMNI_DASHBOARD_TYPE: &str = "AWS::CloudWatch::OmniDashboard";
+const OMNI_DASHBOARD_BODY_PATH: &str = "Properties.Body";
+const OMNI_DASHBOARD_PANELS_MEMBER: &str = "panels";
+const OMNI_DASHBOARD_BODY_INVALID_JSON_MESSAGE: &str = "Body is not valid JSON";
+const OMNI_DASHBOARD_BODY_SHAPE_MESSAGE: &str =
+    "Body must be a JSON object whose only top-level member is a 'panels' array";
+const OMNI_DASHBOARD_BODY_FIX: &str =
+    "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}";
+
+/// Why a dashboard body is rejected, or `None` when its top level is an object
+/// holding only a `panels` array. Panel definitions are left to the service,
+/// which changes them often.
+fn omni_dashboard_body_message(body: &str) -> Option<&'static str> {
+    match serde_json::from_str::<serde_json::Value>(body) {
+        Err(_) => Some(OMNI_DASHBOARD_BODY_INVALID_JSON_MESSAGE),
+        Ok(serde_json::Value::Object(members))
+            if members.len() == 1
+                && members.get(OMNI_DASHBOARD_PANELS_MEMBER).is_some_and(serde_json::Value::is_array) =>
+        {
+            None
+        }
+        Ok(_) => Some(OMNI_DASHBOARD_BODY_SHAPE_MESSAGE),
+    }
+}
+
+fn omni_dashboard_body_diagnostics(model: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for resource_id in model.resources_of_type(OMNI_DASHBOARD_TYPE) {
+        // A Body supplied by a parameter, an intrinsic or a condition is only
+        // known at deployment, so only an unconditional literal string is judged.
+        if model.is_from_parameter(resource_id, OMNI_DASHBOARD_BODY_PATH)
+            || model.is_from_intrinsic(resource_id, OMNI_DASHBOARD_BODY_PATH)
+        {
+            continue;
+        }
+        let messages: BTreeSet<&str> = model
+            .resolve_scenarios_json_shared(resource_id, OMNI_DASHBOARD_BODY_PATH)
+            .iter()
+            .filter(|(_, conditions)| conditions.is_empty())
+            .filter_map(|(body, _)| body.as_str().and_then(omni_dashboard_body_message))
+            .collect();
+        for message in messages {
+            diagnostics.push(make_resource_diagnostic(
+                "E9021",
+                message,
+                model,
+                resource_id,
+                OMNI_DASHBOARD_BODY_PATH,
+                Some(OMNI_DASHBOARD_BODY_FIX),
+            ));
+        }
+    }
+    diagnostics
+}
+
 pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let m = ctx.model;
@@ -2423,6 +2478,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     }
 
     out.extend(lambda_log_level_format_diagnostics(m));
+    out.extend(omni_dashboard_body_diagnostics(m));
 
     for name in m.resources_of_type("AWS::Lambda::Function") {
         if let Some(snap) = resolve_concrete(m, name, "Properties.SnapStart")
