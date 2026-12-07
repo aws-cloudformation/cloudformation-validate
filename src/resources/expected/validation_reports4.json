@@ -1,4 +1,95 @@
 {
+  "bad/sg_bad_port_range.yaml": {
+    "filePath": "bad/sg_bad_port_range.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 1,
+        "warnings": 0,
+        "informational": 2,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9002",
+        "severity": "ERROR",
+        "message": "FromPort 443 is greater than ToPort 80",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SG",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.SecurityGroupIngress.0",
+        "suggestedFix": "Set FromPort to a value less than or equal to ToPort",
+        "category": "Resource",
+        "startLine": 8,
+        "startColumn": 21,
+        "endLine": 8,
+        "endColumn": 22,
+        "ruleDescription": "SecurityGroup FromPort must be <= ToPort for the TCP and UDP protocols",
+        "phase": "LINT",
+        "context": {
+          "actualValue": [
+            {
+              "IpProtocol": "tcp",
+              "FromPort": 443,
+              "ToPort": 80,
+              "CidrIp": "10.0.0.0/8"
+            }
+          ]
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SG",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 6,
+        "startColumn": 7,
+        "endLine": 6,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SG' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SG",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 5,
+        "startColumn": 5,
+        "endLine": 5,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/sg_open_egress.yaml": {
     "filePath": "bad/sg_open_egress.yaml",
     "status": "OK",
@@ -59796,311 +59887,6 @@
         "startLine": 118,
         "startColumn": 7,
         "endLine": 118,
-        "endColumn": 18,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "cdk/pat-the-xray-tracer--TheXrayHttpFlow.template.json": {
-    "filePath": "cdk/pat-the-xray-tracer--TheXrayHttpFlow.template.json",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 6,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 2,
-        "informational": 10,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E2533",
-        "severity": "ERROR",
-        "message": "Runtime 'nodejs12.x' was deprecated on '2023-03-31'. Creation was disabled on '2023-03-31', and updates were disabled on '2023-04-30'. Please consider updating to 'nodejs24.x'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "httpLambdaHandler66D9C9A8",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.Runtime",
-        "category": "Deprecation",
-        "startLine": 112,
-        "startColumn": 9,
-        "endLine": 112,
-        "endColumn": 17,
-        "ruleDescription": "Check if Lambda Function Runtimes are updatable",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "nodejs12.x",
-          "lifecycle": "end-of-life"
-        }
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'AssetParameters6c980a02477a1c6c644813cd50d311a281699acee6b9b3e9ffab9dc61f4fda90ArtifactHashF2E5D903' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "AssetParameters6c980a02477a1c6c644813cd50d311a281699acee6b9b3e9ffab9dc61f4fda90ArtifactHashF2E5D903",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/AssetParameters6c980a02477a1c6c644813cd50d311a281699acee6b9b3e9ffab9dc61f4fda90ArtifactHashF2E5D903",
-        "category": "Best Practice",
-        "startLine": 197,
-        "startColumn": 5,
-        "endLine": 197,
-        "endColumn": 105,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3005",
-        "severity": "WARN",
-        "message": "'httpLambdaHandlerServiceRole01D49A7D' dependency already enforced by a 'GetAtt' at 'Properties.Role'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "httpLambdaHandler66D9C9A8",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "DependsOn",
-        "suggestedFix": "Remove the DependsOn entry",
-        "category": "Best Practice",
-        "startLine": 117,
-        "startColumn": 7,
-        "endLine": 117,
-        "endColumn": 17,
-        "ruleDescription": "Check obsolete DependsOn configuration for Resources",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Action' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerAllowInvokeTheXrayHttpFlowSNSTopic4903AFE806D4343B",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.Action",
-        "category": "Best Practice",
-        "startLine": 130,
-        "startColumn": 9,
-        "endLine": 130,
-        "endColumn": 16,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'FunctionName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerAllowInvokeTheXrayHttpFlowSNSTopic4903AFE806D4343B",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.FunctionName",
-        "category": "Best Practice",
-        "startLine": 131,
-        "startColumn": 9,
-        "endLine": 131,
-        "endColumn": 22,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "GetAtt httpLambdaHandler66D9C9A8.Arn"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Principal' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerAllowInvokeTheXrayHttpFlowSNSTopic4903AFE806D4343B",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.Principal",
-        "category": "Best Practice",
-        "startLine": 137,
-        "startColumn": 9,
-        "endLine": 137,
-        "endColumn": 19,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SourceArn' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerAllowInvokeTheXrayHttpFlowSNSTopic4903AFE806D4343B",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.SourceArn",
-        "category": "Best Practice",
-        "startLine": 138,
-        "startColumn": 9,
-        "endLine": 138,
-        "endColumn": 19,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "dynamic (cross-stack import: TheXrayTracerStack:ExportsOutputRefTheXRayTracerSnsFanOutTopicDE7E70F8D479F0D6)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Protocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerSNSTopicEE70E0D4",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.Protocol",
-        "category": "Best Practice",
-        "startLine": 149,
-        "startColumn": 9,
-        "endLine": 149,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'TopicArn' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerSNSTopicEE70E0D4",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.TopicArn",
-        "category": "Best Practice",
-        "startLine": 150,
-        "startColumn": 9,
-        "endLine": 150,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "dynamic (cross-stack import: TheXrayTracerStack:ExportsOutputRefTheXRayTracerSnsFanOutTopicDE7E70F8D479F0D6)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Endpoint' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerSNSTopicEE70E0D4",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.Endpoint",
-        "category": "Best Practice",
-        "startLine": 153,
-        "startColumn": 9,
-        "endLine": 153,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "GetAtt httpLambdaHandler66D9C9A8.Arn"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Region' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerSNSTopicEE70E0D4",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.Region",
-        "category": "Best Practice",
-        "startLine": 159,
-        "startColumn": 9,
-        "endLine": 159,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only",
-          "resolutionSource": "dynamic (Select with unresolvable arguments)"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'httpLambdaHandlerServiceRole01D49A7D' of type 'AWS::IAM::Role' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandlerServiceRole01D49A7D",
-          "entityType": "Resource",
-          "resourceType": "AWS::IAM::Role"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 7,
-        "endLine": 5,
-        "endColumn": 18,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'httpLambdaHandler66D9C9A8' of type 'AWS::Lambda::Function' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "httpLambdaHandler66D9C9A8",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 66,
-        "startColumn": 7,
-        "endLine": 66,
         "endColumn": 18,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

@@ -4896,3 +4896,123 @@ Resources:
         "capacity-provider conditions do not affect text log-format validation: {rego_findings:?}"
     );
 }
+
+#[test]
+fn literal_omni_dashboard_bodies_are_reported_identically() {
+    let template = include_str!("../../resources/templates/bad/E9021_omni_dashboard_body_shape.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9021"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9021"]);
+    assert_eq!(rego_findings, cel_findings, "E9021 diagnostics must be identical across engines");
+
+    let invalid_json = "Body is not valid JSON";
+    let shape = "Body must be a JSON object whose only top-level member is a 'panels' array";
+    let fix = "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}";
+    let expected_findings: Vec<String> = [
+        ("BlockScalarDashboard", invalid_json),
+        ("ExtraMemberDashboard", shape),
+        ("MalformedJsonDashboard", invalid_json),
+        ("PanelsObjectDashboard", shape),
+        ("TopLevelArrayDashboard", shape),
+        ("WidgetsOnlyDashboard", shape),
+    ]
+    .iter()
+    .map(|(resource, message)| format!("E9021|Error|{resource}|Properties.Body|{message}|{fix}"))
+    .collect();
+    assert_eq!(selected_findings(&rego, template, &["E9021"]), expected_findings);
+
+    let expected_anchors = [
+        "BlockScalarDashboard|Properties.Body|51:7",
+        "ExtraMemberDashboard|Properties.Body|33:7",
+        "MalformedJsonDashboard|Properties.Body|21:7",
+        "PanelsObjectDashboard|Properties.Body|45:7",
+        "TopLevelArrayDashboard|Properties.Body|39:7",
+        "WidgetsOnlyDashboard|Properties.Body|27:7",
+    ];
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9021"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9021"]), expected_anchors);
+}
+
+#[test]
+fn valid_omni_dashboard_bodies_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9021_omni_dashboard_body_shape.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9021"]);
+    let cel_findings = selected_findings(&cel, template, &["E9021"]);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "every body here is a panels document or deploy-time: {rego_findings:?}");
+}
+
+#[test]
+fn omni_dashboard_body_json_edge_cases_are_judged_identically() {
+    let template = r#"
+Resources:
+  DuplicatePanels:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: duplicate-panels
+      Body: '{"panels": [], "panels": {}}'
+  HugeNumber:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: huge-number
+      Body: '{"panels": [1e400]}'
+  HugeNumberWidgets:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: huge-number-widgets
+      Body: '{"widgets": 1e400}'
+  HugeNumberArray:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: huge-number-array
+      Body: '[1e400]'
+  TrailingText:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: trailing-text
+      Body: '{"panels": []} {}'
+  EmptyObject:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: empty-object
+      Body: '{}'
+  NullPanels:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: null-panels
+      Body: '{"panels": null}'
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9021"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9021"]);
+    assert_eq!(rego_findings, cel_findings, "E9021 diagnostics must be identical across engines");
+    let flagged: Vec<String> = selected_findings(&rego, template, &["E9021"])
+        .iter()
+        .filter_map(|finding| {
+            let mut fields = finding.split('|');
+            let resource = fields.nth(2)?;
+            let message = fields.nth(1)?;
+            Some(format!("{resource}: {message}"))
+        })
+        .collect();
+    let shape = "Body must be a JSON object whose only top-level member is a 'panels' array";
+    assert_eq!(
+        flagged,
+        [
+            format!("DuplicatePanels: {shape}"),
+            format!("EmptyObject: {shape}"),
+            format!("HugeNumberArray: {shape}"),
+            format!("HugeNumberWidgets: {shape}"),
+            format!("NullPanels: {shape}"),
+            "TrailingText: Body is not valid JSON".to_string(),
+        ]
+    );
+}
