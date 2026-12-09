@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  No lifecycle rule here transitions to the same storage class twice. The
+  same class in different rules is fine, a class sourced from a parameter
+  or a condition cannot be proven to repeat, and a singular Transition has
+  no second entry to repeat.
+Parameters:
+  ClassParam:
+    Type: String
+    Default: GLACIER
+Conditions:
+  IsProd: !Equals [!Ref AWS::StackName, prod]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: Waterfall
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 120
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 300
+          - Id: SameClassOtherRule
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionInDays: 90
+          - Id: ParameterClass
+            Status: Enabled
+            Transitions:
+              - StorageClass: !Ref ClassParam
+                TransitionInDays: 30
+              - StorageClass: !Ref ClassParam
+                TransitionInDays: 60
+          - Id: ConditionalClass
+            Status: Enabled
+            Transitions:
+              - StorageClass: !If [IsProd, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 90
+              - StorageClass: !If [IsProd, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 180
+          - Id: SingularTransition
+            Status: Enabled
+            Transition:
+              StorageClass: GLACIER
+              TransitionInDays: 90

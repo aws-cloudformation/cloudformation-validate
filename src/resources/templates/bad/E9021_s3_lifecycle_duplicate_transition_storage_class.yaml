@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  S3 rejects a lifecycle rule that transitions to the same storage class
+  more than once. Cases cover current and noncurrent transitions, the
+  documented Glacier alias, a class used three times, and a disabled rule,
+  which S3 validates as well.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: DuplicateGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionInDays: 90
+              - StorageClass: GLACIER
+                TransitionInDays: 180
+          - Id: DuplicateNoncurrent
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 30
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 120
+          - Id: GlacierAliasDuplicate
+            Status: Enabled
+            Transitions:
+              - StorageClass: Glacier
+                TransitionInDays: 100
+              - StorageClass: GLACIER
+                TransitionInDays: 200
+          - Id: TripleGlacier
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 120
+              - StorageClass: GLACIER
+                TransitionInDays: 210
+              - StorageClass: GLACIER
+                TransitionInDays: 300
+          - Id: DisabledDuplicate
+            Status: Disabled
+            Transitions:
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 400
+              - StorageClass: DEEP_ARCHIVE
+                TransitionInDays: 500

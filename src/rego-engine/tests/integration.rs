@@ -943,6 +943,45 @@ fn e2e_e9020_valid_s3_replication_destination_versioning() {
 }
 
 #[test]
+fn e2e_e9021_duplicate_s3_lifecycle_transition_storage_classes() {
+    let report = validate_fixture("bad/E9021_s3_lifecycle_duplicate_transition_storage_class.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9021").count();
+    assert_eq!(findings, 6, "Expected one E9021 per repeated storage class, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9021_distinct_s3_lifecycle_transition_storage_classes() {
+    let report = validate_fixture("good/E9021_s3_lifecycle_transition_storage_classes.yaml");
+    assert!(!has_rule(&report, "E9021"), "Expected no E9021, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9022_duplicate_s3_lifecycle_tag_filter_keys() {
+    let report = validate_fixture("bad/E9022_s3_lifecycle_duplicate_tag_filter_key.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9022").count();
+    assert_eq!(findings, 3, "Expected one E9022 per repeated tag filter key, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9022_distinct_s3_lifecycle_tag_filter_keys() {
+    let report = validate_fixture("good/E9022_s3_lifecycle_tag_filter_keys.yaml");
+    assert!(!has_rule(&report, "E9022"), "Expected no E9022, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9023_duplicate_s3_lifecycle_rule_ids() {
+    let report = validate_fixture("bad/E9023_s3_lifecycle_duplicate_rule_id.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9023").count();
+    assert_eq!(findings, 4, "Expected one E9023 per pair of rules sharing an id, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9023_unique_s3_lifecycle_rule_ids() {
+    let report = validate_fixture("good/E9023_s3_lifecycle_rule_ids.yaml");
+    assert!(!has_rule(&report, "E9023"), "Expected no E9023, got: {:?}", report.diagnostics);
+}
+
+#[test]
 fn e2e_e9014_invalid_event_patterns() {
     let report = validate_fixture("bad/E9014_invalid_event_patterns.yaml");
     let event_pattern_findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9014").count();

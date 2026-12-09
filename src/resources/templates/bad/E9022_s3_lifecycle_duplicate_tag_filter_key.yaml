@@ -1,0 +1,37 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  S3 ANDs a lifecycle rule's tag filters and rejects a repeated key. Cases
+  cover an adjacent repeat, a repeat after another key, and a disabled
+  rule, which S3 validates as well.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: AdjacentRepeat
+            Status: Enabled
+            ExpirationInDays: 30
+            TagFilters:
+              - Key: env
+                Value: dev
+              - Key: env
+                Value: prod
+          - Id: RepeatAfterAnotherKey
+            Status: Enabled
+            ExpirationInDays: 30
+            TagFilters:
+              - Key: team
+                Value: core
+              - Key: env
+                Value: dev
+              - Key: team
+                Value: platform
+          - Id: DisabledRepeat
+            Status: Disabled
+            ExpirationInDays: 30
+            TagFilters:
+              - Key: env
+                Value: dev
+              - Key: env
+                Value: prod

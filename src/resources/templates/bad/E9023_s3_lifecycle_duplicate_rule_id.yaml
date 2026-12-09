@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  S3 rejects a lifecycle configuration whose rules reuse an id. Cases
+  cover a pair of rules sharing an id and three rules sharing one id,
+  which is reported once per pair.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: same
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: same
+            Status: Enabled
+            ExpirationInDays: 60
+          - Id: trio
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: trio
+            Status: Enabled
+            ExpirationInDays: 60
+          - Id: trio
+            Status: Enabled
+            ExpirationInDays: 90

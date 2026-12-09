@@ -1,0 +1,37 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  No lifecycle rule here repeats a tag filter key. The same key in
+  different rules is fine, and a key sourced from a parameter cannot be
+  proven to repeat.
+Parameters:
+  KeyParam:
+    Type: String
+    Default: env
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: DistinctKeys
+            Status: Enabled
+            ExpirationInDays: 30
+            TagFilters:
+              - Key: env
+                Value: dev
+              - Key: team
+                Value: core
+          - Id: SameKeyOtherRule
+            Status: Enabled
+            ExpirationInDays: 30
+            TagFilters:
+              - Key: env
+                Value: prod
+          - Id: ParameterKey
+            Status: Enabled
+            ExpirationInDays: 30
+            TagFilters:
+              - Key: !Ref KeyParam
+                Value: dev
+              - Key: !Ref KeyParam
+                Value: prod
