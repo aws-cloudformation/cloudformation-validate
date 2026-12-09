@@ -543,9 +543,9 @@ pub(crate) fn segment_text(segment: &PathSegment) -> &str {
 }
 
 /// The reviewed decisions, read with the exact shape the ownership gate
-/// accepts so a misspelled key fails the build instead of silently dropping a
-/// target or an exclusion. The gate validates the values; the build reads only
-/// what the join needs.
+/// accepts so a misspelled key fails the build instead of silently passing as
+/// agreement with the plan. The gate validates the values; the build reads them
+/// only to detect an edit the sync has not certified.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReviewedDecisionsDocument {
@@ -566,11 +566,11 @@ struct ReviewedOwner {
     rule_id: String,
     disposition: Disposition,
     targets: Vec<String>,
+    #[allow(dead_code)]
     #[serde(default)]
     excluded_targets: Vec<ReviewedExclusion>,
     #[allow(dead_code)]
     binding: String,
-    #[allow(dead_code)]
     #[serde(default)]
     reason: Option<String>,
 }
@@ -578,9 +578,95 @@ struct ReviewedOwner {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ReviewedExclusion {
+    #[allow(dead_code)]
     target: String,
     #[allow(dead_code)]
     reason: String,
+}
+
+/// The plan the ownership gate certified, read with the exact shape the gate
+/// writes: fragments keyed by source, owners sorted by rule id, and only the
+/// targets each owner binds. It is the sole ownership input of the join, so an
+/// edit to the decisions ships nothing until a sync has re-certified it.
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CertifiedPlanDocument {
+    extension_ownership: BTreeMap<String, CertifiedFragment>,
+}
+
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CertifiedFragment {
+    sha256: String,
+    owners: Vec<CertifiedOwner>,
+}
+
+#[derive(Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CertifiedOwner {
+    rule_id: String,
+    disposition: Disposition,
+    #[serde(default)]
+    reason: Option<String>,
+    targets: Vec<String>,
+}
+
+impl CertifiedPlanDocument {
+    fn parse(plan: &Value) -> Result<Self, String> {
+        Self::deserialize(plan)
+            .map_err(|error| format!("the certified ownership plan does not have the expected shape: {error}"))
+    }
+
+    /// The plan the gate writes for these decisions when every gate passes:
+    /// the gate copies each decision's digest and owners, keeps only bound
+    /// targets, and sorts owners and targets.
+    fn expected_from(decisions: &Value) -> Result<Self, String> {
+        let reviewed = ReviewedDecisionsDocument::deserialize(decisions)
+            .map_err(|error| format!("the reviewed ownership decisions do not have the expected shape: {error}"))?;
+        let mut extension_ownership = BTreeMap::new();
+        for decision in reviewed.extension_ownership_decisions {
+            let mut owners: Vec<CertifiedOwner> = decision
+                .owners
+                .into_iter()
+                .map(|owner| {
+                    let targets: BTreeSet<String> = owner.targets.into_iter().collect();
+                    CertifiedOwner {
+                        rule_id: owner.rule_id,
+                        disposition: owner.disposition,
+                        reason: owner.reason,
+                        targets: targets.into_iter().collect(),
+                    }
+                })
+                .collect();
+            owners.sort_by(|left, right| left.rule_id.cmp(&right.rule_id));
+            let certified = CertifiedFragment { sha256: decision.sha256, owners };
+            if extension_ownership.insert(decision.fragment.clone(), certified).is_some() {
+                return Err(format!("{} is decided twice in the reviewed ownership decisions", decision.fragment));
+            }
+        }
+        Ok(Self { extension_ownership })
+    }
+}
+
+/// Fails when the reviewed decisions have changed since the ownership gate
+/// certified the plan: the build ships only the plan, so an edit that no sync
+/// has checked must be reported instead of silently ignored.
+pub fn verify_decisions_match_certified_plan(decisions: &Value, plan: &Value) -> Result<(), String> {
+    let expected = CertifiedPlanDocument::expected_from(decisions)?;
+    let certified = CertifiedPlanDocument::parse(plan)?;
+    let mut sources: BTreeSet<&String> = expected.extension_ownership.keys().collect();
+    sources.extend(certified.extension_ownership.keys());
+    match sources
+        .into_iter()
+        .find(|source| expected.extension_ownership.get(*source) != certified.extension_ownership.get(*source))
+    {
+        None => Ok(()),
+        Some(source) => Err(format!(
+            "the reviewed decision for {source} differs from the certified plan in \
+             generated/data/extension_ownership.json; run the maintenance sync so the ownership gate re-certifies \
+             the plan before the build ships it"
+        )),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -616,24 +702,24 @@ pub struct ExtensionApplication {
     pub schema: Value,
 }
 
-/// Joins the reviewed ownership decisions with the embedded extension fragments
-/// by canonical digest, computed with `sha256_hex` over [`canonical_json`].
-/// Every `schema_evaluated` owner must match exactly one embedded fragment that
-/// compiles under the grammar, and every bound target must parse; anything
-/// else is an error naming the fragment and owner so the decisions can be
-/// corrected.
+/// Joins the certified ownership plan with the embedded extension fragments by
+/// canonical digest, computed with `sha256_hex` over [`canonical_json`]. Every
+/// `schema_evaluated` owner must match exactly one embedded fragment that
+/// compiles under the grammar, every bound target must parse, and no target of
+/// a fragment may have two evaluating owners; anything else is an error naming
+/// the fragment and owner so the plan can be re-certified.
 pub fn derive_extension_applications(
     extensions: &Value,
-    decisions: &Value,
+    plan: &Value,
     sha256_hex: fn(&[u8]) -> String,
 ) -> Result<ExtensionApplicationsDocument, String> {
-    let reviewed = ReviewedDecisionsDocument::deserialize(decisions)
-        .map_err(|error| format!("the reviewed ownership decisions do not have the expected shape: {error}"))?;
+    let certified = CertifiedPlanDocument::parse(plan)?;
     let embedded = index_embedded_fragments(extensions, sha256_hex)?;
     let mut applications = Vec::new();
-    for decision in &reviewed.extension_ownership_decisions {
-        for owner in decision.owners.iter().filter(|owner| owner.disposition == Disposition::SchemaEvaluated) {
-            applications.extend(applications_for_owner(decision, owner, &embedded)?);
+    for (source, fragment) in &certified.extension_ownership {
+        reject_multiply_owned_targets(source, fragment)?;
+        for owner in fragment.owners.iter().filter(|owner| owner.disposition == Disposition::SchemaEvaluated) {
+            applications.extend(applications_for_owner(source, fragment, owner, &embedded)?);
         }
     }
     applications.sort_by(|left, right| {
@@ -678,18 +764,37 @@ fn index_embedded_fragments(
     Ok(embedded)
 }
 
+/// Every disposition but `not_enforced` evaluates the fragment at its targets,
+/// so two such owners at one target would report one check twice.
+fn reject_multiply_owned_targets(source: &str, fragment: &CertifiedFragment) -> Result<(), String> {
+    let mut evaluators: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for owner in fragment.owners.iter().filter(|owner| owner.disposition != Disposition::NotEnforced) {
+        for target in &owner.targets {
+            evaluators.entry(target.as_str()).or_default().insert(owner.rule_id.as_str());
+        }
+    }
+    match evaluators.iter().find(|(_, rule_ids)| rule_ids.len() > 1) {
+        None => Ok(()),
+        Some((target, rule_ids)) => Err(format!(
+            "{source} (owners {}) is evaluated at {target} by more than one owner; exactly one owner may",
+            rule_ids.iter().copied().collect::<Vec<_>>().join(", ")
+        )),
+    }
+}
+
 fn applications_for_owner(
-    decision: &ReviewedFragment,
-    owner: &ReviewedOwner,
+    source: &str,
+    fragment: &CertifiedFragment,
+    owner: &CertifiedOwner,
     embedded: &EmbeddedFragments<'_>,
 ) -> Result<Vec<ExtensionApplication>, String> {
-    let context = format!("{} (owner {})", decision.fragment, owner.rule_id);
-    let schema = match embedded.by_digest.get(&decision.sha256).map(Vec::as_slice) {
+    let context = format!("{source} (owner {})", owner.rule_id);
+    let schema = match embedded.by_digest.get(&fragment.sha256).map(Vec::as_slice) {
         Some([schema]) => *schema,
         Some(matches) => {
             return Err(format!(
-                "{context} is reviewed with sha256 {}, which matches {} embedded fragments",
-                decision.sha256,
+                "{context} is certified with sha256 {}, which matches {} embedded fragments",
+                fragment.sha256,
                 matches.len()
             ));
         }
@@ -699,9 +804,9 @@ fn applications_for_owner(
                 listed => format!(", or the fragment could not be digested: {}", listed.join("; ")),
             };
             return Err(format!(
-                "{context} is reviewed with sha256 {} but no embedded fragment has that digest; the review is stale \
+                "{context} is certified with sha256 {} but no embedded fragment has that digest; the plan is stale \
                  against generated/schema-validator/extensions.json{undigestable}",
-                decision.sha256
+                fragment.sha256
             ));
         }
     };
@@ -711,7 +816,6 @@ fn applications_for_owner(
             "{context} binds no target; a schema_evaluated owner must bind at least one target or become not_enforced"
         ));
     }
-    let excluded: BTreeSet<&str> = owner.excluded_targets.iter().map(|exclusion| exclusion.target.as_str()).collect();
     let mut bound = BTreeSet::new();
     owner
         .targets
@@ -720,15 +824,12 @@ fn applications_for_owner(
             if !bound.insert(target.as_str()) {
                 return Err(format!("{context} names the target {target} more than once"));
             }
-            if excluded.contains(target.as_str()) {
-                return Err(format!("{context} both binds and excludes the target {target}"));
-            }
             let path = ResourcePropertyPath::parse_including_properties_root(target)
                 .map_err(|error| format!("{context} names the target {target}, which does not parse: {error}"))?;
             Ok(ExtensionApplication {
                 owner: owner.rule_id.clone(),
-                fragment: decision.fragment.clone(),
-                sha256: decision.sha256.clone(),
+                fragment: source.to_string(),
+                sha256: fragment.sha256.clone(),
                 resource_type: path.resource_type,
                 target: path.segments.iter().map(|segment| segment_text(segment).to_string()).collect(),
                 schema: schema.clone(),
@@ -774,6 +875,11 @@ mod tests {
             .expect("the reviewed decisions parse")
     }
 
+    fn committed_plan() -> Value {
+        serde_json::from_str(include_str!("../generated/data/extension_ownership.json"))
+            .expect("the certified plan parses")
+    }
+
     fn digest(fragment: &Value) -> String {
         sha256_hex(&canonical_json(fragment).expect("the fragment digests"))
     }
@@ -793,8 +899,14 @@ mod tests {
         json!({ "Aws::Test::Queue": [queue_fragment()], "Aws::Test::Topic": [topic_fragment()] })
     }
 
+    /// An owner as the reviewed decisions spell it.
     fn owner(rule_id: &str, disposition: &str, targets: &[&str]) -> Value {
         json!({ "rule_id": rule_id, "binding": "every_keyword", "disposition": disposition, "targets": targets })
+    }
+
+    /// An owner as the certified plan spells it: no binding, no exclusions.
+    fn planned(rule_id: &str, disposition: &str, targets: &[&str]) -> Value {
+        json!({ "rule_id": rule_id, "disposition": disposition, "targets": targets })
     }
 
     fn decisions(queue_owners: Vec<Value>, topic_owners: Vec<Value>) -> Value {
@@ -806,8 +918,23 @@ mod tests {
         })
     }
 
-    fn derive(extensions: &Value, decisions: &Value) -> Result<ExtensionApplicationsDocument, String> {
-        derive_extension_applications(extensions, decisions, sha256_hex)
+    /// A plan over both fixture fragments; an empty owner list leaves the
+    /// fragment out, as a fragment the gate never saw would be.
+    fn plan(queue_owners: Vec<Value>, topic_owners: Vec<Value>) -> Value {
+        let mut extension_ownership = Map::new();
+        for (fragment, schema, owners) in
+            [(QUEUE_FRAGMENT, queue_fragment(), queue_owners), (TOPIC_FRAGMENT, topic_fragment(), topic_owners)]
+        {
+            if !owners.is_empty() {
+                extension_ownership
+                    .insert(fragment.to_string(), json!({ "sha256": digest(&schema), "owners": owners }));
+            }
+        }
+        json!({ "extension_ownership": extension_ownership })
+    }
+
+    fn derive(extensions: &Value, plan: &Value) -> Result<ExtensionApplicationsDocument, String> {
+        derive_extension_applications(extensions, plan, sha256_hex)
     }
 
     fn serialized(document: &ExtensionApplicationsDocument) -> Vec<u8> {
@@ -1108,16 +1235,16 @@ mod tests {
     }
 
     #[test]
-    fn join_emits_one_record_per_bound_target_and_none_for_exclusions_or_other_dispositions() {
-        let mut evaluated = owner("E3603", "schema_evaluated", &[QUEUE_REDRIVE_POLICY, QUEUE_PROPERTIES]);
-        evaluated["excluded_targets"] =
-            json!([{ "target": QUEUE_TAG_KEYS, "reason": "tag keys are checked by a dedicated rule" }]);
-        let decisions = decisions(
-            vec![evaluated, owner("W3604", "not_enforced", &[QUEUE_TAG_KEYS])],
-            vec![owner("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
+    fn join_emits_one_record_per_bound_target_and_none_for_other_dispositions() {
+        let plan = plan(
+            vec![
+                planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES, QUEUE_REDRIVE_POLICY]),
+                planned("W3604", "not_enforced", &[QUEUE_TAG_KEYS]),
+            ],
+            vec![planned("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
         );
 
-        let derived = derive(&extensions(), &decisions).expect("every owner joins");
+        let derived = derive(&extensions(), &plan).expect("every owner joins");
 
         let record = |target: &[&str]| ExtensionApplication {
             owner: "E3603".to_string(),
@@ -1135,16 +1262,16 @@ mod tests {
 
     #[test]
     fn join_rejects_a_stale_digest_naming_fragment_and_owner() {
-        let mut decisions = decisions(vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
-        decisions["extension_ownership_decisions"][0]["sha256"] = json!("0".repeat(SHA256_HEX_LENGTH));
+        let mut plan = plan(vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
+        plan["extension_ownership"][QUEUE_FRAGMENT]["sha256"] = json!("0".repeat(SHA256_HEX_LENGTH));
 
-        let error = derive(&extensions(), &decisions).expect_err("a stale review must fail");
+        let error = derive(&extensions(), &plan).expect_err("a stale plan must fail");
 
         assert_eq!(
             error,
             format!(
-                "{QUEUE_FRAGMENT} (owner E3603) is reviewed with sha256 {} but no embedded fragment has that digest; \
-                 the review is stale against generated/schema-validator/extensions.json",
+                "{QUEUE_FRAGMENT} (owner E3603) is certified with sha256 {} but no embedded fragment has that digest; \
+                 the plan is stale against generated/schema-validator/extensions.json",
                 "0".repeat(SHA256_HEX_LENGTH)
             )
         );
@@ -1153,14 +1280,14 @@ mod tests {
     #[test]
     fn join_rejects_a_digest_shared_by_several_embedded_fragments() {
         let extensions = json!({ "Aws::Test::Queue": [queue_fragment()], "Aws::Test::Topic": [queue_fragment()] });
-        let decisions = decisions(vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
+        let plan = plan(vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
 
-        let error = derive(&extensions, &decisions).expect_err("an ambiguous digest must fail");
+        let error = derive(&extensions, &plan).expect_err("an ambiguous digest must fail");
 
         assert_eq!(
             error,
             format!(
-                "{QUEUE_FRAGMENT} (owner E3603) is reviewed with sha256 {}, which matches 2 embedded fragments",
+                "{QUEUE_FRAGMENT} (owner E3603) is certified with sha256 {}, which matches 2 embedded fragments",
                 digest(&queue_fragment())
             )
         );
@@ -1168,10 +1295,9 @@ mod tests {
 
     #[test]
     fn join_rejects_an_unparseable_target_naming_fragment_owner_and_target() {
-        let decisions =
-            decisions(vec![owner("E3603", "schema_evaluated", &["Resources/AWS::Test::Queue/Metadata"])], vec![]);
+        let plan = plan(vec![planned("E3603", "schema_evaluated", &["Resources/AWS::Test::Queue/Metadata"])], vec![]);
 
-        let error = derive(&extensions(), &decisions).expect_err("an unparseable target must fail");
+        let error = derive(&extensions(), &plan).expect_err("an unparseable target must fail");
 
         assert_eq!(
             error,
@@ -1189,10 +1315,10 @@ mod tests {
             "then": { "properties": { "Tags": { "items": { "required": ["Key"] } } } }
         });
         let extensions = json!({ "Aws::Test::Queue": [itemized] });
-        let mut decisions = decisions(vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
-        decisions["extension_ownership_decisions"][0]["sha256"] = json!(digest(&itemized));
+        let mut plan = plan(vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
+        plan["extension_ownership"][QUEUE_FRAGMENT]["sha256"] = json!(digest(&itemized));
 
-        let error = derive(&extensions, &decisions).expect_err("an unsupported keyword must fail");
+        let error = derive(&extensions, &plan).expect_err("an unsupported keyword must fail");
 
         assert_eq!(
             error,
@@ -1209,12 +1335,12 @@ mod tests {
             "Aws::Test::Queue": [queue_fragment()],
             "Aws::Test::Topic": [{ "properties": { "Delay": { "maximum": 0.5 } } }]
         });
-        let decisions = decisions(
-            vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])],
-            vec![owner("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
+        let plan = plan(
+            vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])],
+            vec![planned("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
         );
 
-        let derived = derive(&extensions, &decisions).expect("an unreferenced float must not break the build");
+        let derived = derive(&extensions, &plan).expect("an unreferenced float must not break the build");
 
         assert_eq!(derived.extension_applications.len(), 1);
         assert_eq!(derived.extension_applications[0].owner, "E3603");
@@ -1224,15 +1350,15 @@ mod tests {
     fn join_rejects_a_non_integer_number_in_the_fragment_an_evaluated_owner_references() {
         let fractional = json!({ "properties": { "Delay": { "maximum": 0.5 } } });
         let extensions = json!({ "Aws::Test::Queue": [queue_fragment()], "Aws::Test::Topic": [fractional] });
-        let decisions = decisions(vec![], vec![owner("E3605", "schema_evaluated", &[TOPIC_PROPERTIES])]);
+        let plan = plan(vec![], vec![planned("E3605", "schema_evaluated", &[TOPIC_PROPERTIES])]);
 
-        let error = derive(&extensions, &decisions).expect_err("the owner's fragment has no digest to join on");
+        let error = derive(&extensions, &plan).expect_err("the owner's fragment has no digest to join on");
 
         assert_eq!(
             error,
             format!(
-                "{TOPIC_FRAGMENT} (owner E3605) is reviewed with sha256 {} but no embedded fragment has that digest; \
-                 the review is stale against generated/schema-validator/extensions.json, or the fragment could not be \
+                "{TOPIC_FRAGMENT} (owner E3605) is certified with sha256 {} but no embedded fragment has that digest; \
+                 the plan is stale against generated/schema-validator/extensions.json, or the fragment could not be \
                  digested: Aws::Test::Topic[0] has the non-integer number 0.5 at /properties/Delay/maximum; canonical \
                  digest parity with the extractor is undefined for non-integer numbers",
                 digest(&topic_fragment())
@@ -1242,9 +1368,8 @@ mod tests {
 
     #[test]
     fn join_rejects_an_owner_that_binds_no_target_or_repeats_one() {
-        let no_target = decisions(vec![owner("E3603", "schema_evaluated", &[])], vec![]);
-        let repeated =
-            decisions(vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES, QUEUE_PROPERTIES])], vec![]);
+        let no_target = plan(vec![planned("E3603", "schema_evaluated", &[])], vec![]);
+        let repeated = plan(vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES, QUEUE_PROPERTIES])], vec![]);
 
         assert_eq!(
             derive(&extensions(), &no_target).expect_err("an owner without targets emits nothing"),
@@ -1260,52 +1385,68 @@ mod tests {
     }
 
     #[test]
-    fn join_rejects_a_target_that_is_both_bound_and_excluded() {
-        let mut evaluated = owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES]);
-        evaluated["excluded_targets"] = json!([{ "target": QUEUE_PROPERTIES, "reason": "contradiction" }]);
-        let decisions = decisions(vec![evaluated], vec![]);
-
-        let error = derive(&extensions(), &decisions).expect_err("a contradictory review must fail");
+    fn join_rejects_two_owners_evaluating_one_fragment_at_one_target() {
+        let two_evaluators = plan(
+            vec![
+                planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES]),
+                planned("E3606", "dedicated_rule", &[QUEUE_PROPERTIES, QUEUE_TAG_KEYS]),
+            ],
+            vec![],
+        );
+        let one_not_enforced = plan(
+            vec![
+                planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES]),
+                planned("W3604", "not_enforced", &[QUEUE_PROPERTIES]),
+            ],
+            vec![],
+        );
 
         assert_eq!(
-            error,
-            format!("{QUEUE_FRAGMENT} (owner E3603) both binds and excludes the target {QUEUE_PROPERTIES}")
+            derive(&extensions(), &two_evaluators).expect_err("one check would be reported twice"),
+            format!(
+                "{QUEUE_FRAGMENT} (owners E3603, E3606) is evaluated at {QUEUE_PROPERTIES} by more than one owner; \
+                 exactly one owner may"
+            )
         );
+        let derived = derive(&extensions(), &one_not_enforced).expect("an unenforced owner evaluates nothing");
+        assert_eq!(derived.extension_applications.len(), 1);
     }
 
     #[test]
-    fn join_rejects_decisions_whose_shape_the_gate_would_refuse() {
-        let mut misspelled = owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES]);
-        misspelled["exclude_targets"] = json!([]);
-        let misspelled_key = decisions(vec![misspelled], vec![]);
-        let unknown_disposition = decisions(vec![owner("E3603", "evaluated", &[QUEUE_PROPERTIES])], vec![]);
+    fn join_rejects_a_plan_whose_shape_the_gate_cannot_have_written() {
+        let mut excluded = planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES]);
+        excluded["excluded_targets"] = json!([]);
+        let unknown_key = plan(vec![excluded], vec![]);
+        let unknown_disposition = plan(vec![planned("E3603", "evaluated", &[QUEUE_PROPERTIES])], vec![]);
+        let decisions_shape = decisions(vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])], vec![]);
 
-        for (decisions, expected) in
-            [(misspelled_key, "unknown field `exclude_targets`"), (unknown_disposition, "unknown variant `evaluated`")]
-        {
-            let error = derive(&extensions(), &decisions).expect_err("a misshapen review must fail");
-            assert!(error.starts_with("the reviewed ownership decisions do not have the expected shape: "), "{error}");
+        for (plan, expected) in [
+            (unknown_key, "unknown field `excluded_targets`"),
+            (unknown_disposition, "unknown variant `evaluated`"),
+            (decisions_shape, "unknown field `extension_ownership_decisions`"),
+        ] {
+            let error = derive(&extensions(), &plan).expect_err("a misshapen plan must fail");
+            assert!(error.starts_with("the certified ownership plan does not have the expected shape: "), "{error}");
             assert!(error.contains(expected), "{error}");
         }
     }
 
     #[test]
     fn join_output_is_sorted_and_byte_stable_regardless_of_input_order() {
-        let decisions = decisions(
-            vec![owner("E3603", "schema_evaluated", &[QUEUE_REDRIVE_POLICY, QUEUE_PROPERTIES])],
-            vec![owner("E3605", "schema_evaluated", &[TOPIC_PROPERTIES])],
+        let plan = plan(
+            vec![planned("E3603", "schema_evaluated", &[QUEUE_REDRIVE_POLICY, QUEUE_PROPERTIES])],
+            vec![planned("E3605", "schema_evaluated", &[TOPIC_PROPERTIES])],
         );
-        let mut reversed_decisions = decisions.clone();
-        reversed_decisions["extension_ownership_decisions"].as_array_mut().expect("decisions").reverse();
-        reversed_decisions["extension_ownership_decisions"][1]["owners"][0]["targets"] =
+        let mut reversed_plan = plan.clone();
+        reversed_plan["extension_ownership"][QUEUE_FRAGMENT]["owners"][0]["targets"] =
             json!([QUEUE_PROPERTIES, QUEUE_REDRIVE_POLICY]);
         let reversed_extensions =
             json!({ "Aws::Test::Topic": [topic_fragment()], "Aws::Test::Queue": [queue_fragment()] });
 
-        let derived = derive(&extensions(), &decisions).expect("joins");
+        let derived = derive(&extensions(), &plan).expect("joins");
         let first = serialized(&derived);
-        let second = serialized(&derive(&extensions(), &decisions).expect("joins"));
-        let reordered = serialized(&derive(&reversed_extensions, &reversed_decisions).expect("joins"));
+        let second = serialized(&derive(&extensions(), &plan).expect("joins again"));
+        let reordered = serialized(&derive(&reversed_extensions, &reversed_plan).expect("joins"));
 
         assert_eq!(first, second, "two runs over the same inputs must serialize identically");
         assert_eq!(first, reordered, "input order must not reach the output");
@@ -1331,24 +1472,100 @@ mod tests {
     }
 
     #[test]
-    fn committed_decisions_join_every_schema_evaluated_owner_at_every_bound_target() {
-        let extensions = committed_extensions();
-        let decisions = committed_decisions();
+    fn decisions_agree_with_the_plan_the_gate_writes_for_them() {
+        let mut excluded = owner("E3603", "schema_evaluated", &[QUEUE_REDRIVE_POLICY, QUEUE_PROPERTIES]);
+        excluded["excluded_targets"] = json!([{ "target": QUEUE_TAG_KEYS, "reason": "checked by a dedicated rule" }]);
+        let mut unenforced = owner("W3604", "not_enforced", &[QUEUE_TAG_KEYS]);
+        unenforced["reason"] = json!("nothing reads tag keys yet");
+        let decisions =
+            decisions(vec![unenforced, excluded], vec![owner("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])]);
+        let mut unenforced_plan = planned("W3604", "not_enforced", &[QUEUE_TAG_KEYS]);
+        unenforced_plan["reason"] = json!("nothing reads tag keys yet");
+        let plan = plan(
+            vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES, QUEUE_REDRIVE_POLICY]), unenforced_plan],
+            vec![planned("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
+        );
 
-        let derived = derive(&extensions, &decisions).expect("the committed review joins the committed fragments");
+        assert_eq!(verify_decisions_match_certified_plan(&decisions, &plan), Ok(()));
+    }
+
+    #[test]
+    fn an_edited_decision_is_reported_against_the_certified_plan() {
+        let certified = plan(
+            vec![planned("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])],
+            vec![planned("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
+        );
+        let agreeing = || {
+            decisions(
+                vec![owner("E3603", "schema_evaluated", &[QUEUE_PROPERTIES])],
+                vec![owner("E3605", "dedicated_rule", &[TOPIC_PROPERTIES])],
+            )
+        };
+        let mut new_disposition = agreeing();
+        new_disposition["extension_ownership_decisions"][1]["owners"][0]["disposition"] = json!("schema_evaluated");
+        let mut new_target = agreeing();
+        new_target["extension_ownership_decisions"][0]["owners"][0]["targets"] = json!([QUEUE_REDRIVE_POLICY]);
+        let mut new_digest = agreeing();
+        new_digest["extension_ownership_decisions"][0]["sha256"] = json!("0".repeat(SHA256_HEX_LENGTH));
+        let mut new_owner = agreeing();
+        new_owner["extension_ownership_decisions"][0]["owners"].as_array_mut().expect("owners").push(owner(
+            "E3607",
+            "not_enforced",
+            &[QUEUE_TAG_KEYS],
+        ));
+        let mut removed_fragment = agreeing();
+        removed_fragment["extension_ownership_decisions"].as_array_mut().expect("decisions").pop();
+        let mut added_fragment = agreeing();
+        added_fragment["extension_ownership_decisions"].as_array_mut().expect("decisions").push(json!({
+            "fragment": "aws_test_queue/new.json",
+            "sha256": digest(&queue_fragment()),
+            "owners": [owner("E3608", "not_enforced", &[QUEUE_PROPERTIES])]
+        }));
+
+        assert_eq!(verify_decisions_match_certified_plan(&agreeing(), &certified), Ok(()));
+        for (edited, fragment) in [
+            (new_disposition, TOPIC_FRAGMENT),
+            (new_target, QUEUE_FRAGMENT),
+            (new_digest, QUEUE_FRAGMENT),
+            (new_owner, QUEUE_FRAGMENT),
+            (removed_fragment, TOPIC_FRAGMENT),
+            (added_fragment, "aws_test_queue/new.json"),
+        ] {
+            assert_eq!(
+                verify_decisions_match_certified_plan(&edited, &certified),
+                Err(format!(
+                    "the reviewed decision for {fragment} differs from the certified plan in \
+                     generated/data/extension_ownership.json; run the maintenance sync so the ownership gate \
+                     re-certifies the plan before the build ships it"
+                ))
+            );
+        }
+    }
+
+    #[test]
+    fn committed_decisions_are_certified_by_the_committed_plan() {
+        assert_eq!(verify_decisions_match_certified_plan(&committed_decisions(), &committed_plan()), Ok(()));
+    }
+
+    #[test]
+    fn committed_plan_joins_every_schema_evaluated_owner_at_every_bound_target() {
+        let extensions = committed_extensions();
+        let plan = committed_plan();
+
+        let derived = derive(&extensions, &plan).expect("the certified plan joins the committed fragments");
 
         let mut expected: Vec<(String, String, String)> = Vec::new();
-        for decision in decisions["extension_ownership_decisions"].as_array().expect("decisions") {
-            for owner in decision["owners"].as_array().expect("owners") {
+        for (fragment, certified) in plan["extension_ownership"].as_object().expect("plan") {
+            for owner in certified["owners"].as_array().expect("owners") {
                 if owner["disposition"] != "schema_evaluated" {
                     continue;
                 }
                 let targets = owner["targets"].as_array().expect("targets");
-                assert!(!targets.is_empty(), "{} binds no target for {}", decision["fragment"], owner["rule_id"]);
+                assert!(!targets.is_empty(), "{fragment} binds no target for {}", owner["rule_id"]);
                 for target in targets {
                     expected.push((
                         owner["rule_id"].as_str().expect("rule id").to_string(),
-                        decision["fragment"].as_str().expect("fragment").to_string(),
+                        fragment.clone(),
                         target.as_str().expect("target").to_string(),
                     ));
                 }
@@ -1367,7 +1584,7 @@ mod tests {
             })
             .collect();
         actual.sort();
-        assert!(!expected.is_empty(), "the committed review decides at least one schema_evaluated owner");
+        assert!(!expected.is_empty(), "the certified plan has at least one schema_evaluated owner");
         assert_eq!(actual, expected, "one record per schema_evaluated owner and bound target");
         for application in &derived.extension_applications {
             assert_eq!(
@@ -1380,7 +1597,7 @@ mod tests {
         }
         assert_eq!(
             serialized(&derived),
-            serialized(&derive(&extensions, &decisions).expect("joins again")),
+            serialized(&derive(&extensions, &plan).expect("joins again")),
             "the committed inputs derive byte-identical artifacts"
         );
     }

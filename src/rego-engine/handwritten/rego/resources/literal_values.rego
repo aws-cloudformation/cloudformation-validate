@@ -27,10 +27,6 @@ _literal_string_scenarios(name, path) := {scenario |
     is_string(scenario.value)
 }
 
-# The condition assignment under which the resource is created, when a deployment
-# provably satisfies it.
-_resource_creation_conditions(name) := _resource_scenario_provable_conditions(name, {})
-
 # The resource of `resource_type` that the property at `path` references with a
 # `Ref` or `Fn::GetAtt` in each provably reachable deployment of the resource.
 _referenced_resource_scenarios(name, path, resource_type) := {scenario |

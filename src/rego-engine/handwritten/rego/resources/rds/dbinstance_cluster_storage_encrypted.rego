@@ -23,18 +23,16 @@ _db_cluster_own_encryption_scenarios(cluster_name) := {conditions |
 }
 
 # The StorageEncrypted value a DB cluster declares in each deployment whose
-# template settles it; an omitted StorageEncrypted declares the unencrypted default
-# in every deployment that creates the cluster.
-_db_cluster_declared_storage_encrypted_scenarios(cluster_name) := {{"value": false, "conditions": conditions}} if {
-    not has_property(cluster_name, "Properties.StorageEncrypted")
-    conditions := _resource_creation_conditions(cluster_name)
-}
-
-_db_cluster_declared_storage_encrypted_scenarios(cluster_name) := scenarios if {
-    has_property(cluster_name, "Properties.StorageEncrypted")
-    scenarios := {scenario |
+# template settles it: the literal it authors, or the unencrypted default in every
+# deployment that creates the cluster without the property, whether it is omitted
+# or an Fn::If branch removes it.
+_db_cluster_declared_storage_encrypted_scenarios(cluster_name) := authored_scenarios | default_scenarios if {
+    authored_scenarios := {scenario |
         some authored in _literal_value_scenarios(cluster_name, "Properties.StorageEncrypted")
         scenario := {"value": coerce_to_bool(authored.value), "conditions": authored.conditions}
+    }
+    default_scenarios := {{"value": false, "conditions": conditions} |
+        some conditions in property_absence_scenarios(cluster_name, "StorageEncrypted")
     }
 }
 

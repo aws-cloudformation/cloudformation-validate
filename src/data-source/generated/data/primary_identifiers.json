@@ -672,6 +672,9 @@
     "AWS::ElasticLoadBalancing::LoadBalancer": [
       "LoadBalancerName"
     ],
+    "AWS::Elasticsearch::Domain": [
+      "DomainName"
+    ],
     "AWS::EntityResolution::IdMappingWorkflow": [
       "WorkflowName"
     ],

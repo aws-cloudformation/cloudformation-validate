@@ -79,7 +79,8 @@ enum CatalogStep {
     /// Derive a fresh catalog from the botocore models bundled in this AWS CLI checkout.
     Generate(PathBuf),
     /// Carry the existing catalog and its recorded AWS CLI release into the staged tree, dropping
-    /// only the entries the freshly compiled schemas reject or define differently.
+    /// only the entries the freshly compiled schemas reject or define differently from the schemas
+    /// the catalog records, and recording the freshly compiled schemas in their place.
     Restore(PreservedAwsCliCatalog),
 }
 
@@ -370,6 +371,7 @@ Options:
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sha2::{Digest, Sha256};
     use std::cell::Cell;
     use std::collections::BTreeMap;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -382,7 +384,7 @@ mod tests {
             "service": "s3", "operation": "CreateBucket", "cfn_type": "AWS::S3::Bucket", "phase": "create",
             "mappings": [{"source": "Bucket", "target": "BucketName", "unrepresentable": {"enum": ["legacy"]}}]
         }],
-        "source": {"aws_cli_version": "2.36.43", "compiled_schemas_sha256": "old"}
+        "source": {"aws_cli_version": "2.36.43", "compiled_schemas_sha256": "0000000000000000000000000000000000000000000000000000000000000000", "compiled_type_count": 1}
     }"#;
     const EXISTING_MANIFEST: &[u8] = br#"{
   "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.54.0",
@@ -421,10 +423,23 @@ mod tests {
  ],
  "source": {
   "aws_cli_version": "2.36.43",
-  "compiled_schemas_sha256": "old"
+  "compiled_schemas_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "compiled_type_count": 1
  }
 }
 "#;
+
+    /// `catalog` recording `schemas` as the compiled schemas it was last valid against.
+    fn attesting(catalog: &[u8], schemas: &[u8]) -> Vec<u8> {
+        let digest: String = Sha256::digest(schemas).iter().map(|byte| format!("{byte:02x}")).collect();
+        String::from_utf8(catalog.to_vec())
+            .expect("fixture is UTF-8")
+            .replace(
+                r#""compiled_schemas_sha256": "0000000000000000000000000000000000000000000000000000000000000000""#,
+                &format!(r#""compiled_schemas_sha256": "{digest}""#),
+            )
+            .into_bytes()
+    }
 
     struct TestDirectory(PathBuf);
 
@@ -773,7 +788,10 @@ mod tests {
         let layout = test_layout(root.path());
         let cfn_lint_root = root.path().join("cfn-lint");
         fs::create_dir_all(&cfn_lint_root).expect("cfn-lint fixture is writable");
-        write_file(&layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE), EXISTING_CATALOG);
+        write_file(
+            &layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE),
+            &attesting(EXISTING_CATALOG, SCHEMAS_WITH_WRITABLE_BUCKET_NAME),
+        );
         write_file(&layout.generated_dir.join("data").join("source_versions.json"), EXISTING_MANIFEST);
         write_file(
             &layout.generated_dir.join("schema-validator").join("compiled_schemas.json"),
@@ -801,7 +819,7 @@ mod tests {
         assert_eq!(
             fs::read(layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE))
                 .expect("published catalog is readable"),
-            EXISTING_CATALOG
+            attesting(EXISTING_CATALOG, SCHEMAS_WITH_WRITABLE_BUCKET_NAME)
         );
         assert_eq!(
             fs::read_to_string(layout.generated_dir.join("data").join("source_versions.json"))
@@ -824,7 +842,7 @@ mod tests {
         assert_eq!(
             fs::read(layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE))
                 .expect("published catalog is readable"),
-            EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING
+            attesting(EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING, SCHEMAS_WITH_READ_ONLY_BUCKET_NAME)
         );
         assert_eq!(
             fs::read_to_string(layout.generated_dir.join("data").join("source_versions.json"))
@@ -842,7 +860,7 @@ mod tests {
         assert_eq!(
             fs::read(layout.generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE))
                 .expect("published catalog is readable"),
-            EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING
+            attesting(EXISTING_CATALOG_WITHOUT_BUCKET_NAME_MAPPING, SCHEMAS_WITH_BOUNDED_BUCKET_NAME)
         );
         assert_eq!(
             fs::read_to_string(layout.generated_dir.join("data").join("source_versions.json"))

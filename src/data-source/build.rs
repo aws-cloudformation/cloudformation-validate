@@ -18,6 +18,11 @@ use std::path::{Path, PathBuf};
 /// File name of the reviewed ownership decisions in the handwritten directory.
 const OWNERSHIP_DECISIONS_FILE: &str = "extension_ownership_decisions.json";
 
+/// File name of the ownership plan the maintenance sync certifies in the
+/// generated data directory; the only ownership input the shipped applications
+/// are derived from.
+const EXTENSION_OWNERSHIP_PLAN_FILE: &str = "extension_ownership.json";
+
 /// All data files are minified, zstd-compressed (level 9), and embedded as
 /// `pub static NAME_BYTES: LazyLock<Vec<u8>>` - decompressed lazily on first access.
 const GENERATED_JSON: &[(&str, &str)] = &[
@@ -130,13 +135,21 @@ fn main() {
 
     let decisions_path = handwritten_dir.join(OWNERSHIP_DECISIONS_FILE);
     require_file(&decisions_path, "reviewed extension ownership decisions");
-    let decisions: serde_json::Value = serde_json::from_slice(&fs::read(&decisions_path).unwrap_or_else(|error| {
-        panic!("failed to read reviewed extension ownership decisions from {}: {error}", decisions_path.display())
-    }))
-    .unwrap_or_else(|error| {
-        panic!("failed to parse reviewed extension ownership decisions from {}: {error}", decisions_path.display())
-    });
-    let extension_applications = extension_grammar::derive_extension_applications(&extensions, &decisions, sha256_hex)
+    let decisions = read_json(&decisions_path, "reviewed extension ownership decisions");
+    let plan_path = generated_data_dir.join(EXTENSION_OWNERSHIP_PLAN_FILE);
+    require_file(&plan_path, "certified extension ownership plan");
+    let plan = read_json(&plan_path, "certified extension ownership plan");
+    if let Err(error) = extension_grammar::verify_decisions_match_certified_plan(&decisions, &plan) {
+        // Only the maintenance sync can re-certify an edited decision, and it is an
+        // example of this crate, so the build it needs must get past this check;
+        // every build without the maintenance feature refuses to ship the edit.
+        if env::var_os("CARGO_FEATURE_MAINTENANCE").is_some() {
+            println!("cargo:warning=the extension ownership decisions are not certified: {error}");
+        } else {
+            panic!("the extension ownership decisions are not certified: {error}");
+        }
+    }
+    let extension_applications = extension_grammar::derive_extension_applications(&extensions, &plan, sha256_hex)
         .unwrap_or_else(|error| panic!("failed to derive extension applications: {error}"));
     let extension_applications_path = out_dir.join("extension_applications.json");
     fs::write(
@@ -231,6 +244,13 @@ fn require_file(path: &Path, label: &str) {
     if !path.is_file() {
         panic!("missing required {label}: {}", path.display());
     }
+}
+
+fn read_json(path: &Path, label: &str) -> serde_json::Value {
+    let bytes =
+        fs::read(path).unwrap_or_else(|error| panic!("failed to read {label} from {}: {error}", path.display()));
+    serde_json::from_slice(&bytes)
+        .unwrap_or_else(|error| panic!("failed to parse {label} from {}: {error}", path.display()))
 }
 
 /// Lowercase hex, the spelling the reviewed decisions record.

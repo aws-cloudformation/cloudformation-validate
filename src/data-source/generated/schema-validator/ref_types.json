@@ -605,7 +605,6 @@
     "AWS::DocDB::GlobalCluster": "string",
     "AWS::DocDBElastic::Cluster": "string",
     "AWS::DocDBElastic::ClusterSnapshot": "string",
-    "AWS::DynamoDB::Backup": "string",
     "AWS::DynamoDB::GlobalTable": "string",
     "AWS::DynamoDB::Table": "string",
     "AWS::EC2::ApplicationStatusCheck": "string",

@@ -887,8 +887,7 @@
       "owners": [
         {
           "rule_id": "W3690",
-          "disposition": "not_enforced",
-          "reason": "The fragment rejects deprecated engine versions with false then branches, which the compiled schema model cannot represent, and no hand-written rule reports W3690.",
+          "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
           ]
@@ -1038,8 +1037,7 @@
       "owners": [
         {
           "rule_id": "W3691",
-          "disposition": "not_enforced",
-          "reason": "The fragment rejects deprecated engine versions with false then branches, which the compiled schema model cannot represent, and no hand-written rule reports W3691.",
+          "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
           ]

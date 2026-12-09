@@ -33,6 +33,8 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 SRC_DIR = PROJECT_ROOT / "src"
 REPORTS_ROOT = SRC_DIR / "cfn-validate" / "reports"
+CANONICAL_TEMPLATES = SRC_DIR / "resources" / "templates"
+TEMPLATE_SUFFIXES = (".yaml", ".yml", ".json")
 ENGINE_NAME = "rego"
 ENGINE_REPORTS = SRC_DIR / "cfn-validate" / "reports" / "rego" / "json_detailed"
 CFN_LINT_ROOT = Path(os.environ["CFN_LINT_ROOT"]) if "CFN_LINT_ROOT" in os.environ else None
@@ -185,7 +187,7 @@ def run_bench():
     if SKIP_BUILD:
         _warn_if_benchmark_stale(bench_bin)
 
-    cmd = [str(bench_bin), str(SRC_DIR / "resources" / "templates"), "--engine", ENGINE_NAME, "--format", OUTPUT_FORMAT, "--iterations", str(ITERATIONS)]
+    cmd = [str(bench_bin), str(CANONICAL_TEMPLATES), "--engine", ENGINE_NAME, "--format", OUTPUT_FORMAT, "--iterations", str(ITERATIONS)]
     print(f"=== Running cfn-benchmark (engine={ENGINE_NAME}, format={OUTPUT_FORMAT}) ===")
     result = subprocess.run(cmd, cwd=str(SRC_DIR), capture_output=True, text=True)
     sys.stderr.write(result.stderr)
@@ -266,8 +268,13 @@ def normalize_cfnlint_diags(diags):
     return normalized_diagnostics
 
 
-def _load_cfnlint_result_file(f, prefix, results):
-    """Load a single cfn-lint result JSON file into results dict."""
+def _load_cfnlint_result_file(f, prefix, results, source_templates):
+    """Load a single cfn-lint result JSON file into results dict.
+
+    `source_templates` collects, per key, every template path the loaded results
+    claim to have been produced from (None when a result names no template), so
+    the pairing check can prove the compared bytes are identical.
+    """
     if f.name.startswith("__"):
         return
     try:
@@ -298,38 +305,51 @@ def _load_cfnlint_result_file(f, prefix, results):
         derived = tpl.replace("/", "_").replace(".yaml", "_yaml").replace(".yml", "_yml").replace(".json", "_json")
         if derived:
             key = derived
+        keyed_sources = [(key, CFN_LINT_TEMPLATES / tpl)]
     else:
         # An empty result list (cfn-lint found nothing) carries no `Filename`, so
         # the true template extension cannot be read from the diagnostics. Confirm
         # it instead by locating the mirror template under the templates tree; if
         # none exists the default key (from the result filename) is kept as-is.
-        derived = _derive_key_from_template_path(f)
-        if derived:
-            key = derived
-    results[key] = normalize_cfnlint_diags(data)
+        keyed_sources = _derive_key_from_template_path(f) or [(key, None)]
+    diagnostics = normalize_cfnlint_diags(data)
+    # Every diagnostic names its own template; a result whose diagnostics name
+    # another template, or none, must not pass the pairing check on the strength
+    # of the one that keyed it. Likewise a result that could belong to several
+    # templates is recorded under every candidate key with every candidate, so no
+    # candidate pair proves.
+    named_templates = {source for _, source in keyed_sources}
+    for diag in data:
+        named = diag.get("Filename")
+        named_templates.add(CFN_LINT_TEMPLATES / named.replace("test/fixtures/templates/", "") if named else None)
+    for key, _ in keyed_sources:
+        results[key] = diagnostics
+        source_templates[key].update(named_templates)
 
 
 def _derive_key_from_template_path(result_file):
     """Recover the extension-suffixed key for an empty-result file by locating the
     mirror template under CFN_LINT_TEMPLATES. The result stem now embeds the source
     extension as a suffix (e.g. "foo_yaml.json"), so split that suffix back off, find
-    the matching template, and rebuild the key from its real extension. Returns None
-    if no matching template exists (leaving the caller's default key in place)."""
+    the matching template, and rebuild the key from its real extension. Returns the
+    (key, template path) pair for every matching template, or an empty list if none
+    exists (leaving the caller's default key in place)."""
     relative = result_file.relative_to(CFN_LINT_RESULTS)
     stem = relative.stem  # drops ".json"; still carries the "_yaml"/"_yml"/"_json" suffix
+    keyed_sources = []
     for ext in ("yaml", "yml", "json"):
         base = stem[: -(len(ext) + 1)] if stem.endswith(f"_{ext}") else stem
         template = relative.with_name(f"{base}.{ext}")
         if (CFN_LINT_TEMPLATES / template).exists():
             key_path = str(template.with_suffix("")).replace(os.sep, "_")
-            return f"{key_path}_{ext}"
-    return None
+            keyed_sources.append((f"{key_path}_{ext}", CFN_LINT_TEMPLATES / template))
+    return keyed_sources
 
 
-def load_cfnlint_results_from_files():
+def load_cfnlint_results_from_files(source_templates):
     results = {}
     for f in sorted(CFN_LINT_RESULTS.glob("*.json")):
-        _load_cfnlint_result_file(f, "", results)
+        _load_cfnlint_result_file(f, "", results, source_templates)
     for subdir in ["bad", "cdk", "good", "gh-issues", "integration", "issues", "lsp", "public", "quickstart"]:
         d = CFN_LINT_RESULTS / subdir
         if not d.exists():
@@ -345,11 +365,11 @@ def load_cfnlint_results_from_files():
                 continue
             rel_parents = "_".join(f.relative_to(d).parent.parts)
             prefix = f"{subdir}_{rel_parents}" if rel_parents else subdir
-            _load_cfnlint_result_file(f, prefix, results)
+            _load_cfnlint_result_file(f, prefix, results, source_templates)
     return results
 
 
-def load_cfnlint_inline_results():
+def load_cfnlint_inline_results(source_templates):
     results = {}
     py_file = CFN_LINT_ROOT / "test" / "integration" / "test_good_templates.py"
     if not py_file.exists():
@@ -376,6 +396,7 @@ def load_cfnlint_inline_results():
             rel = filename.replace("test/fixtures/templates/", "")
             key = rel.replace("/", "_").replace(".yaml", "_yaml").replace(".yml", "_yml").replace(".json", "_json")
             results[key] = normalize_cfnlint_diags(scenario.get("results", []))
+            source_templates[key].add(CFN_LINT_TEMPLATES / rel)
     except Exception:
         pass
     return results
@@ -750,8 +771,69 @@ def compute_template_coverage(cfnlint_all, engine_all):
     return matched_keys, cfnlint_only, engine_only
 
 
+def _canonical_templates_by_key():
+    """Index every canonical template by the report key cfn-benchmark derives from
+    its relative path. The derivation is lossy (directory separators and the
+    extension both become underscores), so one key can map to several templates."""
+    by_key = defaultdict(list)
+    for template in sorted(CANONICAL_TEMPLATES.rglob("*")):
+        if not template.is_file() or template.suffix not in TEMPLATE_SUFFIXES:
+            continue
+        relative = template.relative_to(CANONICAL_TEMPLATES).as_posix()
+        key = f"{relative[: -len(template.suffix)]}_{template.suffix[1:]}".replace("/", "_")
+        by_key[key].append(template)
+    return by_key
+
+
+def verify_template_pairing(matched_keys, cfnlint_source_templates):
+    """Prove every matched key compares reports produced from identical template bytes.
+
+    A cfn-lint snapshot is comparable with the engine report of the same key only
+    when the template cfn-lint ran on is byte-for-byte the canonical template the
+    engine ran on; otherwise every FP/FN/location tally is wrong. Returns one line
+    per pair that is not, or cannot be proven, identical, naming both sides. A key
+    that several canonical templates derive fails whether or not it is matched,
+    because cfn-benchmark keeps only one report for it.
+    """
+    canonical_by_key = _canonical_templates_by_key()
+    matched = set(matched_keys)
+    failures = []
+    for key in sorted(set(canonical_by_key) | matched):
+        canonicals = canonical_by_key.get(key, [])
+        if len(canonicals) != 1:
+            named = ", ".join(str(p) for p in canonicals) or "none"
+            failures.append(f"{key}: key maps to {len(canonicals)} canonical templates: {named}")
+            continue
+        if key not in matched:
+            continue
+        canonical = canonicals[0]
+        sources = cfnlint_source_templates[key]
+        if None in sources:
+            failures.append(f"{key}: a cfn-lint result records no template file name; canonical {canonical}")
+            continue
+        if len(sources) != 1:
+            named = ", ".join(sorted(str(p) for p in sources))
+            failures.append(f"{key}: cfn-lint results name {len(sources)} different templates: {named}; canonical {canonical}")
+            continue
+        source = next(iter(sources))
+        if not source.is_file():
+            failures.append(f"{key}: cfn-lint-side template missing: {source}; canonical {canonical}")
+            continue
+        if (not source.is_relative_to(CFN_LINT_TEMPLATES)
+                or source.relative_to(CFN_LINT_TEMPLATES) != canonical.relative_to(CANONICAL_TEMPLATES)):
+            failures.append(f"{key}: cfn-lint result names {source}, which does not mirror canonical {canonical}")
+            continue
+        if source.read_bytes() != canonical.read_bytes():
+            failures.append(f"{key}: template bytes differ: {canonical} vs {source}")
+    return failures
+
+
 def run_single():
-    cfnlint_all = {**load_cfnlint_inline_results(), **load_cfnlint_results_from_files()}
+    cfnlint_source_templates = defaultdict(set)
+    cfnlint_all = {
+        **load_cfnlint_inline_results(cfnlint_source_templates),
+        **load_cfnlint_results_from_files(cfnlint_source_templates),
+    }
     engine_all = load_engine_results()
 
     # Sort diagnostics within each template for deterministic comparison/output
@@ -761,6 +843,14 @@ def run_single():
         engine_all[key] = sorted(engine_all[key], key=_diag_sort_key)
 
     matched_keys, cfnlint_only, engine_only = compute_template_coverage(cfnlint_all, engine_all)
+
+    pairing_failures = verify_template_pairing(matched_keys, cfnlint_source_templates)
+    if pairing_failures:
+        print(f"error: {len(pairing_failures)} template pairing failure(s) listed below; "
+              f"{len(matched_keys)} matched pair(s) checked; no report written", file=sys.stderr)
+        for failure in pairing_failures:
+            print(f"  {failure}", file=sys.stderr)
+        sys.exit(1)
 
     # Aggregate per-template comparison
     total_tp = total_fp = total_fn = total_ee = total_gx = 0
@@ -870,6 +960,7 @@ def run_single():
     w(f"> Detail level: **{OUTPUT_FORMAT}**")
     w("> Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback")
     w(f"> Templates compared: **{len(matched_keys)}**")
+    w(f"> Template pairs verified byte-identical (canonical vs cfn-lint-side): **{len(matched_keys)}**")
     w("")
 
     # ── Glossary ─────────────────────────────────────────────────────────
@@ -1198,6 +1289,7 @@ def run_single():
     print(f"  Precision: {precision:.2f}%  Recall: {recall:.2f}%  F1: {f1:.2f}%")
     print(f"  TP={total_tp}  FP={total_fp}  EE={total_ee}  GX={total_gx}  FN={total_fn}")
     print(f"  LocationMismatch={len(location_mismatches)}")
+    print(f"  Template pairs verified byte-identical: {len(matched_keys)}")
     print(f"  Unmatched: {len(cfnlint_only)} cfn-lint-only, {len(engine_only)} engine-only (excluded from comparison)")
 
 

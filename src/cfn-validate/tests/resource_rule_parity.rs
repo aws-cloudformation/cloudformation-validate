@@ -3,7 +3,8 @@ use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
 use rules::{FilterConfig, RuleFilterConfig};
 use schema_validator::SchemaValidator;
-use template_model::PseudoParameterOverrides;
+use std::sync::Arc;
+use template_model::{PseudoParameterOverrides, SemanticModel};
 use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
 fn selected_findings(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
@@ -5253,6 +5254,60 @@ fn rds_instances_matching_or_inheriting_cluster_encryption_are_not_reported() {
 }
 
 #[test]
+fn rds_clusters_whose_storage_encryption_a_condition_removes_are_unencrypted_in_that_deployment() {
+    let template =
+        include_str!("../../resources/templates/bad/E3709_rds_cluster_conditional_novalue_storage_encrypted.yaml");
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+
+    let fix = "Remove StorageEncrypted from the DB instance or set it to match its DB cluster";
+    let encrypted_on_unencrypted_cluster = |instance: &str, cluster: &str| {
+        format!(
+            "E3709|Error|{instance}|Properties.StorageEncrypted|StorageEncrypted true does not match DBCluster \
+             '{cluster}', which is not encrypted|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            encrypted_on_unencrypted_cluster(
+                "EncryptedInstanceOnConditionalPropertiesCluster",
+                "ConditionalPropertiesCluster"
+            ),
+            encrypted_on_unencrypted_cluster("EncryptedInstanceOnElseNoValueCluster", "ElseNoValueCluster"),
+            encrypted_on_unencrypted_cluster("EncryptedInstanceOnFalseOrNoValueCluster", "FalseOrNoValueCluster"),
+            encrypted_on_unencrypted_cluster("EncryptedInstanceOnNestedNoValueCluster", "NestedNoValueCluster"),
+            encrypted_on_unencrypted_cluster("EncryptedInstanceOnThenNoValueCluster", "ThenNoValueCluster"),
+        ],
+        "an Fn::If branch yielding AWS::NoValue on either side, nested, beside a literal false, or through a conditional \
+         Properties block leaves the cluster unencrypted in that deployment"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3709"]),
+        [
+            "EncryptedInstanceOnConditionalPropertiesCluster|Properties.StorageEncrypted|Encrypted=false",
+            "EncryptedInstanceOnElseNoValueCluster|Properties.StorageEncrypted|Encrypted=false",
+            "EncryptedInstanceOnFalseOrNoValueCluster|Properties.StorageEncrypted|Encrypted=false",
+            "EncryptedInstanceOnNestedNoValueCluster|Properties.StorageEncrypted|Encrypted=false,IsProduction=true",
+            "EncryptedInstanceOnThenNoValueCluster|Properties.StorageEncrypted|Encrypted=true",
+        ],
+        "the deployment that removes StorageEncrypted is the reported witness"
+    );
+}
+
+#[test]
+fn rds_instances_agreeing_with_a_conditionally_removed_cluster_encryption_are_not_reported() {
+    let template = include_str!(
+        "../../resources/templates/good/E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent.yaml"
+    );
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+    assert!(
+        findings.is_empty(),
+        "an omitted, following, or condition-scoped instance value, a snapshot present where the property is removed, \
+         and a parameter value are not reported: {findings:?}"
+    );
+}
+
+#[test]
 fn geneve_target_groups_behind_listener_rules_are_reported_once_per_target_group() {
     let template = include_str!("../../resources/templates/bad/E3711_listener_rule_geneve_target_group.yaml");
     let findings = findings_identical_across_engines(template, &["E3711"]);
@@ -5359,7 +5414,7 @@ fn fargate_services_report_unsupported_task_definition_log_drivers() {
     let unsupported_driver = |task_definition: &str, container_index: usize, log_driver: &str| {
         format!(
             "E3713|Error|{task_definition}|Properties.ContainerDefinitions.{container_index}.LogConfiguration.\
-             LogDriver|Log driver '{log_driver}' is not supported for services with the FARGATE launch type|{fix}"
+             LogDriver|Log driver '{log_driver}' is not supported for tasks that run on Fargate|{fix}"
         )
     };
     assert_eq!(
@@ -5401,6 +5456,234 @@ fn fargate_services_with_supported_or_unknown_log_drivers_are_not_reported() {
     assert!(
         findings.is_empty(),
         "no Fargate service provably runs an unsupported log driver in a reachable deployment: {findings:?}"
+    );
+}
+
+#[test]
+fn fargate_capacity_provider_entries_that_place_tasks_report_unsupported_log_drivers() {
+    let template = include_str!("../../resources/templates/bad/E3713_fargate_capacity_provider_placement.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+
+    let fix = "Use 'awslogs', 'splunk', or 'awsfirelens'";
+    let unsupported_driver = |task_definition: &str, log_driver: &str| {
+        format!(
+            "E3713|Error|{task_definition}|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|Log driver \
+             '{log_driver}' is not supported for tasks that run on Fargate|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unsupported_driver("BaseTaskDefinition", "json-file"),
+            unsupported_driver("BaseWithParameterWeightTaskDefinition", "json-file"),
+            unsupported_driver("ConditionalEntryTaskDefinition", "logentries"),
+            unsupported_driver("ConditionalWeightTaskDefinition", "gelf"),
+            unsupported_driver("LoneEntryTaskDefinition", "fluentd"),
+            unsupported_driver("OnePlacingEntryTaskDefinition", "syslog"),
+            unsupported_driver("RemovedSiblingTaskDefinition", "syslog"),
+            unsupported_driver("SharedTaskDefinition", "json-file"),
+            unsupported_driver("StringWeightTaskDefinition", "journald"),
+            unsupported_driver("WeightTaskDefinition", "syslog"),
+        ],
+        "a base, also beside an unknown weight, a weight, a string weight, a lone entry, an entry left alone by a \
+         removed sibling, a conditional weight or entry, and one placing entry of two each run the task on Fargate; \
+         a task shared by a launch-type and a strategy service is reported once"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "BaseTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "BaseWithParameterWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "ConditionalEntryTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "ConditionalWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "LoneEntryTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "OnePlacingEntryTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "RemovedSiblingTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=false",
+            "SharedTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "StringWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "WeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ],
+        "a condition selecting the placing entry, or removing every other entry, is reported for the deployment it \
+         selects"
+    );
+}
+
+fn suppressed_count(engine: &dyn ValidationEngine, template: &str) -> u32 {
+    let validator = SchemaValidator::default();
+    validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap().metadata.suppressed
+}
+
+#[test]
+fn fargate_services_sharing_a_task_definition_leave_the_suppressed_count_equal_across_engines() {
+    let template = include_str!("../../resources/templates/bad/E3713_fargate_capacity_provider_placement.yaml");
+    let (rego, cel) = engines();
+    assert_eq!(
+        suppressed_count(&cel, template),
+        suppressed_count(&rego, template),
+        "a finding two services lead to is handed over once, so no engine counts a dropped copy"
+    );
+}
+
+#[test]
+fn findings_placed_on_a_resource_several_others_reference_leave_the_suppressed_count_equal_across_engines() {
+    let template = r#"
+Resources:
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: awslogs}}
+  ServiceOne:
+    Type: AWS::ECS::Service
+    Properties: {TaskDefinition: !Ref TaskDefinition, LaunchType: FARGATE}
+  ServiceTwo:
+    Type: AWS::ECS::Service
+    Properties: {TaskDefinition: !Ref TaskDefinition, LaunchType: FARGATE}
+  FixedGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties: {MinSize: "2", MaxSize: "2", AvailabilityZones: [us-east-1a], LaunchConfigurationName: hosts}
+  PolicyOne:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties: {AutoScalingGroupName: !Ref FixedGroup, PolicyType: TargetTrackingScaling}
+  PolicyTwo:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties: {AutoScalingGroupName: !Ref FixedGroup, PolicyType: TargetTrackingScaling}
+  ApiOne: {Type: AWS::ApiGateway::RestApi, Properties: {Name: one}}
+  ApiTwo: {Type: AWS::ApiGateway::RestApi, Properties: {Name: two}}
+  Authorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties: {Name: cognito, RestApiId: !Ref ApiTwo, Type: COGNITO_USER_POOLS}
+  MethodOne:
+    Type: AWS::ApiGateway::Method
+    Properties: {RestApiId: !Ref ApiOne, HttpMethod: GET, AuthorizationType: CUSTOM, AuthorizerId: !Ref Authorizer}
+  MethodTwo:
+    Type: AWS::ApiGateway::Method
+    Properties: {RestApiId: !Ref ApiOne, HttpMethod: POST, AuthorizationType: CUSTOM, AuthorizerId: !Ref Authorizer}
+  Deployment: {Type: AWS::ApiGateway::Deployment, Properties: {RestApiId: !Ref ApiTwo}}
+  StageOne:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref ApiOne, DeploymentId: !Ref Deployment, StageName: one}
+  StageTwo:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref ApiOne, DeploymentId: !Ref Deployment, StageName: two}
+"#;
+    let shared_target_rules = ["E3054", "E3698", "E3699", "E3708", "E3712"];
+    let findings = findings_identical_across_engines(template, &shared_target_rules);
+    assert_eq!(
+        findings.len(),
+        shared_target_rules.len(),
+        "each rule reports its shared target once however many resources reference it: {findings:?}"
+    );
+    let (rego, cel) = engines();
+    assert_eq!(
+        suppressed_count(&cel, template),
+        suppressed_count(&rego, template),
+        "no engine hands over a second copy of a finding for the next resource that references the target"
+    );
+    let model = Arc::new(SemanticModel::from_bytes(template.as_bytes()).unwrap());
+    let handed_over = |engine: &dyn ValidationEngine| {
+        let diagnostics = engine.evaluate_rules(&model, &ValidateConfig::default()).unwrap();
+        diagnostics.iter().filter(|diagnostic| shared_target_rules.contains(&diagnostic.rule_id.as_str())).count()
+    };
+    assert_eq!(
+        (handed_over(&rego), handed_over(&cel)),
+        (shared_target_rules.len(), shared_target_rules.len()),
+        "each engine hands over one finding per rule before any repeat is dropped"
+    );
+}
+
+#[test]
+fn a_resource_named_as_deployment_and_as_authorizer_keeps_the_finding_of_each_rule() {
+    let template = r#"
+Resources:
+  AuthorizerApi: {Type: AWS::ApiGateway::RestApi, Properties: {Name: authorizer}}
+  ConsumerApi: {Type: AWS::ApiGateway::RestApi, Properties: {Name: consumer}}
+  Shared:
+    Type: AWS::ApiGateway::Authorizer
+    Properties: {Name: shared, RestApiId: !Ref AuthorizerApi, Type: TOKEN}
+  Stage:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref ConsumerApi, DeploymentId: !Ref Shared, StageName: live}
+  Method:
+    Type: AWS::ApiGateway::Method
+    Properties: {RestApiId: !Ref ConsumerApi, HttpMethod: GET, AuthorizationType: CUSTOM, AuthorizerId: !Ref Shared}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3698", "E3699"]);
+    assert_eq!(
+        findings,
+        [
+            "E3698|Error|Shared|Properties.RestApiId|{'Ref': 'ConsumerApi'} was expected|",
+            "E3699|Error|Shared|Properties.RestApiId|{'Ref': 'ConsumerApi'} was expected|",
+        ],
+        "the stage rule and the method rule each report the resource both of them reach"
+    );
+}
+
+#[test]
+fn fargate_entries_left_alone_by_any_number_of_removed_siblings_are_reported_for_that_deployment() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  Tier: {Type: String, AllowedValues: [gold, silver]}
+  Colour: {Type: String, AllowedValues: [blue, green]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  IsGold: !Equals [!Ref Tier, gold]
+  IsBlue: !Equals [!Ref Colour, blue]
+Resources:
+  AsgProvider: {Type: AWS::ECS::CapacityProvider}
+  TwoSiblingsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}
+  ThreeSiblingsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}
+  TwoSiblingsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TwoSiblingsTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+        - !If [IsGold, {CapacityProvider: !Ref AsgProvider, Weight: 2}, !Ref AWS::NoValue]
+  ThreeSiblingsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ThreeSiblingsTaskDefinition
+      CapacityProviderStrategy:
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+        - !If [IsGold, {CapacityProvider: !Ref AsgProvider, Weight: 2}, !Ref AWS::NoValue]
+        - {CapacityProvider: FARGATE_SPOT, Weight: 0, Base: 0}
+        - !If [IsBlue, {CapacityProvider: !Ref AsgProvider, Weight: 3}, !Ref AWS::NoValue]
+"#;
+    findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ThreeSiblingsTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsBlue=false,IsGold=false,IsProduction=false",
+            "TwoSiblingsTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsGold=false,IsProduction=false",
+        ],
+        "the entry is alone only where every conditional sibling is removed"
+    );
+}
+
+#[test]
+fn fargate_capacity_provider_entries_that_place_no_task_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3713_capacity_provider_zero_weight_entries.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "a Fargate entry beside another provider with zero, omitted, removed, or unknown weight and base places no \
+         task: {findings:?}"
     );
 }
 

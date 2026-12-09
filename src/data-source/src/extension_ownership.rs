@@ -822,7 +822,9 @@ pub fn sync_extension_ownership(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::extension_grammar::{canonical_json, derive_extension_applications, sha256_hex};
+    use crate::extension_grammar::{
+        canonical_json, derive_extension_applications, sha256_hex, verify_decisions_match_certified_plan,
+    };
     use crate::extensions::is_data_document;
     use serde_json::{Value, json};
 
@@ -1041,6 +1043,11 @@ mod tests {
             plan,
             "the written plan must read back unchanged"
         );
+        assert_eq!(
+            verify_decisions_match_certified_plan(&decisions_document(), &written),
+            Ok(()),
+            "the build must accept the gate's plan as certifying the decisions it was resolved from"
+        );
     }
 
     #[test]
@@ -1233,18 +1240,18 @@ mod tests {
         ];
         let mut decisions_document = decisions_document();
         decision_owner(&mut decisions_document, QUEUE_DLQ, "E3602")["disposition"] = json!("schema_evaluated");
-        let build_decisions = |content: &Value| {
+        let certified_plan = |content: &Value| {
             json!({
-                "extension_ownership_decisions": [{
-                    "fragment": QUEUE_DLQ,
-                    "sha256": sha256_hex(&canonical_json(content).expect("the literal digests")),
-                    "owners": [{
-                        "rule_id": "E3602",
-                        "binding": "every_keyword",
-                        "disposition": "schema_evaluated",
-                        "targets": [QUEUE_PROPERTIES]
-                    }]
-                }]
+                "extension_ownership": {
+                    QUEUE_DLQ: {
+                        "sha256": sha256_hex(&canonical_json(content).expect("the literal digests")),
+                        "owners": [{
+                            "rule_id": "E3602",
+                            "disposition": "schema_evaluated",
+                            "targets": [QUEUE_PROPERTIES]
+                        }]
+                    }
+                }
             })
         };
 
@@ -1254,7 +1261,7 @@ mod tests {
             let gate_rejection = resolve(&inventory_document(), &decisions_document, &synced).err();
             let build_rejection = derive_extension_applications(
                 &json!({ QUEUE_TYPE: [content.clone()] }),
-                &build_decisions(&content),
+                &certified_plan(&content),
                 sha256_hex,
             )
             .err();

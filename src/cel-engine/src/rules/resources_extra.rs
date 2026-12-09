@@ -1493,6 +1493,7 @@ const TRANSIT_ENCRYPTION_ENABLED_PROPERTY: &str = "TransitEncryptionEnabled";
 const TRANSIT_ENCRYPTION_ENABLED_PATH: &str = "Properties.TransitEncryptionEnabled";
 const RDS_DB_INSTANCE_TYPE: &str = "AWS::RDS::DBInstance";
 const RDS_DB_CLUSTER_TYPE: &str = "AWS::RDS::DBCluster";
+const STORAGE_ENCRYPTED_PROPERTY: &str = "StorageEncrypted";
 const STORAGE_ENCRYPTED_PATH: &str = "Properties.StorageEncrypted";
 const DB_INSTANCE_ENGINE_PATH: &str = "Properties.Engine";
 const DB_INSTANCE_BACKUP_RETENTION_PERIOD_PATH: &str = "Properties.BackupRetentionPeriod";
@@ -1664,12 +1665,6 @@ fn literal_scenarios_with<T>(
 
 fn literal_string_scenarios(m: &SemanticModel, resource_id: &str, path: &str) -> Vec<LiteralScenario<String>> {
     literal_scenarios_with(m, resource_id, path, |value| value.as_str().map(String::from))
-}
-
-/// The condition assignment under which the resource is created, when a
-/// deployment provably satisfies it.
-fn resource_creation_conditions(m: &SemanticModel, resource_id: &str) -> Option<HashMap<String, bool>> {
-    m.merge_provably_reachable_conditions(resource_id, &HashMap::new(), &HashMap::new())
 }
 
 /// A finding on the deployment identified by `conditions`, anchored at the
@@ -2292,16 +2287,18 @@ fn db_cluster_own_encryption_scenarios(m: &SemanticModel, cluster_id: &str) -> V
 }
 
 /// The `StorageEncrypted` value a DB cluster declares in each deployment whose
-/// template settles it; an omitted `StorageEncrypted` declares the unencrypted
-/// default in every deployment that creates the cluster.
+/// template settles it: the literal it authors, or the unencrypted default in
+/// every deployment that creates the cluster without the property, whether it is
+/// omitted or an `Fn::If` branch removes it.
 fn db_cluster_declared_storage_encrypted_scenarios(m: &SemanticModel, cluster_id: &str) -> Vec<LiteralScenario<bool>> {
-    if !m.has_property(cluster_id, STORAGE_ENCRYPTED_PATH) {
-        return resource_creation_conditions(m, cluster_id)
-            .map(|conditions| LiteralScenario { value: false, conditions })
-            .into_iter()
-            .collect();
-    }
+    let default_scenarios = m
+        .property_absence_scenarios(cluster_id, STORAGE_ENCRYPTED_PROPERTY)
+        .into_iter()
+        .map(|conditions| LiteralScenario { value: false, conditions });
     literal_scenarios_with(m, cluster_id, STORAGE_ENCRYPTED_PATH, coerce_to_bool)
+        .into_iter()
+        .chain(default_scenarios)
+        .collect()
 }
 
 /// Whether a DB cluster's storage is encrypted in each deployment whose template
@@ -3325,9 +3322,11 @@ fn target_tracking_policy_scenarios(m: &SemanticModel, policy_id: &str) -> Vec<H
 
 /// A target tracking policy can only scale a group whose maximum size is greater
 /// than its minimum size, so every reachable deployment that pairs such a policy
-/// with a group that cannot grow is reported.
+/// with a group that cannot grow is reported once, however many policies track
+/// the group there.
 fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
+    let mut reported_findings = BTreeSet::new();
     for policy_id in m.resources_of_type(SCALING_POLICY_TYPE) {
         let policy_scenarios = target_tracking_policy_scenarios(m, policy_id);
         if policy_scenarios.is_empty() {
@@ -3361,6 +3360,14 @@ fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diag
                         ) else {
                             continue;
                         };
+                        if !reported_findings.insert((
+                            group_id,
+                            max_size.value,
+                            min_size.value,
+                            sorted_scenario_conditions(&conditions),
+                        )) {
+                            continue;
+                        }
                         diagnostics.push(make_scenario_diagnostic(
                             "E3712",
                             &format!(
@@ -3383,27 +3390,30 @@ fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diag
 }
 
 /// The deployments in which a service launches on Fargate: those that select the
-/// FARGATE launch type and those whose capacity provider strategy names the
-/// FARGATE or FARGATE_SPOT capacity provider. A strategy that names both Fargate
-/// providers runs on Fargate once, so each deployment appears once. The cluster's
-/// default capacity provider strategy, which applies when the service sets
-/// neither, is not consulted.
+/// FARGATE launch type and those whose capacity provider strategy places tasks on
+/// the FARGATE or FARGATE_SPOT capacity provider. A strategy that places tasks on
+/// both Fargate providers runs on Fargate once, so each deployment appears once.
+/// The cluster's default capacity provider strategy, which applies when the
+/// service sets neither, is not consulted.
 fn fargate_service_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
     let launch_type_scenarios = literal_string_scenarios(m, service_id, ECS_SERVICE_LAUNCH_TYPE_PATH)
         .into_iter()
         .filter(|launch_type| launch_type.value == FARGATE_LAUNCH_TYPE)
         .map(|launch_type| launch_type.conditions);
-    let capacity_provider_scenarios = list_item_scenarios(m, service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH)
-        .into_iter()
-        .flat_map(|strategy| {
-            let capacity_provider_path = format!("{}.CapacityProvider", strategy.item_path);
-            literal_string_scenarios(m, service_id, &capacity_provider_path)
-                .into_iter()
-                .filter(|provider| FARGATE_CAPACITY_PROVIDERS.contains(&provider.value.as_str()))
-                .filter_map(move |provider| {
-                    m.merge_provably_reachable_conditions(service_id, &strategy.conditions, &provider.conditions)
-                })
-        });
+    let strategy_entries = list_item_scenarios(m, service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH);
+    let capacity_provider_scenarios = strategy_entries.iter().flat_map(|entry| {
+        let capacity_provider_path = format!("{}.CapacityProvider", entry.item_path);
+        literal_string_scenarios(m, service_id, &capacity_provider_path)
+            .into_iter()
+            .filter(|provider| FARGATE_CAPACITY_PROVIDERS.contains(&provider.value.as_str()))
+            .filter_map(|provider| {
+                m.merge_provably_reachable_conditions(service_id, &entry.conditions, &provider.conditions)
+            })
+            .flat_map(|conditions| {
+                strategy_entry_placement_scenarios(m, service_id, &strategy_entries, entry, conditions)
+            })
+            .collect::<Vec<_>>()
+    });
     let mut distinct_scenarios = BTreeSet::new();
     launch_type_scenarios
         .chain(capacity_provider_scenarios)
@@ -3411,15 +3421,60 @@ fn fargate_service_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap
         .collect()
 }
 
+/// The deployments among `conditions` in which ECS places tasks on the capacity
+/// provider strategy `entry`: those where a literal base above zero is satisfied
+/// first, those where a literal weight above zero receives the remaining tasks,
+/// and those where every other entry of the same authored list is removed with
+/// `AWS::NoValue`, since ECS does not document how a strategy whose only provider
+/// has weight and base zero behaves and the lone entry then carries every task the
+/// service runs. A count omitted defaults to zero, and a count unknown before
+/// deployment proves nothing, so neither places tasks on its own.
+fn strategy_entry_placement_scenarios(
+    m: &SemanticModel,
+    service_id: &str,
+    strategy_entries: &[ListItemScenario],
+    entry: &ListItemScenario,
+    conditions: HashMap<String, bool>,
+) -> Vec<HashMap<String, bool>> {
+    let sibling_paths: Vec<&str> = strategy_entries
+        .iter()
+        .filter(|other| other.item_path != entry.item_path && other.conditions == entry.conditions)
+        .map(|other| other.item_path.as_str())
+        .collect();
+    let lone_scenarios = m.joint_absence_scenarios(service_id, &sibling_paths, &conditions);
+    let base_scenarios =
+        strategy_entry_positive_count_scenarios(m, service_id, &format!("{}.Base", entry.item_path), &conditions);
+    let weight_scenarios =
+        strategy_entry_positive_count_scenarios(m, service_id, &format!("{}.Weight", entry.item_path), &conditions);
+    lone_scenarios.into_iter().chain(base_scenarios).chain(weight_scenarios).collect()
+}
+
+/// The deployments among `conditions` in which the capacity provider strategy
+/// entry authors a literal task count (`Weight` or `Base`) above zero at `path`.
+fn strategy_entry_positive_count_scenarios(
+    m: &SemanticModel,
+    service_id: &str,
+    path: &str,
+    conditions: &HashMap<String, bool>,
+) -> Vec<HashMap<String, bool>> {
+    literal_scenarios_with(m, service_id, path, coerce_to_integer)
+        .into_iter()
+        .filter(|count| count.value > 0)
+        .filter_map(|count| m.merge_provably_reachable_conditions(service_id, conditions, &count.conditions))
+        .collect()
+}
+
 /// A service launched on Fargate runs its task definition's containers on
 /// Fargate, which supports only some log drivers. Every reachable deployment
-/// that runs an unsupported log driver on Fargate is reported.
+/// that runs an unsupported log driver on Fargate is reported once, however many
+/// services launch the task definition there.
 fn fargate_service_log_driver_diagnostics(
     m: &SemanticModel,
     supported_log_drivers: &[String],
     supported_log_driver_fix: &str,
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
+    let mut reported_findings = BTreeSet::new();
     for service_id in m.resources_of_type(ECS_SERVICE_TYPE) {
         let service_scenarios = fargate_service_scenarios(m, service_id);
         if service_scenarios.is_empty() {
@@ -3457,10 +3512,18 @@ fn fargate_service_log_driver_diagnostics(
                         ) else {
                             continue;
                         };
+                        if !reported_findings.insert((
+                            task_definition_id,
+                            log_driver_path.clone(),
+                            log_driver.value.clone(),
+                            sorted_scenario_conditions(&conditions),
+                        )) {
+                            continue;
+                        }
                         diagnostics.push(make_scenario_diagnostic(
                             "E3713",
                             &format!(
-                                "Log driver '{}' is not supported for services with the FARGATE launch type",
+                                "Log driver '{}' is not supported for tasks that run on Fargate",
                                 log_driver.value
                             ),
                             m,
@@ -4862,6 +4925,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
 
     // Fires both when the TaskDefinition omits RequiresCompatibilities entirely and
     // when it's present but missing the FARGATE value.
+    let mut reported_task_definitions = HashSet::new();
     for name in m.resources_of_type("AWS::ECS::Service") {
         if resolve_concrete(m, name, "Properties.LaunchType").as_ref().and_then(|v| v.as_str()) != Some("FARGATE") {
             continue;
@@ -4891,7 +4955,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 .collect(),
             _ => Vec::new(),
         };
-        if compat_strings.contains(&"FARGATE") {
+        if compat_strings.contains(&"FARGATE") || !reported_task_definitions.insert(target) {
             continue;
         }
         let rendered = if compat_strings.is_empty() { render_str_list([""]) } else { render_str_list(&compat_strings) };
@@ -5847,6 +5911,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
+    let mut reported_authorizer_types = HashSet::new();
     for name in m.resources_of_type("AWS::ApiGateway::Method") {
         if let Some(auth_id) = m.follow_ref(name, "Properties.AuthorizerId")
             && let (Some(serde_json::Value::String(auth_type)), Some(serde_json::Value::String(authorizer_type))) = (
@@ -5860,18 +5925,15 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 _ => vec![],
             };
             if !expected.is_empty() && !expected.contains(&authorizer_type.as_str()) {
-                out.push(make_resource_diagnostic(
-                    "E3708",
-                    &format!("'{}' is not one of {}", authorizer_type, render_str_list(&expected)),
-                    m,
-                    auth_id,
-                    "Properties.Type",
-                    None,
-                ));
+                let message = format!("'{}' is not one of {}", authorizer_type, render_str_list(&expected));
+                if reported_authorizer_types.insert((auth_id, message.clone())) {
+                    out.push(make_resource_diagnostic("E3708", &message, m, auth_id, "Properties.Type", None));
+                }
             }
         }
     }
 
+    let mut reported_deployment_rest_apis = HashSet::new();
     for name in m.resources_of_type("AWS::ApiGateway::Stage") {
         // The check applies only when the Stage references a Deployment that
         // resolves to a resource.
@@ -5887,6 +5949,9 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
             let expected = authored_form(m, name, "Properties.RestApiId")
                 .map(|v| render_value(&v))
                 .unwrap_or_else(|| "null".to_string());
+            if !reported_deployment_rest_apis.insert((deployment_name, expected.clone())) {
+                continue;
+            }
             out.push(make_resource_diagnostic(
                 "E3698",
                 &format!("{} was expected", expected),
@@ -5898,6 +5963,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
+    let mut reported_authorizer_rest_apis = HashSet::new();
     for name in m.resources_of_type("AWS::ApiGateway::Method") {
         // The check applies only when the Method references an Authorizer that
         // resolves to a resource (a Ref/GetAtt to an Authorizer) - a Method whose
@@ -5917,6 +5983,9 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
             let expected = authored_form(m, name, "Properties.RestApiId")
                 .map(|v| render_value(&v))
                 .unwrap_or_else(|| "null".to_string());
+            if !reported_authorizer_rest_apis.insert((authorizer_name, expected.clone())) {
+                continue;
+            }
             out.push(make_resource_diagnostic(
                 "E3699",
                 &format!("{} was expected", expected),
@@ -8492,6 +8561,112 @@ Resources:
     }
 
     #[test]
+    fn task_definitions_shared_by_several_fargate_services_report_each_finding_once() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  Environment: {Type: String}
+Resources:
+  SharedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, LogConfiguration: {LogDriver: json-file}}
+        - {Name: sidecar, LogConfiguration: {LogDriver: syslog}}
+  OppositeConditionsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, LogConfiguration: {LogDriver: json-file}}
+  PartlyConditionalTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, LogConfiguration: {LogDriver: json-file}}
+  ConditionalDriverTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, LogConfiguration: {LogDriver: !If [IsProduction, syslog, journald]}}
+  LaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: FARGATE, TaskDefinition: !Ref SharedTaskDefinition}
+  SecondLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: FARGATE, TaskDefinition: !Ref SharedTaskDefinition}
+  StrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SharedTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 1}
+        - {CapacityProvider: FARGATE_SPOT, Weight: 1}
+  ProductionService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, FARGATE, EC2]
+      TaskDefinition: !Ref OppositeConditionsTaskDefinition
+  SecondProductionService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, FARGATE, EC2]
+      TaskDefinition: !Ref OppositeConditionsTaskDefinition
+  DevelopmentService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, EC2, FARGATE]
+      TaskDefinition: !Ref OppositeConditionsTaskDefinition
+  AlwaysService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: FARGATE, TaskDefinition: !Ref PartlyConditionalTaskDefinition}
+  SometimesService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, FARGATE, EC2]
+      TaskDefinition: !Ref PartlyConditionalTaskDefinition
+  ConditionalDriverService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: FARGATE, TaskDefinition: !Ref ConditionalDriverTaskDefinition}
+  SecondConditionalDriverService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: FARGATE, TaskDefinition: !Ref ConditionalDriverTaskDefinition}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = fargate_service_log_driver_diagnostics(
+            &model,
+            &["awslogs".to_string(), "splunk".to_string(), "awsfirelens".to_string()],
+            "Use a supported log driver",
+        );
+
+        let mut findings: Vec<(&str, &str, Vec<(String, bool)>)> = scenario_finding_keys(&diagnostics)
+            .into_iter()
+            .map(|(task_definition, path, conditions, _)| (task_definition, path, conditions))
+            .collect();
+        findings.sort();
+        let first_container = "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver";
+        let second_container = "Properties.ContainerDefinitions.1.LogConfiguration.LogDriver";
+        assert_eq!(
+            findings,
+            [
+                ("ConditionalDriverTaskDefinition", first_container, scenario(&[("IsProduction", false)])),
+                ("ConditionalDriverTaskDefinition", first_container, scenario(&[("IsProduction", true)])),
+                ("OppositeConditionsTaskDefinition", first_container, scenario(&[("IsProduction", false)])),
+                ("OppositeConditionsTaskDefinition", first_container, scenario(&[("IsProduction", true)])),
+                ("PartlyConditionalTaskDefinition", first_container, scenario(&[])),
+                ("PartlyConditionalTaskDefinition", first_container, scenario(&[("IsProduction", true)])),
+                ("SharedTaskDefinition", first_container, scenario(&[])),
+                ("SharedTaskDefinition", second_container, scenario(&[])),
+            ]
+        );
+        assert_eq!(
+            diagnostics.len(),
+            findings.len(),
+            "a finding several services lead to is handed over once: {diagnostics:?}"
+        );
+    }
+
+    #[test]
     fn conditional_security_group_and_interface_lists_report_each_reachable_branch_member() {
         let template = "Conditions:
   IsProduction: !Equals [!Ref Environment, production]
@@ -8662,6 +8837,94 @@ Resources:
     }
 
     #[test]
+    fn cluster_storage_encryption_removed_by_a_condition_is_the_unencrypted_default_in_that_deployment() {
+        let template = "Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+  IsProduction: !Equals [!Ref Environment, production]
+Parameters:
+  Encryption: {Type: String}
+  Environment: {Type: String}
+  ClusterEncrypted: {Type: String}
+Resources:
+  ElseNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]}
+  ThenNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {StorageEncrypted: !If [Encrypted, !Ref AWS::NoValue, true]}
+  NestedNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {StorageEncrypted: !If [IsProduction, !If [Encrypted, true, !Ref AWS::NoValue], true]}
+  FalseOrNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {StorageEncrypted: !If [Encrypted, false, !Ref AWS::NoValue]}
+  ConditionalPropertiesCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: !If [Encrypted, {StorageEncrypted: true}, {Engine: aurora-mysql}]
+  SnapshotOrNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      SnapshotIdentifier: !If [Encrypted, !Ref AWS::NoValue, nightly]
+      StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]
+  ParameterOrNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {StorageEncrypted: !If [Encrypted, !Ref ClusterEncrypted, !Ref AWS::NoValue]}
+  OnElseNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref ElseNoValueCluster, StorageEncrypted: true}
+  OnThenNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref ThenNoValueCluster, StorageEncrypted: true}
+  OnNestedNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref NestedNoValueCluster, StorageEncrypted: true}
+  OnFalseOrNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref FalseOrNoValueCluster, StorageEncrypted: true}
+  OnConditionalProperties:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref ConditionalPropertiesCluster, StorageEncrypted: true}
+  OmittedOnElseNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref ElseNoValueCluster}
+  FollowingOnElseNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref ElseNoValueCluster, StorageEncrypted: !If [Encrypted, true, false]}
+  OnSnapshotOrNoValue:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref SnapshotOrNoValueCluster, StorageEncrypted: true}
+  OnParameterOrNoValue:
+    Type: AWS::RDS::DBInstance
+    Condition: Encrypted
+    Properties: {DBClusterIdentifier: !Ref ParameterOrNoValueCluster, StorageEncrypted: false}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let diagnostics = db_instance_cluster_storage_encrypted_diagnostics(&model);
+
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3709"), "{diagnostics:?}");
+        assert_eq!(diagnostics.len(), 6, "{diagnostics:?}");
+        assert_eq!(
+            scenario_finding_keys(&diagnostics),
+            BTreeSet::from([
+                ("OnElseNoValue", "Properties.StorageEncrypted", scenario(&[("Encrypted", false)]), (34, 64)),
+                ("OnThenNoValue", "Properties.StorageEncrypted", scenario(&[("Encrypted", true)]), (37, 64)),
+                (
+                    "OnNestedNoValue",
+                    "Properties.StorageEncrypted",
+                    scenario(&[("Encrypted", false), ("IsProduction", true)]),
+                    (40, 66)
+                ),
+                ("OnFalseOrNoValue", "Properties.StorageEncrypted", scenario(&[("Encrypted", false)]), (43, 67)),
+                ("OnFalseOrNoValue", "Properties.StorageEncrypted", scenario(&[("Encrypted", true)]), (43, 67)),
+                ("OnConditionalProperties", "Properties.StorageEncrypted", scenario(&[("Encrypted", false)]), (46, 74)),
+            ]),
+            "a removed StorageEncrypted is the unencrypted default, a snapshot present there settles it instead, and a \
+             parameter stays unknown"
+        );
+    }
+
+    #[test]
     fn conditional_detector_configurations_report_each_conflicting_deployment_with_its_conditions() {
         let template = "Conditions:
   UseFeatures: !Equals [!Ref FeatureRollout, features]
@@ -8818,6 +9081,291 @@ Resources:
                 ("ParameterProviderService", BTreeSet::new()),
                 ("UnreachableFargateService", BTreeSet::new()),
             ])
+        );
+    }
+
+    #[test]
+    fn fargate_capacity_provider_entries_place_tasks_only_through_a_positive_weight_or_base() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  IsGold: !Equals [!Ref Tier, gold]
+  Never: !Equals [always, never]
+Parameters:
+  Environment: {Type: String}
+  Tier: {Type: String}
+  FargateWeight: {Type: Number}
+  FargateBase: {Type: Number}
+  CapacityProviderName: {Type: String}
+Resources:
+  AsgProvider: {Type: AWS::ECS::CapacityProvider}
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}
+  ZeroWeightZeroBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 0}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  SpotZeroWeightZeroBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Weight: 0, Base: 0}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  StringZeroWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: '0', Base: '0'}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  OmittedWeightAndBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  ParameterWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !Ref FargateWeight}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  RemovedWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !If [IsProduction, 0, !Ref AWS::NoValue]}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  BaseOnlyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 2}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  WeightOneService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 1}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  StringWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Weight: '1'}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  LoneEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+  LoneZeroWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 0}
+  ConditionalWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !If [IsProduction, 1, 0]}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  ConditionalEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - !If [IsProduction, {CapacityProvider: FARGATE_SPOT, Weight: 1}, !Ref AWS::NoValue]
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  RemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+  OnePlacingEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 0}
+        - {CapacityProvider: FARGATE_SPOT, Weight: 1}
+  BaseWithParameterWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !Ref FargateWeight, Base: 2}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  BaseWithRemovedWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !If [IsProduction, !Ref AWS::NoValue, !Ref AWS::NoValue], Base: 2}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  StringBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: '2'}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  WeightWithParameterBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 1, Base: !Ref FargateBase}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  TwoRemovedSiblingsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+        - !If [IsGold, {CapacityProvider: FARGATE_SPOT, Weight: 1}, !Ref AWS::NoValue]
+  ThreeRemovedSiblingsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+        - !If [IsGold, {CapacityProvider: FARGATE_SPOT, Weight: 1}, !Ref AWS::NoValue]
+        - !If [Never, {CapacityProvider: !Ref AsgProvider, Weight: 2}, !Ref AWS::NoValue]
+  AlwaysRemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [Never, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+  UnevenBranchesService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy: !If
+        - IsProduction
+        - [{CapacityProvider: FARGATE}, {CapacityProvider: !Ref AsgProvider, Weight: 1}]
+        - [{CapacityProvider: FARGATE}]
+  ParameterSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - {CapacityProvider: !Ref CapacityProviderName, Weight: 1}
+  ConditionalServiceWithRemovedSibling:
+    Type: AWS::ECS::Service
+    Condition: IsProduction
+    Properties:
+      TaskDefinition: !Ref TaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsGold, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
+            "ZeroWeightZeroBaseService",
+            "SpotZeroWeightZeroBaseService",
+            "StringZeroWeightService",
+            "OmittedWeightAndBaseService",
+            "ParameterWeightService",
+            "RemovedWeightService",
+            "BaseOnlyService",
+            "WeightOneService",
+            "StringWeightService",
+            "LoneEntryService",
+            "LoneZeroWeightService",
+            "ConditionalWeightService",
+            "ConditionalEntryService",
+            "RemovedSiblingService",
+            "OnePlacingEntryService",
+            "BaseWithParameterWeightService",
+            "BaseWithRemovedWeightService",
+            "StringBaseService",
+            "WeightWithParameterBaseService",
+            "TwoRemovedSiblingsService",
+            "ThreeRemovedSiblingsService",
+            "AlwaysRemovedSiblingService",
+            "UnevenBranchesService",
+            "ParameterSiblingService",
+            "ConditionalServiceWithRemovedSibling",
+        ]
+        .into_iter()
+        .map(|service_id| {
+            let scenarios = fargate_service_scenarios(&model, service_id);
+            let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
+                scenarios.iter().map(sorted_scenario_conditions).collect();
+            assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
+            (service_id, distinct_scenarios)
+        })
+        .collect();
+
+        assert_eq!(
+            fargate_scenarios,
+            BTreeMap::from([
+                ("ZeroWeightZeroBaseService", BTreeSet::new()),
+                ("SpotZeroWeightZeroBaseService", BTreeSet::new()),
+                ("StringZeroWeightService", BTreeSet::new()),
+                ("OmittedWeightAndBaseService", BTreeSet::new()),
+                ("ParameterWeightService", BTreeSet::new()),
+                ("RemovedWeightService", BTreeSet::new()),
+                ("BaseOnlyService", BTreeSet::from([scenario(&[])])),
+                ("WeightOneService", BTreeSet::from([scenario(&[])])),
+                ("StringWeightService", BTreeSet::from([scenario(&[])])),
+                ("LoneEntryService", BTreeSet::from([scenario(&[])])),
+                ("LoneZeroWeightService", BTreeSet::from([scenario(&[])])),
+                ("ConditionalWeightService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("ConditionalEntryService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("RemovedSiblingService", BTreeSet::from([scenario(&[("IsProduction", false)])])),
+                ("OnePlacingEntryService", BTreeSet::from([scenario(&[])])),
+                ("BaseWithParameterWeightService", BTreeSet::from([scenario(&[])])),
+                ("BaseWithRemovedWeightService", BTreeSet::from([scenario(&[])])),
+                ("StringBaseService", BTreeSet::from([scenario(&[])])),
+                ("WeightWithParameterBaseService", BTreeSet::from([scenario(&[])])),
+                (
+                    "TwoRemovedSiblingsService",
+                    BTreeSet::from([
+                        scenario(&[("IsGold", false), ("IsProduction", false)]),
+                        scenario(&[("IsGold", true)]),
+                    ])
+                ),
+                (
+                    "ThreeRemovedSiblingsService",
+                    BTreeSet::from([
+                        scenario(&[("IsGold", false), ("IsProduction", false), ("Never", false)]),
+                        scenario(&[("IsGold", true)]),
+                    ])
+                ),
+                ("AlwaysRemovedSiblingService", BTreeSet::from([scenario(&[("Never", false)])])),
+                ("UnevenBranchesService", BTreeSet::from([scenario(&[("IsProduction", false)])])),
+                ("ParameterSiblingService", BTreeSet::new()),
+                (
+                    "ConditionalServiceWithRemovedSibling",
+                    BTreeSet::from([scenario(&[("IsGold", false), ("IsProduction", true)])])
+                ),
+            ]),
+            "a positive base places tasks whatever the weight, and an entry alone in a deployment places tasks there"
         );
     }
 

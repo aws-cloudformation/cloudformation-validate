@@ -7,20 +7,48 @@ import rego.v1
 _fargate_capacity_providers := {"FARGATE", "FARGATE_SPOT"}
 
 # The deployments in which a service launches on Fargate: those that select the
-# FARGATE launch type and those whose capacity provider strategy names the FARGATE
-# or FARGATE_SPOT capacity provider. The cluster's default capacity provider
-# strategy, which applies when the service sets neither, is not consulted.
+# FARGATE launch type and those whose capacity provider strategy places tasks on
+# the FARGATE or FARGATE_SPOT capacity provider. The cluster's default capacity
+# provider strategy, which applies when the service sets neither, is not consulted.
 _fargate_service_scenarios(name) := launch_type_scenarios | capacity_provider_scenarios if {
     launch_type_scenarios := {launch_type.conditions |
         some launch_type in _literal_string_scenarios(name, "Properties.LaunchType")
         launch_type.value == "FARGATE"
     }
     capacity_provider_scenarios := {conditions |
-        some strategy in _list_item_scenarios(name, "Properties.CapacityProviderStrategy")
-        some provider in _literal_string_scenarios(name, sprintf("%s.CapacityProvider", [strategy.path]))
+        some entry in _list_item_scenarios(name, "Properties.CapacityProviderStrategy")
+        some provider in _literal_string_scenarios(name, sprintf("%s.CapacityProvider", [entry.path]))
         provider.value in _fargate_capacity_providers
-        conditions := _scenario_conditions_provably_merged(name, strategy.conditions, provider.conditions)
+        provider_conditions := _scenario_conditions_provably_merged(name, entry.conditions, provider.conditions)
+        some conditions in _strategy_entry_placement_scenarios(name, entry, provider_conditions)
     }
+}
+
+# The deployments among `conditions` in which ECS places tasks on the capacity
+# provider strategy `entry`: those where a literal base above zero is satisfied
+# first, those where a literal weight above zero receives the remaining tasks, and
+# those where every other entry of the same authored list is removed with
+# AWS::NoValue, since ECS does not document how a strategy whose only provider has
+# weight and base zero behaves and the lone entry then carries every task the
+# service runs. A count omitted defaults to zero, and a count unknown before
+# deployment proves nothing, so neither places tasks on its own.
+_strategy_entry_placement_scenarios(name, entry, conditions) := lone_scenarios | based_scenarios | weighted_scenarios if {
+    sibling_paths := {other.path |
+        some other in _list_item_scenarios(name, "Properties.CapacityProviderStrategy")
+        other.path != entry.path
+        other.conditions == entry.conditions
+    }
+    lone_scenarios := {scenario | some scenario in joint_absence_scenarios(name, sibling_paths, conditions)}
+    based_scenarios := _strategy_entry_positive_count_scenarios(name, sprintf("%s.Base", [entry.path]), conditions)
+    weighted_scenarios := _strategy_entry_positive_count_scenarios(name, sprintf("%s.Weight", [entry.path]), conditions)
+}
+
+# The deployments among `conditions` in which the capacity provider strategy entry
+# authors a literal task count (Weight or Base) above zero at `path`.
+_strategy_entry_positive_count_scenarios(name, path, conditions) := {merged |
+    some authored in _literal_value_scenarios(name, path)
+    coerce_to_integer(authored.value) > 0
+    merged := _scenario_conditions_provably_merged(name, conditions, authored.conditions)
 }
 
 # A service launched on Fargate runs its task definition's containers on Fargate,
@@ -29,7 +57,7 @@ _fargate_service_scenarios(name) := launch_type_scenarios | capacity_provider_sc
 violation contains make_diag_at_source_conditional("E3713", "ERROR", task_definition,
     log_driver_path,
     source_path,
-    sprintf("Log driver '%s' is not supported for services with the FARGATE launch type", [log_driver.value]),
+    sprintf("Log driver '%s' is not supported for tasks that run on Fargate", [log_driver.value]),
     _fargate_log_driver_fix,
     conditions,
 ) if {

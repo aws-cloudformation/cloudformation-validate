@@ -31,7 +31,14 @@ use template_model::consts::{
     MAX_SCENARIO_COMBINATIONS,
 };
 use template_model::resolver::{MapEntry, ResolvedValue};
-use template_model::{BudgetKind, SemanticModel, compile_pattern, quote, render_value, render_value_list};
+use template_model::{BudgetKind, JsonValue, SemanticModel, compile_pattern, quote, render_value, render_value_list};
+
+/// Members whose string value the service accepts in any letter case, as
+/// reviewed paths. `enum` and `const` comparisons at these members ignore
+/// case; every other string compares exactly, as JSON Schema does. RDS takes
+/// the DB instance engine name in any case: the resource's documented template
+/// example spells it `MySQL` while the documented valid values are lowercase.
+const CASE_INSENSITIVE_MEMBERS: &[&str] = &["Resources/AWS::RDS::DBInstance/Properties/Engine"];
 
 /// The embedded applications, compiled and indexed by exact resource type.
 #[derive(Debug)]
@@ -52,6 +59,12 @@ pub struct TargetedApplication {
     /// conditions to the members it depends on, so an unrelated conditional
     /// property neither multiplies nor hides it.
     reads: InstanceReads,
+    /// The [`CASE_INSENSITIVE_MEMBERS`] under this target, as member paths
+    /// relative to the instance; an empty path is the instance itself.
+    case_insensitive_members: BTreeSet<Vec<String>>,
+    /// The owner's registered description, the lead-in of a finding against a
+    /// whole configuration.
+    owner_description: &'static str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -73,9 +86,9 @@ impl TargetedExtensionStore {
         let mut bound = BTreeSet::new();
         for record in document.extension_applications {
             let context = format!("{} (owner {})", record.fragment, record.owner);
-            if lookup_rule(&record.owner).is_none() {
+            let Some(owner) = lookup_rule(&record.owner) else {
                 return Err(format!("{context} names a rule the registry does not define"));
-            }
+            };
             let reviewed_target = format!("Resources/{}/{}", record.resource_type, record.target.join("/"));
             let path = ResourcePropertyPath::parse_including_properties_root(&reviewed_target)
                 .map_err(|error| format!("{context} names a target that does not parse: {error}"))?;
@@ -87,11 +100,14 @@ impl TargetedExtensionStore {
                 return Err(format!("{context} states the pattern '{pattern}', which does not compile"));
             }
             let reads = instance_reads(&schema);
+            let case_insensitive_members = case_insensitive_members_under(&path)?;
             applications.entry(path.resource_type).or_default().push(TargetedApplication {
                 owner: record.owner,
                 target: path.segments,
                 schema,
                 reads,
+                case_insensitive_members,
+                owner_description: owner.description,
             });
         }
         Ok(Self { applications })
@@ -184,10 +200,10 @@ impl TargetedApplication {
         }
     }
 
-    /// Every deployment scenario of the instance value, judged whole. A scenario
-    /// whose value comes from a parameter the deployment still decides (its
-    /// `Default` or one of its `AllowedValues`, with no caller override) is
-    /// unknown, as every other value judgement in this crate treats it.
+    /// Every deployment scenario of the instance value, judged whole. A value
+    /// that comes from a parameter the deployment still decides (its `Default`
+    /// or one of its `AllowedValues`, with no caller override) is unknown, as
+    /// every other value judgement in this crate treats it.
     fn evaluate_value(
         &self,
         model: &Arc<SemanticModel>,
@@ -200,18 +216,24 @@ impl TargetedApplication {
         };
         let mut findings = Vec::new();
         for (value, conditions) in scenarios.iter() {
-            let node = Node::Resolved(value);
-            if node.is_null() || deployment_decides(model, rid, instance_path, conditions) {
+            if Node::Resolved(value).is_null() {
                 continue;
             }
             let Some(world) = reachable_world(model, seed, conditions) else {
                 continue;
             };
+            let projected = with_deployment_decided_values_unknown(model, rid, instance_path, value, conditions);
             findings.extend(
-                evaluate_schema(&self.schema, node, &[]).into_iter().map(|violation| (violation, world.clone())),
+                evaluate_schema(&self.schema, Node::Resolved(&projected), &self.instance_scope(), &[])
+                    .into_iter()
+                    .map(|violation| (violation, world.clone())),
             );
         }
         findings
+    }
+
+    fn instance_scope(&self) -> MemberScope<'_> {
+        MemberScope::instance(&self.case_insensitive_members, self.owner_description)
     }
 
     /// The instance as an object, assembled per reachable assignment of the
@@ -255,7 +277,7 @@ impl TargetedApplication {
                     .collect();
                 let projected = ResolvedValue::Map { entries };
                 findings.extend(
-                    evaluate_schema(&self.schema, Node::Resolved(&projected), &[])
+                    evaluate_schema(&self.schema, Node::Resolved(&projected), &self.instance_scope(), &[])
                         .into_iter()
                         .map(|violation| (violation, assignment.clone())),
                 );
@@ -269,6 +291,58 @@ fn segment_name(segment: &PathSegment) -> &str {
     match segment {
         PathSegment::Literal(name) => name,
         PathSegment::Wildcard => "*",
+    }
+}
+
+/// The declared case-insensitive members at or below `target`, relative to it.
+fn case_insensitive_members_under(target: &ResourcePropertyPath) -> Result<BTreeSet<Vec<String>>, String> {
+    let mut members = BTreeSet::new();
+    for declared in CASE_INSENSITIVE_MEMBERS {
+        let declared_path = ResourcePropertyPath::parse_including_properties_root(declared)
+            .map_err(|error| format!("the case-insensitive member {declared} does not parse: {error}"))?;
+        if declared_path.resource_type != target.resource_type || !declared_path.segments.starts_with(&target.segments)
+        {
+            continue;
+        }
+        members.insert(
+            declared_path.segments[target.segments.len()..]
+                .iter()
+                .map(|segment| segment_name(segment).to_string())
+                .collect(),
+        );
+    }
+    Ok(members)
+}
+
+/// The member path from the evaluated instance to the node under judgement,
+/// resolved against the application's case-insensitive members, and the
+/// owner's registered description for findings against a whole configuration.
+struct MemberScope<'a> {
+    case_insensitive_members: &'a BTreeSet<Vec<String>>,
+    owner_description: &'a str,
+    path: Vec<String>,
+}
+
+impl MemberScope<'_> {
+    fn instance<'a>(
+        case_insensitive_members: &'a BTreeSet<Vec<String>>,
+        owner_description: &'a str,
+    ) -> MemberScope<'a> {
+        MemberScope { case_insensitive_members, owner_description, path: Vec::new() }
+    }
+
+    fn member(&self, name: &str) -> Self {
+        let mut path = self.path.clone();
+        path.push(name.to_string());
+        MemberScope {
+            case_insensitive_members: self.case_insensitive_members,
+            owner_description: self.owner_description,
+            path,
+        }
+    }
+
+    fn ignores_case(&self) -> bool {
+        self.case_insensitive_members.contains(&self.path)
     }
 }
 
@@ -382,11 +456,11 @@ fn instance_scenarios(
 }
 
 /// The member's value in the world `assignment` describes: absent when no
-/// scenario of it is reachable there, otherwise the one value, or unknown when
-/// the deployment still decides it: a parameter's `Default` or `AllowedValues`
-/// candidate with no caller override, or several scenarios the assignment does
-/// not tell apart (a parameter with several `AllowedValues` expands to one
-/// scenario per candidate under the same conditions).
+/// scenario of it is reachable there, otherwise the value with every
+/// deployment-decided part unknown. Several scenarios the assignment does not
+/// tell apart (a parameter with several `AllowedValues` expands to one scenario
+/// per candidate under the same conditions) are merged: the parts they agree on
+/// stay, the parts they differ on are unknown.
 fn member_value(
     model: &Arc<SemanticModel>,
     rid: &str,
@@ -394,31 +468,124 @@ fn member_value(
     assignment: &HashMap<String, bool>,
 ) -> Option<ResolvedValue> {
     let scenarios = expanded_scenarios(model, rid, member_path)?;
-    let mut reachable = scenarios.iter().filter(|(_, conditions)| {
-        is_satisfiable(model, conditions)
-            && try_merge_assignments(assignment, conditions).is_some_and(|merged| is_satisfiable(model, &merged))
-    });
-    let (value, conditions) = reachable.next()?;
-    if reachable.next().is_some() {
-        return Some(ResolvedValue::Dynamic {
-            reason: "the value is not decided by the evaluated conditions".to_string(),
-        });
-    }
-    if deployment_decides(model, rid, member_path, conditions) {
-        return Some(ResolvedValue::Dynamic {
-            reason: "the value is decided by a parameter at deployment".to_string(),
-        });
-    }
-    Some(value.clone())
+    scenarios
+        .iter()
+        .filter(|(_, conditions)| {
+            is_satisfiable(model, conditions)
+                && try_merge_assignments(assignment, conditions).is_some_and(|merged| is_satisfiable(model, &merged))
+        })
+        .map(|(value, conditions)| with_deployment_decided_values_unknown(model, rid, member_path, value, conditions))
+        .reduce(with_disagreements_unknown)
 }
 
-/// Whether the value at `path` in this scenario is authored from a template
-/// parameter the deployment still decides or from a pseudo parameter; the
-/// resolver substitutes a `Default`, an `AllowedValues` candidate or the
-/// pseudo parameter's default, none of which is the deployment value.
-fn deployment_decides(model: &Arc<SemanticModel>, rid: &str, path: &str, conditions: &HashMap<String, bool>) -> bool {
-    model.scenario_uses_unresolved_parameter(rid, path, conditions)
-        || model.scenario_uses_pseudo_parameter(rid, path, conditions)
+/// Two values of one member under conditions that do not tell them apart, with
+/// every part on which they differ unknown.
+fn with_disagreements_unknown(left: ResolvedValue, right: ResolvedValue) -> ResolvedValue {
+    if left == right {
+        return left;
+    }
+    match (left, right) {
+        (ResolvedValue::Map { entries: left_entries }, ResolvedValue::Map { entries: right_entries })
+            if left_entries.iter().map(|entry| &entry.key).eq(right_entries.iter().map(|entry| &entry.key)) =>
+        {
+            ResolvedValue::Map {
+                entries: left_entries
+                    .into_iter()
+                    .zip(right_entries)
+                    .map(|(left_entry, right_entry)| MapEntry {
+                        key: left_entry.key,
+                        value: with_disagreements_unknown(left_entry.value, right_entry.value),
+                    })
+                    .collect(),
+            }
+        }
+        (ResolvedValue::List { items: left_items }, ResolvedValue::List { items: right_items })
+            if left_items.len() == right_items.len() =>
+        {
+            ResolvedValue::List {
+                items: left_items
+                    .into_iter()
+                    .zip(right_items)
+                    .map(|(left_item, right_item)| with_disagreements_unknown(left_item, right_item))
+                    .collect(),
+            }
+        }
+        _ => ResolvedValue::Dynamic { reason: "the value is not decided by the evaluated conditions".to_string() },
+    }
+}
+
+/// The scenario's value at `path` with every part the deployment decides
+/// replaced by an unknown: the value itself when a parameter or pseudo
+/// parameter is authored at or above `path`, an intrinsic at `path` produces
+/// the value from one, or one is authored below a value that has no authored
+/// location in this deployment, otherwise exactly the members below it that are. The
+/// resolver substitutes a `Default`, an `AllowedValues` candidate or the pseudo
+/// parameter's default there, none of which is the deployment value, while the
+/// literal members beside them stay judged.
+fn with_deployment_decided_values_unknown(
+    model: &Arc<SemanticModel>,
+    rid: &str,
+    path: &str,
+    value: &ResolvedValue,
+    conditions: &HashMap<String, bool>,
+) -> ResolvedValue {
+    if model.scenario_value_uses_unresolved_parameter(rid, path, conditions)
+        || model.scenario_value_uses_pseudo_parameter(rid, path, conditions)
+    {
+        return ResolvedValue::Dynamic { reason: "the value is decided by a parameter at deployment".to_string() };
+    }
+    if !model.scenario_descendant_uses_unresolved_parameter(rid, path, conditions)
+        && !model.scenario_uses_pseudo_parameter(rid, path, conditions)
+    {
+        return value.clone();
+    }
+    // A reference authored below a value that an intrinsic produced is an
+    // operand of that intrinsic: the members the value has do not line up with
+    // the authored paths below it, so the value is unknown as a whole.
+    // shortcut: an operand the intrinsic does not use counts too, so a literal
+    // an `Fn::Select` picks from beside a parameter item is not judged; upgrade
+    // when the model records which operand a produced value came from.
+    let Some(source_path) = model.scenario_source_path(rid, path, conditions) else {
+        return ResolvedValue::Dynamic { reason: "the value has no authored location in this deployment".to_string() };
+    };
+    if model.is_from_intrinsic(rid, &source_path) {
+        return ResolvedValue::Dynamic {
+            reason: "the value is produced from a parameter decided at deployment".to_string(),
+        };
+    }
+    let member = |segment: &str, member_value: &ResolvedValue| {
+        with_deployment_decided_values_unknown(model, rid, &format!("{path}.{segment}"), member_value, conditions)
+    };
+    match value {
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .map(|entry| MapEntry { key: entry.key.clone(), value: member(&entry.key, &entry.value) })
+                .collect(),
+        },
+        ResolvedValue::List { items } => ResolvedValue::List {
+            items: items.iter().enumerate().map(|(index, item)| member(&index.to_string(), item)).collect(),
+        },
+        ResolvedValue::Concrete { value: JsonValue(Value::Object(members)) } => ResolvedValue::Map {
+            entries: members
+                .iter()
+                .map(|(key, member_json)| MapEntry {
+                    key: key.clone(),
+                    value: member(key, &ResolvedValue::Concrete { value: JsonValue(member_json.clone()) }),
+                })
+                .collect(),
+        },
+        ResolvedValue::Concrete { value: JsonValue(Value::Array(items)) } => ResolvedValue::List {
+            items: items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    member(&index.to_string(), &ResolvedValue::Concrete { value: JsonValue(item.clone()) })
+                })
+                .collect(),
+        },
+        other => other.clone(),
+    }
 }
 
 /// What a schema reads of each instance. Only the instance level is inspected:
@@ -705,11 +872,21 @@ impl Violation {
 
 /// `trail` holds the rendered conditions of every enclosing branch, for the
 /// message tail.
-fn evaluate_schema(schema: &FragmentSchema, node: Node<'_>, trail: &[String]) -> Vec<Violation> {
-    schema.assertions.iter().flat_map(|assertion| evaluate_assertion(assertion, node, trail)).collect()
+fn evaluate_schema(
+    schema: &FragmentSchema,
+    node: Node<'_>,
+    scope: &MemberScope<'_>,
+    trail: &[String],
+) -> Vec<Violation> {
+    schema.assertions.iter().flat_map(|assertion| evaluate_assertion(assertion, node, scope, trail)).collect()
 }
 
-fn evaluate_assertion(assertion: &Assertion, node: Node<'_>, trail: &[String]) -> Vec<Violation> {
+fn evaluate_assertion(
+    assertion: &Assertion,
+    node: Node<'_>,
+    scope: &MemberScope<'_>,
+    trail: &[String],
+) -> Vec<Violation> {
     match assertion {
         Assertion::Properties(members) => {
             if !node.is_object() {
@@ -725,10 +902,12 @@ fn evaluate_assertion(assertion: &Assertion, node: Node<'_>, trail: &[String]) -
                             format!("{} is not allowed{}", quote(name), condition_tail(trail)),
                         )]
                     }
-                    PropertyAssertion::Schema(member_schema) => evaluate_schema(member_schema, member, trail)
-                        .into_iter()
-                        .map(|violation| violation.within(name))
-                        .collect(),
+                    PropertyAssertion::Schema(member_schema) => {
+                        evaluate_schema(member_schema, member, &scope.member(name), trail)
+                            .into_iter()
+                            .map(|violation| violation.within(name))
+                            .collect()
+                    }
                 })
                 .collect()
         }
@@ -747,15 +926,18 @@ fn evaluate_assertion(assertion: &Assertion, node: Node<'_>, trail: &[String]) -
                 })
                 .collect()
         }
-        Assertion::Value(constraint) => match check_value(constraint, node) {
+        Assertion::Value(constraint) => match check_value(constraint, node, scope.ignores_case()) {
             ValueCheck::Fails(message) => {
                 vec![Violation::at_instance(format!("{message}{}", condition_tail(trail)), None)]
             }
             ValueCheck::Holds | ValueCheck::Unknown => Vec::new(),
         },
-        Assertion::AllOf(schemas) => schemas.iter().flat_map(|schema| evaluate_schema(schema, node, trail)).collect(),
+        Assertion::AllOf(schemas) => {
+            schemas.iter().flat_map(|schema| evaluate_schema(schema, node, scope, trail)).collect()
+        }
         Assertion::Conditional { condition, then, otherwise } => {
-            let (branch, clause) = match evaluate_condition(condition, node) {
+            let verdict = evaluate_condition(condition, node, scope);
+            let (branch, clause) = match verdict {
                 Verdict::Holds => (then.as_ref(), render_condition(condition)),
                 Verdict::Fails => (otherwise.as_ref(), negated_clause(condition, "")),
                 Verdict::Unknown => return Vec::new(),
@@ -763,14 +945,26 @@ fn evaluate_assertion(assertion: &Assertion, node: Node<'_>, trail: &[String]) -
             let Some(branch) = branch else {
                 return Vec::new();
             };
-            let mut branch_trail = trail.to_vec();
-            branch_trail.extend(clause);
             match branch {
-                Branch::Invalid => vec![Violation::at_instance(
-                    format!("this configuration is not allowed{}", condition_tail(&branch_trail)),
-                    None,
-                )],
-                Branch::Schema(schema) => evaluate_schema(schema, node, &branch_trail),
+                // A whole configuration is reported by the values the template
+                // authored, so the message stays short however many values the
+                // condition enumerates.
+                Branch::Invalid => {
+                    let authored = match verdict {
+                        Verdict::Holds => render_authored_condition(condition, node),
+                        _ => clause,
+                    };
+                    let configuration = authored.map(|clause| format!(": {clause}")).unwrap_or_default();
+                    vec![Violation::at_instance(
+                        format!("{}{configuration}{}", scope.owner_description, condition_tail(trail)),
+                        None,
+                    )]
+                }
+                Branch::Schema(schema) => {
+                    let mut branch_trail = trail.to_vec();
+                    branch_trail.extend(clause);
+                    evaluate_schema(schema, node, scope, &branch_trail)
+                }
             }
         }
         Assertion::NoneOfRequired(member_sets) => {
@@ -829,7 +1023,8 @@ impl ValueCheck {
 /// Item counts are known for a list whose items are not all concrete; every
 /// other constraint needs the concrete value. A constraint outside its scope
 /// (a bound on a non-number, a pattern on a container) holds, as in JSON Schema.
-fn check_value(constraint: &ValueConstraint, node: Node<'_>) -> ValueCheck {
+/// `ignores_case` is the node's declared text comparison for `enum` and `const`.
+fn check_value(constraint: &ValueConstraint, node: Node<'_>, ignores_case: bool) -> ValueCheck {
     match constraint {
         ValueConstraint::MinItems(bound) => match node.item_count() {
             Some(count) if (count as u64) < *bound => {
@@ -848,20 +1043,19 @@ fn check_value(constraint: &ValueConstraint, node: Node<'_>) -> ValueCheck {
             None => ValueCheck::Holds,
         },
         scalar_constraint => match node.concrete() {
-            Some(value) => ValueCheck::from_failure(scalar_failure(scalar_constraint, value)),
+            Some(value) => ValueCheck::from_failure(scalar_failure(scalar_constraint, value, ignores_case)),
             None => ValueCheck::Unknown,
         },
     }
 }
 
-fn scalar_failure(constraint: &ValueConstraint, value: &Value) -> Option<String> {
+fn scalar_failure(constraint: &ValueConstraint, value: &Value, ignores_case: bool) -> Option<String> {
     match constraint {
-        ValueConstraint::Enum(allowed) => {
-            (!allowed.iter().any(|candidate| scalar_matches(candidate, value))).then(|| {
-                format!("{} is not one of {}", render_scalar(value), render_value_list(&scalars_to_json(allowed)))
-            })
-        }
-        ValueConstraint::Const(expected) => (!scalar_matches(expected, value))
+        ValueConstraint::Enum(allowed) => (!allowed
+            .iter()
+            .any(|candidate| scalar_matches(candidate, value, ignores_case)))
+        .then(|| format!("{} is not one of {}", render_scalar(value), render_value_list(&scalars_to_json(allowed)))),
+        ValueConstraint::Const(expected) => (!scalar_matches(expected, value, ignores_case))
             .then(|| format!("{} does not equal {}", render_scalar(value), render_value(&scalar_to_json(expected)))),
         ValueConstraint::Pattern(pattern) => {
             let text = coerce_to_string(value)?;
@@ -901,11 +1095,12 @@ fn length_failure(value: &Value, is_violated: impl Fn(u64) -> bool) -> Option<St
 
 /// Whether a candidate scalar names the value under CloudFormation's loose
 /// equality: numbers and booleans compare through their string forms, and
-/// string candidates also match case-insensitively.
-fn scalar_matches(candidate: &Scalar, value: &Value) -> bool {
+/// strings compare exactly unless the member is declared case-insensitive.
+fn scalar_matches(candidate: &Scalar, value: &Value, ignores_case: bool) -> bool {
     let candidate = scalar_to_json(candidate);
     scalar_eq(&candidate, value)
-        || candidate.as_str().zip(value.as_str()).is_some_and(|(left, right)| left.eq_ignore_ascii_case(right))
+        || ignores_case
+            && candidate.as_str().zip(value.as_str()).is_some_and(|(left, right)| left.eq_ignore_ascii_case(right))
 }
 
 fn scalar_to_json(scalar: &Scalar) -> Value {
@@ -929,11 +1124,11 @@ fn render_scalar(value: &Value) -> String {
     }
 }
 
-fn evaluate_condition(condition: &Condition, node: Node<'_>) -> Verdict {
-    all_of(condition.predicates.iter().map(|predicate| evaluate_predicate(predicate, node)))
+fn evaluate_condition(condition: &Condition, node: Node<'_>, scope: &MemberScope<'_>) -> Verdict {
+    all_of(condition.predicates.iter().map(|predicate| evaluate_predicate(predicate, node, scope)))
 }
 
-fn evaluate_predicate(predicate: &Predicate, node: Node<'_>) -> Verdict {
+fn evaluate_predicate(predicate: &Predicate, node: Node<'_>, scope: &MemberScope<'_>) -> Verdict {
     if node.is_unknown() {
         return Verdict::Unknown;
     }
@@ -945,7 +1140,9 @@ fn evaluate_predicate(predicate: &Predicate, node: Node<'_>) -> Verdict {
             all_of(members.iter().map(|(name, member_condition)| match (node.member(name), member_condition) {
                 (None, _) => Verdict::Holds,
                 (Some(_), PropertyCondition::Absent) => Verdict::Fails,
-                (Some(member), PropertyCondition::Schema(condition)) => evaluate_condition(condition, member),
+                (Some(member), PropertyCondition::Schema(condition)) => {
+                    evaluate_condition(condition, member, &scope.member(name))
+                }
             }))
         }
         Predicate::Required(names) => {
@@ -958,10 +1155,14 @@ fn evaluate_predicate(predicate: &Predicate, node: Node<'_>) -> Verdict {
             Some(value) => Verdict::from_bool(names.iter().any(|name| has_type(value, *name))),
             None => Verdict::from_bool(node.container_type().is_some_and(|container| names.contains(&container))),
         },
-        Predicate::Value(constraint) => check_value(constraint, node).verdict(),
-        Predicate::AllOf(conditions) => all_of(conditions.iter().map(|condition| evaluate_condition(condition, node))),
-        Predicate::AnyOf(conditions) => any_of(conditions.iter().map(|condition| evaluate_condition(condition, node))),
-        Predicate::Not(condition) => evaluate_condition(condition, node).negated(),
+        Predicate::Value(constraint) => check_value(constraint, node, scope.ignores_case()).verdict(),
+        Predicate::AllOf(conditions) => {
+            all_of(conditions.iter().map(|condition| evaluate_condition(condition, node, scope)))
+        }
+        Predicate::AnyOf(conditions) => {
+            any_of(conditions.iter().map(|condition| evaluate_condition(condition, node, scope)))
+        }
+        Predicate::Not(condition) => evaluate_condition(condition, node, scope).negated(),
     }
 }
 
@@ -981,11 +1182,19 @@ fn has_type(value: &Value, name: TypeName) -> bool {
 /// The condition in words for a message tail, or `None` when it states only
 /// type guards.
 fn render_condition(condition: &Condition) -> Option<String> {
-    let clauses = condition_clauses(condition, "");
+    let clauses = condition_clauses(condition, None, "");
     (!clauses.is_empty()).then(|| clauses.join(" and "))
 }
 
-fn condition_clauses(condition: &Condition, member_prefix: &str) -> Vec<String> {
+/// The condition the node satisfied, in words that name the node's own values
+/// where the condition enumerates acceptable ones.
+fn render_authored_condition(condition: &Condition, node: Node<'_>) -> Option<String> {
+    let clauses = condition_clauses(condition, Some(node), "");
+    (!clauses.is_empty()).then(|| clauses.join(" and "))
+}
+
+/// `authored` is the node a value clause may quote instead of its constraint.
+fn condition_clauses(condition: &Condition, authored: Option<Node<'_>>, member_prefix: &str) -> Vec<String> {
     let described: BTreeSet<&str> = condition
         .predicates
         .iter()
@@ -1004,7 +1213,8 @@ fn condition_clauses(condition: &Condition, member_prefix: &str) -> Vec<String> 
                     match member_condition {
                         PropertyCondition::Absent => clauses.push(format!("{} is not specified", quote(&member_name))),
                         PropertyCondition::Schema(member) => {
-                            clauses.extend(condition_clauses(member, &format!("{member_name}.")));
+                            let authored_member = authored.and_then(|node| node.member(name));
+                            clauses.extend(condition_clauses(member, authored_member, &format!("{member_name}.")));
                         }
                     }
                 }
@@ -1016,14 +1226,24 @@ fn condition_clauses(condition: &Condition, member_prefix: &str) -> Vec<String> 
                     .map(|name| format!("{} is specified", quote(format!("{member_prefix}{name}")))),
             ),
             Predicate::Type(_) => {}
-            Predicate::Value(constraint) => clauses.push(value_clause(constraint, member_prefix)),
+            Predicate::Value(constraint) => {
+                let clause = match authored.and_then(Node::concrete) {
+                    Some(value) => authored_value_clause(value, member_prefix),
+                    None => value_clause(constraint, member_prefix),
+                };
+                if !clauses.contains(&clause) {
+                    clauses.push(clause);
+                }
+            }
             Predicate::AllOf(conditions) => {
-                clauses.extend(conditions.iter().flat_map(|condition| condition_clauses(condition, member_prefix)));
+                clauses.extend(
+                    conditions.iter().flat_map(|condition| condition_clauses(condition, authored, member_prefix)),
+                );
             }
             Predicate::AnyOf(conditions) => {
                 let alternatives: Vec<String> = conditions
                     .iter()
-                    .map(|condition| condition_clauses(condition, member_prefix).join(" and "))
+                    .map(|condition| condition_clauses(condition, authored, member_prefix).join(" and "))
                     .filter(|clause| !clause.is_empty())
                     .collect();
                 if !alternatives.is_empty() {
@@ -1068,15 +1288,23 @@ fn negated_clause(negated: &Condition, member_prefix: &str) -> Option<String> {
             _ => format!("none of [{}] is specified", named.join(", ")),
         });
     }
-    let clauses = condition_clauses(negated, member_prefix);
+    let clauses = condition_clauses(negated, None, member_prefix);
     (!clauses.is_empty()).then(|| format!("not ({})", clauses.join(" and ")))
 }
 
-fn value_clause(constraint: &ValueConstraint, member_prefix: &str) -> String {
-    let subject = match member_prefix.strip_suffix('.') {
+fn clause_subject(member_prefix: &str) -> String {
+    match member_prefix.strip_suffix('.') {
         Some(member) => quote(member),
         None => "the value".to_string(),
-    };
+    }
+}
+
+fn authored_value_clause(value: &Value, member_prefix: &str) -> String {
+    format!("{} is {}", clause_subject(member_prefix), render_scalar(value))
+}
+
+fn value_clause(constraint: &ValueConstraint, member_prefix: &str) -> String {
+    let subject = clause_subject(member_prefix);
     match constraint {
         ValueConstraint::Enum(allowed) => {
             format!("{subject} is one of {}", render_value_list(&scalars_to_json(allowed)))
@@ -1531,6 +1759,317 @@ mod tests {
         );
     }
 
+    fn forward_enum_schema() -> Value {
+        json!({
+            "if": { "required": ["CachePolicyId"] },
+            "then": true,
+            "else": { "properties": { "ForwardedValues": { "properties": { "Cookies": { "properties": {
+                "Forward": { "enum": ["all", "none", "whitelist"] }
+            } } } } } }
+        })
+    }
+
+    fn distribution_template(cache_behavior: &str) -> String {
+        format!(
+            "Parameters:\n  QueryString:\n    Type: String\n    AllowedValues: ['true', 'false']\n  Cookies:\n    Type: String\n\
+             Resources:\n  Other:\n    Type: AWS::S3::Bucket\n  Cdn:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n      \
+             DistributionConfig:\n        Enabled: true\n        DefaultCacheBehavior:\n{cache_behavior}"
+        )
+    }
+
+    const FORWARD_FINDING: &str =
+        "'bogus' is not one of ['all', 'none', 'whitelist'] when 'CachePolicyId' is not specified";
+
+    #[test]
+    fn a_deployment_decided_sibling_leaves_a_literal_leaf_judged() {
+        let store = store(vec![record(
+            "E3722",
+            "AWS::CloudFront::Distribution",
+            &["Properties", "DistributionConfig", "DefaultCacheBehavior"],
+            forward_enum_schema(),
+        )]);
+        let siblings = [
+            ("a parameter", "QueryString: !Ref QueryString"),
+            ("a pseudo parameter", "QueryString: !Ref AWS::Region"),
+            ("an attribute", "QueryString: !GetAtt Other.Arn"),
+            ("a parameter in a cousin", "Headers: [!Ref Cookies]"),
+        ];
+
+        for (sibling, authored) in siblings {
+            let template = distribution_template(&format!(
+                "          TargetOriginId: origin\n          ViewerProtocolPolicy: allow-all\n          \
+                 ForwardedValues:\n            {authored}\n            Cookies:\n              Forward: bogus\n"
+            ));
+            assert_eq!(
+                findings(&store, &template),
+                vec![finding(
+                    "E3722",
+                    "Properties.DistributionConfig.DefaultCacheBehavior.ForwardedValues.Cookies.Forward",
+                    FORWARD_FINDING,
+                    21,
+                    &[],
+                )],
+                "{sibling} beside the checked leaf must not silence it"
+            );
+        }
+    }
+
+    #[test]
+    fn a_deployment_decided_leaf_or_container_silences_the_checks_that_read_it() {
+        let store = store(vec![record(
+            "E3722",
+            "AWS::CloudFront::Distribution",
+            &["Properties", "DistributionConfig", "DefaultCacheBehavior"],
+            forward_enum_schema(),
+        )]);
+        let dynamic = [
+            ("the leaf", "Cookies:\n              Forward: !Ref Cookies"),
+            ("the leaf through a pseudo parameter", "Cookies:\n              Forward: !Ref AWS::Region"),
+            ("the object holding the leaf", "Cookies: !Ref Cookies"),
+            ("the leaf through an intrinsic", "Cookies:\n              Forward: !Sub '${Cookies}'"),
+        ];
+
+        for (what, authored) in dynamic {
+            let template = distribution_template(&format!(
+                "          TargetOriginId: origin\n          ViewerProtocolPolicy: allow-all\n          \
+                 ForwardedValues:\n            QueryString: false\n            {authored}\n"
+            ));
+            assert_eq!(findings(&store, &template), Vec::new(), "{what} is decided at deployment");
+        }
+    }
+
+    #[test]
+    fn a_deployment_decided_list_item_leaves_its_literal_neighbours_judged() {
+        let store = store(vec![record(
+            "E3716",
+            LAMBDA_FUNCTION,
+            &["Properties", "Layers", "*"],
+            json!({ "pattern": NOT_AWS_LAYER }),
+        )]);
+        let template = "Parameters:\n  Layer:\n    Type: String\nResources:\n  Fn:\n    Type: AWS::Lambda::Function\n    Properties:\n      \
+                        Layers:\n        - !Ref Layer\n        - arn:aws:lambda:::awslayer:Base\n        - !Sub 'arn:${AWS::Partition}:lambda:::awslayer:Sub'\n";
+
+        assert_eq!(
+            findings(&store, template),
+            vec![finding(
+                "E3716",
+                "Properties.Layers.1",
+                &format!("'arn:aws:lambda:::awslayer:Base' does not match '{NOT_AWS_LAYER}'"),
+                10,
+                &[],
+            )]
+        );
+    }
+
+    const VERSION_FINDING: &str =
+        "'1.2.3' is not one of ['5.7', '8.0'] when 'Engine' is 'mysql' and 'EngineVersion' is specified";
+
+    fn selected_version_template(engine_version: &str) -> String {
+        format!(
+            "Parameters:\n  Version:\n    Type: String\n    Default: 1.2.3\n  Position:\n    Type: Number\n    Default: 0\n  \
+             Env:\n    Type: String\nConditions:\n  Prod: !Equals [!Ref Env, prod]\nResources:\n  Db:\n    \
+             Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: mysql\n      EngineVersion: {engine_version}\n"
+        )
+    }
+
+    #[test]
+    fn a_member_an_intrinsic_produces_from_a_parameter_is_judged_only_once_a_caller_fixes_it() {
+        let store = db_instance_store();
+        let produced = [
+            ("selected", "!Select [0, [!Ref Version, '8.0']]"),
+            ("selected in one branch", "!If [Prod, !Select [0, [!Ref Version, '8.0']], '8.0']"),
+            ("selected from a substitution", "!Select [0, [!Sub '${Version}', '8.0']]"),
+            ("selected twice", "!Select [0, [!Select [0, [!Ref Version, '8.0']], '8.0']]"),
+            ("selected inside a join", "!Join ['', [!Select [0, [!Ref Version, '8.0']]]]"),
+            ("selected inside a substitution", "!Sub ['${Picked}', { Picked: !Select [0, [!Ref Version, '8.0']] }]"),
+            ("selected from a split parameter", "!Select [0, !Split [',', !Ref Version]]"),
+            ("selected at a position a parameter gives", "!Select [!Ref Position, [1.2.3, '8.0']]"),
+            ("selected from a pseudo parameter", "!Select [0, [!Ref AWS::Region, '8.0']]"),
+            ("selected from beside a parameter item", "!Select [1, [!Ref Version, 1.2.3]]"),
+            ("joined", "!Join ['', [!Ref Version]]"),
+        ];
+
+        for (how, engine_version) in produced {
+            assert_eq!(
+                findings(&store, &selected_version_template(engine_version)),
+                Vec::new(),
+                "a version {how} is decided at deployment"
+            );
+        }
+        assert_eq!(
+            findings_with_parameters(&store, &selected_version_template(produced[0].1), &[("Version", "1.2.3")]),
+            vec![finding("E3691", "Properties.EngineVersion", VERSION_FINDING, 17, &[])],
+            "an explicit override is the deployment value"
+        );
+        assert_eq!(
+            findings_with_parameters(&store, &selected_version_template(produced[1].1), &[("Version", "1.2.3")]),
+            vec![finding("E3691", "Properties.EngineVersion", VERSION_FINDING, 17, &[("Prod", true)])],
+            "and only in the deployment that selects it"
+        );
+        assert_eq!(
+            findings(&store, &selected_version_template("!Select [0, [1.2.3, '8.0']]")),
+            vec![finding("E3691", "Properties.EngineVersion", VERSION_FINDING, 17, &[])],
+            "a value selected from literals is judged as authored"
+        );
+    }
+
+    #[test]
+    fn a_value_instance_an_intrinsic_selects_from_a_parameter_is_judged_only_once_a_caller_fixes_it() {
+        let store = store(vec![
+            record("E3716", "AWS::EC2::VPNGateway", &["Properties", "Type"], json!({ "enum": ["ipsec.1"] })),
+            record("W3702", LAMBDA_FUNCTION, &["Properties", "Layers", "*"], json!({ "pattern": NOT_AWS_LAYER })),
+        ]);
+        let template = "Parameters:\n  GatewayType:\n    Type: String\n    Default: bogus\n  Layer:\n    Type: String\n    \
+                        Default: arn:aws:lambda:::awslayer:Param\nResources:\n  Gateway:\n    Type: AWS::EC2::VPNGateway\n    \
+                        Properties:\n      Type: !Select [0, [!Ref GatewayType, ipsec.1]]\n  Fn:\n    Type: AWS::Lambda::Function\n    \
+                        Properties:\n      Layers:\n        - !Select [0, [!Ref Layer, arn:aws:lambda:us-east-1:111122223333:layer:own:1]]\n        \
+                        - arn:aws:lambda:::awslayer:Base\n";
+        let literal_layer = finding(
+            "W3702",
+            "Properties.Layers.1",
+            &format!("'arn:aws:lambda:::awslayer:Base' does not match '{NOT_AWS_LAYER}'"),
+            18,
+            &[],
+        );
+
+        assert_eq!(
+            findings(&store, template),
+            vec![literal_layer],
+            "a selected Default is not the deployment value; the literal item beside it is judged"
+        );
+        assert_eq!(
+            findings_with_parameters(
+                &store,
+                template,
+                &[("GatewayType", "bogus"), ("Layer", "arn:aws:lambda:::awslayer:Param")]
+            ),
+            vec![
+                finding("E3716", "Properties.Type", "'bogus' is not one of ['ipsec.1']", 12, &[]),
+                finding(
+                    "W3702",
+                    "Properties.Layers.0",
+                    &format!("'arn:aws:lambda:::awslayer:Param' does not match '{NOT_AWS_LAYER}'"),
+                    17,
+                    &[],
+                ),
+                finding(
+                    "W3702",
+                    "Properties.Layers.1",
+                    &format!("'arn:aws:lambda:::awslayer:Base' does not match '{NOT_AWS_LAYER}'"),
+                    18,
+                    &[],
+                ),
+            ],
+            "explicit overrides are the deployment values"
+        );
+    }
+
+    #[test]
+    fn a_nested_member_an_intrinsic_selects_from_a_parameter_is_not_judged_while_a_literal_beside_it_is() {
+        let store = store(vec![record(
+            "E3722",
+            "AWS::CloudFront::Distribution",
+            &["Properties", "DistributionConfig", "DefaultCacheBehavior"],
+            forward_enum_schema(),
+        )]);
+        let template = |forwarded_values: &str| {
+            format!(
+                "Parameters:\n  Mode:\n    Type: String\n    Default: bogus\nResources:\n  Cdn:\n    \
+                 Type: AWS::CloudFront::Distribution\n    Properties:\n      DistributionConfig:\n        Enabled: true\n        \
+                 DefaultCacheBehavior:\n          TargetOriginId: origin\n          ViewerProtocolPolicy: allow-all\n          \
+                 ForwardedValues:{forwarded_values}\n"
+            )
+        };
+        let forward_path = "Properties.DistributionConfig.DefaultCacheBehavior.ForwardedValues.Cookies.Forward";
+
+        assert_eq!(
+            findings(
+                &store,
+                &template(
+                    "\n            QueryString: !Select [0, [!Ref Mode, 'false']]\n            Cookies:\n              Forward: bogus"
+                )
+            ),
+            vec![finding("E3722", forward_path, FORWARD_FINDING, 17, &[])],
+            "a sibling selected from a parameter must not silence the literal leaf"
+        );
+        assert_eq!(
+            findings(&store, &template(" !Select [0, [{ QueryString: false, Cookies: { Forward: bogus } }]]")),
+            vec![finding("E3722", forward_path, FORWARD_FINDING, 14, &[])],
+            "an object selected from literals is judged as authored"
+        );
+        let from_the_parameter = [
+            (
+                "the leaf",
+                "\n            QueryString: false\n            Cookies:\n              Forward: !Select [0, [!Ref Mode, all]]",
+            ),
+            (
+                "a member of the selected object",
+                " !Select [0, [{ QueryString: false, Cookies: { Forward: !Ref Mode } }]]",
+            ),
+            (
+                "the leaf through a pseudo parameter",
+                "\n            QueryString: false\n            Cookies:\n              Forward: !Select [0, [!Ref AWS::Region, all]]",
+            ),
+        ];
+        for (what, forwarded_values) in from_the_parameter {
+            assert_eq!(
+                findings(&store, &template(forwarded_values)),
+                Vec::new(),
+                "{what} selected from a parameter is decided at deployment"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_without_an_authored_location_in_the_deployment_is_unknown_as_a_whole() {
+        let template = "Parameters:\n  Env:\n    Type: String\n  LayerArn:\n    Type: String\n    \
+                        Default: arn:aws:lambda:::awslayer:Default\nConditions:\n  C: !Equals [!Ref Env, prod]\n  \
+                        Other: !Equals [!Ref Env, dev]\nResources:\n  Fn:\n    Type: AWS::Lambda::Function\n    \
+                        Properties:\n      Layers:\n        \
+                        - !If [C, !Select [0, [!Ref LayerArn, x]], arn:aws:lambda:::awslayer:Literal]\n        \
+                        - !If [C, { Arn: !Ref LayerArn, Name: literal }, arn:aws:lambda:::awslayer:Literal]\n";
+        let model = Arc::new(SemanticModel::parse(template.as_bytes(), ParseConfig::default()).expect("parses").model);
+        let undecided = [HashMap::new(), HashMap::from([("Other".to_string(), true)])];
+        for item_path in ["Properties.Layers.0", "Properties.Layers.1"] {
+            let item = model.resolve_deep("Fn", item_path).expect("the item resolves");
+            for conditions in &undecided {
+                assert!(
+                    matches!(
+                        with_deployment_decided_values_unknown(&model, "Fn", item_path, &item, conditions),
+                        ResolvedValue::Dynamic { .. }
+                    ),
+                    "{item_path} under {conditions:?} has a parameter below it and no authored location"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_resource_condition_scopes_a_finding_beside_a_deployment_decided_sibling() {
+        let store = store(vec![record(
+            "E3722",
+            "AWS::CloudFront::Distribution",
+            &["Properties", "DistributionConfig", "DefaultCacheBehavior"],
+            forward_enum_schema(),
+        )]);
+        let template = "Parameters:\n  Env:\n    Type: String\n  QueryString:\n    Type: String\nConditions:\n  Prod: !Equals [!Ref Env, prod]\n\
+                        Resources:\n  Cdn:\n    Type: AWS::CloudFront::Distribution\n    Condition: Prod\n    Properties:\n      \
+                        DistributionConfig:\n        Enabled: true\n        DefaultCacheBehavior:\n          TargetOriginId: origin\n          \
+                        ViewerProtocolPolicy: allow-all\n          ForwardedValues:\n            QueryString: !Ref QueryString\n            \
+                        Cookies:\n              Forward: bogus\n";
+
+        assert_eq!(
+            findings(&store, template),
+            vec![finding(
+                "E3722",
+                "Properties.DistributionConfig.DefaultCacheBehavior.ForwardedValues.Cookies.Forward",
+                FORWARD_FINDING,
+                21,
+                &[("Prod", true)],
+            )]
+        );
+    }
+
     #[test]
     fn a_dynamic_asserted_member_reports_nothing() {
         let template = db_instance_template("      Engine: mysql\n      EngineVersion: !Ref EngineParam\n");
@@ -1693,6 +2232,108 @@ mod tests {
     }
 
     #[test]
+    fn strings_match_enum_and_const_exactly() {
+        let replica_mode_schema = json!({
+            "if": { "properties": { "Engine": { "const": "oracle-ee" } }, "required": ["Engine", "ReplicaMode"] },
+            "then": { "properties": { "ReplicaMode": { "enum": ["mounted", "open-read-only"] } } }
+        });
+        let store = store(vec![
+            record("E3721", DB_INSTANCE, PROPERTIES, replica_mode_schema),
+            record("E3720", DB_INSTANCE, PROPERTIES, kms_storage_encrypted_schema()),
+        ]);
+        let template = |replica_mode: &str, storage_encrypted: &str| {
+            db_instance_template(&format!(
+                "      Engine: oracle-ee\n      ReplicaMode: {replica_mode}\n      KmsKeyId: some-key\n      \
+                 StorageEncrypted: {storage_encrypted}\n"
+            ))
+        };
+
+        assert_eq!(
+            findings(&store, &template("Mounted", "true")),
+            vec![finding(
+                "E3721",
+                "Properties.ReplicaMode",
+                "'Mounted' is not one of ['mounted', 'open-read-only'] when 'Engine' is 'oracle-ee' and 'ReplicaMode' \
+                 is specified",
+                13,
+                &[],
+            )],
+            "a value differing only in letter case does not match"
+        );
+        assert_eq!(findings(&store, &template("mounted", "true")), Vec::new(), "the exact spelling matches");
+        assert_eq!(findings(&store, &template("mounted", "'true'")), Vec::new(), "a boolean matches its string form");
+        assert_eq!(
+            findings(&store, &template("mounted", "'True'")),
+            Vec::new(),
+            "a case variant the fragment lists itself matches"
+        );
+        assert_eq!(
+            findings(&store, &template("mounted", "'TRUE'")),
+            vec![finding(
+                "E3720",
+                "Properties.StorageEncrypted",
+                "'TRUE' is not one of ['true', 'True', true] when 'Engine' matches '^(?!custom-).*$' and 'KmsKeyId' is \
+                 specified and none of ['SourceDBInstanceIdentifier', 'SourceDbiResourceId'] is specified",
+                15,
+                &[],
+            )],
+            "a case variant the fragment does not list is rejected"
+        );
+    }
+
+    #[test]
+    fn a_mixed_case_value_does_not_satisfy_an_enum_condition() {
+        let store = store(vec![record("E3683", TARGET_GROUP, PROPERTIES, geneve_port_schema())]);
+        let template = |protocol: &str| {
+            format!(
+                "Resources:\n  Group:\n    Type: AWS::ElasticLoadBalancingV2::TargetGroup\n    Properties:\n      \
+                 Protocol: {protocol}\n      Port: 80\n"
+            )
+        };
+
+        assert_eq!(findings(&store, &template("geneve")), Vec::new(), "the condition is not met, so its branch is not");
+        assert_eq!(findings(&store, &template("GENEVE")).len(), 1);
+    }
+
+    #[test]
+    fn a_declared_case_insensitive_member_matches_in_any_case_only_at_its_own_type() {
+        let cluster_store = store(vec![record("E3690", "AWS::RDS::DBCluster", PROPERTIES, engine_version_schema())]);
+        let instance = |engine: &str, version: &str| {
+            db_instance_template(&format!("      Engine: {engine}\n      EngineVersion: {version}\n"))
+        };
+        let cluster = "Resources:\n  Cluster:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: MySQL\n      \
+                       EngineVersion: 8.0\n";
+
+        assert_eq!(
+            findings(&db_instance_store(), &instance("MySQL", "8.0")),
+            Vec::new(),
+            "the engine name is accepted"
+        );
+        assert_eq!(
+            findings(&db_instance_store(), &instance("MySQL", "1.2.3")),
+            vec![finding(
+                "E3691",
+                "Properties.EngineVersion",
+                "'1.2.3' is not one of ['5.7', '8.0'] when 'Engine' is 'mysql' and 'EngineVersion' is specified",
+                13,
+                &[],
+            )],
+            "the engine condition selects its branch regardless of case"
+        );
+        assert_eq!(
+            findings(&cluster_store, cluster),
+            vec![finding(
+                "E3690",
+                "Properties.Engine",
+                "'MySQL' is not one of ['mysql', 'postgres'] when 'Engine' is specified",
+                5,
+                &[]
+            )],
+            "the declaration names the DB instance only"
+        );
+    }
+
+    #[test]
     fn wildcard_list_items_report_at_their_authored_index_with_their_branch() {
         let store = store(vec![record(
             "E3716",
@@ -1831,8 +2472,220 @@ mod tests {
             vec![
                 finding("E3691", "Properties.B", "'B' is not allowed when 'A' is specified", 13, &[]),
                 finding("E3691", "Properties.C", "'C' and 'D' are not allowed together when 'A' is specified", 14, &[]),
-                finding("E3720", "Properties", "this configuration is not allowed when 'E' is specified", 11, &[]),
+                finding(
+                    "E3720",
+                    "Properties",
+                    "RDS DB instances with KmsKeyId must set StorageEncrypted to true for non-custom engines: 'E' is \
+                     specified",
+                    11,
+                    &[],
+                ),
             ]
+        );
+    }
+
+    /// The shape of the deprecated-engine-version fragments: a whole
+    /// configuration is forbidden once the version is one of many enumerated.
+    fn deprecated_version_schema() -> Value {
+        json!({
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "Engine": { "const": "mysql" },
+                            "EngineVersion": { "enum": ["5.7.44", "8.0.39"], "type": ["string", "number"] }
+                        },
+                        "required": ["Engine", "EngineVersion"]
+                    },
+                    "then": false
+                },
+                {
+                    "if": {
+                        "properties": {
+                            "Engine": { "const": "postgres" },
+                            "EngineVersion": { "enum": ["11.22", "16.4"], "type": ["string", "number"] }
+                        },
+                        "required": ["Engine", "EngineVersion"]
+                    },
+                    "then": false
+                }
+            ]
+        })
+    }
+
+    #[test]
+    fn a_forbidden_configuration_is_reported_by_its_authored_values_not_the_enumeration() {
+        let store = store(vec![record("W3691", DB_INSTANCE, PROPERTIES, deprecated_version_schema())]);
+        let lead_in = "RDS DB instance EngineVersion is deprecated and cannot be used to create new DB instances";
+        let template = "Parameters:\n  Env:\n    Type: String\n  Version:\n    Type: String\nConditions:\n  Prod: !Equals [!Ref Env, prod]\n\
+                        Resources:\n  Deprecated:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: postgres\n      \
+                        EngineVersion: '11.22'\n  MixedCase:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: MySQL\n      \
+                        EngineVersion: 5.7.44\n  Branches:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: postgres\n      \
+                        EngineVersion: !If [Prod, '16.4', '15.8']\n  Unknown:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      \
+                        Engine: postgres\n      EngineVersion: !Ref Version\n";
+
+        assert_eq!(
+            findings(&store, template),
+            vec![
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{lead_in}: 'Engine' is 'MySQL' and 'EngineVersion' is '5.7.44'"),
+                    16,
+                    &[],
+                ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '11.22'"),
+                    11,
+                    &[],
+                ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '16.4'"),
+                    21,
+                    &[("Prod", true)],
+                ),
+            ],
+            "the authored spelling and the selected branch value are named; the enumeration is not"
+        );
+    }
+
+    /// The synced fragment of `resource_type` whose first `allOf` block forbids
+    /// a whole configuration: the deprecated engine version fragments.
+    fn synced_forbidding_fragment(resource_type: &str) -> Value {
+        let extensions: Value =
+            serde_json::from_str(include_str!("../../data-source/generated/schema-validator/extensions.json"))
+                .expect("the synced extensions parse");
+        extensions[resource_type]
+            .as_array()
+            .expect("fragments")
+            .iter()
+            .find(|fragment| fragment["allOf"][0]["then"] == json!(false))
+            .cloned()
+            .expect("a forbidding fragment is synced")
+    }
+
+    #[test]
+    fn deprecated_engine_versions_are_reported_by_engine_and_version_in_every_scenario() {
+        let store = store(vec![
+            record("W3691", DB_INSTANCE, PROPERTIES, synced_forbidding_fragment("Aws::Rds::Dbinstance")),
+            record("W3690", "AWS::RDS::DBCluster", PROPERTIES, synced_forbidding_fragment("Aws::Rds::Dbcluster")),
+        ]);
+        let instance_lead_in =
+            "RDS DB instance EngineVersion is deprecated and cannot be used to create new DB instances";
+        let cluster_lead_in = "RDS DB cluster EngineVersion is deprecated and cannot be used to create new DB clusters";
+
+        assert_eq!(
+            findings(
+                &store,
+                include_str!("../../resources/templates/bad/W3691_rds_instance_engine_version_deprecated.yaml")
+            ),
+            vec![
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{instance_lead_in}: 'Engine' is 'MySQL' and 'EngineVersion' is '5.7.44'"),
+                    29,
+                    &[]
+                ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{instance_lead_in}: 'Engine' is 'mysql' and 'EngineVersion' is '5.7.44'"),
+                    16,
+                    &[]
+                ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{instance_lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '11.22'"),
+                    42,
+                    &[("IsProd", false)]
+                ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{instance_lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '11.22'"),
+                    56,
+                    &[("IsProd", true)]
+                ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{instance_lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '11.22'"),
+                    69,
+                    &[]
+                ),
+            ]
+        );
+        assert_eq!(
+            findings(
+                &store,
+                include_str!("../../resources/templates/bad/W3690_rds_cluster_engine_version_deprecated.yaml")
+            ),
+            vec![
+                finding(
+                    "W3690",
+                    "Properties",
+                    &format!(
+                        "{cluster_lead_in}: 'Engine' is 'aurora-mysql' and 'EngineVersion' is '5.7.mysql_aurora.2.04.0'"
+                    ),
+                    16,
+                    &[]
+                ),
+                finding(
+                    "W3690",
+                    "Properties",
+                    &format!("{cluster_lead_in}: 'Engine' is 'aurora-postgresql' and 'EngineVersion' is '16.4'"),
+                    27,
+                    &[("IsProd", false)]
+                ),
+                finding(
+                    "W3690",
+                    "Properties",
+                    &format!("{cluster_lead_in}: 'Engine' is 'aurora-postgresql' and 'EngineVersion' is '16.4'"),
+                    39,
+                    &[("IsProd", true)]
+                ),
+            ]
+        );
+        assert_eq!(
+            findings(
+                &store,
+                include_str!("../../resources/templates/good/W3691_rds_instance_engine_version_supported.yaml")
+            ),
+            Vec::new()
+        );
+        assert_eq!(
+            findings(
+                &store,
+                include_str!("../../resources/templates/good/W3690_rds_cluster_engine_version_supported.yaml")
+            ),
+            Vec::new()
+        );
+        assert_eq!(
+            findings(&store, include_str!("../../resources/templates/good/E3691_rds_instance_engine_mixed_case.yaml")),
+            Vec::new()
+        );
+
+        let never_created = "Parameters:\n  Env:\n    Type: String\nConditions:\n  IsProd: !Equals [!Ref Env, prod]\n  \
+                             Never: !And [!Condition IsProd, !Not [!Condition IsProd]]\nResources:\n  Created:\n    \
+                             Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: postgres\n      \
+                             EngineVersion: '11.22'\n  NeverCreated:\n    Type: AWS::RDS::DBInstance\n    \
+                             Condition: Never\n    Properties:\n      Engine: postgres\n      EngineVersion: '11.22'\n";
+        assert_eq!(
+            findings(&store, never_created),
+            vec![finding(
+                "W3691",
+                "Properties",
+                &format!("{instance_lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '11.22'"),
+                10,
+                &[]
+            )],
+            "the same pair on an instance that no deployment creates is not reported"
         );
     }
 

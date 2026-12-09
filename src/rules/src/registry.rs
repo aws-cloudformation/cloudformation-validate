@@ -1409,7 +1409,7 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
     RuleDefinition {
         id: "E3713",
         category: Category::Resource,
-        description: "ECS services using the FARGATE launch type require Fargate-supported container log drivers",
+        description: "ECS services that run tasks on Fargate, by launch type or capacity provider strategy, require Fargate-supported container log drivers",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1746,6 +1746,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3032",
         category: Category::Schema,
         description: "Check if an array has between min and max number of values",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3033",
+        category: Category::Schema,
+        description: "Check if a string has between min and max number of characters",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -2250,6 +2256,18 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "W3703",
         category: Category::Resource,
         description: "EC2 VPN gateway Type must be 'ipsec.1'",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3690",
+        category: Category::Deprecation,
+        description: "RDS DB cluster EngineVersion is deprecated and cannot be used to create new DB clusters",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3691",
+        category: Category::Deprecation,
+        description: "RDS DB instance EngineVersion is deprecated and cannot be used to create new DB instances",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {

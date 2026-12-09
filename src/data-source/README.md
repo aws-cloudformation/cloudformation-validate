@@ -57,23 +57,73 @@ schemas exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose `awsc
 type (and, for update adapters, not a primary identifier), and records the AWS CLI release it used as `aws_cli_version`
 in `generated/data/source_versions.json`. Without it, `sync` carries the existing catalog into the staged tree and
 reconciles it with the freshly compiled schemas: adapters whose resource type is no longer compiled, mappings whose
-target is missing, read-only, or (for update adapters) a primary identifier, and mappings whose target property states
-a different contract than in the existing tree's compiled schemas are dropped. The contract is the part of the property
-definition the generator reads, after resolving `ref_name` references: the value types as a set, enumerations, patterns,
-length, item-count and numeric bounds, `required` and `additional_properties`, and the item, member and alternative
-schemas projected the same way; a keyword the generator never reads, such as `format` or `description`, or the order of
-a `type` list, does not count as a change. Everything else, including `ignored_inputs`, `unrepresentable` domains, and
-the `source` block, is kept as it was, and the result is re-verified and written in the generator's format (a catalog
-the schemas still accept in full is copied byte-for-byte). A mapping onto a property with a changed contract is dropped
-because its `unrepresentable` domain, or the absence of one, was computed against the previous contract and only
-botocore can re-derive it; the runtime then skips a command
-that supplies the parameter instead of skipping or reporting values under the wrong constraint. The `aws_cli_version`
-from the existing `source_versions.json` is recorded in the refreshed manifest, because the botocore models the catalog
-derives from have not changed. This cannot add mappings or adapters, choose different operations, or recompute
-`unrepresentable` domains; pass `--aws-cli-root` (as the scheduled `data-sync` workflow does) to re-derive the catalog.
-A repository that has never generated a catalog, whose manifest does not record `aws_cli_version`, or whose existing
-compiled schemas reject a mapping of its own catalog, must pass `--aws-cli-root`, because the build script embeds the
-catalog.
+target is missing, read-only, or (for update adapters) a primary identifier, mappings generated as a reviewed rename
+whose source parameter now has a same-named writable property (the generator would map onto that property first), and
+mappings whose target property states a different contract than in the compiled schemas the catalog was last valid
+against are dropped. The catalog names those schemas: its `source.compiled_schemas_sha256` is the SHA-256 of the
+`compiled_schemas.json` it was generated against or last reconciled with, and the carry refuses to run unless the
+existing tree's `compiled_schemas.json` has exactly that digest, because a comparison from any other baseline would miss
+contract changes that happened in between. It also refuses when the catalog's `source.aws_cli_version` and the
+manifest's `aws_cli_version` disagree. The contract is the part of the property definition the generator reads, after
+resolving `ref_name` references: the value types as a set, enumerations, patterns, length, item-count and numeric
+bounds, `required` and `additional_properties`, and the item, member and alternative schemas projected the same way; a
+keyword the generator never reads, such as `format` or `description`, or the order of a `type` list, does not count as
+a change. A `ref_name` to a definition that does not exist is part of the contract of any property, as the bare name.
+The one exception is the item schema of a `Tags` list. To the generator a tag item, and each of its `any_of`/`one_of`
+alternatives, conforms only when it states nothing but `type` (a type name or a list of type names), `properties` (an
+object), `required` (a list of member names), `additional_properties` (a boolean) and `description`, or is a bare
+`ref_name` to a definition that exists and conforms; the item itself may also state `any_of` and `one_of` as lists, an
+alternative may not. The generator reads `type`, `properties`, `required` and `additional_properties` as not stated
+when the value is `null`, `type` also when it is an empty list, `properties` and `required` also when it is any other
+empty, zero or `false` value, and the item's `any_of` and `one_of` when it is `null` or any such value. A conforming
+schema matches when it is not typed as something other than an object, requires no member besides `Key` and `Value`,
+states both when it forbids additional members, and lets each of the two it states be a string; a schema stating
+nothing therefore matches. The generator accepts the tag-map parameter when the item matches, at least one of its
+`any_of` alternatives matches when it has any (the others are skipped), every `one_of` alternative conforms and
+exactly one of them matches when it has any, counting one that states nothing, and the item, a single matching
+`any_of` alternative and the matching `one_of` alternative state both `Key` and `Value` between them; two `any_of`
+alternatives cannot supply one each. The carry cannot run that decision, so for a tag item it adds to the contract
+above the names of every keyword the item or an alternative states that the generator does not read as written (a
+`ref_name` that is not a name included), and every `any_of` and `one_of` alternative in order, including one that
+states nothing. The five keywords are written twice, as `supported_keys` in `_key_value_tag_branch_match` of the
+generator and as `TAG_ITEM_KEYWORDS` in `src/aws_cli_catalog.rs` (the two alternative keywords are
+`TAG_ITEM_ALTERNATIVE_KEYWORDS` there), and a change to one must be made to the other. The carry drops a `Tags`
+mapping whenever that contract differs, so it also drops one the generator would keep, whenever a refresh changes the
+contract without changing the mapping fresh generation would derive. Examples, not a complete list: an `any_of` or
+`one_of` alternative added, removed, reordered or reworded, or a whole `any_of` or `one_of` list added or removed,
+while the generator's rule above still holds; `Key` or `Value` moved between the item and an alternative; `type`,
+`required` or `additional_properties` added to or removed from the item where the generator accepts it either way; a
+`type` or `additional_properties` that becomes `null`, a `type` that becomes an empty list, or `properties` or
+`required` that becomes an empty value of another shape; and a change to an alternative of the `Tags` property other
+than the list. For any property the carry also drops a mapping the generator would keep when a definition that states
+nothing the generator reads, and that the property references, is removed. Each is a skip at runtime until
+`--aws-cli-root` re-derives the catalog, never a kept mapping the generator would reject. Everything else, including
+`ignored_inputs`, `unrepresentable` domains, and the rest of the `source` block, is kept as it was. An adapter is
+removed only when its resource type is no longer compiled: one whose mappings were all dropped stays in the catalog with
+`"mappings": []`, and the runtime then skips synthesis for every command of that operation. Fresh generation would not
+emit such a create adapter: it accepts one only with at least one mapping when the operation name matches the resource
+type, and otherwise with at least two that cover 30% of the operation's inputs. A delete adapter whose operation name
+matches may carry none. The catalog does not record whether the name matched or how many inputs the operation has, so
+the carry does not re-evaluate that decision. A catalog carried across an unchanged `compiled_schemas.json` is copied
+byte-for-byte; otherwise the result records the digest and type count of the freshly compiled schemas as
+`source.compiled_schemas_sha256` and `source.compiled_type_count`, so the next carry can prove its baseline, and is
+re-verified and written in the generator's format. The other `source` keys describe the generation run and stay true
+across a carry, which never re-derives what they describe: `aws_cli_version`, `botocore_version` and
+`botocore_service_count` (the botocore models), and `provider_schemas_sha256` and `provider_type_count` (the provider
+schemas the adapters' operations were chosen from, not the ones the carrying sync downloaded). A mapping onto a property
+with a changed contract is dropped because its `unrepresentable` domain, or the absence of one, was computed against the
+previous contract and only botocore can re-derive it; the runtime then skips a command that supplies the parameter
+instead of skipping or reporting values under the wrong constraint. The `aws_cli_version` from the existing
+`source_versions.json` is recorded in the refreshed manifest, because the botocore models the catalog derives from have
+not changed. This cannot add mappings or adapters, choose different operations, or recompute `unrepresentable` domains;
+pass `--aws-cli-root` (as the scheduled `data-sync` workflow does) to re-derive the catalog. A repository that has never
+generated a catalog, whose catalog records no well-formed `compiled_schemas_sha256`, whose manifest does not record
+`aws_cli_version` or records one the catalog does not derive from, whose existing `compiled_schemas.json` is missing or
+is not the one the catalog records (restore the generated inputs that match, or regenerate), or whose existing compiled
+schemas reject a mapping of its own catalog, must pass `--aws-cli-root`, because the build script embeds the catalog.
+The `generate` example rewrites `compiled_schemas.json` in place and does not touch the catalog, so a `generate` run
+that changes the bytes of `compiled_schemas.json` leaves the tree unattested: the next `sync` without `--aws-cli-root`
+refuses until the matching `compiled_schemas.json` is restored or the catalog is regenerated.
 
 Besides the operation-to-type and parameter-to-property pairs, each mapping records the CloudFormation constraints
 the API does not enforce at least as strictly (`unrepresentable`: API enum members CloudFormation rejects or the
@@ -112,20 +162,21 @@ under a Fatal id. `sync` fails, listing every violation, when the decisions and 
 
 - **unbound**: a synced fragment no rule loads or the inventory omits, an owner without a decision, or an owner's keyword
   that its decision neither binds nor excludes;
-- **unsupported**: a `schema_evaluated` fragment the compiled schema model cannot represent (an unrepresented keyword,
-  a `$ref`, a `false` schema, or a condition the conditional matcher would only partly evaluate), a `schema_evaluated`
-  target its provider schema does not describe, or a `data_document` decision that disagrees with how the sync extracts
-  the fragment;
+- **unsupported**: a `schema_evaluated` fragment the targeted evaluator's grammar cannot represent (an unsupported
+  keyword, a `$ref`, or a schema shape rejected at its JSON pointer), a `schema_evaluated` target its provider schema
+  does not describe, or a `data_document` decision that disagrees with how the sync extracts the fragment;
 - **stale**: a decision whose fragment, owner, binding, `sha256`, or target no longer matches what cfn-lint ships;
 - **multiply owned**: two owners that would both evaluate one fragment at the same target.
 
 After a cfn-lint update fails the gate, review each reported fragment and owner, then update the decision, including its
 `sha256`, before rerunning `sync`. A passing gate writes `generated/data/extension_ownership.json`: every fragment's
 digest and each owner's rule id, disposition, bound targets, and `not_enforced` reason, sorted so the generated diff
-shows exactly how ownership changed. Neither the decisions nor the plan are embedded; the extension fragments reach
-schema validation through `schema-validator/extensions.json` and the targeted applications the build script derives
-from it and the decisions. Fragments are never merged into a schema's own composition, so a compiled schema's root
-`allOf` and conditionals are the provider's alone.
+shows exactly how ownership changed. Neither the decisions nor the plan are embedded; the build checks that the
+reviewed decisions still agree with the certified plan, then derives the embedded targeted applications from that plan
+and `schema-validator/extensions.json`. When they disagree the build fails, except a build with the `maintenance`
+feature, which prints the disagreement as a warning and goes on so that `sync` can certify the edited decision.
+Fragments are never merged into a schema's own composition, so a compiled schema's root `allOf` and conditionals are
+the provider's alone.
 
 
 ## Directory Structure

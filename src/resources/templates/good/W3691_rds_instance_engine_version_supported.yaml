@@ -1,0 +1,83 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A supported DB instance EngineVersion, or one the deployment decides, is not
+  reported as deprecated.
+Parameters:
+  PostgresVersion:
+    Type: String
+    Default: "17.6"
+    AllowedValues: ["17.6", "11.22"]
+  LegacyPostgresVersion:
+    Type: String
+    Default: "11.22"
+  Env:
+    Type: String
+    Default: prod
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  SupportedMySql:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: mysql
+      EngineVersion: "8.4.6"
+      AllocatedStorage: "20"
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+  SupportedMixedCaseEngine:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: MySQL
+      EngineVersion: "8.4.6"
+      AllocatedStorage: "20"
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+  VersionFromParameter:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: postgres
+      EngineVersion: !Ref PostgresVersion
+      AllocatedStorage: "20"
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+  SupportedInBothBranches:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: postgres
+      EngineVersion: !If [IsProd, "17.6", "17.5"]
+      AllocatedStorage: "20"
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+  VersionSelectedFromParameter:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: postgres
+      EngineVersion: !Select [0, [!Ref LegacyPostgresVersion, "17.6"]]
+      AllocatedStorage: "20"
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"

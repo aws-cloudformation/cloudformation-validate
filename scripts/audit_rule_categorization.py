@@ -808,20 +808,19 @@ def build_report(origins: RuleOrigins) -> str:
         "E1702": ("F8606", "Rule RuleCondition validation"),
         "E2010": ("F0003", "Parameter limit 200"),
         # Structural validation (covered via parser + Fatal schema rules):
-        "E4001": ("F0005", "Metadata Interface section validation"),
-        "E4002": ("F0005", "Metadata section config"),
         "E6002": ("F0040", "Output Value required"),
         "E6010": ("F0004", "Output limit 200"),
         "E7010": ("F0008", "Mappings limit 200"),
-        # Info approaching-limits rules - covered by I-prefix equivalents:
-        "I1002": ("I2010/I6010", "approaching template size (via parameter/output limit warns)"),
-        "I3010": ("I2010", "resource limit approach"),
         # Intrinsic resolved-value rules - our engine does resolution during
         # SemanticModel build; resolved-value errors surface via schema rules:
         "W1040": ("F3012+W9003", "Fn::ToJsonString resolved values"),
-        "W2030": ("F2015", "Parameter Default enum check"),
-        "W2031": ("F3031", "Parameter AllowedPattern check"),
-        "W3034": ("E3034/F3034", "Parameter value numeric range"),
+        # cfn-lint splits a Ref-resolved parameter Default/AllowedValues entry that
+        # violates the referenced property's enum, pattern or numeric range into
+        # three parameter rules; the engine reports all three under its generic
+        # resolved-Ref rule.
+        "W2030": ("W1030", "Parameter Default/AllowedValues vs property enum"),
+        "W2031": ("W1030", "Parameter Default/AllowedValues vs property pattern"),
+        "W3034": ("W1030", "Parameter Default/AllowedValues vs property numeric range"),
         "W6001": ("out-of-scope", "Output ImportValue usage (cfn-lint checks cross-stack references)"),
         # Format validators - cfn-lint uses FormatKeyword rules that match
         # the "format" field in CloudFormation schemas. Our schema-validator
@@ -834,9 +833,6 @@ def build_report(origins: RuleOrigins) -> str:
         "E1162": ("schema-format", "KMS key ID format (schema format field)"),
         "E1163": ("schema-format", "Lambda function name format (schema format field)"),
         "E1164": ("schema-format", "KMS alias name format (schema format field)"),
-        # Deprecated runtime warnings:
-        "W3690": ("W2531", "DB Cluster Engine Version deprecated"),
-        "W3691": ("W2531", "DB Instance Engine Version deprecated"),
         # Out of scope (CLI-level config, not template validation):
         "E0100": ("out-of-scope", "CLI deployment file"),
         "E0200": ("out-of-scope", "CLI parameter file"),

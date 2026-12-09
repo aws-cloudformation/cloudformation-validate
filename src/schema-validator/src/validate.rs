@@ -754,9 +754,12 @@ fn validate_resource(
                 // richer semantics are owned by dedicated resource-specific
                 // rules, and enforcing them generically would double-report
                 // (see `IfThenElse::enforce_full_branch`). Value constraints
-                // with a named owning rule are the exception.
+                // with a named owning rule are the exception, unless the
+                // deployment decides which branch holds.
                 validate_sub_dependencies(out, m, rid, &effective_keys, sub, base);
-                validate_owned_conditional_value_constraints(out, m, rid, &res.resource_type, sub, defs, base);
+                if !condition_tests_deployment_decided_value(m, rid, &ite.condition, defs, base) {
+                    validate_owned_conditional_value_constraints(out, m, rid, &res.resource_type, sub, defs, base);
+                }
             }
         }
     }
@@ -777,6 +780,60 @@ fn conditional_scenario_assignments(
     let paths: Vec<String> = property_names.into_iter().map(|name| format!("{}.{}", base_path, name)).collect();
     let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
     property_scenario_assignments(m, rid, &refs)
+}
+
+/// Whether the deployment can change the outcome of the condition's test of a
+/// property in a reachable scenario, so the template alone cannot say which
+/// branch holds. A test of the property's value is open whenever the
+/// deployment decides any part of that value. A test of its type or of how
+/// many members it has is open only when the deployment supplies the property
+/// itself: a parameter inside one item of a list the template writes cannot
+/// change how many items the list has.
+fn condition_tests_deployment_decided_value(
+    m: &Arc<SemanticModel>,
+    rid: &str,
+    condition: &ConditionSchema,
+    defs: &HashMap<String, PropSchema>,
+    base_path: &str,
+) -> bool {
+    condition.properties.iter().any(|(property_name, property_schema)| {
+        let reads_value = condition_reads_property_value(&property_schema.resolve(defs));
+        let property_path = format!("{}.{}", base_path, property_name);
+        m.resolve_scenarios_json_shared(rid, &property_path).iter().any(|(value, conditions)| {
+            is_satisfiable(m, conditions)
+                && scenario_consistent_with_filter(m, conditions)
+                && if reads_value {
+                    defer_value_constraints(m, rid, &property_path, value, conditions)
+                } else {
+                    is_unresolved_intrinsic(value)
+                        || m.scenario_value_uses_pseudo_parameter(rid, &property_path, conditions)
+                        || m.scenario_value_uses_unresolved_parameter(rid, &property_path, conditions)
+                }
+        })
+    }) || condition
+        .all_of
+        .iter()
+        .chain(&condition.any_of)
+        .chain(&condition.one_of)
+        .chain(condition.not.as_deref())
+        .any(|sub_condition| condition_tests_deployment_decided_value(m, rid, sub_condition, defs, base_path))
+}
+
+/// Whether a condition's test of a property reads the property's value, as
+/// opposed to its type, its member count or the presence of its members.
+fn condition_reads_property_value(schema: &PropSchema) -> bool {
+    !schema.enum_values.is_empty()
+        || !schema.enum_case_insensitive.is_empty()
+        || !schema.not_enum.is_empty()
+        || schema.const_value.is_some()
+        || schema.pattern.is_some()
+        || schema.minimum.is_some()
+        || schema.maximum.is_some()
+        || schema.exclusive_minimum.is_some()
+        || schema.exclusive_maximum.is_some()
+        || schema.multiple_of.is_some()
+        || schema.min_length.is_some()
+        || schema.max_length.is_some()
 }
 
 fn collect_condition_property_names(condition: &ConditionSchema, names: &mut BTreeSet<String>) {
@@ -3061,7 +3118,13 @@ struct ConditionalConstraintRule {
     context: Option<&'static str>,
 }
 
-const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 6] = [
+const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 7] = [
+    ConditionalConstraintRule {
+        resource_type: "AWS::Batch::ComputeEnvironment",
+        property_name: "ServiceRole",
+        rule_id: "E3033",
+        context: Some("for an unmanaged compute environment"),
+    },
     ConditionalConstraintRule {
         resource_type: "AWS::Cognito::UserPoolDomain",
         property_name: "Domain",
@@ -4719,6 +4782,7 @@ fn condition_matches_at(
         let scenarios = m.resolve_scenarios_json(rid, &property_path);
         let has_concrete_constraint = resolved_schema.pattern.is_some()
             || !resolved_schema.enum_values.is_empty()
+            || !resolved_schema.enum_case_insensitive.is_empty()
             || !resolved_schema.not_enum.is_empty()
             || resolved_schema.const_value.is_some();
         if scenarios.is_empty() {
@@ -4731,7 +4795,15 @@ fn condition_matches_at(
             .iter()
             .filter(|(_, conditions)| is_satisfiable(m, conditions) && scenario_consistent_with_filter(m, conditions))
             .collect();
-        if reachable_scenarios.is_empty() || reachable_scenarios.iter().all(|(value, _)| value.is_null()) {
+        if reachable_scenarios.is_empty() {
+            // The property has a value in the deployment being decided, but not
+            // one the template fixes, so a test of that value cannot hold there.
+            if has_concrete_constraint {
+                return false;
+            }
+            continue;
+        }
+        if reachable_scenarios.iter().all(|(value, _)| value.is_null()) {
             continue;
         }
         let compiled_pattern = resolved_schema.pattern.as_ref().and_then(|pattern| compile_pattern(pattern));
@@ -4743,6 +4815,11 @@ fn condition_matches_at(
                 return true;
             }
             if !resolved_schema.enum_values.is_empty() && !enum_matches(value, &resolved_schema.enum_values) {
+                return false;
+            }
+            if !resolved_schema.enum_case_insensitive.is_empty()
+                && !enum_matches_case_insensitive(value, &resolved_schema.enum_case_insensitive)
+            {
                 return false;
             }
             if !resolved_schema.not_enum.is_empty() && enum_matches(value, &resolved_schema.not_enum) {
@@ -5479,6 +5556,7 @@ mod tests {
     use crate::compiled::IfThenElse;
     use data_source::compiled_schema::{RefSiblings, compile_schema_with};
     use serde_json::json;
+    use template_model::ParseConfig;
 
     fn current_scenario_filter() -> Option<HashMap<String, bool>> {
         SCENARIO_FILTER.with(|filter| filter.borrow().clone())
@@ -6101,6 +6179,287 @@ mod tests {
         assert!(
             unowned.is_empty(),
             "bundled conditional value constraints without an owning rule (add one to CONDITIONAL_CONSTRAINT_RULES or implement a native rule): {unowned:?}"
+        );
+    }
+
+    #[test]
+    fn case_insensitive_enum_condition_selects_its_branch_only_for_a_listed_value_the_template_fixes() {
+        let schema = json!({
+            "typeName": "AWS::Batch::ComputeEnvironment",
+            "properties": { "Type": { "type": "string" }, "ServiceRole": { "type": "string" } },
+            "allOf": [{
+                "if": { "properties": { "Type": { "enumCaseInsensitive": ["unmanaged"] } }, "required": ["Type"] },
+                "then": { "properties": { "ServiceRole": { "minLength": 1 } }, "required": ["ServiceRole"] }
+            }]
+        });
+        let environment = |environment_type: serde_json::Value| {
+            json!({
+                "Type": "AWS::Batch::ComputeEnvironment",
+                "Properties": { "Type": environment_type, "ServiceRole": "" }
+            })
+        };
+        let template = json!({
+            "Parameters": {
+                "EnvironmentType": { "Type": "String", "Default": "UNMANAGED", "AllowedValues": ["MANAGED", "UNMANAGED"] },
+                "NoDefault": { "Type": "String" },
+                "Env": { "Type": "String", "Default": "prod" }
+            },
+            "Conditions": { "C": { "Fn::Equals": [{ "Ref": "Env" }, "prod"] } },
+            "Resources": {
+                "Upper": environment(json!("UNMANAGED")),
+                "Lower": environment(json!("unmanaged")),
+                "Mixed": environment(json!("Unmanaged")),
+                "OtherValue": environment(json!("MANAGED")),
+                "FromParameter": environment(json!({ "Ref": "EnvironmentType" })),
+                "FromParameterWithoutDefault": environment(json!({ "Ref": "NoDefault" })),
+                "FromImport": environment(json!({ "Fn::ImportValue": "shared-environment-type" })),
+                "FromParameterInOneBranch": environment(json!({ "Fn::If": ["C", { "Ref": "NoDefault" }, "MANAGED"] }))
+            }
+        });
+        let diagnostics =
+            diagnostics_for_template(&store_with_bundled_schema("AWS::Batch::ComputeEnvironment", schema), template);
+
+        let reported: Vec<String> =
+            findings_by_resource(&diagnostics, "E3033").into_iter().map(|(resource, _)| resource).collect();
+        assert_eq!(
+            reported,
+            ["Lower", "Mixed", "Upper"],
+            "a value outside the list does not select the branch, and a value the template does not fix leaves the \
+             choice to the deployment, in every deployment where it is not fixed"
+        );
+    }
+
+    #[test]
+    fn empty_service_role_is_reported_only_where_a_batch_compute_environment_is_unmanaged() {
+        let store = CompiledSchemaStore::new();
+        let empty_service_role_findings = |template: &str| {
+            let model = Arc::new(SemanticModel::from_bytes(template.as_bytes()).expect("fixture parses"));
+            let mut findings: Vec<_> = validate_all_resources(&store, &model, None)
+                .into_iter()
+                .filter(|d| d.rule_id == "E3033")
+                .map(|d| {
+                    (
+                        d.resource_logical_id().unwrap_or("").to_string(),
+                        d.severity,
+                        d.property_path.clone(),
+                        d.location.as_ref().map(|span| span.start_line),
+                        d.message.clone(),
+                        d.condition_scenario.clone(),
+                    )
+                })
+                .collect();
+            findings.sort_by(|left, right| left.0.cmp(&right.0));
+            findings
+        };
+        let finding = |resource: &str, line, scenario: Option<(&str, bool)>| {
+            (
+                resource.to_string(),
+                rules::Severity::Error,
+                Some("Properties.ServiceRole".to_string()),
+                Some(line),
+                "String length 0 is below minimum 1 for an unmanaged compute environment".to_string(),
+                scenario.map(|(condition, holds)| HashMap::from([(condition.to_string(), holds)])),
+            )
+        };
+
+        assert_eq!(
+            empty_service_role_findings(include_str!(
+                "../../resources/templates/bad/E3033_batch_unmanaged_empty_service_role.yaml"
+            )),
+            vec![
+                finding("EmptyRole", 17, None),
+                finding("EmptyRoleInOneBranch", 27, Some(("IsProd", false))),
+                finding("EmptyRoleLowercaseType", 22, None),
+                finding("UnmanagedInOneBranch", 32, Some(("IsProd", false))),
+            ]
+        );
+        assert_eq!(
+            empty_service_role_findings(include_str!(
+                "../../resources/templates/good/E3033_batch_compute_environment_service_role.yaml"
+            )),
+            Vec::new()
+        );
+    }
+
+    const DB_CLUSTERS_WITH_RESERVED_MASTER_USERNAME: &str = r#"
+Parameters:
+  MixedEngine:
+    Type: String
+    AllowedValues: [aurora-postgresql, aurora-mysql]
+  PostgresOnlyEngine:
+    Type: String
+    AllowedValues: [aurora-postgresql]
+  DefaultEngine:
+    Type: String
+    Default: aurora-postgresql
+  NoDefault:
+    Type: String
+  EngineFlavor:
+    Type: String
+    Default: postgresql
+  Env:
+    Type: String
+Conditions:
+  C: !Equals [!Ref Env, prod]
+Resources:
+  LiteralEngine:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-postgresql
+      MasterUsername: admin
+  MixedAllowedValues:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !Ref MixedEngine
+      MasterUsername: admin
+  PostgresOnlyAllowedValues:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !Ref PostgresOnlyEngine
+      MasterUsername: admin
+  DefaultOnly:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !Ref DefaultEngine
+      MasterUsername: admin
+  LiteralEngineInOneBranch:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !If [C, aurora-postgresql, !Ref MixedEngine]
+      MasterUsername: admin
+  UnknownEngineOrMySql:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !If [C, !Ref NoDefault, aurora-mysql]
+      MasterUsername: admin
+  UnknownEngineOrPostgres:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !If [C, !Ref NoDefault, aurora-postgresql]
+      MasterUsername: admin
+  EngineFromSelectedParameter:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: !Select [0, [!Ref EngineFlavor, aurora-mysql]]
+      MasterUsername: admin
+"#;
+
+    #[test]
+    fn reserved_master_username_is_reported_only_where_the_template_fixes_a_postgresql_engine() {
+        let store = CompiledSchemaStore::new();
+        let reserved_username_findings = |overrides: &[(&str, &str)]| {
+            let config = ParseConfig {
+                parameters: overrides.iter().map(|(name, value)| ((*name).to_string(), (*value).to_string())).collect(),
+                ..Default::default()
+            };
+            let model = Arc::new(
+                SemanticModel::parse(DB_CLUSTERS_WITH_RESERVED_MASTER_USERNAME.as_bytes(), config)
+                    .expect("template parses")
+                    .model,
+            );
+            let mut findings: Vec<(String, Option<HashMap<String, bool>>)> =
+                validate_all_resources(&store, &model, None)
+                    .into_iter()
+                    .filter(|d| d.rule_id == "E3002" && d.property_path.as_deref() == Some("Properties.MasterUsername"))
+                    .map(|d| (d.resource_logical_id().unwrap_or("").to_string(), d.condition_scenario.clone()))
+                    .collect();
+            findings.sort_by(|left, right| left.0.cmp(&right.0));
+            findings
+        };
+
+        assert_eq!(
+            reserved_username_findings(&[]),
+            vec![
+                ("LiteralEngine".to_string(), None),
+                ("LiteralEngineInOneBranch".to_string(), Some(HashMap::from([("C".to_string(), true)]))),
+                ("UnknownEngineOrPostgres".to_string(), Some(HashMap::from([("C".to_string(), false)]))),
+            ],
+            "an engine from a parameter leaves the branch to the deployment, whatever the parameter allows and \
+             wherever in the value the parameter sits"
+        );
+
+        let engine_chosen_by_the_caller: Vec<_> = reserved_username_findings(&[("MixedEngine", "aurora-postgresql")])
+            .into_iter()
+            .filter(|(resource, _)| resource == "MixedAllowedValues")
+            .collect();
+        assert_eq!(engine_chosen_by_the_caller, vec![("MixedAllowedValues".to_string(), None)]);
+    }
+
+    const TABLE_WITH_DEFAULTED_PARAMETER_IN_INDEX: &str = r#"
+Parameters:
+  IndexName:
+    Type: String
+    Default: by-sk
+Resources:
+  IndexNameFromParameterWithDefault:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+        - AttributeName: sk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      LocalSecondaryIndexes:
+        - IndexName: !Ref IndexName
+          KeySchema:
+            - AttributeName: pk
+              KeyType: HASH
+            - AttributeName: sk
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+"#;
+
+    #[test]
+    fn local_secondary_index_key_schema_is_reported_whatever_the_deployment_decides_inside_an_index() {
+        let store = CompiledSchemaStore::new();
+        let short_key_schema_findings = |template: &str| {
+            let model = Arc::new(SemanticModel::from_bytes(template.as_bytes()).expect("template parses"));
+            let mut findings: Vec<_> = validate_all_resources(&store, &model, None)
+                .into_iter()
+                .filter(|d| d.rule_id == "E3032")
+                .map(|d| {
+                    (
+                        d.resource_logical_id().unwrap_or("").to_string(),
+                        d.property_path.clone(),
+                        d.location.as_ref().map(|span| span.start_line),
+                        d.message.clone(),
+                        d.condition_scenario.clone(),
+                    )
+                })
+                .collect();
+            findings.sort_by(|left, right| left.0.cmp(&right.0));
+            findings
+        };
+        let finding = |resource: &str, line| {
+            (
+                resource.to_string(),
+                Some("Properties.KeySchema".to_string()),
+                Some(line),
+                "Array length 1 is below minimum 2 for a table with local secondary indexes".to_string(),
+                None,
+            )
+        };
+
+        assert_eq!(
+            short_key_schema_findings(TABLE_WITH_DEFAULTED_PARAMETER_IN_INDEX),
+            vec![finding("IndexNameFromParameterWithDefault", 16)],
+            "a parameter the template can resolve to its default is still only a value inside the index"
+        );
+        assert_eq!(
+            short_key_schema_findings(include_str!(
+                "../../resources/templates/bad/E3032_dynamodb_lsi_key_schema_parameter_in_index.yaml"
+            )),
+            vec![
+                finding("GlobalIndexNameFromParameter", 68),
+                finding("GlobalIndexNameFromStackName", 93),
+                finding("IndexNameFromParameter", 22),
+                finding("IndexNameFromStackName", 45),
+            ]
         );
     }
 

@@ -100,6 +100,7 @@ pub(crate) fn register_all(
     register_duplicate_object_field_value_scenario(rego);
     register_list_object_missing_required_field_scenarios(rego);
     register_property_absence_scenarios(rego);
+    register_joint_absence_scenarios(rego);
     register_dynamodb_scenario_analysis(rego);
     register_is_satisfiable(rego);
     register_is_provably_satisfiable(rego);
@@ -882,6 +883,40 @@ fn register_property_absence_scenarios(rego: &mut regorus::Engine) {
                 .property_absence_scenarios(rid.as_ref(), property_name.as_ref())
                 .iter()
                 .map(|conditions| json_to_value(&serde_json::json!(conditions)))
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+fn register_joint_absence_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "joint_absence_scenarios".into(),
+        3,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let mut paths = Vec::new();
+            match &params[1] {
+                Value::Set(path_set) => {
+                    for path in path_set.iter() {
+                        paths.push(path.as_string()?.to_string());
+                    }
+                }
+                other => {
+                    for path in other.as_array()?.iter() {
+                        paths.push(path.as_string()?.to_string());
+                    }
+                }
+            }
+            let path_refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+            let conditions: HashMap<String, bool> = condition_assumptions(&params[2]).into_iter().collect();
+            let results: Vec<Value> = model
+                .joint_absence_scenarios(rid.as_ref(), &path_refs, &conditions)
+                .iter()
+                .map(|scenario| json_to_value(&serde_json::json!(scenario)))
                 .collect();
             Ok(Value::from(results))
         }),

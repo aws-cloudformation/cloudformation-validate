@@ -13540,6 +13540,7 @@
         "AgentRuntimeVersion",
         "AuthorizerConfiguration",
         "CapacityProviderConfiguration",
+        "CpuConfigurations",
         "CreatedAt",
         "Description",
         "EnvironmentVariables",
@@ -13556,7 +13557,8 @@
         "RoleArn",
         "Status",
         "Tags",
-        "WorkloadIdentityDetails"
+        "WorkloadIdentityDetails",
+        "WorkloadIdentityTemplateArn"
       ],
       "required": [
         "AgentRuntimeName",
@@ -13571,6 +13573,7 @@
         "AgentRuntimeVersion": "string",
         "AuthorizerConfiguration": "object",
         "CapacityProviderConfiguration": "object",
+        "CpuConfigurations": "array",
         "CreatedAt": "string",
         "Description": "string",
         "EnvironmentVariables": "object",
@@ -13587,7 +13590,8 @@
         "RoleArn": "string",
         "Status": "string",
         "Tags": "object",
-        "WorkloadIdentityDetails": "object"
+        "WorkloadIdentityDetails": "object",
+        "WorkloadIdentityTemplateArn": "string"
       },
       "property_enums": {
         "ProtocolConfiguration": [
@@ -13622,6 +13626,10 @@
           "minLength": 1,
           "maxLength": 5
         },
+        "CpuConfigurations": {
+          "minItems": 0,
+          "maxItems": 1
+        },
         "Description": {
           "minLength": 1,
           "maxLength": 1200
@@ -13642,6 +13650,11 @@
         "RoleArn": {
           "pattern": "arn:aws(-[^:]+)?:iam::([0-9]{12})?:role/.+",
           "format": "AWS::IAM::Role.Arn"
+        },
+        "WorkloadIdentityTemplateArn": {
+          "pattern": "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+          "minLength": 1,
+          "maxLength": 1011
         }
       }
     },
@@ -14102,7 +14115,9 @@
         "BillingEntity": [
           "AWS",
           "AWS Marketplace",
-          "AISPL"
+          "AISPL",
+          "China (Beijing)",
+          "China (Ningxia)"
         ],
         "Scope": [
           "GLOBAL",
@@ -21270,6 +21285,7 @@
         "ConnectionStatus",
         "HostArn",
         "OwnerAccountId",
+        "ProviderEndpoint",
         "ProviderType",
         "Tags"
       ],
@@ -21282,6 +21298,7 @@
         "ConnectionStatus": "string",
         "HostArn": "string",
         "OwnerAccountId": "string",
+        "ProviderEndpoint": "string",
         "ProviderType": "string",
         "Tags": "array"
       },
@@ -21316,6 +21333,10 @@
           "pattern": "[0-9]{12}",
           "minLength": 12,
           "maxLength": 12
+        },
+        "ProviderEndpoint": {
+          "minLength": 1,
+          "maxLength": 512
         },
         "Tags": {
           "maxItems": 200
@@ -22408,7 +22429,6 @@
     "AWS::Cognito::UserPool": {
       "properties": [
         "AccountRecoverySetting",
-        "AcrConfiguration",
         "AdminCreateUserConfig",
         "AliasAttributes",
         "Arn",
@@ -22449,7 +22469,6 @@
       "required": [],
       "property_types": {
         "AccountRecoverySetting": "object",
-        "AcrConfiguration": "object",
         "AdminCreateUserConfig": "object",
         "AliasAttributes": "array",
         "Arn": "string",
@@ -22777,6 +22796,7 @@
     },
     "AWS::Cognito::UserPoolIdentityProvider": {
       "properties": [
+        "AcrMapping",
         "AttributeMapping",
         "IdpIdentifiers",
         "ProviderDetails",
@@ -22791,6 +22811,7 @@
         "ProviderDetails"
       ],
       "property_types": {
+        "AcrMapping": "object",
         "AttributeMapping": "object",
         "IdpIdentifiers": "array",
         "ProviderDetails": "object",
@@ -34101,33 +34122,6 @@
         }
       }
     },
-    "AWS::DynamoDB::Backup": {
-      "properties": [
-        "BackupArn",
-        "BackupCreationDateTime",
-        "BackupId",
-        "BackupName",
-        "BackupSizeBytes",
-        "BackupStatus",
-        "BackupType",
-        "TableName"
-      ],
-      "required": [
-        "TableName",
-        "BackupName"
-      ],
-      "property_types": {
-        "BackupArn": "string",
-        "BackupCreationDateTime": "string",
-        "BackupId": "string",
-        "BackupName": "string",
-        "BackupSizeBytes": "integer",
-        "BackupStatus": "string",
-        "BackupType": "string",
-        "TableName": "string"
-      },
-      "property_enums": {}
-    },
     "AWS::DynamoDB::GlobalTable": {
       "properties": [
         "Arn",
@@ -43597,7 +43591,6 @@
         "ElasticsearchClusterConfig",
         "ElasticsearchVersion",
         "EncryptionAtRestOptions",
-        "Id",
         "LogPublishingOptions",
         "NodeToNodeEncryptionOptions",
         "SnapshotOptions",
@@ -43619,7 +43612,6 @@
         "ElasticsearchClusterConfig": "object",
         "ElasticsearchVersion": "string",
         "EncryptionAtRestOptions": "object",
-        "Id": "string",
         "LogPublishingOptions": "object",
         "NodeToNodeEncryptionOptions": "object",
         "SnapshotOptions": "object",
@@ -43630,6 +43622,14 @@
       "property_constraints": {
         "AccessPolicies": {
           "format": "json"
+        },
+        "DomainName": {
+          "pattern": "^[a-z][a-z0-9\\-]+$",
+          "minLength": 3,
+          "maxLength": 28
+        },
+        "ElasticsearchVersion": {
+          "pattern": "^[0-9]{1}\\.[0-9]{1,2}$|^OpenSearch_[0-9]{1,2}\\.[0-9]{1,2}$|^OS_[0-9]{1,2}\\.[0-9]{1,2}$"
         }
       }
     },
@@ -60135,14 +60135,15 @@
         "AllowExternalDataFiltering",
         "AllowFullTableExternalDataAccess",
         "AuthorizedSessionTagValueList",
+        "CatalogId",
         "CreateDatabaseDefaultPermissions",
         "CreateTableDefaultPermissions",
         "ExternalDataFilteringAllowList",
-        "Id",
         "MutationType",
         "Parameters",
         "ReadOnlyAdmins",
-        "TrustedResourceOwners"
+        "TrustedResourceOwners",
+        "UniqueId"
       ],
       "required": [],
       "property_types": {
@@ -60150,17 +60151,22 @@
         "AllowExternalDataFiltering": "boolean",
         "AllowFullTableExternalDataAccess": "boolean",
         "AuthorizedSessionTagValueList": "array",
+        "CatalogId": "string",
         "CreateDatabaseDefaultPermissions": "array",
         "CreateTableDefaultPermissions": "array",
         "ExternalDataFilteringAllowList": "array",
-        "Id": "string",
         "MutationType": "string",
         "Parameters": "object",
         "ReadOnlyAdmins": "array",
-        "TrustedResourceOwners": "array"
+        "TrustedResourceOwners": "array",
+        "UniqueId": "string"
       },
       "property_enums": {},
       "property_constraints": {
+        "CatalogId": {
+          "minLength": 1,
+          "maxLength": 255
+        },
         "Parameters": {
           "format": "json"
         }
@@ -60818,8 +60824,7 @@
         "KmsKeyArn": {
           "pattern": "^(arn:(aws[a-zA-Z-]*)?:[a-z0-9-.]+:.*)|()$",
           "minLength": 0,
-          "maxLength": 10000,
-          "format": "AWS::KMS::Key.Arn"
+          "maxLength": 10000
         },
         "Layers": {
           "maxItems": 5,
@@ -89745,6 +89750,14 @@
         "WebsiteURL": {
           "format": "uri"
         }
+      },
+      "dependent_excluded": {
+        "MetadataConfiguration": [
+          "MetadataTableConfiguration"
+        ],
+        "MetadataTableConfiguration": [
+          "MetadataConfiguration"
+        ]
       }
     },
     "AWS::S3::BucketPolicy": {

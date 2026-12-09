@@ -32,10 +32,6 @@
     {
      "source": "KeyStorageSecurityStandard",
      "target": "KeyStorageSecurityStandard"
-    },
-    {
-     "source": "UsageMode",
-     "target": "UsageMode"
     }
    ],
    "operation": "CreateCertificateAuthority",
@@ -52,10 +48,6 @@
   {
    "cfn_type": "AWS::ACMPCA::Permission",
    "mappings": [
-    {
-     "source": "Actions",
-     "target": "Actions"
-    },
     {
      "source": "CertificateAuthorityArn",
      "target": "CertificateAuthorityArn"
@@ -1784,15 +1776,6 @@
    ],
    "mappings": [
     {
-     "source": "ApplicationType",
-     "target": "ApplicationType",
-     "unrepresentable": {
-      "rejected_values": [
-       "A2A_SERVER"
-      ]
-     }
-    },
-    {
      "source": "Description",
      "target": "Description",
      "unrepresentable": {
@@ -2432,32 +2415,11 @@
      "target": "FleetType"
     },
     {
-     "source": "IamRoleArn",
-     "target": "IamRoleArn",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.\\\\-]{0,1023}$)$",
-       "cloudformation": "^arn:(?:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?|aws[a-z\\-]*):iam::[0-9]{12}:role/.+$"
-      }
-     }
-    },
-    {
      "source": "IdleDisconnectTimeoutInSeconds",
      "target": "IdleDisconnectTimeoutInSeconds",
      "unrepresentable": {
       "maximum": 36000.0,
       "minimum": 0.0
-     }
-    },
-    {
-     "source": "ImageArn",
-     "target": "ImageArn",
-     "unrepresentable": {
-      "max_length": 1024,
-      "pattern": {
-       "api": "^(?:^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.\\\\-]{0,1023}$)$",
-       "cloudformation": "^arn:[a-z-]+:[a-z-]+:(([a-z]+-)+[0-9])?:([0-9]{12})?:.+$"
-      }
      }
     },
     {
@@ -4739,10 +4701,6 @@
      "target": "Context"
     },
     {
-     "source": "serviceRole",
-     "target": "ServiceRole"
-    },
-    {
      "source": "state",
      "target": "State"
     },
@@ -6034,10 +5992,6 @@
      "target": "Description"
     },
     {
-     "source": "gatewayIdentifier",
-     "target": "GatewayIdentifier"
-    },
-    {
      "source": "name",
      "target": "Name"
     }
@@ -6048,12 +6002,7 @@
   },
   {
    "cfn_type": "AWS::BedrockAgentCore::GatewayTarget",
-   "mappings": [
-    {
-     "source": "gatewayIdentifier",
-     "target": "GatewayIdentifier"
-    }
-   ],
+   "mappings": [],
    "operation": "DeleteGatewayTarget",
    "phase": "delete",
    "service": "bedrock-agentcore-control"
@@ -6212,10 +6161,6 @@
      }
     },
     {
-     "source": "eventExpiryDuration",
-     "target": "EventExpiryDuration"
-    },
-    {
      "source": "memoryExecutionRoleArn",
      "target": "MemoryExecutionRoleArn",
      "unrepresentable": {
@@ -6359,10 +6304,6 @@
   {
    "cfn_type": "AWS::BedrockAgentCore::PaymentCredentialProvider",
    "mappings": [
-    {
-     "source": "credentialProviderVendor",
-     "target": "CredentialProviderVendor"
-    },
     {
      "source": "name",
      "target": "Name"
@@ -6873,17 +6814,6 @@
     "ClientToken"
    ],
    "mappings": [
-    {
-     "source": "BillingEntity",
-     "target": "BillingEntity",
-     "unrepresentable": {
-      "allowed_values": [
-       "AWS",
-       "AWS Marketplace",
-       "AISPL"
-      ]
-     }
-    },
     {
      "source": "Description",
      "target": "Description"
@@ -7785,15 +7715,6 @@
     {
      "source": "description",
      "target": "Description"
-    },
-    {
-     "source": "format",
-     "target": "Format",
-     "unrepresentable": {
-      "rejected_values": [
-       "PYSPARK_2_0"
-      ]
-     }
     },
     {
      "source": "membershipIdentifier",
@@ -9936,10 +9857,6 @@
      "target": "EncryptionKey"
     },
     {
-     "source": "name",
-     "target": "Name"
-    },
-    {
      "source": "queuedTimeoutInMinutes",
      "target": "QueuedTimeoutInMinutes"
     },
@@ -9962,19 +9879,7 @@
   },
   {
    "cfn_type": "AWS::CodeBuild::Project",
-   "mappings": [
-    {
-     "source": "name",
-     "target": "Name",
-     "unrepresentable": {
-      "max_length": 150,
-      "min_length": 2,
-      "pattern": {
-       "cloudformation": "^[A-Za-z0-9][A-Za-z0-9\\-_]{1,149}$"
-      }
-     }
-    }
-   ],
+   "mappings": [],
    "operation": "DeleteProject",
    "phase": "delete",
    "service": "codebuild"
@@ -10109,10 +10014,6 @@
        "cloudformation": "arn:aws(-[\\w]+)*:.+:.+:[0-9]{12}:.+"
       }
      }
-    },
-    {
-     "source": "ProviderType",
-     "target": "ProviderType"
     }
    ],
    "operation": "CreateConnection",
@@ -10822,10 +10723,6 @@
     {
      "source": "EnableTokenRevocation",
      "target": "EnableTokenRevocation"
-    },
-    {
-     "source": "ExplicitAuthFlows",
-     "target": "ExplicitAuthFlows"
     },
     {
      "source": "GenerateSecret",
@@ -13811,16 +13708,6 @@
     {
      "source": "Description",
      "target": "Description"
-    },
-    {
-     "source": "ExecutionRoleArn",
-     "target": "ExecutionRoleArn",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:arn:aws(-[a-z]{1,3}){0,2}:iam::\\d+:role/.*)$",
-       "cloudformation": "^arn:(?:aws(-[a-z]{1,3}){0,2}|aws[a-z\\-]*):iam::\\d+:role/"
-      }
-     }
     },
     {
      "source": "ExtendDeletion",
@@ -18898,10 +18785,6 @@
      "target": "MaxAggregationInterval"
     },
     {
-     "source": "ResourceType",
-     "target": "ResourceType"
-    },
-    {
      "source": "TrafficType",
      "target": "TrafficType"
     }
@@ -22598,10 +22481,6 @@
     {
      "source": "ecrRepositoryPrefix",
      "target": "EcrRepositoryPrefix"
-    },
-    {
-     "source": "upstreamRegistry",
-     "target": "UpstreamRegistry"
     },
     {
      "source": "upstreamRegistryUrl",
@@ -28272,10 +28151,6 @@
      "target": "ExecutionClass"
     },
     {
-     "source": "GlueVersion",
-     "target": "GlueVersion"
-    },
-    {
      "source": "JobMode",
      "target": "JobMode"
     },
@@ -28321,10 +28196,6 @@
     {
      "source": "Timeout",
      "target": "Timeout"
-    },
-    {
-     "source": "WorkerType",
-     "target": "WorkerType"
     }
    ],
    "operation": "CreateJob",
@@ -28344,10 +28215,6 @@
     {
      "source": "Description",
      "target": "Description"
-    },
-    {
-     "source": "GlueVersion",
-     "target": "GlueVersion"
     },
     {
      "source": "MaxCapacity",
@@ -28376,10 +28243,6 @@
     {
      "source": "Timeout",
      "target": "Timeout"
-    },
-    {
-     "source": "WorkerType",
-     "target": "WorkerType"
     }
    ],
    "operation": "CreateMLTransform",
@@ -34565,36 +34428,14 @@
   },
   {
    "cfn_type": "AWS::Kinesis::ResourcePolicy",
-   "mappings": [
-    {
-     "source": "ResourceARN",
-     "target": "ResourceArn",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:arn:aws.*:kinesis:.*:\\d{12}:.*(stream|channel)/\\S+)$",
-       "cloudformation": "arn:aws.*:kinesis:.*:\\d{12}:stream/\\S+"
-      }
-     }
-    }
-   ],
+   "mappings": [],
    "operation": "PutResourcePolicy",
    "phase": "create",
    "service": "kinesis"
   },
   {
    "cfn_type": "AWS::Kinesis::ResourcePolicy",
-   "mappings": [
-    {
-     "source": "ResourceARN",
-     "target": "ResourceArn",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:arn:aws.*:kinesis:.*:\\d{12}:.*(stream|channel)/\\S+)$",
-       "cloudformation": "arn:aws.*:kinesis:.*:\\d{12}:stream/\\S+"
-      }
-     }
-    }
-   ],
+   "mappings": [],
    "operation": "DeleteResourcePolicy",
    "phase": "delete",
    "service": "kinesis"
@@ -35301,10 +35142,6 @@
      "target": "Handler"
     },
     {
-     "source": "KMSKeyArn",
-     "target": "KmsKeyArn"
-    },
-    {
      "source": "Layers",
      "target": "Layers",
      "unrepresentable": {
@@ -35328,10 +35165,6 @@
     {
      "source": "Role",
      "target": "Role"
-    },
-    {
-     "source": "Runtime",
-     "target": "Runtime"
     },
     {
      "source": "Tags",
@@ -35371,10 +35204,6 @@
    ],
    "mappings": [
     {
-     "source": "Runtime",
-     "target": "Runtime"
-    },
-    {
      "source": "Role",
      "target": "Role"
     },
@@ -35407,16 +35236,8 @@
      "target": "CompatibleArchitectures"
     },
     {
-     "source": "CompatibleRuntimes",
-     "target": "CompatibleRuntimes"
-    },
-    {
      "source": "Description",
      "target": "Description"
-    },
-    {
-     "source": "LayerName",
-     "target": "LayerName"
     },
     {
      "source": "LicenseInfo",
@@ -35429,12 +35250,7 @@
   },
   {
    "cfn_type": "AWS::Lambda::LayerVersion",
-   "mappings": [
-    {
-     "source": "LayerName",
-     "target": "LayerName"
-    }
-   ],
+   "mappings": [],
    "operation": "DeleteLayerVersion",
    "phase": "delete",
    "service": "lambda"
@@ -38719,15 +38535,6 @@
      "target": "ReplicatorName"
     },
     {
-     "source": "ServiceExecutionRoleArn",
-     "target": "ServiceExecutionRoleArn",
-     "unrepresentable": {
-      "pattern": {
-       "cloudformation": "arn:(aws|aws-us-gov|aws-cn|aws[a-z\\-]*):iam:.*"
-      }
-     }
-    },
-    {
      "source": "Tags",
      "target": "Tags",
      "unrepresentable": {
@@ -39950,15 +39757,6 @@
     {
      "source": "Statistic",
      "target": "Statistic"
-    },
-    {
-     "source": "TargetResourceType",
-     "target": "TargetResourceType",
-     "unrepresentable": {
-      "rejected_values": [
-       "ELEMENTAL_INFERENCE_FEED"
-      ]
-     }
     },
     {
      "source": "Threshold",
@@ -41980,10 +41778,6 @@
      }
     },
     {
-     "source": "provisionedMemory",
-     "target": "ProvisionedMemory"
-    },
-    {
      "source": "publicConnectivity",
      "target": "PublicConnectivity"
     },
@@ -42465,13 +42259,6 @@
        "api": "^(?:[\\s\\S]*)$",
        "cloudformation": "^link-[a-z0-9-]*$"
       }
-     }
-    },
-    {
-     "source": "Description",
-     "target": "Description",
-     "unrepresentable": {
-      "min_length": 1
      }
     },
     {
@@ -43069,10 +42856,6 @@
    ],
    "mappings": [
     {
-     "source": "firewallType",
-     "target": "FirewallType"
-    },
-    {
      "source": "policyDescription",
      "target": "PolicyDescription"
     },
@@ -43106,10 +42889,6 @@
     "clientToken"
    ],
    "mappings": [
-    {
-     "source": "firewallType",
-     "target": "FirewallType"
-    },
     {
      "source": "ruleDescription",
      "target": "RuleDescription"
@@ -57044,10 +56823,6 @@
      }
     },
     {
-     "source": "PlatformIdentifier",
-     "target": "PlatformIdentifier"
-    },
-    {
      "source": "RoleArn",
      "target": "RoleArn"
     },
@@ -58321,17 +58096,6 @@
   {
    "cfn_type": "AWS::SecurityHub::FindingAggregator",
    "mappings": [
-    {
-     "source": "RegionLinkingMode",
-     "target": "RegionLinkingMode",
-     "unrepresentable": {
-      "allowed_values": [
-       "ALL_REGIONS",
-       "ALL_REGIONS_EXCEPT_SPECIFIED",
-       "SPECIFIED_REGIONS"
-      ]
-     }
-    },
     {
      "source": "Regions",
      "target": "Regions",
@@ -61681,10 +61445,6 @@
    "cfn_type": "AWS::VpcLattice::AuthPolicy",
    "mappings": [
     {
-     "source": "policy",
-     "target": "Policy"
-    },
-    {
      "source": "resourceIdentifier",
      "target": "ResourceIdentifier",
      "unrepresentable": {
@@ -64298,8 +64058,8 @@
   "aws_cli_version": "2.39.3",
   "botocore_service_count": 437,
   "botocore_version": "2.0.0dev155",
-  "compiled_schemas_sha256": "97217d307246eda7c37deb448471ee510d2b748bc125009e1419c6481efbb540",
-  "compiled_type_count": 1920,
+  "compiled_schemas_sha256": "dcdbea7f050351b70bf851d703436148c9feeaa3777d1b79cf93bed9fdee84fc",
+  "compiled_type_count": 1990,
   "provider_schemas_sha256": "8f6eafad71cf06dabc7b274b034943eb2f1ac2431416cf75647dff93fa7b4dc7",
   "provider_type_count": 1918
  }

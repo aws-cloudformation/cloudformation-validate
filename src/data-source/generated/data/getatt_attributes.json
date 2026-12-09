@@ -3096,14 +3096,6 @@
       "SubnetIds",
       "VpcSecurityGroupIds"
     ],
-    "AWS::DynamoDB::Backup": [
-      "BackupArn",
-      "BackupCreationDateTime",
-      "BackupId",
-      "BackupSizeBytes",
-      "BackupStatus",
-      "BackupType"
-    ],
     "AWS::DynamoDB::GlobalTable": [
       "Arn",
       "StreamArn",
@@ -4380,8 +4372,7 @@
     "AWS::Elasticsearch::Domain": [
       "Arn",
       "DomainArn",
-      "DomainEndpoint",
-      "Id"
+      "DomainEndpoint"
     ],
     "AWS::ElementalInference::Dictionary": [
       "Arn",
@@ -5977,7 +5968,8 @@
       "Arn"
     ],
     "AWS::LakeFormation::DataLakeSettings": [
-      "Id"
+      "CatalogId",
+      "UniqueId"
     ],
     "AWS::LakeFormation::Permissions": [
       "Id"
@@ -13797,6 +13789,7 @@
       "AgentRuntimeVersion": "string",
       "AuthorizerConfiguration": "object",
       "CapacityProviderConfiguration": "object",
+      "CpuConfigurations": "array",
       "CreatedAt": "string",
       "Description": "string",
       "EnvironmentVariables": "object",
@@ -13813,7 +13806,8 @@
       "RoleArn": "string",
       "Status": "string",
       "Tags": "object",
-      "WorkloadIdentityDetails": "object"
+      "WorkloadIdentityDetails": "object",
+      "WorkloadIdentityTemplateArn": "string"
     },
     "AWS::BedrockAgentCore::RuntimeEndpoint": {
       "AgentRuntimeArn": "string",
@@ -15335,6 +15329,7 @@
       "ConnectionStatus": "string",
       "HostArn": "string",
       "OwnerAccountId": "string",
+      "ProviderEndpoint": "string",
       "ProviderType": "string",
       "Tags": "array"
     },
@@ -15555,7 +15550,6 @@
     },
     "AWS::Cognito::UserPool": {
       "AccountRecoverySetting": "object",
-      "AcrConfiguration": "object",
       "AdminCreateUserConfig": "object",
       "AliasAttributes": "array",
       "Arn": "string",
@@ -15642,6 +15636,7 @@
       "UserPoolId": "string"
     },
     "AWS::Cognito::UserPoolIdentityProvider": {
+      "AcrMapping": "object",
       "AttributeMapping": "object",
       "IdpIdentifiers": "array",
       "ProviderDetails": "object",
@@ -17869,16 +17864,6 @@
       "SubnetIds": "array",
       "Tags": "array",
       "VpcSecurityGroupIds": "array"
-    },
-    "AWS::DynamoDB::Backup": {
-      "BackupArn": "string",
-      "BackupCreationDateTime": "string",
-      "BackupId": "string",
-      "BackupName": "string",
-      "BackupSizeBytes": "integer",
-      "BackupStatus": "string",
-      "BackupType": "string",
-      "TableName": "string"
     },
     "AWS::DynamoDB::GlobalTable": {
       "Arn": "string",
@@ -20486,7 +20471,6 @@
       "ElasticsearchClusterConfig": "object",
       "ElasticsearchVersion": "string",
       "EncryptionAtRestOptions": "object",
-      "Id": "string",
       "LogPublishingOptions": "object",
       "NodeToNodeEncryptionOptions": "object",
       "SnapshotOptions": "object",
@@ -23836,14 +23820,15 @@
       "AllowExternalDataFiltering": "boolean",
       "AllowFullTableExternalDataAccess": "boolean",
       "AuthorizedSessionTagValueList": "array",
+      "CatalogId": "string",
       "CreateDatabaseDefaultPermissions": "array",
       "CreateTableDefaultPermissions": "array",
       "ExternalDataFilteringAllowList": "array",
-      "Id": "string",
       "MutationType": "string",
       "Parameters": "object",
       "ReadOnlyAdmins": "array",
-      "TrustedResourceOwners": "array"
+      "TrustedResourceOwners": "array",
+      "UniqueId": "string"
     },
     "AWS::LakeFormation::Permissions": {
       "DataLakePrincipal": "object",
