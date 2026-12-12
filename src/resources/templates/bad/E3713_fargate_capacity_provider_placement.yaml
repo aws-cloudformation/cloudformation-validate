@@ -1,0 +1,287 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A capacity provider strategy entry places tasks on Fargate through a weight or
+  base greater than zero, written as a number or a string, selected by a condition
+  on the weight or on the whole entry, through a base beside a weight only known
+  at deployment, or as the only entry present in a deployment, and the containers
+  of those tasks support only the awslogs, splunk, and awsfirelens log drivers, as
+  do the containers of a service with the FARGATE launch type.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+  FargateWeight:
+    Type: Number
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  AutoScalingGroupCapacityProvider:
+    Type: AWS::ECS::CapacityProvider
+    Properties:
+      AutoScalingGroupProvider:
+        AutoScalingGroupArn: arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:11111111-2222-3333-4444-555555555555:autoScalingGroupName/ecs-hosts
+  BaseTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  WeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  StringWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: journald
+  LoneEntryTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: fluentd
+  ConditionalWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: gelf
+  ConditionalEntryTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: logentries
+  OnePlacingEntryTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  SharedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  BaseWithParameterWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  RemovedSiblingTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  BaseOnlyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 0
+          Base: 2
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  WeightOneService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref WeightTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  StringWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref StringWeightTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Weight: "1"
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  LoneEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref LoneEntryTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ConditionalWeightTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: !If [IsProduction, 1, 0]
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ConditionalEntryTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - !If
+          - IsProduction
+          - CapacityProvider: FARGATE_SPOT
+            Weight: 1
+          - !Ref AWS::NoValue
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  OnePlacingEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref OnePlacingEntryTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 0
+          Base: 0
+        - CapacityProvider: FARGATE_SPOT
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  SharedLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SharedTaskDefinition
+      DesiredCount: 1
+      LaunchType: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  SharedStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SharedTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  BaseWithParameterWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseWithParameterWeightTaskDefinition
+      DesiredCount: 4
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: !Ref FargateWeight
+          Base: 2
+        - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  RemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref RemovedSiblingTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+        - !If
+          - IsProduction
+          - CapacityProvider: !Ref AutoScalingGroupCapacityProvider
+            Weight: 1
+          - !Ref AWS::NoValue
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An alarm period must be 10, 20, 30, 60, or a multiple of 60 seconds.
+Resources:
+  PeriodNotAllowed:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: 50
+      Statistic: Sum
+      Threshold: 1
+  PeriodAllowed:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Period: 120
+      Statistic: Sum
+      Threshold: 1

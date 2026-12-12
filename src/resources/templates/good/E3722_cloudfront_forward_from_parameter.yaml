@@ -1,0 +1,47 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A cookie forwarding mode the deployment decides, directly or through an
+  intrinsic, is not judged against the documented values.
+Parameters:
+  CookieForwarding:
+    Type: String
+    AllowedValues: [all, none, whitelist]
+    Default: none
+  Cookies:
+    Type: String
+    Default: none
+Resources:
+  ForwardFromParameter:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: S3Origin
+            DomainName: mybucket.s3.amazonaws.com
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: !Ref CookieForwarding
+  CookiesFromParameter:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: S3Origin
+            DomainName: mybucket.s3.amazonaws.com
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          ForwardedValues:
+            QueryString: false
+            Cookies:
+              Forward: !Sub "${Cookies}"

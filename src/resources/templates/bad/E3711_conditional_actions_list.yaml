@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An Actions list selected as a whole by a condition, or a weighted
+  ForwardConfig TargetGroups list selected as a whole inside an action, is still
+  a list in every reachable deployment that selects a branch, so a listener rule
+  that forwards to a GENEVE target group in a selected branch is rejected under
+  the merged conditions of every branch that selects it, including when the
+  other branch omits the list.
+Parameters:
+  ListenerArn:
+    Type: String
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+  Forwarding:
+    Type: String
+    AllowedValues: [single, weighted]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  UseWeightedForwarding: !Equals [!Ref Forwarding, weighted]
+Resources:
+  GeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  DevelopmentGeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  WeightedGeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  NestedGeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: !Ref VpcId
+  HttpTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: HTTP
+      Port: 80
+      VpcId: !Ref VpcId
+  ActionsOrNoValueRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 1
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/novalue/*]
+      Actions: !If
+        - IsProduction
+        - - Type: forward
+            TargetGroupArn: !Ref GeneveTargetGroup
+        - !Ref AWS::NoValue
+  ActionsInBothBranchesRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 2
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/both/*]
+      Actions: !If
+        - IsProduction
+        - - Type: forward
+            TargetGroupArn: !Ref HttpTargetGroup
+          - Type: forward
+            TargetGroupArn: !Ref GeneveTargetGroup
+        - - Type: forward
+            TargetGroupArn: !Ref DevelopmentGeneveTargetGroup
+  ConditionalWeightedTargetGroupsRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 3
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/weighted/*]
+      Actions:
+        - Type: forward
+          ForwardConfig:
+            TargetGroups: !If
+              - IsProduction
+              - - TargetGroupArn: !Ref HttpTargetGroup
+                  Weight: 1
+                - TargetGroupArn: !Ref WeightedGeneveTargetGroup
+                  Weight: 1
+              - - TargetGroupArn: !Ref HttpTargetGroup
+                  Weight: 1
+  NestedConditionalListsRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 4
+      Conditions:
+        - Field: path-pattern
+          PathPatternConfig:
+            Values: [/nested/*]
+      Actions: !If
+        - IsProduction
+        - - Type: forward
+            ForwardConfig:
+              TargetGroups: !If
+                - UseWeightedForwarding
+                - - TargetGroupArn: !Ref NestedGeneveTargetGroup
+                    Weight: 1
+                - - TargetGroupArn: !Ref HttpTargetGroup
+                    Weight: 1
+        - - Type: forward
+            TargetGroupArn: !Ref HttpTargetGroup

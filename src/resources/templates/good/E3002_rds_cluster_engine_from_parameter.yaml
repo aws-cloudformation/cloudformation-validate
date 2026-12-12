@@ -1,0 +1,46 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A master user name that is reserved only for PostgreSQL-compatible engines is
+  not reported on a DB cluster whose engine the deployment decides.
+Parameters:
+  MixedEngine:
+    Type: String
+    AllowedValues: [aurora-postgresql, aurora-mysql]
+  DefaultEngine:
+    Type: String
+    Default: aurora-postgresql
+  UnconstrainedEngine:
+    Type: String
+  Env:
+    Type: String
+    Default: prod
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  EngineFromMixedAllowedValues:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: !Ref MixedEngine
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:db:SecretString:password}}"
+      BackupRetentionPeriod: 7
+  EngineFromDefaultOnly:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: !Ref DefaultEngine
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:db:SecretString:password}}"
+      BackupRetentionPeriod: 7
+  EngineFromParameterInOneBranch:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: !If [IsProd, !Ref UnconstrainedEngine, aurora-mysql]
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:db:SecretString:password}}"
+      BackupRetentionPeriod: 7

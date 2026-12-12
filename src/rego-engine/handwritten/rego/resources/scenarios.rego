@@ -48,3 +48,18 @@ _scenario_conditions_provably_merged(name, left, right) := conditions if {
     }
     conditions := _resource_scenario_provable_conditions(name, object.union(left, right))
 }
+
+# The items of the list at `path` in each provably reachable deployment that
+# authors it as a list, each addressed by its effective index path. A whole list
+# selected by Fn::If contributes its branches' items under each branch's
+# conditions; a branch that omits the property or supplies the list from a
+# parameter or intrinsic function has no items known before deployment and
+# contributes none. Conditions nested inside an item are left to the per-item
+# resolution, so a literal list yields exactly one scenario per item.
+_list_item_scenarios(name, path) := {scenario |
+    some alternative in outer_scenarios(name, path)
+    is_array(alternative.value)
+    conditions := _resource_scenario_provable_conditions(name, alternative.conditions)
+    some index, _ in alternative.value
+    scenario := {"path": sprintf("%s.%d", [path, index]), "conditions": conditions}
+}

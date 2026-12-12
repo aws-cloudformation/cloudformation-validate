@@ -14,7 +14,7 @@ use std::collections::{HashMap, HashSet};
 /// have been resolved as far as possible. Depending on how much can be known before
 /// deployment, a value is fully concrete, a reference to another resource, one of several
 /// possible values, conditional on a template condition, or opaque until deploy time.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "wasm-bindings", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi-bindings", derive(uniffi::Enum))]
 pub enum ResolvedValue {
@@ -38,7 +38,7 @@ pub enum ResolvedValue {
     TypedDynamic { reason: String, param_type: String },
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "wasm-bindings", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi-bindings", derive(uniffi::Record))]
 pub struct MapEntry {
@@ -48,7 +48,7 @@ pub struct MapEntry {
 
 /// How one template item refers to another: a Ref, an Fn::GetAtt attribute lookup,
 /// an Fn::Sub variable, or an explicit DependsOn.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "wasm-bindings", derive(tsify::Tsify))]
 #[cfg_attr(feature = "uniffi-bindings", derive(uniffi::Enum))]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]

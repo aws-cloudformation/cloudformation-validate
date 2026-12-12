@@ -67,14 +67,22 @@ violation contains make_diag_at("E3660", "ERROR", name,
     not has_property(name, "Name")
 }
 
-# E3704: ElastiCache Valkey requires TransitEncryptionEnabled
-violation contains make_diag_at("E3704", "ERROR", name,
+# Valkey replication groups require an explicit transit-encryption setting in
+# every reachable deployment that selects the Valkey engine.
+violation contains make_diag_at_source_conditional("E3704", "ERROR", name,
     "Properties.TransitEncryptionEnabled",
-    "TransitEncryptionEnabled must be explicitly set when Engine is 'valkey'") if {
+    source_path,
+    "TransitEncryptionEnabled must be explicitly set when Engine is 'valkey'",
+    "Set TransitEncryptionEnabled explicitly in every Valkey deployment",
+    conditions,
+) if {
     cfn_rule_active("E3704")
     some name in resources_of_type("AWS::ElastiCache::ReplicationGroup")
-    resolve(name, "Properties.Engine") == "valkey"
-    not has_property(name, "TransitEncryptionEnabled")
+    some engine in _literal_string_scenarios(name, "Properties.Engine")
+    engine.value == "valkey"
+    some absence in property_absence_scenarios(name, "TransitEncryptionEnabled")
+    conditions := _scenario_conditions_provably_merged(name, engine.conditions, absence)
+    source_path := scenario_source_path(name, "Properties.TransitEncryptionEnabled", conditions)
 }
 
 # A load balancer without a Type is an application load balancer. A Type that

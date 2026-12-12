@@ -1,0 +1,77 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Aurora DB instances that agree with a cluster whose StorageEncrypted an Fn::If
+  branch removes: the instance omits StorageEncrypted, follows the same condition,
+  or is created only where the values agree; a snapshot present exactly where the
+  property is removed settles the encryption instead; a parameter value is only
+  known at deployment.
+Parameters:
+  Encryption:
+    Type: String
+    AllowedValues: [enabled, disabled]
+  ClusterEncrypted:
+    Type: String
+    AllowedValues: ["true", "false"]
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+  NotEncrypted: !Equals [!Ref Encryption, disabled]
+Resources:
+  ElseNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]
+  SnapshotOrNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: !If
+        - Encrypted
+        - !Ref AWS::NoValue
+        - arn:aws:rds:us-east-1:123456789012:cluster-snapshot:encrypted-snapshot
+      StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]
+  ParameterOrNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      StorageEncrypted: !If [Encrypted, !Ref ClusterEncrypted, !Ref AWS::NoValue]
+  OmittedEncryptionInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ElseNoValueCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+  FollowingInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ElseNoValueCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, true, false]
+  UnencryptedOnlyInstance:
+    Type: AWS::RDS::DBInstance
+    Condition: NotEncrypted
+    Properties:
+      DBClusterIdentifier: !Ref ElseNoValueCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: false
+  EncryptedInstanceOnSnapshotOrNoValueCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref SnapshotOrNoValueCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  UnencryptedInstanceOnParameterOrNoValueCluster:
+    Type: AWS::RDS::DBInstance
+    Condition: Encrypted
+    Properties:
+      DBClusterIdentifier: !Ref ParameterOrNoValueCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: false

@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A DomainValidationOptions list selected as a whole by a condition is still a
+  list in every reachable deployment that selects a branch, so a ValidationDomain
+  that is not the DomainName or one of its parent domains is rejected under the
+  conditions of the branch that authors it, including when the other branch omits
+  the property or is supplied by a parameter.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+  ExternalValidationOptions:
+    Type: CommaDelimitedList
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  OptionsOrNoValue:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      ValidationMethod: EMAIL
+      DomainValidationOptions: !If
+        - IsProduction
+        - - DomainName: www.example.com
+            ValidationDomain: example.org
+        - !Ref AWS::NoValue
+  OptionsInBothBranches:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      SubjectAlternativeNames:
+        - api.example.net
+      ValidationMethod: EMAIL
+      DomainValidationOptions: !If
+        - IsProduction
+        - - DomainName: www.example.com
+            ValidationDomain: example.com
+          - DomainName: api.example.net
+            ValidationDomain: example.org
+        - - DomainName: www.example.com
+            ValidationDomain: bar.com
+  OptionsOrParameter:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: shop.example.net
+      ValidationMethod: EMAIL
+      DomainValidationOptions: !If
+        - IsProduction
+        - !Ref ExternalValidationOptions
+        - - DomainName: shop.example.net
+            ValidationDomain: example.org
+  ProductionOnlyCertificate:
+    Type: AWS::CertificateManager::Certificate
+    Condition: IsProduction
+    Properties:
+      DomainName: www.example.com
+      ValidationMethod: EMAIL
+      DomainValidationOptions: !If
+        - IsProduction
+        - - DomainName: www.example.com
+            ValidationDomain: foobar.com
+        - - DomainName: www.example.com
+            ValidationDomain: unreachable.org

@@ -1,0 +1,32 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An unmanaged AWS Batch compute environment must name its service role, so an
+  empty ServiceRole is reported in every deployment where the environment is
+  unmanaged.
+Parameters:
+  Env:
+    Type: String
+    Default: prod
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  EmptyRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+      ServiceRole: ""
+  EmptyRoleLowercaseType:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: unmanaged
+      ServiceRole: ""
+  EmptyRoleInOneBranch:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+      ServiceRole: !If [IsProd, BatchServiceRole, ""]
+  UnmanagedInOneBranch:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: !If [IsProd, MANAGED, UNMANAGED]
+      ServiceRole: ""

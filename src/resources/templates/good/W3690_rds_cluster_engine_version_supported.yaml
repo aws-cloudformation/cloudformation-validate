@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A supported DB cluster EngineVersion, or one the deployment decides, is not
+  reported as deprecated.
+Parameters:
+  AuroraVersion:
+    Type: String
+    Default: "17.6"
+    AllowedValues: ["17.6", "16.4"]
+  Env:
+    Type: String
+    Default: prod
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  SupportedAuroraMySql:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-mysql
+      EngineVersion: "8.0.mysql_aurora.3.12.0"
+      MasterUsername: dbadmin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+      StorageEncrypted: true
+      BackupRetentionPeriod: 7
+  VersionFromParameter:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-postgresql
+      EngineVersion: !Ref AuroraVersion
+      MasterUsername: dbadmin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+      StorageEncrypted: true
+      BackupRetentionPeriod: 7
+  SupportedInBothBranches:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-postgresql
+      EngineVersion: !If [IsProd, "17.6", "17.5"]
+      MasterUsername: dbadmin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+      StorageEncrypted: true
+      BackupRetentionPeriod: 7

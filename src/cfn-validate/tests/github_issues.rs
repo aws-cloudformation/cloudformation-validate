@@ -1339,7 +1339,7 @@ Resources:
   TaskDef:
     Type: AWS::ECS::TaskDefinition
     Properties:
-      ExecutionRoleArn: not-an-arn
+      ExecutionRoleArn: arn:aws:iam::123456789012:role
 "#;
     let rego_bad = validate_bytes(&*REGO, &schema_validator, MALFORMED, debug_config()).unwrap().diagnostics;
     let cel_bad = validate_bytes(&*CEL, &schema_validator, MALFORMED, debug_config()).unwrap().diagnostics;

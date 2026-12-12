@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A DB instance's EngineVersion must be a version its Engine offers.
+Resources:
+  UnsupportedEngineVersion:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: mysql
+      EngineVersion: "5.5.1"
+      AllocatedStorage: "20"
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"
+  SupportedEngineVersion:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: mysql
+      EngineVersion: "8.0.39"
+      AllocatedStorage: "20"
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"

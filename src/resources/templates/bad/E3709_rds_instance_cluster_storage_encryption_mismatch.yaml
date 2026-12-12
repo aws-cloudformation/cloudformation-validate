@@ -1,0 +1,68 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An Aurora DB cluster manages storage encryption for its instances, and RDS
+  rejects an instance whose StorageEncrypted disagrees with the cluster's
+  encryption, including the unencrypted default of a cluster that omits it, in any
+  reachable deployment.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  EncryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      StorageEncrypted: true
+  DefaultCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+  StringEncryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-postgresql
+      ManageMasterUserPassword: true
+      MasterUsername: postgres
+      StorageEncrypted: "true"
+  UnencryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref EncryptedCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: false
+  EncryptedInstanceOnDefaultCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref DefaultCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  StringUnencryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref StringEncryptedCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-postgresql
+      StorageEncrypted: "false"
+  ConditionalInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref EncryptedCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: !If [IsProduction, false, true]
+  ConditionalClusterInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !If [IsProduction, !Ref EncryptedCluster, !Ref DefaultCluster]
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: false

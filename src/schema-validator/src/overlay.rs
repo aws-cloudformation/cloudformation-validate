@@ -137,44 +137,9 @@ const UNREPRESENTED_CONSTRAINT_KEYWORDS: &[&str] = keywords::UNREPRESENTED_VALID
 /// all representable constraint fields. This list gates what the overlay
 /// preflight accepts - any field not here is rejected so the overlay author
 /// knows it would not fire.
-const COMPOSITION_ALLOWED_FIELDS: &[&str] = &[
-    keywords::REF,
-    keywords::TYPE,
-    keywords::ENUM,
-    keywords::ENUM_CASE_INSENSITIVE,
-    keywords::NOT,
-    keywords::CONST,
-    keywords::PATTERN,
-    keywords::FORMAT,
-    keywords::MINIMUM,
-    keywords::MAXIMUM,
-    keywords::EXCLUSIVE_MINIMUM,
-    keywords::EXCLUSIVE_MAXIMUM,
-    keywords::MULTIPLE_OF,
-    keywords::MIN_LENGTH,
-    keywords::MAX_LENGTH,
-    keywords::MIN_ITEMS,
-    keywords::MAX_ITEMS,
-    keywords::UNIQUE_ITEMS,
-    keywords::MIN_PROPERTIES,
-    keywords::MAX_PROPERTIES,
-    keywords::REQUIRED,
-    keywords::PROPERTIES,
-    keywords::ADDITIONAL_PROPERTIES,
-    keywords::PATTERN_PROPERTIES,
-    keywords::ITEMS,
-    keywords::ALL_OF,
-    keywords::ANY_OF,
-    keywords::ONE_OF,
-    keywords::DEPENDENT_REQUIRED,
-    keywords::DEPENDENT_EXCLUDED,
-    keywords::REQUIRED_OR,
-    keywords::REQUIRED_XOR,
-    keywords::IF,
-    keywords::THEN,
-    keywords::ELSE,
-    keywords::DEPENDENCIES,
-];
+///
+/// Sourced from the shared vocabulary in `data_source::compiled_schema::keywords`.
+const COMPOSITION_ALLOWED_FIELDS: &[&str] = keywords::EVALUATED_BRANCH_FIELDS;
 
 /// Fields the conditional matcher evaluates on the `if` schema itself.
 ///
@@ -187,25 +152,14 @@ const CONDITION_ALLOWED_FIELDS: [&str; 3] = [keywords::PROPERTIES, keywords::REQ
 /// Every listed field participates in matching: value constraints
 /// (`enum`/`not`/`const`/`pattern`/`type`), nested `required`, and the
 /// length/count bounds (each scoped to its instance type per draft-07).
-const CONDITION_PROPERTY_ALLOWED_FIELDS: [&str; 13] = [
-    keywords::REF,
-    keywords::TYPE,
-    keywords::ENUM,
-    keywords::NOT,
-    keywords::CONST,
-    keywords::PATTERN,
-    keywords::REQUIRED,
-    keywords::MIN_ITEMS,
-    keywords::MAX_ITEMS,
-    keywords::MIN_LENGTH,
-    keywords::MAX_LENGTH,
-    keywords::MIN_PROPERTIES,
-    keywords::MAX_PROPERTIES,
-];
+///
+/// Sourced from the shared vocabulary in `data_source::compiled_schema::keywords`.
+const CONDITION_PROPERTY_ALLOWED_FIELDS: &[&str] = keywords::EVALUATED_CONDITION_PROPERTY_FIELDS;
 
 /// JSON/property type names enforced by `schema-validator`.
-const SUPPORTED_PROPERTY_TYPES: [&str; 9] =
-    ["string", "integer", "number", "double", "float", "boolean", "array", "object", "null"];
+///
+/// Sourced from the shared vocabulary in `data_source::compiled_schema::keywords`.
+const SUPPORTED_PROPERTY_TYPES: &[&str] = keywords::PROPERTY_TYPE_NAMES;
 
 /// Fields allowed inside `then`/`else` of conditional `allOf` entries. Since
 /// branches are full `PropSchema`s now, the same set as composition branches
@@ -1366,11 +1320,10 @@ pub(crate) fn merge_into(base: &mut CompiledSchema, overlay: CompiledSchema) {
     // supplies it replaces both halves together - replacing only the half it
     // happens to populate would leave a composition matching neither schema.
     //
-    // This replacement does NOT suppress extension-origin findings: conditional
-    // constraints from the build pipeline's extension fragments are stored in a
-    // separately embedded ExtensionStore that overlays do not merge into. An
-    // overlay replacing `allOf` here only affects the main schema's composition
-    // - the extension-contributed conditionals remain validated independently.
+    // This replacement does NOT suppress the reviewed extension findings: those
+    // fragments are evaluated at their reviewed targets from the separately
+    // embedded extension applications, which overlays do not merge into. An
+    // overlay replacing `allOf` here only affects the main schema's composition.
     if !overlay.all_of.is_empty() || !overlay.if_then_else.is_empty() {
         base.all_of = overlay.all_of;
         base.if_then_else = overlay.if_then_else;

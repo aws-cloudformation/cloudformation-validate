@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A capacity provider association that names its cluster by a value this template
+  cannot attribute may set the default strategy of any cluster, so the default
+  strategy of a cluster declared here is unknown and its services are not judged
+  by it.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  AssociatedClusterName:
+    Type: String
+Resources:
+  FargateDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      CapacityProviders: [FARGATE]
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+  UnattributedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref AssociatedClusterName
+      CapacityProviders: [FARGATE_SPOT]
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Weight: 1
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  FargateDefaultService:
+    Type: AWS::ECS::Service
+    DependsOn: UnattributedClusterProviders
+    Properties:
+      Cluster: !Ref FargateDefaultCluster
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Lambda functions whose inline ZipFile code names a Runtime, a container image
+  function that needs none, and a function whose Runtime follows its code package.
+Parameters:
+  InlineCode:
+    Type: String
+    Default: "yes"
+    AllowedValues: ["yes", "no"]
+Conditions:
+  UsesInlineCode: !Equals [!Ref InlineCode, "yes"]
+Resources:
+  ZipFileWithRuntime:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lambda-role
+      Runtime: python3.12
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return event
+  ImageWithoutRuntime:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lambda-role
+      Code:
+        ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/orders:latest
+  ConditionalInlineCodeWithRuntime:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: !If
+        - UsesInlineCode
+        - index.handler
+        - !Ref AWS::NoValue
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lambda-role
+      Runtime: !If
+        - UsesInlineCode
+        - python3.12
+        - !Ref AWS::NoValue
+      PackageType: !If
+        - UsesInlineCode
+        - Zip
+        - Image
+      Code: !If
+        - UsesInlineCode
+        - ZipFile: |
+            def handler(event, context):
+                return event
+        - ImageUri: 123456789012.dkr.ecr.us-east-1.amazonaws.com/orders:latest

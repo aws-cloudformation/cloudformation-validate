@@ -1,0 +1,137 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A Fargate capacity provider entry places no task when its weight and base are
+  zero, written as numbers or strings, omitted, or taken from a parameter whose
+  default is zero, also when it is the only entry of the strategy or is left alone
+  in a deployment by a sibling removed with AWS::NoValue or by a conditional whole
+  list, so the containers it would run may use any log driver.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  ZeroCount:
+    Type: Number
+    Default: 0
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  ProductionLogsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: !If [IsProduction, awslogs, json-file]
+            Options:
+              awslogs-group: /ecs/app
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+  OmittedCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ZeroCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 0
+          Base: 0
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  StringZeroCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Weight: "0"
+          Base: "0"
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  DefaultZeroCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: !Ref ZeroCount
+          Base: !Ref ZeroCount
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  AlwaysRemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+        - !Ref AWS::NoValue
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionallyRemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ProductionLogsTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+        - !If
+          - IsProduction
+          - CapacityProvider: FARGATE_SPOT
+            Weight: 1
+          - !Ref AWS::NoValue
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ProductionLogsTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy: !If
+        - IsProduction
+        - - CapacityProvider: FARGATE_SPOT
+            Weight: 1
+        - - CapacityProvider: FARGATE
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

@@ -3,7 +3,7 @@ use crate::budget::{BudgetKind, BudgetTracker};
 use crate::conditions::{ConditionModel, Satisfiability};
 use crate::consts::*;
 use crate::defect::{DefectPhase, ParseDefect};
-use crate::graph::{Edge, ReferenceGraph};
+use crate::graph::ReferenceGraph;
 use crate::ir::*;
 use crate::is_custom_resource_type;
 use crate::json_value::JsonValue;
@@ -280,6 +280,143 @@ pub struct RuleAssertion {
     pub description: Option<String>,
 }
 
+/// The paths at which one resource references a parameter whose deployment
+/// value is unknown, with the condition contexts each reference applies in.
+#[derive(Default)]
+struct ParameterAnchorIndex {
+    unconditional_at: BTreeSet<String>,
+    unconditional_below: BTreeSet<String>,
+    conditional_at: BTreeMap<String, BTreeSet<String>>,
+    conditional_below: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl ParameterAnchorIndex {
+    fn insert(&mut self, anchor: &str, condition_context: Option<&str>) {
+        match condition_context {
+            Some(context) => {
+                self.conditional_at.entry(anchor.to_string()).or_default().insert(context.to_string());
+            }
+            None => {
+                self.unconditional_at.insert(anchor.to_string());
+            }
+        }
+        let mut prefixes = owned_path_prefixes(anchor);
+        prefixes.pop();
+        for prefix in prefixes {
+            match condition_context {
+                Some(context) => {
+                    self.conditional_below.entry(prefix).or_default().insert(context.to_string());
+                }
+                None => {
+                    self.unconditional_below.insert(prefix);
+                }
+            }
+        }
+    }
+
+    /// Whether `path` or one of its ancestors is an anchor.
+    fn value_uses(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        if Self::is_concrete(path) {
+            self.has_at_or_above(path, conditions)
+        } else {
+            self.any_anchor(conditions, |anchor| anchor_is_at_or_above(anchor, path))
+        }
+    }
+
+    /// Whether an anchor lies strictly below `path`.
+    fn descendant_uses(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        if Self::is_concrete(path) {
+            self.has_below(path, conditions)
+        } else {
+            self.any_anchor(conditions, |anchor| {
+                anchor_is_at_or_below(anchor, path) && path_depth(anchor) > path_depth(path)
+            })
+        }
+    }
+
+    /// Whether an anchor is `path`, one of its ancestors or one of its descendants.
+    fn uses(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        if Self::is_concrete(path) {
+            self.has_at_or_above(path, conditions) || self.has_below(path, conditions)
+        } else {
+            self.any_anchor(conditions, |anchor| {
+                anchor_is_at_or_above(anchor, path) || anchor_is_at_or_below(anchor, path)
+            })
+        }
+    }
+
+    /// Whether every segment of `path` names one member or list index, so the
+    /// keyed lookups answer it. The empty path and a path with a `{}` or an
+    /// empty segment are compared with each anchor instead.
+    fn is_concrete(path: &str) -> bool {
+        path.split('.').all(|segment| !segment.is_empty() && segment != "{}")
+    }
+
+    fn any_anchor(&self, conditions: &HashMap<String, bool>, matches: impl Fn(&str) -> bool) -> bool {
+        self.unconditional_at.iter().any(|anchor| matches(anchor))
+            || self
+                .conditional_at
+                .iter()
+                .any(|(anchor, contexts)| matches(anchor) && Self::conditions_apply(contexts, conditions))
+    }
+
+    fn conditions_apply(contexts: &BTreeSet<String>, conditions: &HashMap<String, bool>) -> bool {
+        contexts.iter().any(|context| SemanticModel::edge_applies_to_scenario(Some(context), conditions))
+    }
+
+    fn has_at(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        self.unconditional_at.contains(path)
+            || self.conditional_at.get(path).is_some_and(|contexts| Self::conditions_apply(contexts, conditions))
+    }
+
+    fn has_at_or_above(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        let mut prefix = path;
+        loop {
+            if self.has_at(prefix, conditions) {
+                return true;
+            }
+            let Some((parent, _)) = prefix.rsplit_once('.') else {
+                return self.has_at("", conditions);
+            };
+            prefix = parent;
+        }
+    }
+
+    fn has_below(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        self.unconditional_below.contains(path)
+            || self.conditional_below.get(path).is_some_and(|contexts| Self::conditions_apply(contexts, conditions))
+    }
+}
+
+/// Whether `anchor` is `path` or one of its ancestors. A `{}` segment of an
+/// anchor is a member the template names that way and matches only itself.
+fn anchor_is_at_or_above(anchor: &str, path: &str) -> bool {
+    if anchor.is_empty() {
+        return true;
+    }
+    let mut path_segments = path.split('.');
+    anchor.split('.').all(|anchor_segment| !anchor_segment.is_empty() && path_segments.next() == Some(anchor_segment))
+}
+
+/// Whether `anchor` is `path` or one of its descendants. A `{}` segment of
+/// `path` stands for any one segment of the anchor.
+fn anchor_is_at_or_below(anchor: &str, path: &str) -> bool {
+    if path.is_empty() {
+        return true;
+    }
+    let mut anchor_segments = anchor.split('.');
+    path.split('.').all(|path_segment| {
+        !path_segment.is_empty()
+            && anchor_segments.next().is_some_and(|anchor_segment| {
+                !anchor_segment.is_empty() && (path_segment == "{}" || path_segment == anchor_segment)
+            })
+    })
+}
+
+fn path_depth(path: &str) -> usize {
+    if path.is_empty() { 0 } else { path.split('.').count() }
+}
+
 pub struct SemanticModel {
     pub arena: Arena,
     /// The template's top-level map in `arena`; the authored view is rendered from it.
@@ -332,6 +469,10 @@ pub struct SemanticModel {
     /// Ordered so a descendant query is one range probe instead of a scan over
     /// every pseudo-parameter path in the resource.
     pseudo_parameter_source_paths: HashMap<String, BTreeSet<String>>,
+    /// Per-resource anchors of the references to parameters whose deployment
+    /// value is unknown, so a provenance query probes an ordered path index
+    /// instead of scanning every outgoing edge of the resource.
+    unresolved_parameter_anchors: HashMap<String, ParameterAnchorIndex>,
     /// (resource_id, property_path) → authored expression retained for opaque
     /// value identity or concrete intrinsic structure inspection.
     value_nodes: HashMap<(String, String), NodeRef>,
@@ -725,8 +866,11 @@ impl SemanticModel {
         }
         let graph = ReferenceGraph::build(all_edges, &resource_ids);
 
+        let parameter_overrides: HashSet<String> = config.parameters.keys().cloned().collect();
         let intrinsic_source_paths = build_intrinsic_source_paths(&resolution_sources, &graph);
         let pseudo_parameter_source_paths = build_pseudo_parameter_source_paths(&ir.arena, &value_nodes);
+        let unresolved_parameter_anchors =
+            build_unresolved_parameter_anchors(&graph, &parameters, &parameter_overrides);
         let conditional_branch_first_descendant_spans = build_conditional_branch_first_descendant_spans(&ir.span_index);
 
         let mut resources_by_type: HashMap<String, Vec<String>> = HashMap::new();
@@ -1163,9 +1307,10 @@ impl SemanticModel {
                 params_referenced_in_definitions,
                 has_dynamic_findinmap_name,
                 resolution_sources,
-                parameter_overrides: config.parameters.keys().cloned().collect(),
+                parameter_overrides,
                 intrinsic_source_paths,
                 pseudo_parameter_source_paths,
+                unresolved_parameter_anchors,
                 value_nodes,
                 lifecycle_attribute_nodes,
                 lifecycle_attribute_status_cache: Mutex::new(HashMap::new()),
@@ -1570,6 +1715,48 @@ impl SemanticModel {
         self.resolve_deep(resource_id, path)
             .or_else(|| self.resolve(resource_id, path).cloned())
             .or_else(|| self.resolve_via_properties_if(resource_id, path))
+    }
+
+    /// Returns the alternatives of the value at `path` selected by the `Fn::If`
+    /// functions wrapping it, each with the conditions that select it. Conditions
+    /// nested inside an alternative stay unexpanded, so the result is linear in the
+    /// value's own `Fn::If` depth; an alternative no deployment can reach is left
+    /// out. This structural query does not consume scenario budget.
+    #[must_use]
+    pub fn resolve_outer_scenarios(
+        &self,
+        resource_id: &str,
+        path: &str,
+    ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
+        let mut alternatives = Vec::new();
+        if let Some(value) = self.resolve_unexpanded(resource_id, path) {
+            self.collect_outer_scenarios(value, HashMap::new(), &mut alternatives);
+        }
+        alternatives
+    }
+
+    fn collect_outer_scenarios(
+        &self,
+        value: ResolvedValue,
+        assumptions: HashMap<String, bool>,
+        alternatives: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
+    ) {
+        let ResolvedValue::Conditional { condition, if_true, if_false } = value else {
+            alternatives.push((value, assumptions));
+            return;
+        };
+        for (branch, selected) in [(if_true, true), (if_false, false)] {
+            if assumptions.get(&condition).is_some_and(|known| *known != selected) {
+                continue;
+            }
+            let mut branch_assumptions = assumptions.clone();
+            branch_assumptions.insert(condition.clone(), selected);
+            let branch_assignment: Vec<(String, bool)> =
+                branch_assumptions.iter().map(|(name, value)| (name.clone(), *value)).collect();
+            if self.conditions.is_satisfiable(&branch_assignment) {
+                self.collect_outer_scenarios(*branch, branch_assumptions, alternatives);
+            }
+        }
     }
 
     /// Returns scenarios for each list member at `path`, expanding every member
@@ -2545,6 +2732,40 @@ impl SemanticModel {
             .is_some_and(|candidate_path| candidate_path.starts_with(&descendant_prefix))
     }
 
+    /// Whether the value at `effective_path` is produced by a pseudo parameter at
+    /// that path or one of its ancestors, including through an intrinsic authored
+    /// at the path itself. Pseudo parameters in descendant members do not make
+    /// the value itself unknown.
+    #[must_use]
+    pub fn scenario_value_uses_pseudo_parameter(
+        &self,
+        resource_id: &str,
+        effective_path: &str,
+        conditions: &HashMap<String, bool>,
+    ) -> bool {
+        let Some(source_paths) = self.pseudo_parameter_source_paths.get(resource_id) else {
+            return false;
+        };
+        let source_path = self
+            .scenario_source_path(resource_id, effective_path, conditions)
+            .unwrap_or_else(|| effective_path.to_string());
+        let mut ancestor_or_self = source_path.as_str();
+        loop {
+            if source_paths.contains(ancestor_or_self) {
+                return true;
+            }
+            match ancestor_or_self.rsplit_once('.') {
+                Some((ancestor, _)) => ancestor_or_self = ancestor,
+                None => break,
+            }
+        }
+        let intrinsic_prefix = format!("{source_path}.{FN_PREFIX}");
+        source_paths
+            .range::<str, _>((Bound::Included(intrinsic_prefix.as_str()), Bound::Unbounded))
+            .next()
+            .is_some_and(|candidate_path| candidate_path.starts_with(&intrinsic_prefix))
+    }
+
     /// Whether a scenario depends on a parameter whose final deployment value is
     /// unknown. Ordinary caller overrides are fixed values; overrides for SSM
     /// value parameter types remain lookup names that CloudFormation resolves.
@@ -2555,64 +2776,38 @@ impl SemanticModel {
         effective_path: &str,
         conditions: &HashMap<String, bool>,
     ) -> bool {
-        self.graph.outgoing_edges(resource_id).any(|edge| {
-            self.unresolved_parameter_edge_applies(edge, conditions)
-                && Self::reference_path_overlaps(&edge.source_path, effective_path)
-        })
+        self.unresolved_parameter_anchors
+            .get(resource_id)
+            .is_some_and(|anchors| anchors.uses(effective_path, conditions))
     }
 
     /// Whether the value at `effective_path` is produced by an unresolved
     /// parameter reference at that path or one of its ancestors. References in
     /// descendant siblings do not make the value itself unknown.
-    pub(crate) fn scenario_value_uses_unresolved_parameter(
+    #[must_use]
+    pub fn scenario_value_uses_unresolved_parameter(
         &self,
         resource_id: &str,
         effective_path: &str,
         conditions: &HashMap<String, bool>,
     ) -> bool {
-        self.graph.outgoing_edges(resource_id).any(|edge| {
-            self.unresolved_parameter_edge_applies(edge, conditions)
-                && Self::reference_path_contains_value(&edge.source_path, effective_path)
-        })
+        self.unresolved_parameter_anchors
+            .get(resource_id)
+            .is_some_and(|anchors| anchors.value_uses(effective_path, conditions))
     }
 
-    fn unresolved_parameter_edge_applies(&self, edge: &Edge, conditions: &HashMap<String, bool>) -> bool {
-        self.parameters.get(&edge.target).is_some_and(|parameter| {
-            (!self.parameter_overrides.contains(&edge.target)
-                || parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX))
-                && Self::edge_applies_to_scenario(edge.condition_context.as_deref(), conditions)
-        })
-    }
-
-    fn reference_path_overlaps(source_path: &str, effective_path: &str) -> bool {
-        let Some(reference_anchor) = Self::reference_anchor(source_path) else {
-            return false;
-        };
-        Self::path_is_at_or_below(&reference_anchor, effective_path)
-            || Self::path_is_at_or_below(effective_path, &reference_anchor)
-    }
-
-    fn reference_path_contains_value(source_path: &str, effective_path: &str) -> bool {
-        Self::reference_anchor(source_path)
-            .is_some_and(|reference_anchor| Self::path_is_at_or_below(effective_path, &reference_anchor))
-    }
-
-    fn reference_anchor(source_path: &str) -> Option<String> {
-        let normalized_source = effective_path_from_scenario_source_path(source_path)?;
-        Some(normalized_source.split_once(".Fn::").map_or(normalized_source.as_str(), |(prefix, _)| prefix).to_string())
-    }
-
-    fn path_is_at_or_below(candidate_path: &str, root_path: &str) -> bool {
-        if root_path.is_empty() {
-            return true;
-        }
-        let mut candidate_segments = candidate_path.split('.');
-        root_path.split('.').all(|root_segment| {
-            !root_segment.is_empty()
-                && candidate_segments.next().is_some_and(|candidate_segment| {
-                    !candidate_segment.is_empty() && (root_segment == "{}" || root_segment == candidate_segment)
-                })
-        })
+    /// Whether an unresolved parameter reference appears strictly below
+    /// `effective_path` in this scenario.
+    #[must_use]
+    pub fn scenario_descendant_uses_unresolved_parameter(
+        &self,
+        resource_id: &str,
+        effective_path: &str,
+        conditions: &HashMap<String, bool>,
+    ) -> bool {
+        self.unresolved_parameter_anchors
+            .get(resource_id)
+            .is_some_and(|anchors| anchors.descendant_uses(effective_path, conditions))
     }
 
     fn edge_applies_to_scenario(condition_context: Option<&str>, conditions: &HashMap<String, bool>) -> bool {
@@ -3186,6 +3381,47 @@ fn build_conditional_branch_first_descendant_spans(span_index: &SourceSpanIndex)
 /// the template authors `Properties: !If [...]`; `None` for an ordinary map.
 fn whole_properties_conditional(resource: &ResolvedResource) -> Option<&ResolvedValue> {
     if resource.properties.len() == 1 { resource.properties.get(FN_IF) } else { None }
+}
+
+fn build_unresolved_parameter_anchors(
+    graph: &ReferenceGraph,
+    parameters: &HashMap<String, ParameterInfo>,
+    parameter_overrides: &HashSet<String>,
+) -> HashMap<String, ParameterAnchorIndex> {
+    let mut by_resource: HashMap<String, ParameterAnchorIndex> = HashMap::new();
+    for edge in &graph.edges {
+        let Some(parameter) = parameters.get(&edge.target) else {
+            continue;
+        };
+        if parameter_overrides.contains(&edge.target)
+            && !parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX)
+        {
+            continue;
+        }
+        let Some(anchor) = unresolved_reference_anchor(&edge.source_path) else {
+            continue;
+        };
+        by_resource.entry(edge.source_resource.clone()).or_default().insert(&anchor, edge.condition_context.as_deref());
+    }
+    by_resource
+}
+
+fn unresolved_reference_anchor(source_path: &str) -> Option<String> {
+    let normalized_source = effective_path_from_scenario_source_path(source_path)?;
+    Some(normalized_source.split_once(".Fn::").map_or(normalized_source.as_str(), |(prefix, _)| prefix).to_string())
+}
+
+fn owned_path_prefixes(path: &str) -> Vec<String> {
+    let mut prefixes = Vec::new();
+    let mut prefix = String::new();
+    for segment in path.split('.') {
+        if !prefix.is_empty() {
+            prefix.push('.');
+        }
+        prefix.push_str(segment);
+        prefixes.push(prefix.clone());
+    }
+    prefixes
 }
 
 fn build_pseudo_parameter_source_paths(
@@ -4249,6 +4485,52 @@ Resources:
     }
 
     #[test]
+    fn outer_scenarios_select_wrapping_alternatives_without_expanding_nested_conditions() {
+        let input = br#"{
+            "Parameters": {"Stage": {"Type": "String", "AllowedValues": ["dev", "prod"]}},
+            "Conditions": {
+                "IsProd": {"Fn::Equals": [{"Ref": "Stage"}, "prod"]},
+                "IsDev": {"Fn::Equals": [{"Ref": "Stage"}, "dev"]},
+                "Never": {"Fn::Equals": ["always", "never"]}
+            },
+            "Resources": {
+                "Function": {"Type": "AWS::Lambda::Function", "Properties": {
+                    "Environment": {"Variables": {"Fn::If": [
+                        "IsProd",
+                        {"Fn::If": ["IsDev", {"UNREACHABLE": "x"}, {"MODE": "prod", "NESTED": {"Fn::If": ["Never", "a", "b"]}}]},
+                        {"Fn::If": ["Never", {"UNREACHABLE": "y"}, {"MODE": "dev"}]}
+                    ]}}
+                }}
+            }
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+
+        let mut alternatives: Vec<(serde_json::Value, Vec<(String, bool)>)> = model
+            .resolve_outer_scenarios("Function", "Properties.Environment.Variables")
+            .into_iter()
+            .map(|(value, conditions)| {
+                let mut assignment: Vec<(String, bool)> = conditions.into_iter().collect();
+                assignment.sort();
+                (resolved_value_to_json(&value), assignment)
+            })
+            .collect();
+        alternatives.sort_by(|left, right| left.1.cmp(&right.1));
+
+        assert_eq!(
+            alternatives,
+            [
+                (
+                    serde_json::json!({"MODE": "prod", "NESTED": {MARKER_CONDITIONAL: "Never", MARKER_IF_TRUE: "a", MARKER_IF_FALSE: "b"}}),
+                    vec![("IsDev".to_string(), false), ("IsProd".to_string(), true)]
+                ),
+                (serde_json::json!({"MODE": "dev"}), vec![("IsProd".to_string(), false), ("Never".to_string(), false)]),
+            ],
+            "unsatisfiable alternatives are dropped and conditions inside an alternative stay unexpanded"
+        );
+        assert_eq!(model.scenario_combinations_used(), 0, "outer alternatives must not spend scenario budget");
+    }
+
+    #[test]
     fn list_member_scenarios_expand_members_independently_and_reuse_cache() {
         const MEMBER_COUNT: usize = 13;
         let mut parameters = serde_json::Map::new();
@@ -4540,6 +4822,27 @@ Resources:
         assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Config.Account", &no_conditions));
         assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Config.Mode", &no_conditions));
         assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Missing.Child", &no_conditions));
+    }
+
+    #[test]
+    fn pseudo_parameter_value_use_matches_the_authored_path_and_its_ancestors_only() {
+        let input = br#"{"Resources": {"R": {"Type": "T", "Properties": {
+            "Region": {"Ref": "AWS::Region"},
+            "Config": {"Account": {"Fn::Sub": "${AWS::AccountId}-suffix"}, "Mode": "fixed"},
+            "Joined": {"Fn::Join": ["-", [{"Ref": "AWS::Region"}, "fixed"]]}
+        }}}}"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let no_conditions = HashMap::new();
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Region", &no_conditions));
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Region.Child", &no_conditions));
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Config.Account", &no_conditions));
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Joined", &no_conditions));
+        assert!(
+            !model.scenario_value_uses_pseudo_parameter("R", "Properties.Config", &no_conditions),
+            "a pseudo parameter in a member does not decide the object holding it"
+        );
+        assert!(!model.scenario_value_uses_pseudo_parameter("R", "Properties", &no_conditions));
+        assert!(!model.scenario_value_uses_pseudo_parameter("R", "Properties.Config.Mode", &no_conditions));
     }
 
     #[test]

@@ -1,0 +1,125 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Launch templates whose security groups are in the VPC of their network interface
+  subnets in every reachable deployment, named through Ref or GetAtt or as literal
+  IDs, a security group outside the subnet VPC only in a deployment no condition can
+  reach, and pairs whose VPCs cannot be compared before deployment.
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !GetAtt Vpc.VpcId
+      CidrBlock: 10.0.1.0/24
+  LiteralVpcSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-11111111
+      CidrBlock: 10.1.1.0/24
+  ParameterVpcSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcId
+      CidrBlock: 10.2.1.0/24
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in the declared VPC
+      VpcId: !Ref Vpc
+  LiteralVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in an existing VPC
+      VpcId: vpc-11111111
+  ConditionalVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in the subnet VPC or a VPC only known at deployment
+      VpcId: !If [IsProduction, vpc-11111111, !Ref VpcId]
+  UnreachableOtherVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group outside the subnet VPC only in an unreachable deployment
+      VpcId: !If [Never, vpc-99999999, vpc-11111111]
+  SameVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !GetAtt SecurityGroup.GroupId
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref Subnet
+  SameLiteralVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref LiteralVpcSecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+  ConditionalVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref ConditionalVpcSecurityGroup
+          - !Ref UnreachableOtherVpcSecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+  ConditionalSubnetLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !If [IsProduction, !Ref SecurityGroup, !Ref LiteralVpcSecurityGroup]
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !If [IsProduction, !Ref Subnet, !Ref LiteralVpcSubnet]
+  DeclaredAndLiteralVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref SecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+  ParameterVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref SecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref ParameterVpcSubnet
+  ExistingSecurityGroupLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - sg-0123456789abcdef0
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref Subnet
+  NoNetworkInterfacesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref LiteralVpcSecurityGroup

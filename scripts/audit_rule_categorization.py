@@ -24,7 +24,7 @@ For each rule in registry.rs the TRUE origin is, in priority order:
      performs it; it uses the cfn-lint number promoted E→F (E3006 → F3006).
   2. Exact cfn-lint ID                                     → CfnLint
   3. Engine ID that aliases a cfn-lint rule
-     (split/generic, e.g. E9003/E9004 ← E1010, E9006 ← E3690) → CfnLint
+     (split/generic, e.g. E9003/E9004 ← E1010)              → CfnLint
   4. Otherwise                                             → Engine
      (or Engine(collision) if the number exists under another prefix)
 
@@ -144,6 +144,20 @@ def _cfnlint_rules_path(cfnlint_root) -> Path:
     return candidate
 
 
+# Rule IDs the schema validator's generic extension path reports, with
+# EXTENSION_MARKER in the message, when no dedicated rule owns an extension
+# constraint. Such a finding renders some cfn-lint concern under a generic ID:
+# it is neither the concern's canonical finding nor an engine-extra finding,
+# so comparison never pairs it with a cfn-lint finding.
+GENERIC_EXTENSION_RULE_IDS = frozenset({"F3003", "I9002"})
+EXTENSION_MARKER = "(from extension)"
+
+
+def is_generic_extension_finding(diag):
+    """Whether a diagnostic comes from the generic extension path rather than a rule that owns its concern."""
+    return diag.get("rule_id") in GENERIC_EXTENSION_RULE_IDS and EXTENSION_MARKER in diag.get("message", "")
+
+
 def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
     """Compute true origin for every rule by cross-referencing registry + cfn-lint.
 
@@ -226,11 +240,6 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
         # GetAtt - cfn-lint's single E1010 is split by the engine into E9004
         # (attribute existence) + E9003 (return-type mismatch).
         "E1010": "E9004",
-        # Extension-enum family - cfn-lint emits a per-resource ID (E3690 for
-        # DBCluster, E3691 for DBInstance); the engine emits one generic E9006
-        # for any conditional-extension enum.
-        "E3690": "E9006",
-        "E3691": "E9006",
         # ECS dynamic-port health check - cfn-lint's single E3049 (Error) is
         # split by the engine on resolvability of HealthCheckPort: a concrete
         # port other than 'traffic-port' is a likely-broken health check (W3049),
@@ -270,10 +279,6 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
     # "'X' is not one of [...resources]"), which the engine reports as F1020
     # (its generic "referenced resource missing" rule, shared with Ref/Join).
     _link("E1010", "E9004", "E9003", "E1017", "F1020")
-    # Extension-enum family: cfn-lint uses a per-resource ID - E3690 for
-    # DBCluster Engine/EngineVersion, E3691 for DBInstance - while the engine
-    # emits one generic E9006 for any conditional-extension enum violation.
-    _link("E9006", "E3690", "E3691")
     # Type coercion: cfn-lint strict E3012 ↔ engine Fatal F3012 or soft W9003.
     _link("F3012", "E3012", "W9003")
     # Enum value: cfn-lint's E3030 covers both the enum check and the const
@@ -409,7 +414,7 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
     # Engine rules that implement a cfn-lint check under a different (split or
     # generic) ID. Reported by the audit; they participate in parity matching
     # and are NOT engine-extra.
-    engine_stricter = {rid for rid in ("E9003", "E9004", "E9006") if rid in reg_ids}
+    engine_stricter = {rid for rid in ("E9003", "E9004") if rid in reg_ids}
 
     # Message-based engine-extra predicate: diagnostics that are engine-extra
     # based on message content, not just rule ID. These cover cases where the
@@ -419,11 +424,10 @@ def compute_rule_origins(cfnlint_root: Path) -> RuleOrigins:
 
         Complements the rule-ID-based engine_extra set for cases where the
         same rule ID can produce both cfn-lint-matching and engine-only findings.
+        Generic extension findings are not engine-extra: they report a
+        cfn-lint concern under a generic ID, and is_generic_extension_finding
+        classifies them separately.
         """
-        # Extension-sourced schema findings (e.g. S3 ACL → OwnershipControls)
-        # are stricter than cfn-lint and reflect real CloudFormation behavior.
-        if "(from extension)" in diag.get("message", ""):
-            return True
         # S3 Bucket OwnershipControls requirement: AWS 2023 policy requires this
         # when AccessControl is set (deployment fails with AccessControlListNotSupported).
         # cfn-lint does not implement this check.
@@ -493,7 +497,7 @@ _RUST_EMISSION_RE = re.compile(
 # is not a literal first argument to make_resource_diagnostic.
 _RUST_RULE_ID_LITERAL_RE = re.compile(r'"([A-Z]\d{4})"')
 _REGO_DIAG_RE = re.compile(
-    r'make_diag(?:_full|_at|_related|_conditional)?\('
+    r'make_diag(?:_full|_at|_at_source|_at_source_conditional|_at_source_full|_related|_conditional)?\('
     r'\s*"([A-Z]\d{4})"\s*,'
     r'\s*"([A-Z]+)"\s*,',
     re.DOTALL,
@@ -782,70 +786,42 @@ def build_report(origins: RuleOrigins) -> str:
     # ----- 7. Missing cfn-lint coverage -----
     w("## 7. Missing cfn-lint coverage")
     w("")
-    w("cfn-lint rules that have no corresponding rule in our registry")
-    w("(neither same ID, nor F-promoted equivalent, nor logically-covered via")
-    w("schema-validator extensions or Fatal schema rules).")
+    w("cfn-lint rules without a corresponding engine finding. A rule with the")
+    w("same ID or an F-promoted equivalent counts as covered, and the remaining")
+    w("rules are claimed through a different mechanism or not implemented.")
     w("")
     our_ids = {r[0] for r in our}
     promoted_e_ids = set(origins.cfnlint_to_engine.keys())
 
-    # Logical coverage map: cfn-lint rule IDs whose logic is enforced via our
-    # schema-validator consuming cfn-lint's extensions/patches, or via a
-    # different-ID engine rule. Values are (our_id_or_mechanism, note).
+    # Logical coverage map: cfn-lint rule IDs whose logic is enforced via a
+    # different-ID engine rule or accounted for by an out-of-scope decision.
+    # Values are (our_id_or_mechanism, note). These claims are not
+    # fixture-verified.
     LOGICAL_COVERAGE = {
         # Covered via Fatal/schema rules (different numeric ID).
         # Each entry verified: our rule fires on the same templates cfn-lint
         # flags, producing an equivalent diagnostic under a different ID.
         "E1001": ("F0001/F0002/F0005", "Resources presence/non-empty and top-level structure"),
         "E1003": ("F0011", "description max length 1024"),
-        "E1011": ("F1012/F1101", "FindInMap structural validation (template-model parser)"),
-        "E1017": ("F1050/F1101", "Select structural validation (template-model parser)"),
-        "E1019": ("F1018", "Sub variable resolution"),
-        "E1021": ("F1101", "Base64 structural validation (template-model parser)"),
-        "E1022": ("F1101", "Join structural validation (template-model parser)"),
-        "E1028": ("E1028/F0013", "Fn::If condition + structure"),
         "E1700": ("F8600", "Rules section config"),
         "E1701": ("F8603", "Rule Assertions required"),
         "E1702": ("F8606", "Rule RuleCondition validation"),
         "E2010": ("F0003", "Parameter limit 200"),
-        "E3015": ("E8002", "Condition reference on resource"),
-        # E3008: prefixItems array validation - handled by schema-validator
-        # through compiled JSON Schema (prefixItems is a standard JSON Schema keyword).
-        "E3008": ("schema-patch", "Array prefixItems validation (compiled schema)"),
-        "E3035": ("F3016", "DeletionPolicy values"),
-        "E3036": ("F0018", "UpdateReplacePolicy values"),
         # Structural validation (covered via parser + Fatal schema rules):
-        "E4001": ("F0005", "Metadata Interface section validation"),
-        "E4002": ("F0005", "Metadata section config"),
         "E6002": ("F0040", "Output Value required"),
-        "E6003": ("F6101", "Output value type"),
         "E6010": ("F0004", "Output limit 200"),
-        "E6102": ("F6005/F6101", "Output Export validation"),
         "E7010": ("F0008", "Mappings limit 200"),
-        "E8004": ("E8004", "Fn::And structure"),
-        "E8005": ("E8005", "Fn::Not structure"),
-        "E8006": ("E8006", "Fn::Or structure"),
-        "E8007": ("E8007", "Condition reference validation"),
-        # Info approaching-limits rules - covered by I-prefix equivalents:
-        "I1002": ("I2010/I6010", "approaching template size (via parameter/output limit warns)"),
-        "I3010": ("I2010", "resource limit approach"),
         # Intrinsic resolved-value rules - our engine does resolution during
         # SemanticModel build; resolved-value errors surface via schema rules:
-        "W1019": ("F1018/E1029", "Fn::Sub parameter usage"),
         "W1040": ("F3012+W9003", "Fn::ToJsonString resolved values"),
-        "W2030": ("F2015", "Parameter Default enum check"),
-        "W2031": ("F3031", "Parameter AllowedPattern check"),
-        "W3034": ("E3034/F3034", "Parameter value numeric range"),
+        # cfn-lint splits a Ref-resolved parameter Default/AllowedValues entry that
+        # violates the referenced property's enum, pattern or numeric range into
+        # three parameter rules; the engine reports all three under its generic
+        # resolved-Ref rule.
+        "W2030": ("W1030", "Parameter Default/AllowedValues vs property enum"),
+        "W2031": ("W1030", "Parameter Default/AllowedValues vs property pattern"),
+        "W3034": ("W1030", "Parameter Default/AllowedValues vs property numeric range"),
         "W6001": ("out-of-scope", "Output ImportValue usage (cfn-lint checks cross-stack references)"),
-        # Intrinsic function structural validation - template-model validates
-        # these during parsing and emits F1101 (structural error) or W1102
-        # (type error) instead of the cfn-lint rule IDs:
-        "E1024": ("F1101/W1102", "Cidr validation (template-model parser)"),
-        # W1051: Secrets Manager cross-account ARN detection requires runtime
-        # context (account ID) that is not available during template validation.
-        # cfn-lint checks for non-ARN secret references but this engine validates
-        # Secrets Manager dynamic references via E1051 (path validation).
-        "W1051": ("E1051", "Secrets Manager dynamic reference validation"),
         # Format validators - cfn-lint uses FormatKeyword rules that match
         # the "format" field in CloudFormation schemas. Our schema-validator
         # enforces these through compiled schema format validation.
@@ -857,51 +833,6 @@ def build_report(origins: RuleOrigins) -> str:
         "E1162": ("schema-format", "KMS key ID format (schema format field)"),
         "E1163": ("schema-format", "Lambda function name format (schema format field)"),
         "E1164": ("schema-format", "KMS alias name format (schema format field)"),
-        # Covered via schema-validator extensions (extensions.json if/then patches):
-        "E3046": ("schema-ext", "ECS awslogs config - via extensions"),
-        "E3615": ("schema-ext", "CloudWatch Alarm Period enum"),
-        "E3633": ("schema-ext", "Lambda StartingPosition validation"),
-        "E3634": ("schema-ext", "Lambda SQS starting position"),
-        "E3638": ("schema-ext", "DynamoDB BillingMode PayPerRequest"),
-        "E3639": ("schema-ext", "DynamoDB Provisioned ProvisionedThroughput required"),
-        "E3661": ("schema-ext", "Route53 HealthCheck AlarmIdentifier"),
-        "E3678": ("schema-ext", "Lambda ZipFile runtime required"),
-        "E3681": ("schema-ext", "ELBv2 TargetGroup target type restrictions"),
-        "E3683": ("schema-ext", "ELBv2 TargetGroup protocol restrictions"),
-        "E3684": ("schema-ext", "ELBv2 TargetGroup health check protocol"),
-        "E3687": ("schema-ext", "SG protocol-specific port restrictions"),
-        "E3688": ("schema-ext", "SG ports must both be -1"),
-        "E3691": ("schema-ext", "RDS Engine and EngineVersion compatibility"),
-        "E3695": ("schema-ext", "ElastiCache Engine and EngineVersion"),
-        "E3696": ("schema-ext", "Lambda LogLevel/LogFormat relationship"),
-        "E3699": ("schema-ext", "APIGW Method/Authorizer RestApi match"),
-        "E3711": ("schema-ext", "ListenerRule target protocol restrictions"),
-        "E3712": ("schema-ext", "ASG TargetTrackingScaling policy"),
-        "E3713": ("schema-ext", "Fargate ECS log drivers"),
-        "E3716": ("schema-ext", "Lambda layer ARN length by region"),
-        "E3718": ("schema-ext", "API Gateway Authorizer TTL"),
-        # Covered via schema-validator patched schemas (patches from cfn-lint
-        # merged into the base CloudFormation schemas at build time):
-        "E3063": ("schema-patch", "GuardDuty Detector property exclusivity"),
-        "E3503": ("schema-patch", "ACM ValidationDomain subdomain of DomainName"),
-        "E3674": ("schema-patch", "EC2 NetworkInterface Primary+PrivateIp"),
-        "E3682": ("schema-patch", "Aurora properties not required"),
-        "E3686": ("schema-patch", "Serverless RDS DB cluster properties"),
-        "E3689": ("schema-patch", "RDS MonitoringInterval+Role required together"),
-        "E3692": ("schema-patch", "RDS Multi-AZ DB cluster config"),
-        "E3693": ("schema-patch", "Aurora DB cluster config"),
-        "E3697": ("schema-patch", "Lambda environment variables size"),
-        "E3709": ("schema-patch", "RDS DBInstance matches cluster StorageEncrypted"),
-        "E3714": ("schema-patch", "LaunchTemplate SG/Subnet VPC match"),
-        "E3715": ("schema-patch", "BlockDeviceMapping VirtualName"),
-        "E3719": ("schema-patch", "RDS BackupRetentionPeriod config"),
-        # Elasticsearch is deprecated (replaced by OpenSearch). cfn-lint has
-        # rule E3652 but the pricing API returns no data - the rule is a no-op
-        # in cfn-lint too. Our schema has the type but no enum to validate.
-        "E3652": ("schema-patch", "Elasticsearch domain cluster instance (no data - deprecated service)"),
-        # Deprecated runtime warnings:
-        "W3690": ("W2531", "DB Cluster Engine Version deprecated"),
-        "W3691": ("W2531", "DB Instance Engine Version deprecated"),
         # Out of scope (CLI-level config, not template validation):
         "E0100": ("out-of-scope", "CLI deployment file"),
         "E0200": ("out-of-scope", "CLI parameter file"),
@@ -911,7 +842,6 @@ def build_report(origins: RuleOrigins) -> str:
         "E3043": ("out-of-scope", "Nested stack parameters (runtime-only)"),
         "W4001": ("out-of-scope", "Metadata Interface parameters"),
         "W4005": ("out-of-scope", "cfn-lint metadata config"),
-        "W1100": ("out-of-scope", "YAML merge directives"),
     }
 
     missing = []
@@ -961,9 +891,9 @@ def build_report(origins: RuleOrigins) -> str:
 
     w(f"### Covered via different mechanism ({len(covered)})")
     w("")
-    w("These cfn-lint rule IDs have no matching engine ID but are enforced")
-    w("through our schema-validator (extensions/patches from cfn-lint) or")
-    w("via a Fatal schema rule covering the same concern.")
+    w("These cfn-lint rule IDs have no matching engine ID; the claims below")
+    w("name the engine rule or mechanism believed to cover them and are not")
+    w("fixture-verified.")
     w("")
     if covered:
         w("| cfn-lint ID | cfn-lint description | Our mechanism | Note |")

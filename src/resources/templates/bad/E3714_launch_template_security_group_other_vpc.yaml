@@ -1,0 +1,130 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An instance launched from a launch template sits in the VPC of its network
+  interface subnets, so every security group the template names must belong to
+  that VPC, compared across every security group and every subnet in every
+  reachable deployment.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  VpcA:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  VpcB:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.1.0/24
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !GetAtt VpcB.VpcId
+      CidrBlock: 10.1.1.0/24
+  LiteralVpcSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-22222222
+      CidrBlock: 10.2.1.0/24
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B
+      VpcId: !Ref VpcB
+  GetAttSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B named through GetAtt
+      VpcId: !GetAtt VpcB.VpcId
+  SecondSubnetSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in the VPC of only the first network interface
+      VpcId: !Ref VpcB
+  LiteralVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in an existing VPC
+      VpcId: vpc-11111111
+  ConditionalVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group outside the subnet VPC in production
+      VpcId: !If [IsProduction, vpc-33333333, vpc-22222222]
+  ConditionalDeclaredVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B in production
+      VpcId: !If [IsProduction, !Ref VpcB, !Ref VpcA]
+  ProductionSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B named only by a production launch template
+      VpcId: !Ref VpcB
+  OtherVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref SecurityGroupB
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+  GetAttLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !GetAtt GetAttSecurityGroupB.GroupId
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+  SecondSubnetLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref SecondSubnetSecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetB
+          - DeviceIndex: 1
+            SubnetId: !Ref SubnetA
+  LiteralVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref LiteralVpcSecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+  ConditionalVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref ConditionalVpcSecurityGroup
+          - !Ref ConditionalDeclaredVpcSecurityGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+          - DeviceIndex: 1
+            SubnetId: !Ref SubnetA
+  ConditionalSecurityGroupLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !If [IsProduction, !Ref ProductionSecurityGroupB, !Ref LiteralVpcSecurityGroup]
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA

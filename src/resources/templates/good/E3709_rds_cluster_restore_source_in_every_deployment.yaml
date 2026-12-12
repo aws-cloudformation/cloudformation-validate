@@ -1,0 +1,97 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Aurora DB clusters that inherit their storage encryption from a restore source in
+  every reachable deployment: a literal snapshot, a snapshot chosen by condition, a
+  snapshot or a source cluster that cover complementary deployments, a snapshot
+  omitted only in a deployment no condition can reach, and a snapshot only known at
+  deployment in one branch. Their instances may declare any StorageEncrypted.
+Parameters:
+  RestoreMode:
+    Type: String
+    AllowedValues: [snapshot, clone]
+  SourceSnapshot:
+    Type: String
+Conditions:
+  RestoreFromSnapshot: !Equals [!Ref RestoreMode, snapshot]
+  Never: !Equals [always, never]
+Resources:
+  LiteralSnapshotCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: nightly-cluster-snapshot
+      StorageEncrypted: false
+  ConditionalSnapshotChoiceCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - nightly-cluster-snapshot
+        - weekly-cluster-snapshot
+      StorageEncrypted: false
+  SnapshotOrCloneCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - nightly-cluster-snapshot
+        - !Ref AWS::NoValue
+      SourceDBClusterIdentifier: !If
+        - RestoreFromSnapshot
+        - !Ref AWS::NoValue
+        - primary-cluster
+  UnreachablyFreshCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: !If
+        - Never
+        - !Ref AWS::NoValue
+        - nightly-cluster-snapshot
+      StorageEncrypted: false
+  ParameterSnapshotCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - !Ref SourceSnapshot
+        - weekly-cluster-snapshot
+      StorageEncrypted: false
+  EncryptedInstanceOnLiteralSnapshotCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref LiteralSnapshotCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  EncryptedInstanceOnConditionalSnapshotChoiceCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ConditionalSnapshotChoiceCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  EncryptedInstanceOnSnapshotOrCloneCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref SnapshotOrCloneCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  EncryptedInstanceOnUnreachablyFreshCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref UnreachablyFreshCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  EncryptedInstanceOnParameterSnapshotCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ParameterSnapshotCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true

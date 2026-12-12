@@ -1,0 +1,101 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A ContainerDefinitions list selected as a whole by a condition is still a list
+  in every reachable deployment that selects a branch, so a container that logs
+  with a driver Fargate does not support in a selected branch of a task
+  definition run by a FARGATE service is rejected under that branch's conditions,
+  including when the other branch omits the list, while a branch whose service
+  does not launch on Fargate is not judged.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  ContainersOrNoValueTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions: !If
+        - IsProduction
+        - - Name: app
+            Image: public.ecr.aws/nginx/nginx:latest
+            LogConfiguration:
+              LogDriver: json-file
+        - !Ref AWS::NoValue
+  ContainersOrNoValueService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref ContainersOrNoValueTaskDefinition
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ContainersInBothBranchesTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions: !If
+        - IsProduction
+        - - Name: app
+            Image: public.ecr.aws/nginx/nginx:latest
+            LogConfiguration:
+              LogDriver: awslogs
+              Options:
+                awslogs-group: /ecs/app
+                awslogs-region: !Ref AWS::Region
+                awslogs-stream-prefix: app
+          - Name: sidecar
+            Image: public.ecr.aws/docker/library/busybox:latest
+            Essential: false
+            LogConfiguration:
+              LogDriver: syslog
+        - - Name: app
+            Image: public.ecr.aws/nginx/nginx:latest
+            LogConfiguration:
+              LogDriver: journald
+  ContainersInBothBranchesService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !GetAtt ContainersInBothBranchesTaskDefinition.TaskDefinitionArn
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalLaunchTypeTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions: !If
+        - IsProduction
+        - - Name: app
+            Image: public.ecr.aws/nginx/nginx:latest
+            LogConfiguration:
+              LogDriver: json-file
+        - - Name: app
+            Image: public.ecr.aws/nginx/nginx:latest
+            LogConfiguration:
+              LogDriver: journald
+  ConditionalLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, EC2, FARGATE]
+      TaskDefinition: !Ref ConditionalLaunchTypeTaskDefinition
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

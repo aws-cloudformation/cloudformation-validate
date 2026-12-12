@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A parameter in one forwarded-values field decides only that field; the literal
+  cookie forwarding mode beside it is still checked.
+Parameters:
+  ForwardQueryString:
+    Type: String
+    AllowedValues: ["true", "false"]
+    Default: "false"
+Resources:
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Origins:
+          - Id: S3Origin
+            DomainName: mybucket.s3.amazonaws.com
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          ForwardedValues:
+            QueryString: !Ref ForwardQueryString
+            Cookies:
+              Forward: bogus

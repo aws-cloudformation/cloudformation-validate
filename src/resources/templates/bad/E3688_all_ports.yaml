@@ -1,0 +1,29 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  When either FromPort or ToPort is -1 for a non-ICMP protocol, both must be
+  -1.
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  OnePortAll:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Only one end of the port range is set to all
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - CidrIp: 10.0.0.0/24
+          IpProtocol: tcp
+          FromPort: 22
+          ToPort: -1
+  SinglePort:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: A single port
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - CidrIp: 10.0.0.0/24
+          IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22

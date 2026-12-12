@@ -1,0 +1,149 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Fargate services whose containers use supported log drivers in every reachable
+  deployment, an EC2 service whose containers use other drivers, a container whose
+  unsupported driver is selected only by a condition no deployment can reach, and
+  services whose launch type, log driver, or task definition is only known at
+  deployment.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  LaunchType:
+    Type: String
+    AllowedValues: [EC2, FARGATE]
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Resources:
+  SupportedDriversTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: awslogs
+            Options:
+              awslogs-group: /ecs/app
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+        - Name: splunk
+          Image: public.ecr.aws/docker/library/busybox:latest
+          Essential: false
+          LogConfiguration:
+            LogDriver: splunk
+            Options:
+              splunk-url: https://splunk.example.com:8088
+        - Name: firelens
+          Image: public.ecr.aws/aws-observability/aws-for-fluent-bit:stable
+          Essential: false
+          LogConfiguration:
+            LogDriver: awsfirelens
+  BridgeTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: bridge
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          Memory: 256
+          LogConfiguration:
+            LogDriver: json-file
+  ConditionalDriverTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: !If [IsProduction, awsfirelens, awslogs]
+            Options:
+              awslogs-group: /ecs/app
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+  UnreachableDriverTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: !If [Never, json-file, awslogs]
+            Options:
+              awslogs-group: /ecs/app
+              awslogs-region: !Ref AWS::Region
+              awslogs-stream-prefix: app
+  FargateService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref SupportedDriversTaskDefinition
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  Ec2Service:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: EC2
+      TaskDefinition: !Ref BridgeTaskDefinition
+      DesiredCount: 1
+  ParameterLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !Ref LaunchType
+      TaskDefinition: !Ref BridgeTaskDefinition
+      DesiredCount: 1
+  ConditionalDriverService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref ConditionalDriverTaskDefinition
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  UnreachableDriverService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref UnreachableDriverTaskDefinition
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [IsProduction, FARGATE, EC2]
+      TaskDefinition: !Ref SupportedDriversTaskDefinition
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ExistingTaskDefinitionService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Sub arn:${AWS::Partition}:ecs:${AWS::Region}:${AWS::AccountId}:task-definition/existing:1
+      DesiredCount: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

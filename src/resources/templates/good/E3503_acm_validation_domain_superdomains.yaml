@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ACM ValidationDomain values that are the DomainName or one of its parent domains,
+  compared case-insensitively, in every reachable deployment, or that are only known
+  at deployment.
+Parameters:
+  ValidationDomain:
+    Type: String
+    Default: example.org
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      SubjectAlternativeNames:
+        - "*.example.com"
+        - api.Example.com
+        - example.com
+        - app.example.net
+        - shop.example.net
+        - mail.example.net
+        - blog.example.net
+        - docs.example.net
+      ValidationMethod: EMAIL
+      DomainValidationOptions:
+        - DomainName: www.example.com
+          ValidationDomain: example.com
+        - DomainName: "*.example.com"
+          ValidationDomain: example.com
+        - DomainName: api.Example.com
+          ValidationDomain: EXAMPLE.com
+        - DomainName: example.com
+          ValidationDomain: example.com
+        - DomainName: app.example.net
+          ValidationDomain: !Ref ValidationDomain
+        - DomainName: shop.example.net
+          ValidationDomain: !If [IsProduction, example.net, shop.example.net]
+        - DomainName: mail.example.net
+          ValidationDomain: !Sub example.${AWS::URLSuffix}
+        - DomainName: blog.example.net
+          ValidationDomain: !If [Never, example.org, example.net]
+        - DomainName: docs.example.net
+          ValidationDomain: !If [IsProduction, !Ref ValidationDomain, example.net]

@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GuardDuty rejects a detector that configures both the legacy DataSources and the
+  Features that replace them. When a condition decides whether one or both are
+  configured, only the deployments that configure both fail, and each finding names
+  the condition values of the deployment it reports.
+Parameters:
+  FeatureRollout:
+    Type: String
+    AllowedValues: [legacy, features]
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  UseFeatures: !Equals [!Ref FeatureRollout, features]
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  ConditionalFeatures:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      DataSources:
+        S3Logs:
+          Enable: true
+      Features: !If
+        - UseFeatures
+        - - Name: S3_DATA_EVENTS
+            Status: ENABLED
+        - !Ref AWS::NoValue
+  IndependentlyConditionalConfigurations:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      DataSources: !If
+        - IsProduction
+        - S3Logs:
+            Enable: true
+        - !Ref AWS::NoValue
+      Features: !If
+        - UseFeatures
+        - - Name: RUNTIME_MONITORING
+            Status: ENABLED
+        - !Ref AWS::NoValue
+  ProductionConditionalFeatures:
+    Type: AWS::GuardDuty::Detector
+    Condition: IsProduction
+    Properties:
+      Enable: true
+      DataSources:
+        S3Logs:
+          Enable: true
+      Features: !If
+        - UseFeatures
+        - - Name: EBS_MALWARE_PROTECTION
+            Status: ENABLED
+        - !Ref AWS::NoValue

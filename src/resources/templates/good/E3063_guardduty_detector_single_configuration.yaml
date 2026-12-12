@@ -1,0 +1,52 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  GuardDuty detectors that configure DataSources or Features, but never both in the
+  same reachable deployment.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  UseLegacyDataSources: !Equals [!Ref Environment, development]
+  Never: !Equals [always, never]
+Resources:
+  FeaturesOnly:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      Features:
+        - Name: S3_DATA_EVENTS
+          Status: ENABLED
+  DataSourcesOnly:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      DataSources:
+        S3Logs:
+          Enable: true
+  MutuallyExclusiveBranches:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      DataSources: !If
+        - UseLegacyDataSources
+        - S3Logs:
+            Enable: true
+        - !Ref AWS::NoValue
+      Features: !If
+        - UseLegacyDataSources
+        - !Ref AWS::NoValue
+        - - Name: S3_DATA_EVENTS
+            Status: ENABLED
+  UnreachableDataSources:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      DataSources: !If
+        - Never
+        - S3Logs:
+            Enable: true
+        - !Ref AWS::NoValue
+      Features:
+        - Name: S3_DATA_EVENTS
+          Status: ENABLED

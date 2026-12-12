@@ -1,0 +1,118 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Launch templates whose network interface security groups belong to the VPC of
+  their own interface's subnet in every reachable deployment, named through Ref or
+  GetAtt or as existing IDs, a group outside that VPC only in a deployment no
+  condition can reach, pairs whose VPCs cannot be compared before deployment, and
+  an interface whose subnet is not declared in the template.
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  Never: !Equals [always, never]
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+  SecondSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !GetAtt Vpc.VpcId
+      CidrBlock: 10.0.2.0/24
+  LiteralVpcSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-11111111
+      CidrBlock: 10.1.1.0/24
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in the declared VPC
+      VpcId: !Ref Vpc
+  GetAttSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in the declared VPC named through GetAtt
+      VpcId: !GetAtt Vpc.VpcId
+  LiteralVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in an existing VPC
+      VpcId: vpc-11111111
+  ParameterVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in a VPC only known at deployment
+      VpcId: !Ref VpcId
+  UnreachableOtherVpcSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group outside the subnet VPC only in an unreachable deployment
+      VpcId: !If [Never, vpc-99999999, vpc-11111111]
+  SameVpcGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref Subnet
+            Groups:
+              - !Ref SecurityGroup
+              - !GetAtt GetAttSecurityGroup.GroupId
+          - DeviceIndex: 1
+            SubnetId: !Ref SecondSubnet
+            Groups:
+              - !Ref GetAttSecurityGroup
+  LiteralVpcGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+            Groups:
+              - !Ref LiteralVpcSecurityGroup
+              - !Ref UnreachableOtherVpcSecurityGroup
+              - sg-0123456789abcdef0
+  IncomparableVpcGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralVpcSubnet
+            Groups:
+              - !Ref SecurityGroup
+              - !Ref ParameterVpcSecurityGroup
+  ConditionalGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !If [IsProduction, !Ref Subnet, !Ref LiteralVpcSubnet]
+            Groups: !If
+              - IsProduction
+              - - !Ref SecurityGroup
+              - - !Ref LiteralVpcSecurityGroup
+  ExistingSubnetGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetId
+            Groups:
+              - !Ref SecurityGroup

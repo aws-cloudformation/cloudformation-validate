@@ -1,0 +1,95 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An Aurora DB cluster inherits its storage encryption from a snapshot or source
+  cluster only in the deployments that restore from one. Where every restore
+  source is absent, the cluster's own StorageEncrypted, or its unencrypted
+  default, settles the encryption its instances must match.
+Parameters:
+  RestoreMode:
+    Type: String
+    AllowedValues: [fresh, snapshot, clone]
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  RestoreFromSnapshot: !Equals [!Ref RestoreMode, snapshot]
+  CloneSourceCluster: !Equals [!Ref RestoreMode, clone]
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  SnapshotOrUnencryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - arn:aws:rds:us-east-1:123456789012:cluster-snapshot:nightly
+        - !Ref AWS::NoValue
+      StorageEncrypted: false
+  SnapshotOrDefaultCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - arn:aws:rds:us-east-1:123456789012:cluster-snapshot:nightly
+        - !Ref AWS::NoValue
+  SnapshotOrCloneOrEncryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-postgresql
+      ManageMasterUserPassword: true
+      MasterUsername: postgres
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - arn:aws:rds:us-east-1:123456789012:cluster-snapshot:nightly
+        - !Ref AWS::NoValue
+      SourceDBClusterIdentifier: !If
+        - CloneSourceCluster
+        - arn:aws:rds:us-east-1:123456789012:cluster:primary
+        - !Ref AWS::NoValue
+      StorageEncrypted: true
+  ProductionSnapshotCluster:
+    Type: AWS::RDS::DBCluster
+    Condition: IsProduction
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      SnapshotIdentifier: !If
+        - RestoreFromSnapshot
+        - arn:aws:rds:us-east-1:123456789012:cluster-snapshot:nightly
+        - !Ref AWS::NoValue
+      StorageEncrypted: false
+  EncryptedInstanceOnSnapshotOrUnencryptedCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref SnapshotOrUnencryptedCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  EncryptedInstanceOnSnapshotOrDefaultCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref SnapshotOrDefaultCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  UnencryptedInstanceOnSnapshotOrCloneOrEncryptedCluster:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref SnapshotOrCloneOrEncryptedCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-postgresql
+      StorageEncrypted: false
+  EncryptedInstanceOnProductionSnapshotCluster:
+    Type: AWS::RDS::DBInstance
+    Condition: IsProduction
+    Properties:
+      DBClusterIdentifier: !Ref ProductionSnapshotCluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: true

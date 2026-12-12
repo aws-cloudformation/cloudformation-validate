@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  RDS accepts the DB instance engine name in any letter case, as the resource's
+  documented template example does with MySQL, so a mixed-case Engine still
+  selects its engine's versions and is not itself reported.
+Resources:
+  MixedCaseEngine:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.t3.micro
+      Engine: MySQL
+      EngineVersion: "8.4.6"
+      AllocatedStorage: "20"
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      MasterUsername: admin
+      MasterUserPassword: "{{resolve:secretsmanager:rds-admin:SecretString:password}}"

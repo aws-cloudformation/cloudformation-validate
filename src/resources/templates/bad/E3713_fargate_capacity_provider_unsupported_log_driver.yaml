@@ -1,0 +1,123 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A service whose capacity provider strategy names the FARGATE or FARGATE_SPOT
+  capacity provider runs its task definition's containers on Fargate, which
+  supports only the awslogs, splunk, and awsfirelens log drivers, in every
+  reachable deployment that selects such a strategy, whether the whole strategy or
+  a single capacity provider is chosen by a condition.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+  SpotTolerance:
+    Type: String
+    AllowedValues: [spot, on-demand]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  UseSpot: !Equals [!Ref SpotTolerance, spot]
+Resources:
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  SyslogTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  JournaldTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: journald
+  FluentdTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: fluentd
+  AutoScalingGroupCapacityProvider:
+    Type: AWS::ECS::CapacityProvider
+    Properties:
+      AutoScalingGroupProvider:
+        AutoScalingGroupArn: arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:11111111-2222-3333-4444-555555555555:autoScalingGroupName/ecs-hosts
+  SpotStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Base: 1
+          Weight: 1
+        - CapacityProvider: FARGATE_SPOT
+          Weight: 3
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SyslogTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy: !If
+        - IsProduction
+        - - CapacityProvider: FARGATE_SPOT
+            Weight: 1
+        - !Ref AWS::NoValue
+      LaunchType: !If [IsProduction, !Ref AWS::NoValue, EC2]
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalProviderService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JournaldTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: !If [IsProduction, FARGATE, !Ref AutoScalingGroupCapacityProvider]
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  SpotOrOnDemandProviderService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref FluentdTaskDefinition
+      DesiredCount: 1
+      CapacityProviderStrategy:
+        - CapacityProvider: !If [UseSpot, FARGATE_SPOT, FARGATE]
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

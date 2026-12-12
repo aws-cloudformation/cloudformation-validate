@@ -1,0 +1,59 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Event source mappings that set StartingPosition for stream sources and omit it
+  for SQS queues, including a mapping whose source is chosen by a condition.
+Parameters:
+  SourceKind:
+    Type: String
+    Default: stream
+    AllowedValues: [stream, queue]
+Conditions:
+  ReadsStream: !Equals [!Ref SourceKind, stream]
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lambda-role
+      Runtime: python3.12
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return event
+  KinesisWithStartingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: arn:aws:kinesis:us-east-1:123456789012:stream/orders
+      StartingPosition: LATEST
+  DynamoDbStreamWithStartingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: arn:aws:dynamodb:us-east-1:123456789012:table/orders/stream/2024-01-01T00:00:00.000
+      StartingPosition: TRIM_HORIZON
+  KafkaWithStartingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: arn:aws:kafka:us-east-1:123456789012:cluster/orders/11111111-2222-3333-4444-555555555555-1
+      StartingPosition: LATEST
+      Topics:
+        - orders
+  QueueWithoutStartingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: arn:aws:sqs:us-east-1:123456789012:orders
+  ConditionalSourceWithMatchingPosition:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref Function
+      EventSourceArn: !If
+        - ReadsStream
+        - arn:aws:kinesis:us-east-1:123456789012:stream/orders
+        - arn:aws:sqs:us-east-1:123456789012:orders
+      StartingPosition: !If
+        - ReadsStream
+        - LATEST
+        - !Ref AWS::NoValue

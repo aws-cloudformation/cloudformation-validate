@@ -891,6 +891,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3046",
+        category: Category::Resource,
+        description: "ECS container awslogs log driver requires Options with awslogs-group and awslogs-region",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E3048",
         category: Category::Resource,
         description: "Validate ECS Fargate tasks have required properties and values",
@@ -1035,6 +1041,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3063",
+        category: Category::Resource,
+        description: "GuardDuty detectors cannot specify both DataSources and Features",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E3677",
         category: Category::Resource,
         description: "Lambda ZipFile requires nodejs or python runtime",
@@ -1050,6 +1062,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3502",
         category: Category::Resource,
         description: "Validate SQS DLQ queues are the same type",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3503",
+        category: Category::Resource,
+        description: "ACM certificate ValidationDomain must be the DomainName or a superdomain of it",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1095,9 +1113,27 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3615",
+        category: Category::Resource,
+        description: "CloudWatch alarm Period must be 10, 20, 30, 60, or a multiple of 60 seconds",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E3628",
         category: Category::Resource,
         description: "Validate EC2 instance types based on region",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3633",
+        category: Category::Resource,
+        description: "Lambda event source mapping for a stream source requires StartingPosition",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3634",
+        category: Category::Resource,
+        description: "Lambda event source mapping for an SQS queue must not set StartingPosition",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1110,6 +1146,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3636",
         category: Category::Resource,
         description: "Validate CodeBuild projects using S3 also have Location",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3638",
+        category: Category::Resource,
+        description: "DynamoDB table with PAY_PER_REQUEST billing must keep ProvisionedThroughput capacity units at 0",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1128,6 +1170,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3660",
         category: Category::Resource,
         description: "RestApi requires a name when not using an OpenAPI specification",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3661",
+        category: Category::Resource,
+        description: "Route 53 CLOUDWATCH_METRIC health check requires AlarmIdentifier",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1155,6 +1203,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3674",
+        category: Category::Resource,
+        description: "EC2 instance with PrivateIpAddress must not set a network interface PrivateIpAddress or a primary private IP",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E3675",
         category: Category::Resource,
         description: "Validate EMR cluster instance type",
@@ -1164,6 +1218,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3676",
         category: Category::Resource,
         description: "Validate ELBv2 protocols that require certificates have a certificate specified",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3678",
+        category: Category::Resource,
+        description: "Lambda function with inline ZipFile code requires Runtime",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1179,9 +1239,75 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3681",
+        category: Category::Resource,
+        description: "ELBv2 target group Port, Protocol and VpcId are required for non-lambda target types and not allowed for lambda targets",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3682",
+        category: Category::Resource,
+        description: "RDS Aurora DB instance must not set AllocatedStorage, CopyTagsToSnapshot, DeletionProtection, EnableIAMDatabaseAuthentication or MasterUserPassword",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3683",
+        category: Category::Resource,
+        description: "ELBv2 target group using the GENEVE protocol must use port 6081",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3684",
+        category: Category::Resource,
+        description: "ELBv2 target group Matcher and ProtocolVersion require an HTTP or HTTPS health check protocol",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "E3685",
         category: Category::Resource,
         description: "Container image functions cannot use Handler, Runtime, or Layers",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3686",
+        category: Category::Resource,
+        description: "RDS DB cluster ScalingConfiguration and ServerlessV2ScalingConfiguration must match the EngineMode",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3688",
+        category: Category::Resource,
+        description: "EC2 security group rule FromPort and ToPort must both be -1 when either is -1",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3690",
+        category: Category::Schema,
+        description: "RDS DB cluster Engine and EngineVersion must be a supported engine and version combination",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3691",
+        category: Category::Schema,
+        description: "RDS DB instance Engine and EngineVersion must be a supported engine and version combination",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3692",
+        category: Category::Resource,
+        description: "RDS Multi-AZ DB cluster requires AllocatedStorage and either Iops or gp3 storage",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3693",
+        category: Category::Resource,
+        description: "RDS Aurora DB cluster must not set AllocatedStorage, DBClusterInstanceClass, Iops or PubliclyAccessible",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3695",
+        category: Category::Schema,
+        description: "ElastiCache cache cluster Engine and EngineVersion must be a supported engine and version combination",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1191,9 +1317,9 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
-        id: "E9006",
-        category: Category::Schema,
-        description: "Property value not valid for conditional extension enum",
+        id: "E3697",
+        category: Category::Resource,
+        description: "Lambda function environment variables must not exceed 4 KB in total",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -1263,10 +1389,34 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
-        id: "I9002",
-        category: Category::BestPractice,
-        description: "Property is ignored in this configuration (from extension)",
-        origin: RuleOrigin::Engine,
+        id: "E3709",
+        category: Category::Resource,
+        description: "RDS DB instance StorageEncrypted must match the storage encryption of its DB cluster",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3711",
+        category: Category::Resource,
+        description: "Listener rules cannot forward to target groups that use the GENEVE protocol",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3712",
+        category: Category::Resource,
+        description: "Target tracking scaling policies require an Auto Scaling group with MaxSize greater than MinSize",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3713",
+        category: Category::Resource,
+        description: "ECS services that run tasks on Fargate, by launch type or capacity provider strategy, require Fargate-supported container log drivers",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3714",
+        category: Category::Resource,
+        description: "Launch template security groups must be in the VPC of the template's network interface subnets",
+        origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
         id: "I9003",
@@ -1587,12 +1737,6 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
-        id: "E3030",
-        category: Category::Schema,
-        description: "Check if properties have a valid value",
-        origin: RuleOrigin::CfnLint,
-    },
-    RuleDefinition {
         id: "E3031",
         category: Category::Schema,
         description: "Check if property values adhere to a specific pattern",
@@ -1602,6 +1746,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3032",
         category: Category::Schema,
         description: "Check if an array has between min and max number of values",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3033",
+        category: Category::Schema,
+        description: "Check if a string has between min and max number of characters",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -2031,6 +2181,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
+        id: "E3716",
+        category: Category::Resource,
+        description: "Lambda function layer ARNs must not exceed the maximum length for their partition and Region",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
         id: "W3698",
         category: Category::BestPractice,
         description: "VirtualName is ignored when Ebs is specified",
@@ -2064,6 +2220,54 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E3720",
         category: Category::Resource,
         description: "RDS DB instances with KmsKeyId must set StorageEncrypted to true for non-custom engines",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3721",
+        category: Category::Resource,
+        description: "RDS DB instance ReplicaMode must be 'mounted' or 'open-read-only' for Oracle and Db2 engines",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3722",
+        category: Category::Resource,
+        description: "CloudFront cache behavior ForwardedValues Cookies Forward must be 'all', 'none', or 'whitelist' when no cache policy is used",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "E3725",
+        category: Category::Resource,
+        description: "FSx file system StorageCapacity must stay within the range its FileSystemType supports",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3672",
+        category: Category::BestPractice,
+        description: "EC2 launch template and Spot Fleet EBS volumes must keep Iops within the range their VolumeType supports",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3702",
+        category: Category::BestPractice,
+        description: "Lambda function layer ARNs must not name the awslayer pseudo-account",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3703",
+        category: Category::BestPractice,
+        description: "EC2 VPN gateway Type must be 'ipsec.1'",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3690",
+        category: Category::Deprecation,
+        description: "RDS DB cluster EngineVersion is deprecated and cannot be used to create new DB clusters",
+        origin: RuleOrigin::CfnLint,
+    },
+    RuleDefinition {
+        id: "W3691",
+        category: Category::Deprecation,
+        description: "RDS DB instance EngineVersion is deprecated and cannot be used to create new DB instances",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
@@ -2198,6 +2402,40 @@ mod tests {
         let id_re = regex::Regex::new(r"^[FEWID]\d{4}$").unwrap();
         for rule in RULE_REGISTRY {
             assert!(id_re.is_match(rule.id), "Rule ID '{}' does not match [FEWID]NNNN format", rule.id);
+        }
+    }
+
+    const WARN_CATEGORIES: [Category; 3] = [Category::Security, Category::Deprecation, Category::BestPractice];
+
+    const WARN_RULES_OUTSIDE_WARN_CATEGORIES: [(&str, Category); 7] = [
+        ("W1019", Category::Intrinsic),
+        ("W1051", Category::Intrinsic),
+        ("W1054", Category::Intrinsic),
+        ("W1100", Category::Structure),
+        ("W1103", Category::Intrinsic),
+        ("W3030", Category::Schema),
+        ("W9052", Category::Structure),
+    ];
+
+    #[test]
+    fn warn_rules_use_warn_categories_unless_explicitly_excepted() {
+        for rule in RULE_REGISTRY.iter().filter(|rule| rule.severity() == Severity::Warn) {
+            let is_excepted = WARN_RULES_OUTSIDE_WARN_CATEGORIES.contains(&(rule.id, rule.category));
+            assert!(
+                WARN_CATEGORIES.contains(&rule.category) || is_excepted,
+                "Warn rule {} uses category {:?}; warnings must be one of {:?}",
+                rule.id,
+                rule.category,
+                WARN_CATEGORIES
+            );
+        }
+    }
+
+    #[test]
+    fn warn_category_exceptions_name_registered_rules_outside_warn_categories() {
+        for (id, category) in WARN_RULES_OUTSIDE_WARN_CATEGORIES {
+            let rule = lookup_rule(id).unwrap_or_else(|| panic!("excepted rule {id} is not registered"));
+            assert_eq!(rule.category, category, "excepted rule {id} changed category; remove or update its exception");
         }
     }
 

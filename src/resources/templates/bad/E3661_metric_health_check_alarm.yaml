@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A CLOUDWATCH_METRIC health check must identify the alarm it follows.
+Resources:
+  MetricCheckWithoutAlarm:
+    Type: AWS::Route53::HealthCheck
+    Properties:
+      HealthCheckConfig:
+        Type: CLOUDWATCH_METRIC
+        InsufficientDataHealthStatus: Unhealthy
+  MetricCheckWithAlarm:
+    Type: AWS::Route53::HealthCheck
+    Properties:
+      HealthCheckConfig:
+        Type: CLOUDWATCH_METRIC
+        InsufficientDataHealthStatus: Unhealthy
+        AlarmIdentifier:
+          Name: orders-errors
+          Region: us-east-1

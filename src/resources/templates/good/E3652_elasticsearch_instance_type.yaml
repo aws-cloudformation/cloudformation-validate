@@ -1,0 +1,17 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An Elasticsearch domain whose cluster instance type is offered by the
+  service.
+Resources:
+  SupportedInstanceType:
+    Type: AWS::Elasticsearch::Domain
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      ElasticsearchVersion: "7.10"
+      ElasticsearchClusterConfig:
+        InstanceType: m5.large.elasticsearch
+        InstanceCount: 1
+      EBSOptions:
+        EBSEnabled: true
+        VolumeSize: 10

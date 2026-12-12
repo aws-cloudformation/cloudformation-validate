@@ -1,0 +1,69 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An AWS Batch compute environment whose ServiceRole is named, decided by the
+  deployment, or empty on an environment that is not known to be unmanaged is
+  not reported for an empty service role.
+Parameters:
+  ServiceRoleArn:
+    Type: String
+  EnvironmentType:
+    Type: String
+    Default: UNMANAGED
+    AllowedValues: [MANAGED, UNMANAGED]
+  UnconstrainedEnvironmentType:
+    Type: String
+  Env:
+    Type: String
+    Default: prod
+Conditions:
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  UnmanagedRoleFromGetAtt:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+      ServiceRole: !GetAtt BatchRole.Arn
+  UnmanagedRoleFromParameter:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+      ServiceRole: !Ref ServiceRoleArn
+  ManagedEmptyRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: MANAGED
+      ServiceRole: ""
+      ComputeResources:
+        Type: FARGATE
+        MaxvCpus: 4
+        Subnets: [subnet-0123456789abcdef0]
+        SecurityGroupIds: [sg-0123456789abcdef0]
+  ManagedWithoutRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: MANAGED
+      ComputeResources:
+        Type: FARGATE
+        MaxvCpus: 4
+        Subnets: [subnet-0123456789abcdef0]
+        SecurityGroupIds: [sg-0123456789abcdef0]
+  TypeFromParameterEmptyRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: !Ref EnvironmentType
+      ServiceRole: ""
+  TypeFromParameterInOneBranchEmptyRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: !If [IsProd, !Ref UnconstrainedEnvironmentType, MANAGED]
+      ServiceRole: ""
+  BatchRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: batch.amazonaws.com
+            Action: sts:AssumeRole

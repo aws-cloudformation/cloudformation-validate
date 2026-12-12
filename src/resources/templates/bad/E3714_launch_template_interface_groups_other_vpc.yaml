@@ -1,0 +1,152 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A security group set on a launch template's network interface applies to that
+  interface, so it must belong to the VPC of that interface's subnet in every
+  reachable deployment, whether the whole interface list, the whole group list, or
+  a single group is chosen by a condition. Instance-level security groups keep
+  applying to every interface.
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  VpcA:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  VpcB:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.1.0/24
+  SecondSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.2.0/24
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcB
+      CidrBlock: 10.1.1.0/24
+  SecurityGroupA:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC A
+      VpcId: !Ref VpcA
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B set on an interface in VPC A
+      VpcId: !Ref VpcB
+  SecondInterfaceSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B set on the second interface only
+      VpcId: !Ref VpcB
+  GetAttSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B named through GetAtt
+      VpcId: !GetAtt VpcB.VpcId
+  ProductionSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B set only by a production group list
+      VpcId: !Ref VpcB
+  ConditionalMemberSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B chosen by a condition inside the group list
+      VpcId: !Ref VpcB
+  ConditionalInterfaceSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B set by a production interface list
+      VpcId: !Ref VpcB
+  InstanceLevelSecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Security group in VPC B set at instance level
+      VpcId: !Ref VpcB
+  InterfaceGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups:
+              - !Ref SecurityGroupA
+              - !Ref SecurityGroupB
+  PerInterfaceGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups:
+              - !Ref SecurityGroupA
+          - DeviceIndex: 1
+            SubnetId: !Ref SecondSubnetA
+            Groups:
+              - !GetAtt SecondInterfaceSecurityGroupB.GroupId
+  GetAttGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !GetAtt SubnetA.SubnetId
+            Groups:
+              - !GetAtt GetAttSecurityGroupB.GroupId
+  ConditionalGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups: !If
+              - IsProduction
+              - - !Ref ProductionSecurityGroupB
+              - !Ref AWS::NoValue
+  ConditionalMemberLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+            Groups:
+              - !If [IsProduction, !Ref ConditionalMemberSecurityGroupB, !Ref SecurityGroupA]
+  ConditionalInterfacesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        NetworkInterfaces: !If
+          - IsProduction
+          - - DeviceIndex: 0
+              SubnetId: !Ref SubnetA
+              Groups:
+                - !Ref ConditionalInterfaceSecurityGroupB
+          - - DeviceIndex: 0
+              SubnetId: !Ref SubnetB
+              Groups:
+                - !Ref ConditionalInterfaceSecurityGroupB
+  InstanceLevelLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds:
+          - !Ref InstanceLevelSecurityGroupB
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
