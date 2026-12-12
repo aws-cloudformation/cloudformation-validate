@@ -23,13 +23,17 @@
 use crate::SyncStats;
 use crate::cfnlint_tables::EXTENSION_OWNERS_NAME;
 use crate::compiled_schema::keywords;
-use crate::extension_grammar::{compile_fragment, escape_json_pointer_token, segment_text};
+use crate::extension_grammar::{
+    CertifiedFragment, CertifiedPlanDocument, Disposition, FragmentBinding, FragmentDecision, OwnerDecision,
+    OwnershipDecisionsDocument, compile_fragment, escape_json_pointer_token, reject_repeated_members, segment_text,
+    validate_digest, validate_fragment_source, validate_rule_id, validate_target_list,
+};
 use crate::extensions::{ExtensionFragmentKind, SyncedExtensionFragment, SyncedExtensionFragments};
 use crate::process::{follow_local_schema_refs, read_raw_schemas};
 use crate::rule_data::{PathSegment, ResourcePropertyPath};
 use anyhow::{bail, ensure};
 use log::info;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::fs;
@@ -42,26 +46,6 @@ pub const OWNERSHIP_DECISIONS_NAME: &str = "extension_ownership_decisions";
 /// directory.
 pub const EXTENSION_OWNERSHIP_NAME: &str = "extension_ownership";
 
-const SHA256_HEX_LENGTH: usize = 64;
-
-/// cfn-lint rule ids carry an Error, Warning, or Informational prefix; it has no
-/// Fatal severity.
-const CFN_LINT_SEVERITY_PREFIXES: [char; 3] = ['E', 'W', 'I'];
-
-const RULE_NUMBER_DIGITS: usize = 4;
-
-/// How an owning rule decides where its fragment applies.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum FragmentBinding {
-    /// The rule names the fragment through its JSON-schema base, which
-    /// validates every keyword of the rule against it.
-    EveryKeyword,
-    /// The rule loads the fragment itself, and its own code selects the
-    /// keywords the fragment applies to.
-    RuleSelected,
-}
-
 impl FragmentBinding {
     fn describe(self) -> &'static str {
         match self {
@@ -69,22 +53,6 @@ impl FragmentBinding {
             FragmentBinding::RuleSelected => "selects in its own code which of its keywords the fragment applies to",
         }
     }
-}
-
-/// How this project owns the check a fragment states at a decision's targets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Disposition {
-    /// A hand-written rule reports the check under the owner's rule id.
-    DedicatedRule,
-    /// Hand-written rules read the fragment as a data table rather than
-    /// evaluating it as a schema.
-    DataDocument,
-    /// Schema validation evaluates the fragment against the value at each
-    /// target and reports under the owner's rule id.
-    SchemaEvaluated,
-    /// Nothing enforces the check at the targets; the decision states why.
-    NotEnforced,
 }
 
 impl Disposition {
@@ -135,99 +103,26 @@ impl ExtensionOwnerInventory {
         let document: OwnerInventoryDocument = serde_json::from_str(contents)?;
         ensure!(!document.cfnlint_extension_owners.is_empty(), "cfnlint_extension_owners must not be empty");
         for (source, fragment) in &document.cfnlint_extension_owners {
-            validate_fragment_source(source)?;
-            validate_digest(source, &fragment.sha256)?;
+            validate_fragment_source(source).map_err(anyhow::Error::msg)?;
+            validate_digest(source, &fragment.sha256).map_err(anyhow::Error::msg)?;
             let mut rule_ids = BTreeSet::new();
             for owner in &fragment.owners {
-                validate_rule_id(source, &owner.rule_id)?;
+                validate_rule_id(source, &owner.rule_id).map_err(anyhow::Error::msg)?;
                 ensure!(rule_ids.insert(owner.rule_id.as_str()), "{source}: rule {} is recorded twice", owner.rule_id);
-                validate_target_list(source, &owner.rule_id, &owner.keywords)?;
+                validate_target_list(source, &owner.rule_id, &owner.keywords).map_err(anyhow::Error::msg)?;
             }
         }
         Ok(Self { fragments: document.cfnlint_extension_owners })
     }
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OwnershipDecisionsDocument {
-    extension_ownership_decisions: Vec<FragmentDecision>,
-}
-
-/// The reviewed ownership of one fragment. `sha256` pins the fragment content
-/// the review saw.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FragmentDecision {
-    fragment: String,
-    sha256: String,
-    owners: Vec<OwnerDecision>,
-}
-
 impl FragmentDecision {
     fn owner(&self, rule_id: &str) -> Option<&OwnerDecision> {
         self.owners.iter().find(|owner| owner.rule_id == rule_id)
     }
-
-    fn validate(&self) -> anyhow::Result<()> {
-        validate_fragment_source(&self.fragment)?;
-        validate_digest(&self.fragment, &self.sha256)?;
-        ensure!(!self.owners.is_empty(), "{}: a decision must name at least one owner", self.fragment);
-        let mut rule_ids = BTreeSet::new();
-        for owner in &self.owners {
-            validate_rule_id(&self.fragment, &owner.rule_id)?;
-            ensure!(
-                rule_ids.insert(owner.rule_id.as_str()),
-                "{}: rule {} is decided twice",
-                self.fragment,
-                owner.rule_id
-            );
-            owner.validate(&self.fragment)?;
-        }
-        Ok(())
-    }
-}
-
-/// The reviewed decision for one owning rule. `targets` are the keywords the
-/// disposition holds at; `excluded_targets` are keywords the fragment
-/// deliberately does not apply to in this project. Together they must name
-/// every keyword of the rule, so a keyword cfn-lint adds is never bound
-/// silently.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OwnerDecision {
-    rule_id: String,
-    binding: FragmentBinding,
-    disposition: Disposition,
-    #[serde(default)]
-    reason: Option<String>,
-    targets: Vec<String>,
-    #[serde(default)]
-    excluded_targets: Vec<ExcludedTarget>,
 }
 
 impl OwnerDecision {
-    fn validate(&self, fragment: &str) -> anyhow::Result<()> {
-        validate_target_list(fragment, &self.rule_id, &self.targets)?;
-        validate_reason(fragment, &self.rule_id, self.disposition, self.reason.as_deref())?;
-        let mut stated: BTreeSet<&str> = self.targets.iter().map(String::as_str).collect();
-        for excluded in &self.excluded_targets {
-            ensure!(
-                !excluded.reason.trim().is_empty(),
-                "{fragment}: rule {} excludes {} without a reason",
-                self.rule_id,
-                excluded.target
-            );
-            ensure!(
-                stated.insert(excluded.target.as_str()),
-                "{fragment}: rule {} states the target {} more than once",
-                self.rule_id,
-                excluded.target
-            );
-        }
-        Ok(())
-    }
-
     fn stated_targets(&self) -> BTreeSet<&str> {
         self.targets
             .iter()
@@ -235,13 +130,6 @@ impl OwnerDecision {
             .chain(self.excluded_targets.iter().map(|excluded| excluded.target.as_str()))
             .collect()
     }
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ExcludedTarget {
-    target: String,
-    reason: String,
 }
 
 /// The reviewed ownership decisions, keyed by fragment.
@@ -255,11 +143,12 @@ impl OwnershipDecisions {
     }
 
     fn from_json(contents: &str) -> anyhow::Result<Self> {
+        reject_repeated_members(contents).map_err(anyhow::Error::msg)?;
         let document: OwnershipDecisionsDocument = serde_json::from_str(contents)?;
         ensure!(!document.extension_ownership_decisions.is_empty(), "extension_ownership_decisions must not be empty");
         let mut fragments = BTreeMap::new();
         for decision in document.extension_ownership_decisions {
-            decision.validate()?;
+            decision.validate().map_err(anyhow::Error::msg)?;
             if let Some(duplicate) = fragments.insert(decision.fragment.clone(), decision) {
                 bail!("{} is decided twice", duplicate.fragment);
             }
@@ -268,48 +157,13 @@ impl OwnershipDecisions {
     }
 }
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OwnershipPlanDocument {
-    extension_ownership: BTreeMap<String, PlannedFragment>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PlannedFragment {
-    sha256: String,
-    owners: Vec<PlannedOwner>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PlannedOwner {
-    rule_id: String,
-    disposition: Disposition,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    reason: Option<String>,
-    targets: Vec<String>,
-}
-
-impl From<&OwnerDecision> for PlannedOwner {
-    fn from(decision: &OwnerDecision) -> Self {
-        let targets: BTreeSet<&str> = decision.targets.iter().map(String::as_str).collect();
-        PlannedOwner {
-            rule_id: decision.rule_id.clone(),
-            disposition: decision.disposition,
-            reason: decision.reason.clone(),
-            targets: targets.into_iter().map(String::from).collect(),
-        }
-    }
-}
-
 /// The resolved ownership the gate certified: for every fragment, the content
-/// digest and each owner's rule id, disposition, and bound targets. Fragments
-/// are keyed and owners and targets sorted, so the serialized plan is
-/// identical for identical inputs.
+/// digest and each owner's whole decision. Fragments are keyed and owners and
+/// target lists sorted, so the serialized plan is identical for identical
+/// inputs.
 #[derive(Debug, PartialEq)]
 pub(crate) struct ExtensionOwnershipPlan {
-    fragments: BTreeMap<String, PlannedFragment>,
+    certified: CertifiedPlanDocument,
 }
 
 impl ExtensionOwnershipPlan {
@@ -320,38 +174,19 @@ impl ExtensionOwnershipPlan {
     }
 
     fn from_json(contents: &str) -> anyhow::Result<Self> {
-        let document: OwnershipPlanDocument = serde_json::from_str(contents)?;
-        let plan = Self { fragments: document.extension_ownership };
+        reject_repeated_members(contents).map_err(anyhow::Error::msg)?;
+        let plan = Self { certified: serde_json::from_str(contents)? };
         plan.validate()?;
         Ok(plan)
     }
 
     fn validate(&self) -> anyhow::Result<()> {
-        ensure!(!self.fragments.is_empty(), "extension_ownership must not be empty");
-        for (source, fragment) in &self.fragments {
-            validate_fragment_source(source)?;
-            validate_digest(source, &fragment.sha256)?;
-            ensure!(!fragment.owners.is_empty(), "{source}: a planned fragment must name at least one owner");
-            ensure!(
-                fragment.owners.windows(2).all(|pair| pair[0].rule_id < pair[1].rule_id),
-                "{source}: owners must be sorted by rule id without repeats"
-            );
+        self.certified.validate().map_err(anyhow::Error::msg)?;
+        for (source, fragment) in &self.certified.extension_ownership {
             let mut evaluators: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-            for owner in &fragment.owners {
-                validate_rule_id(source, &owner.rule_id)?;
-                validate_reason(source, &owner.rule_id, owner.disposition, owner.reason.as_deref())?;
-                ensure!(!owner.targets.is_empty(), "{source}: rule {} must bind at least one target", owner.rule_id);
-                ensure!(
-                    owner.targets.windows(2).all(|pair| pair[0] < pair[1]),
-                    "{source}: the targets of rule {} must be sorted without repeats",
-                    owner.rule_id
-                );
+            for owner in fragment.owners.iter().filter(|owner| owner.disposition.evaluates()) {
                 for target in &owner.targets {
-                    ResourcePropertyPath::parse_including_properties_root(target)
-                        .map_err(|error| anyhow::anyhow!("{source}: rule {}: {error}", owner.rule_id))?;
-                    if owner.disposition.evaluates() {
-                        evaluators.entry(target.as_str()).or_default().push(owner.rule_id.as_str());
-                    }
+                    evaluators.entry(target.as_str()).or_default().push(owner.rule_id.as_str());
                 }
             }
             if let Some((target, rule_ids)) = evaluators.iter().find(|(_, rule_ids)| rule_ids.len() > 1) {
@@ -368,8 +203,7 @@ impl ExtensionOwnershipPlan {
     }
 
     fn to_json(&self) -> anyhow::Result<String> {
-        let document = OwnershipPlanDocument { extension_ownership: self.fragments.clone() };
-        Ok(serde_json::to_string_pretty(&document)?)
+        Ok(serde_json::to_string_pretty(&self.certified)?)
     }
 }
 
@@ -512,10 +346,14 @@ impl ExtensionOwnershipGate<'_> {
                 .filter(|source| !self.inventory.fragments.contains_key(*source))
                 .map(|source| OwnershipViolation::StaleFragment { fragment: source.clone() }),
         );
-        if violations.is_empty() { Ok(ExtensionOwnershipPlan { fragments: planned }) } else { Err(violations) }
+        if violations.is_empty() {
+            Ok(ExtensionOwnershipPlan { certified: CertifiedPlanDocument { extension_ownership: planned } })
+        } else {
+            Err(violations)
+        }
     }
 
-    fn review_fragment(&self, review: &FragmentReview, violations: &mut Vec<OwnershipViolation>) -> PlannedFragment {
+    fn review_fragment(&self, review: &FragmentReview, violations: &mut Vec<OwnershipViolation>) -> CertifiedFragment {
         let FragmentReview { source, extracted, decision, .. } = *review;
         if decision.sha256 != extracted.sha256 {
             violations.push(OwnershipViolation::StaleDigest {
@@ -554,9 +392,7 @@ impl ExtensionOwnershipGate<'_> {
                 rule_ids,
             },
         ));
-        let mut owners: Vec<PlannedOwner> = decision.owners.iter().map(PlannedOwner::from).collect();
-        owners.sort_by(|left, right| left.rule_id.cmp(&right.rule_id));
-        PlannedFragment { sha256: extracted.sha256.clone(), owners }
+        CertifiedFragment::certify(decision)
     }
 
     fn review_owner(
@@ -737,57 +573,6 @@ fn read_document<T>(path: &Path, parse: fn(&str) -> anyhow::Result<T>) -> anyhow
     parse(&contents).map_err(|error| anyhow::anyhow!("invalid {}: {error}", path.display()))
 }
 
-fn validate_fragment_source(source: &str) -> anyhow::Result<()> {
-    let segments: Vec<&str> = source.split('/').collect();
-    let is_directory_and_file = match segments.as_slice() {
-        [directory, file] => !directory.is_empty() && !matches!(*directory, "." | "..") && file.len() > ".json".len(),
-        _ => false,
-    };
-    ensure!(
-        is_directory_and_file && source.ends_with(".json") && !source.contains('\\'),
-        "fragment path '{source}' must name <directory>/<file>.json below the extensions directory"
-    );
-    Ok(())
-}
-
-fn validate_digest(source: &str, digest: &str) -> anyhow::Result<()> {
-    ensure!(
-        digest.len() == SHA256_HEX_LENGTH && digest.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)),
-        "{source}: sha256 must be {SHA256_HEX_LENGTH} lowercase hexadecimal characters, found '{digest}'"
-    );
-    Ok(())
-}
-
-fn validate_rule_id(source: &str, rule_id: &str) -> anyhow::Result<()> {
-    let mut characters = rule_id.chars();
-    let has_cfn_lint_prefix = characters.next().is_some_and(|prefix| CFN_LINT_SEVERITY_PREFIXES.contains(&prefix));
-    let number: Vec<char> = characters.collect();
-    ensure!(
-        has_cfn_lint_prefix && number.len() == RULE_NUMBER_DIGITS && number.iter().all(char::is_ascii_digit),
-        "{source}: '{rule_id}' is not a cfn-lint rule id; owners keep cfn-lint's E, W, or I id, never a Fatal one"
-    );
-    Ok(())
-}
-
-fn validate_target_list(source: &str, rule_id: &str, targets: &[String]) -> anyhow::Result<()> {
-    ensure!(!targets.is_empty(), "{source}: rule {rule_id} must name at least one target");
-    let mut unique = BTreeSet::new();
-    for target in targets {
-        ensure!(!target.trim().is_empty(), "{source}: rule {rule_id} names a blank target");
-        ensure!(unique.insert(target.as_str()), "{source}: rule {rule_id} names the target {target} more than once");
-    }
-    Ok(())
-}
-
-fn validate_reason(source: &str, rule_id: &str, disposition: Disposition, reason: Option<&str>) -> anyhow::Result<()> {
-    match (disposition, reason) {
-        (Disposition::NotEnforced, Some(reason)) if !reason.trim().is_empty() => Ok(()),
-        (Disposition::NotEnforced, _) => bail!("{source}: rule {rule_id} is not_enforced, which needs a reason"),
-        (_, Some(_)) => bail!("{source}: only a not_enforced decision states a reason, but rule {rule_id} does"),
-        (_, None) => Ok(()),
-    }
-}
-
 /// Checks the extracted ownership of every synced extension fragment against
 /// the reviewed decisions. When the gate passes it writes the resolved plan;
 /// otherwise every violation is returned as an error in the stats.
@@ -812,7 +597,11 @@ pub fn sync_extension_ownership(
             let plan_path = generated_data_dir.join(format!("{EXTENSION_OWNERSHIP_NAME}.json"));
             plan.write(&plan_path)?;
             stats.files_written += 1;
-            info!("Resolved the ownership of {} extension fragments -> {}", plan.fragments.len(), plan_path.display());
+            info!(
+                "Resolved the ownership of {} extension fragments -> {}",
+                plan.certified.extension_ownership.len(),
+                plan_path.display()
+            );
         }
         Err(violations) => stats.errors.extend(violations.iter().map(OwnershipViolation::to_string)),
     }
@@ -823,7 +612,8 @@ pub fn sync_extension_ownership(
 mod tests {
     use super::*;
     use crate::extension_grammar::{
-        canonical_json, derive_extension_applications, sha256_hex, verify_decisions_match_certified_plan,
+        SHA256_HEX_LENGTH, canonical_json, derive_extension_applications, sha256_hex,
+        verify_decisions_match_certified_plan,
     };
     use crate::extensions::is_data_document;
     use serde_json::{Value, json};
@@ -1008,18 +798,35 @@ mod tests {
             "extension_ownership": {
                 INSTANCE_TYPES: {
                     "sha256": digest('a'),
-                    "owners": [{ "rule_id": "E3601", "disposition": "data_document", "targets": [QUEUE_PROPERTIES] }]
+                    "owners": [{
+                        "rule_id": "E3601",
+                        "binding": "every_keyword",
+                        "disposition": "data_document",
+                        "targets": [QUEUE_PROPERTIES]
+                    }]
                 },
                 QUEUE_DLQ: {
                     "sha256": digest('b'),
-                    "owners": [{ "rule_id": "E3602", "disposition": "dedicated_rule", "targets": [QUEUE_PROPERTIES] }]
+                    "owners": [{
+                        "rule_id": "E3602",
+                        "binding": "every_keyword",
+                        "disposition": "dedicated_rule",
+                        "targets": [QUEUE_PROPERTIES]
+                    }]
                 },
                 REDRIVE_POLICY: {
                     "sha256": digest('c'),
                     "owners": [
-                        { "rule_id": "E3603", "disposition": "schema_evaluated", "targets": [QUEUE_PROPERTIES] },
+                        {
+                            "rule_id": "E3603",
+                            "binding": "rule_selected",
+                            "disposition": "schema_evaluated",
+                            "targets": [QUEUE_PROPERTIES],
+                            "excluded_targets": [{ "target": QUEUE_TAG_KEYS, "reason": TAG_EXCLUSION_REASON }]
+                        },
                         {
                             "rule_id": "W3604",
+                            "binding": "every_keyword",
                             "disposition": "not_enforced",
                             "reason": TAG_GAP_REASON,
                             "targets": [QUEUE_TAG_KEYS]
@@ -1057,7 +864,10 @@ mod tests {
             json!({ "sha256": digest('d'), "owners": [] });
         let mut decisions_document = decisions_document();
         remove_decision(&mut decisions_document, QUEUE_DLQ);
-        decision_owner(&mut decisions_document, REDRIVE_POLICY, "E3603")["excluded_targets"] = json!([]);
+        decision_owner(&mut decisions_document, REDRIVE_POLICY, "E3603")
+            .as_object_mut()
+            .expect("owner")
+            .remove("excluded_targets");
         let mut synced = synced_fragments();
         for source in ["aws_test_queue/unloaded.json", "aws_test_queue/unlisted.json"] {
             synced.insert(
@@ -1247,6 +1057,7 @@ mod tests {
                         "sha256": sha256_hex(&canonical_json(content).expect("the literal digests")),
                         "owners": [{
                             "rule_id": "E3602",
+                            "binding": "every_keyword",
                             "disposition": "schema_evaluated",
                             "targets": [QUEUE_PROPERTIES]
                         }]
@@ -1383,6 +1194,65 @@ mod tests {
             |document| document["extension_ownership_decisions"][1]["owners"][0]["owner"] = json!("someone"),
             "unknown field `owner`",
         );
+        rejected(
+            |document| {
+                document["extension_ownership_decisions"][0]["owners"][1]["excluded_targets"][0]["target"] = json!(" ")
+            },
+            "rule E3603 excludes a blank target",
+        );
+        rejected(
+            |document| {
+                document["extension_ownership_decisions"][0]["owners"][1]["excluded_targets"][0]["target"] =
+                    json!("Resources/AWS::Test::Queue/Metadata")
+            },
+            "rule E3603 excludes the target Resources/AWS::Test::Queue/Metadata, which does not parse",
+        );
+        rejected(
+            |document| {
+                document["extension_ownership_decisions"][1]["owners"][0]["targets"] =
+                    json!(["Resources/AWS::Test::Queue/Metadata"])
+            },
+            "rule E3601 names the target Resources/AWS::Test::Queue/Metadata, which does not parse",
+        );
+        rejected(
+            |document| document["extension_ownership_decisions"][1]["owners"][0]["excluded_targets"] = json!([]),
+            "excluded_targets must be omitted when nothing is excluded, not an empty list",
+        );
+        rejected(
+            |document| document["extension_ownership_decisions"][1]["owners"][0]["reason"] = Value::Null,
+            "reason must be omitted when there is none, not null",
+        );
+    }
+
+    #[test]
+    fn gate_readers_reject_repeated_members_naming_the_file() {
+        let root = scratch_directory("repeated_members");
+        let decisions_path = root.join("decisions.json");
+        let plan_path = root.join("plan.json");
+        let decisions = decisions_document().to_string();
+        let plan = expected_plan_document().to_string();
+        fs::write(&decisions_path, decisions.replacen("\"fragment\":", "\"fragment\":\"a/b.json\",\"fragment\":", 1))
+            .expect("decisions");
+        fs::write(&plan_path, plan.replacen("\"sha256\":", "\"sha256\":\"x\",\"sha256\":", 1)).expect("plan");
+
+        let decisions_error = OwnershipDecisions::read(&decisions_path).err().expect("repeated decisions member");
+        let plan_error = ExtensionOwnershipPlan::read(&plan_path).err().expect("repeated plan member");
+
+        assert!(
+            decisions_error.to_string().starts_with(&format!(
+                "invalid {}: the member /extension_ownership_decisions/0/fragment is repeated",
+                decisions_path.display()
+            )),
+            "{decisions_error}"
+        );
+        assert!(
+            plan_error.to_string().starts_with(&format!(
+                "invalid {}: the member /extension_ownership/{}/sha256 is repeated",
+                plan_path.display(),
+                INSTANCE_TYPES.replace('/', "~1")
+            )),
+            "{plan_error}"
+        );
     }
 
     #[test]
@@ -1453,6 +1323,243 @@ mod tests {
             "first segment after resource type must be 'Properties'",
         );
         rejected(|document| document["extension_ownership"] = json!({}), "extension_ownership must not be empty");
+    }
+
+    /// The gate's plan reader and the build read the plan through one
+    /// validator, so they refuse the same hand-edited records with the same
+    /// words.
+    #[test]
+    fn gate_and_build_plan_readers_reject_the_same_records() {
+        let rejected = |mutate: fn(&mut Value), expected: &str| {
+            let mut document = expected_plan_document();
+            mutate(&mut document);
+            let gate_error = ExtensionOwnershipPlan::from_json(&document.to_string())
+                .err()
+                .unwrap_or_else(|| panic!("the gate's plan reader must reject a plan with '{expected}'"));
+            let build_error = verify_decisions_match_certified_plan(&decisions_document(), &document)
+                .expect_err("the build must reject the same plan");
+            assert!(gate_error.to_string().contains(expected), "expected '{expected}' in: {gate_error}");
+            assert!(build_error.contains(expected), "expected '{expected}' in: {build_error}");
+        };
+        fn excluder(document: &mut Value) -> &mut Value {
+            &mut document["extension_ownership"][REDRIVE_POLICY]["owners"][0]
+        }
+
+        rejected(
+            |document| excluder(document)["excluded_targets"][0]["reason"] = json!(""),
+            "rule E3603 excludes Resources/AWS::Test::Queue/Properties/Tags/*/Key without a reason",
+        );
+        rejected(
+            |document| excluder(document)["excluded_targets"][0]["target"] = json!(QUEUE_PROPERTIES),
+            "rule E3603 states the target Resources/AWS::Test::Queue/Properties more than once",
+        );
+        rejected(
+            |document| {
+                excluder(document)["excluded_targets"] = json!([
+                    { "target": QUEUE_TAG_KEYS, "reason": TAG_EXCLUSION_REASON },
+                    { "target": QUEUE_TAG_KEYS, "reason": TAG_EXCLUSION_REASON }
+                ])
+            },
+            "rule E3603 states the target Resources/AWS::Test::Queue/Properties/Tags/*/Key more than once",
+        );
+        rejected(
+            |document| {
+                excluder(document)["excluded_targets"] = json!([
+                    { "target": QUEUE_TAG_KEYS, "reason": TAG_EXCLUSION_REASON },
+                    { "target": QUEUE_MISSING_PROPERTY, "reason": TAG_EXCLUSION_REASON }
+                ])
+            },
+            "the targets and excluded targets of rule E3603 must be sorted without repeats",
+        );
+        rejected(
+            |document| excluder(document)["targets"] = json!([QUEUE_PROPERTIES, QUEUE_PROPERTIES]),
+            "rule E3603 names the target Resources/AWS::Test::Queue/Properties more than once",
+        );
+        rejected(
+            |document| {
+                document["extension_ownership"][INSTANCE_TYPES]["owners"][0]["targets"] =
+                    json!([QUEUE_TAG_KEYS, QUEUE_PROPERTIES])
+            },
+            "the targets and excluded targets of rule E3601 must be sorted without repeats",
+        );
+        rejected(|document| excluder(document)["binding"] = json!("sometimes"), "unknown variant `sometimes`");
+        rejected(
+            |document| {
+                excluder(document).as_object_mut().expect("owner").remove("binding");
+            },
+            "missing field `binding`",
+        );
+        rejected(
+            |document| document["extension_ownership"][QUEUE_DLQ]["owners"][0]["reason"] = json!("explained"),
+            "only a not_enforced decision states a reason, but rule E3602 does",
+        );
+        rejected(
+            |document| excluder(document)["excluded_targets"][0]["target"] = json!(""),
+            "rule E3603 excludes a blank target",
+        );
+        rejected(
+            |document| {
+                excluder(document)["excluded_targets"][0]["target"] = json!("Resources/AWS::Test::Queue/Metadata")
+            },
+            "rule E3603 excludes the target Resources/AWS::Test::Queue/Metadata, which does not parse",
+        );
+        rejected(
+            |document| document["extension_ownership"][QUEUE_DLQ]["owners"][0]["excluded_targets"] = json!([]),
+            "excluded_targets must be omitted when nothing is excluded, not an empty list",
+        );
+        rejected(
+            |document| document["extension_ownership"][QUEUE_DLQ]["owners"][0]["reason"] = Value::Null,
+            "reason must be omitted when there is none, not null",
+        );
+        rejected(
+            |document| {
+                let copy = document["extension_ownership"][QUEUE_DLQ].clone();
+                document["extension_ownership"]["aws_test_queue/queue_dlq_copy.json"] = copy;
+            },
+            "aws_test_queue/queue_dlq.json and aws_test_queue/queue_dlq_copy.json certify the same fragment content",
+        );
+        rejected(
+            |document| {
+                let repeated = document["extension_ownership"][QUEUE_DLQ]["owners"][0].clone();
+                document["extension_ownership"][QUEUE_DLQ]["owners"].as_array_mut().expect("owners").push(repeated);
+            },
+            "owners must be sorted by rule id without repeats",
+        );
+    }
+
+    #[test]
+    fn every_decision_field_reaches_the_certified_plan() {
+        let plan = resolve(&inventory_document(), &decisions_document(), &synced_fragments())
+            .expect("every owner and target is decided");
+        let written: Value = serde_json::from_str(&plan.to_json().expect("the plan serializes")).expect("JSON");
+
+        for decision in decisions_document()["extension_ownership_decisions"].as_array().expect("decisions") {
+            let fragment = decision["fragment"].as_str().expect("fragment");
+            for decided in decision["owners"].as_array().expect("owners") {
+                let certified = written["extension_ownership"][fragment]["owners"]
+                    .as_array()
+                    .and_then(|owners| owners.iter().find(|owner| owner["rule_id"] == decided["rule_id"]))
+                    .unwrap_or_else(|| panic!("{fragment} certifies {}", decided["rule_id"]));
+                assert_eq!(certified, decided, "the plan must record the whole decision for {fragment}");
+            }
+        }
+    }
+
+    /// For every kind of decision edit, the build accepts the decisions against
+    /// the plan certified before the edit exactly when the gate, run on the
+    /// edited decisions, would certify that same plan again.
+    #[test]
+    fn gate_and_build_agree_on_every_decision_edit() {
+        const QUEUE_ATTRIBUTES: &str = "Resources/AWS::Test::Queue/Properties/Attributes/*";
+        let mut inventory_document = inventory_document();
+        inventory_document["cfnlint_extension_owners"][REDRIVE_POLICY]["owners"][0]["keywords"] =
+            json!([QUEUE_PROPERTIES, QUEUE_ATTRIBUTES, QUEUE_TAG_KEYS]);
+        let base_decisions = || {
+            let mut document = decisions_document();
+            decision_owner(&mut document, REDRIVE_POLICY, "E3603")["excluded_targets"] = json!([
+                { "target": QUEUE_ATTRIBUTES, "reason": TAG_EXCLUSION_REASON },
+                { "target": QUEUE_TAG_KEYS, "reason": TAG_EXCLUSION_REASON }
+            ]);
+            document
+        };
+        let certified: Value = serde_json::from_str(
+            &resolve(&inventory_document, &base_decisions(), &synced_fragments())
+                .expect("the base decisions pass the gate")
+                .to_json()
+                .expect("the plan serializes"),
+        )
+        .expect("JSON");
+        let edits: Vec<(&str, fn(&mut Value))> = vec![
+            ("binding swapped", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["binding"] = json!("every_keyword")
+            }),
+            ("exclusion added", |document| {
+                decision_owner(document, REDRIVE_POLICY, "W3604")["excluded_targets"] =
+                    json!([{ "target": QUEUE_PROPERTIES, "reason": TAG_EXCLUSION_REASON }])
+            }),
+            ("exclusion removed", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["excluded_targets"]
+                    .as_array_mut()
+                    .expect("exclusions")
+                    .pop();
+            }),
+            ("excluded target renamed", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["excluded_targets"][0]["target"] =
+                    json!(QUEUE_MISSING_PROPERTY)
+            }),
+            ("exclusion reason blanked", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["excluded_targets"][0]["reason"] = json!(" ")
+            }),
+            ("exclusion reason reworded", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["excluded_targets"][0]["reason"] =
+                    json!("reviewed again")
+            }),
+            ("target moved to the exclusions", |document| {
+                let owner = decision_owner(document, REDRIVE_POLICY, "E3603");
+                owner["targets"] = json!([QUEUE_ATTRIBUTES]);
+                owner["excluded_targets"][0]["target"] = json!(QUEUE_PROPERTIES);
+            }),
+            ("target repeated", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["targets"] =
+                    json!([QUEUE_PROPERTIES, QUEUE_PROPERTIES])
+            }),
+            ("target also excluded", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["excluded_targets"][0]["target"] =
+                    json!(QUEUE_PROPERTIES)
+            }),
+            ("owner decided twice", |document| {
+                let repeated = decision_owner(document, REDRIVE_POLICY, "W3604").clone();
+                document["extension_ownership_decisions"][0]["owners"].as_array_mut().expect("owners").push(repeated);
+            }),
+            ("reason on an enforced owner", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["reason"] = json!("explained")
+            }),
+            ("not_enforced reason reworded", |document| {
+                decision_owner(document, REDRIVE_POLICY, "W3604")["reason"] = json!("reviewed again")
+            }),
+            ("owners reordered", |document| {
+                document["extension_ownership_decisions"][0]["owners"].as_array_mut().expect("owners").reverse()
+            }),
+            ("exclusions reordered", |document| {
+                decision_owner(document, REDRIVE_POLICY, "E3603")["excluded_targets"]
+                    .as_array_mut()
+                    .expect("exclusions")
+                    .reverse()
+            }),
+            ("fragments reordered", |document| {
+                document["extension_ownership_decisions"].as_array_mut().expect("decisions").reverse()
+            }),
+        ];
+
+        for (edit, mutate) in edits {
+            let mut edited = base_decisions();
+            mutate(&mut edited);
+            let recertified = OwnershipDecisions::from_json(&edited.to_string())
+                .ok()
+                .and_then(|decisions| {
+                    let provider_schemas = provider_schemas();
+                    let synced = synced_fragments();
+                    let inventory = inventory(&inventory_document);
+                    ExtensionOwnershipGate {
+                        inventory: &inventory,
+                        decisions: &decisions,
+                        synced_fragments: &synced,
+                        provider_schemas: &provider_schemas,
+                    }
+                    .resolve()
+                    .ok()
+                })
+                .map(|plan| {
+                    serde_json::from_str::<Value>(&plan.to_json().expect("the plan serializes")).expect("JSON")
+                });
+            let gate_certifies_the_same_plan = recertified.as_ref() == Some(&certified);
+            let build_accepts = verify_decisions_match_certified_plan(&edited, &certified).is_ok();
+            assert_eq!(
+                build_accepts, gate_certifies_the_same_plan,
+                "{edit}: the build accepts the edit only when the gate would certify the same plan (gate wrote \
+                 {recertified:?})"
+            );
+        }
     }
 
     #[test]
@@ -1566,6 +1673,14 @@ mod tests {
         assert!(written.ends_with("}\n"), "the plan ends with a newline");
         assert_eq!(serde_json::from_str::<Value>(&written).expect("JSON"), expected_plan_document());
         assert!(ExtensionOwnershipPlan::read(&plan_path).is_ok(), "the written plan passes output verification");
+        assert_eq!(
+            verify_decisions_match_certified_plan(
+                &decisions_document(),
+                &serde_json::from_str(&written).expect("JSON")
+            ),
+            Ok(()),
+            "the build must accept the plan the sync wrote for the decisions it read"
+        );
     }
 
     #[test]

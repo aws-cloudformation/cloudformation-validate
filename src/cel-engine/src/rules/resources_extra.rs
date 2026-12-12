@@ -25,7 +25,7 @@ use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
 use template_model::{CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, SourceSpan};
 use template_model::{ListMemberScenario, SemanticModel};
-use template_model::{hardcoded_az, region_enums, schedule_expression_errors};
+use template_model::{hardcoded_az, partition_for_region, region_enums, schedule_expression_errors};
 use validation_engine::{make_resource_diagnostic, make_resource_diagnostic_at_source};
 
 static DOMAIN_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
@@ -1616,7 +1616,15 @@ const AUTO_SCALING_GROUP_MAX_SIZE_PATH: &str = "Properties.MaxSize";
 const TARGET_TRACKING_SCALING_POLICY: &str = "TargetTrackingScaling";
 const ECS_SERVICE_TYPE: &str = "AWS::ECS::Service";
 const ECS_SERVICE_LAUNCH_TYPE_PATH: &str = "Properties.LaunchType";
+const ECS_SERVICE_LAUNCH_TYPE_PROPERTY: &str = "LaunchType";
 const ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH: &str = "Properties.CapacityProviderStrategy";
+const ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PROPERTY: &str = "CapacityProviderStrategy";
+const ECS_SERVICE_CLUSTER_PATH: &str = "Properties.Cluster";
+const ECS_CLUSTER_TYPE: &str = "AWS::ECS::Cluster";
+const ECS_CLUSTER_CAPACITY_PROVIDER_ASSOCIATIONS_TYPE: &str = "AWS::ECS::ClusterCapacityProviderAssociations";
+const ECS_CLUSTER_CAPACITY_PROVIDER_ASSOCIATIONS_CLUSTER_PATH: &str = "Properties.Cluster";
+const ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PATH: &str = "Properties.DefaultCapacityProviderStrategy";
+const ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PROPERTY: &str = "DefaultCapacityProviderStrategy";
 const ECS_TASK_DEFINITION_TYPE: &str = "AWS::ECS::TaskDefinition";
 const FARGATE_LAUNCH_TYPE: &str = "FARGATE";
 /// The capacity providers ECS manages itself; a strategy that names one runs the
@@ -1941,22 +1949,24 @@ fn arn_partition_and_region(arn: &str) -> Option<(&str, &str)> {
     Some((partition, region))
 }
 
-/// A function can only use layers from its own partition and Region, so the
-/// longest acceptable layer ARN is measured with the partition and Region the ARN
-/// names. When a Region is configured, a layer from another Region cannot be used
-/// at all and its length is not judged.
+/// The longest acceptable layer ARN depends on the partition and Region the
+/// function deploys to. When a Region is configured, every layer is measured
+/// against that Region and its partition, whatever Region the layer names. With
+/// no Region configured the deployment Region is unknown, so a layer ARN is
+/// measured with the partition and Region it names itself.
 fn lambda_layer_arn_length_diagnostics(m: &SemanticModel, configured_region: Option<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for resource_type in LAMBDA_FUNCTION_RESOURCE_TYPES {
         for function_id in m.resources_of_type(resource_type) {
             for layer in list_item_scenarios(m, function_id, LAMBDA_LAYERS_PATH) {
                 for layer_arn in literal_string_scenarios(m, function_id, &layer.item_path) {
-                    let Some((partition, region)) = arn_partition_and_region(&layer_arn.value) else {
+                    let deployment_partition_and_region = match configured_region {
+                        Some(region) => Some((partition_for_region(region), region)),
+                        None => arn_partition_and_region(&layer_arn.value),
+                    };
+                    let Some((partition, region)) = deployment_partition_and_region else {
                         continue;
                     };
-                    if configured_region.is_some_and(|configured| configured != region) {
-                        continue;
-                    }
                     let max_length = LAMBDA_LAYER_ARN_BASE_LENGTH + partition.chars().count() + region.chars().count();
                     if layer_arn.value.chars().count() <= max_length {
                         continue;
@@ -3390,77 +3400,298 @@ fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diag
 }
 
 /// The deployments in which a service launches on Fargate: those that select the
-/// FARGATE launch type and those whose capacity provider strategy places tasks on
-/// the FARGATE or FARGATE_SPOT capacity provider. A strategy that places tasks on
-/// both Fargate providers runs on Fargate once, so each deployment appears once.
-/// The cluster's default capacity provider strategy, which applies when the
-/// service sets neither, is not consulted.
+/// FARGATE launch type, those whose capacity provider strategy places tasks on
+/// the FARGATE or FARGATE_SPOT capacity provider, and those that set neither and
+/// so place tasks with the default strategy of their cluster. A strategy that
+/// places tasks on both Fargate providers runs on Fargate once, so each
+/// deployment appears once.
 fn fargate_service_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
     let launch_type_scenarios = literal_string_scenarios(m, service_id, ECS_SERVICE_LAUNCH_TYPE_PATH)
         .into_iter()
         .filter(|launch_type| launch_type.value == FARGATE_LAUNCH_TYPE)
         .map(|launch_type| launch_type.conditions);
-    let strategy_entries = list_item_scenarios(m, service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH);
-    let capacity_provider_scenarios = strategy_entries.iter().flat_map(|entry| {
-        let capacity_provider_path = format!("{}.CapacityProvider", entry.item_path);
-        literal_string_scenarios(m, service_id, &capacity_provider_path)
-            .into_iter()
-            .filter(|provider| FARGATE_CAPACITY_PROVIDERS.contains(&provider.value.as_str()))
-            .filter_map(|provider| {
-                m.merge_provably_reachable_conditions(service_id, &entry.conditions, &provider.conditions)
-            })
-            .flat_map(|conditions| {
-                strategy_entry_placement_scenarios(m, service_id, &strategy_entries, entry, conditions)
-            })
-            .collect::<Vec<_>>()
-    });
+    let capacity_provider_scenarios =
+        fargate_strategy_placement_scenarios(m, service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH);
+    let cluster_default_scenarios = cluster_default_fargate_placement_scenarios(m, service_id);
     let mut distinct_scenarios = BTreeSet::new();
     launch_type_scenarios
         .chain(capacity_provider_scenarios)
+        .chain(cluster_default_scenarios)
         .filter(|conditions| distinct_scenarios.insert(sorted_scenario_conditions(conditions)))
         .collect()
 }
 
+/// The deployments in which the capacity provider strategy at `strategy_path` of
+/// the resource places tasks on the FARGATE or FARGATE_SPOT capacity provider.
+/// ECS rejects a strategy whose providers all have a weight of zero, so a
+/// strategy places tasks only in the deployments where some entry has a literal
+/// weight above zero; within those, a Fargate entry places tasks through its own
+/// literal base or weight above zero.
+fn fargate_strategy_placement_scenarios(
+    m: &SemanticModel,
+    resource_id: &str,
+    strategy_path: &str,
+) -> Vec<HashMap<String, bool>> {
+    let strategy_entries = list_item_scenarios(m, resource_id, strategy_path);
+    let placing_strategy_scenarios = least_constrained_scenarios(
+        strategy_entries
+            .iter()
+            .flat_map(|entry| {
+                let weight_path = format!("{}.Weight", entry.item_path);
+                strategy_entry_positive_count_scenarios(m, resource_id, &weight_path, &entry.conditions)
+            })
+            .collect(),
+    );
+    if placing_strategy_scenarios.is_empty() {
+        return Vec::new();
+    }
+    strategy_entries
+        .iter()
+        .flat_map(|entry| {
+            let capacity_provider_path = format!("{}.CapacityProvider", entry.item_path);
+            literal_string_scenarios(m, resource_id, &capacity_provider_path)
+                .into_iter()
+                .filter(|provider| FARGATE_CAPACITY_PROVIDERS.contains(&provider.value.as_str()))
+                .filter_map(|provider| {
+                    m.merge_provably_reachable_conditions(resource_id, &entry.conditions, &provider.conditions)
+                })
+                .flat_map(|conditions| strategy_entry_placement_scenarios(m, resource_id, entry, conditions))
+                .collect::<Vec<_>>()
+        })
+        .flat_map(|fargate_conditions| {
+            if placing_strategy_scenarios.iter().any(|placing| scenario_assumes(&fargate_conditions, placing)) {
+                return vec![fargate_conditions];
+            }
+            placing_strategy_scenarios
+                .iter()
+                .filter_map(|placing| m.merge_provably_reachable_conditions(resource_id, &fargate_conditions, placing))
+                .collect()
+        })
+        .collect()
+}
+
+/// Whether every condition value `assumed` fixes is also fixed by `scenario`, so
+/// each deployment `scenario` selects is one `assumed` selects too.
+fn scenario_assumes(scenario: &HashMap<String, bool>, assumed: &HashMap<String, bool>) -> bool {
+    assumed.iter().all(|(condition, value)| scenario.get(condition) == Some(value))
+}
+
+/// The scenarios that no less constrained scenario among them already selects, so
+/// a deployment is not repeated under a narrower assignment.
+fn least_constrained_scenarios(scenarios: Vec<HashMap<String, bool>>) -> Vec<HashMap<String, bool>> {
+    scenarios
+        .iter()
+        .filter(|candidate| {
+            !scenarios.iter().any(|other| other.len() < candidate.len() && scenario_assumes(candidate, other))
+        })
+        .cloned()
+        .collect()
+}
+
 /// The deployments among `conditions` in which ECS places tasks on the capacity
-/// provider strategy `entry`: those where a literal base above zero is satisfied
-/// first, those where a literal weight above zero receives the remaining tasks,
-/// and those where every other entry of the same authored list is removed with
-/// `AWS::NoValue`, since ECS does not document how a strategy whose only provider
-/// has weight and base zero behaves and the lone entry then carries every task the
-/// service runs. A count omitted defaults to zero, and a count unknown before
-/// deployment proves nothing, so neither places tasks on its own.
+/// provider strategy `entry` of a strategy that places tasks at all: those where
+/// a literal base above zero is satisfied first and those where a literal weight
+/// above zero receives the remaining tasks. A count omitted defaults to zero, and
+/// a count unknown before deployment proves nothing, so neither places tasks on
+/// its own.
 fn strategy_entry_placement_scenarios(
     m: &SemanticModel,
-    service_id: &str,
-    strategy_entries: &[ListItemScenario],
+    resource_id: &str,
     entry: &ListItemScenario,
     conditions: HashMap<String, bool>,
 ) -> Vec<HashMap<String, bool>> {
-    let sibling_paths: Vec<&str> = strategy_entries
-        .iter()
-        .filter(|other| other.item_path != entry.item_path && other.conditions == entry.conditions)
-        .map(|other| other.item_path.as_str())
-        .collect();
-    let lone_scenarios = m.joint_absence_scenarios(service_id, &sibling_paths, &conditions);
     let base_scenarios =
-        strategy_entry_positive_count_scenarios(m, service_id, &format!("{}.Base", entry.item_path), &conditions);
+        strategy_entry_positive_count_scenarios(m, resource_id, &format!("{}.Base", entry.item_path), &conditions);
     let weight_scenarios =
-        strategy_entry_positive_count_scenarios(m, service_id, &format!("{}.Weight", entry.item_path), &conditions);
-    lone_scenarios.into_iter().chain(base_scenarios).chain(weight_scenarios).collect()
+        strategy_entry_positive_count_scenarios(m, resource_id, &format!("{}.Weight", entry.item_path), &conditions);
+    base_scenarios.into_iter().chain(weight_scenarios).collect()
 }
 
 /// The deployments among `conditions` in which the capacity provider strategy
 /// entry authors a literal task count (`Weight` or `Base`) above zero at `path`.
 fn strategy_entry_positive_count_scenarios(
     m: &SemanticModel,
-    service_id: &str,
+    resource_id: &str,
     path: &str,
     conditions: &HashMap<String, bool>,
 ) -> Vec<HashMap<String, bool>> {
-    literal_scenarios_with(m, service_id, path, coerce_to_integer)
+    literal_scenarios_with(m, resource_id, path, coerce_to_integer)
         .into_iter()
         .filter(|count| count.value > 0)
-        .filter_map(|count| m.merge_provably_reachable_conditions(service_id, conditions, &count.conditions))
+        .filter_map(|count| m.merge_provably_reachable_conditions(resource_id, conditions, &count.conditions))
+        .collect()
+}
+
+/// The deployments in which a service that sets neither a launch type nor a
+/// non-empty capacity provider strategy runs in a cluster of this template whose
+/// default capacity provider strategy places tasks on Fargate. A service in the
+/// default cluster or in a cluster from outside the template has a default
+/// strategy unknown before deployment and is not judged.
+fn cluster_default_fargate_placement_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
+    let unset_placement_scenarios = service_unset_placement_scenarios(m, service_id);
+    if unset_placement_scenarios.is_empty() {
+        return Vec::new();
+    }
+    let mut scenarios = Vec::new();
+    for cluster in referenced_resource_scenarios(m, service_id, ECS_SERVICE_CLUSTER_PATH, ECS_CLUSTER_TYPE) {
+        let service_in_cluster_scenarios: Vec<HashMap<String, bool>> = unset_placement_scenarios
+            .iter()
+            .filter_map(|unset| m.merge_provably_reachable_conditions(service_id, unset, &cluster.conditions))
+            .collect();
+        for source in default_strategy_sources(m, cluster.value) {
+            for placement in
+                fargate_strategy_placement_scenarios(m, source.value, ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PATH)
+            {
+                let Some(source_conditions) =
+                    m.merge_provably_reachable_conditions(source.value, &placement, &source.conditions)
+                else {
+                    continue;
+                };
+                scenarios.extend(service_in_cluster_scenarios.iter().filter_map(|service_conditions| {
+                    m.merge_provably_reachable_conditions(service_id, service_conditions, &source_conditions)
+                }));
+            }
+        }
+    }
+    scenarios
+}
+
+/// The deployments in which the service sets no launch type and no capacity
+/// provider strategy, or an empty one, and so uses its cluster's default
+/// strategy. A value supplied by a parameter or intrinsic function may set
+/// either, so such a deployment is left out.
+fn service_unset_placement_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
+    let launch_type_absences = m.property_absence_scenarios(service_id, ECS_SERVICE_LAUNCH_TYPE_PROPERTY);
+    if launch_type_absences.is_empty() {
+        return Vec::new();
+    }
+    let empty_strategy_scenarios = m
+        .resolve_outer_scenarios(service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH)
+        .into_iter()
+        .filter(|(strategy, _)| match strategy {
+            ResolvedValue::Concrete { value } => value.as_array().is_some_and(Vec::is_empty),
+            ResolvedValue::List { items } => items.is_empty(),
+            _ => false,
+        })
+        .map(|(_, conditions)| conditions);
+    let strategy_absences: Vec<HashMap<String, bool>> = m
+        .property_absence_scenarios(service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PROPERTY)
+        .into_iter()
+        .chain(empty_strategy_scenarios)
+        .collect();
+    launch_type_absences
+        .iter()
+        .flat_map(|launch_type_absence| {
+            strategy_absences.iter().filter_map(|strategy_absence| {
+                m.merge_provably_reachable_conditions(service_id, launch_type_absence, strategy_absence)
+            })
+        })
+        .collect()
+}
+
+/// The resources whose `DefaultCapacityProviderStrategy` is the default strategy
+/// of the cluster, with the deployments in which each applies: the cluster itself
+/// where no capacity provider association can redefine it, or an association in
+/// the deployments where it names the cluster, the cluster sets no default and no
+/// other association can redefine it. An association that names a cluster this
+/// template cannot attribute may name any cluster, so in those deployments which
+/// strategy applies is unknown and there is none.
+fn default_strategy_sources<'a>(m: &'a SemanticModel, cluster_id: &'a str) -> Vec<LiteralScenario<&'a str>> {
+    let associations = m.resources_of_type(ECS_CLUSTER_CAPACITY_PROVIDER_ASSOCIATIONS_TYPE);
+    if m.has_property(cluster_id, ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PROPERTY) {
+        return default_kept_scenarios(m, cluster_id, cluster_id, associations.iter())
+            .into_iter()
+            .map(|conditions| LiteralScenario { value: cluster_id, conditions })
+            .collect();
+    }
+    let mut sources = Vec::new();
+    for association_id in associations {
+        let other_associations = associations.iter().filter(|other| *other != association_id);
+        let kept_by_others = default_kept_scenarios(m, association_id, cluster_id, other_associations);
+        for named in association_cluster_scenarios(m, association_id) {
+            if named.value != cluster_id {
+                continue;
+            }
+            sources.extend(kept_by_others.iter().filter_map(|kept| {
+                m.merge_provably_reachable_conditions(association_id, &named.conditions, kept)
+                    .map(|conditions| LiteralScenario { value: association_id.as_str(), conditions })
+            }));
+        }
+    }
+    sources
+}
+
+/// The in-template cluster the capacity provider association names in each
+/// provably reachable deployment of the association.
+fn association_cluster_scenarios<'a>(m: &'a SemanticModel, association_id: &str) -> Vec<LiteralScenario<&'a str>> {
+    referenced_resource_scenarios(
+        m,
+        association_id,
+        ECS_CLUSTER_CAPACITY_PROVIDER_ASSOCIATIONS_CLUSTER_PATH,
+        ECS_CLUSTER_TYPE,
+    )
+}
+
+/// The deployments of `resource_id` in which none of `associations` redefines
+/// the default strategy of the cluster: each association is either not deployed
+/// or names another cluster of this template.
+fn default_kept_scenarios<'a>(
+    m: &SemanticModel,
+    resource_id: &str,
+    cluster_id: &str,
+    associations: impl Iterator<Item = &'a String>,
+) -> Vec<HashMap<String, bool>> {
+    let mut kept_scenarios = vec![HashMap::new()];
+    for association_id in associations {
+        let sparing_scenarios = association_sparing_scenarios(m, association_id, cluster_id);
+        kept_scenarios = kept_scenarios
+            .iter()
+            .flat_map(|kept| {
+                sparing_scenarios
+                    .iter()
+                    .filter_map(|sparing| m.merge_provably_reachable_conditions(resource_id, kept, sparing))
+            })
+            .collect();
+    }
+    kept_scenarios
+}
+
+/// The deployments in which the capacity provider association leaves the default
+/// strategy of the cluster alone: it names another cluster of this template, or
+/// its own condition keeps it out of the deployment. An association that names
+/// another cluster in every deployment it reaches spares the cluster in all of
+/// them, so no condition is assumed.
+fn association_sparing_scenarios(
+    m: &SemanticModel,
+    association_id: &str,
+    cluster_id: &str,
+) -> Vec<HashMap<String, bool>> {
+    let always_names_another_cluster = m
+        .resolve_scenarios_shared(association_id, ECS_CLUSTER_CAPACITY_PROVIDER_ASSOCIATIONS_CLUSTER_PATH)
+        .iter()
+        .filter(|(_, conditions)| {
+            m.merge_provably_reachable_conditions(association_id, conditions, &HashMap::new()).is_some()
+        })
+        .all(|(cluster, _)| match cluster {
+            ResolvedValue::Reference { target, .. } => {
+                target != cluster_id
+                    && m.resources.get(target).is_some_and(|resource| resource.resource_type == ECS_CLUSTER_TYPE)
+            }
+            _ => false,
+        });
+    if always_names_another_cluster {
+        return vec![HashMap::new()];
+    }
+    let undeployed_scenarios = m
+        .resources
+        .get(association_id)
+        .and_then(|association| association.condition.as_ref())
+        .map(|condition| HashMap::from([(condition.clone(), false)]));
+    association_cluster_scenarios(m, association_id)
+        .into_iter()
+        .filter(|named| named.value != cluster_id)
+        .map(|named| named.conditions)
+        .chain(undeployed_scenarios)
         .collect()
 }
 
@@ -8375,6 +8606,63 @@ Resources:
     }
 
     #[test]
+    fn configured_region_measures_every_literal_layer_against_its_own_limit() {
+        let layer_name = "a".repeat(143);
+        let template = format!(
+            "Parameters:
+  ExternalLayer: {{Type: String}}
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers:
+        - arn:aws:lambda:us-east-1:123456789012:layer:{layer_name}:1
+        - arn:aws-us-gov:lambda:us-gov-west-1:123456789012:layer:{layer_name}:1
+        - layer-{layer_name}{layer_name}
+        - arn:aws:lambda:us-east-1:123456789012:layer:short:1
+        - !Ref ExternalLayer
+"
+        );
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let finding_messages = |configured_region: Option<&str>| -> BTreeSet<(String, String)> {
+            lambda_layer_arn_length_diagnostics(&model, configured_region)
+                .into_iter()
+                .map(|diagnostic| {
+                    let limit = diagnostic.message.rsplit_once(" is longer than ").map(|(_, limit)| limit.to_string());
+                    (diagnostic.property_path.unwrap_or_default(), limit.unwrap_or_default())
+                })
+                .collect()
+        };
+
+        assert_eq!(
+            finding_messages(Some("eu-west-1")),
+            BTreeSet::from([
+                ("Properties.Layers.0".to_string(), "188 in 'eu-west-1'".to_string()),
+                ("Properties.Layers.1".to_string(), "188 in 'eu-west-1'".to_string()),
+                ("Properties.Layers.2".to_string(), "188 in 'eu-west-1'".to_string()),
+            ]),
+            "a configured Region measures every literal layer, whatever Region it names"
+        );
+        assert_eq!(
+            finding_messages(Some("us-gov-west-1")),
+            BTreeSet::from([
+                ("Properties.Layers.1".to_string(), "199 in 'us-gov-west-1'".to_string()),
+                ("Properties.Layers.2".to_string(), "199 in 'us-gov-west-1'".to_string()),
+            ]),
+            "the configured Region's partition and Region set the limit"
+        );
+        assert_eq!(
+            finding_messages(None),
+            BTreeSet::from([
+                ("Properties.Layers.0".to_string(), "188 in 'us-east-1'".to_string()),
+                ("Properties.Layers.1".to_string(), "199 in 'us-gov-west-1'".to_string()),
+            ]),
+            "with no Region configured each ARN is measured in the Region it names and a non-ARN value is not judged"
+        );
+    }
+
+    #[test]
     fn conditional_domain_validation_options_report_only_reachable_branch_options() {
         let template = "Conditions:
   IsProduction: !Equals [!Ref Environment, production]
@@ -9333,40 +9621,410 @@ Resources:
                 ("BaseOnlyService", BTreeSet::from([scenario(&[])])),
                 ("WeightOneService", BTreeSet::from([scenario(&[])])),
                 ("StringWeightService", BTreeSet::from([scenario(&[])])),
-                ("LoneEntryService", BTreeSet::from([scenario(&[])])),
-                ("LoneZeroWeightService", BTreeSet::from([scenario(&[])])),
+                ("LoneEntryService", BTreeSet::new()),
+                ("LoneZeroWeightService", BTreeSet::new()),
                 ("ConditionalWeightService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
                 ("ConditionalEntryService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
-                ("RemovedSiblingService", BTreeSet::from([scenario(&[("IsProduction", false)])])),
+                ("RemovedSiblingService", BTreeSet::new()),
                 ("OnePlacingEntryService", BTreeSet::from([scenario(&[])])),
                 ("BaseWithParameterWeightService", BTreeSet::from([scenario(&[])])),
                 ("BaseWithRemovedWeightService", BTreeSet::from([scenario(&[])])),
                 ("StringBaseService", BTreeSet::from([scenario(&[])])),
                 ("WeightWithParameterBaseService", BTreeSet::from([scenario(&[])])),
-                (
-                    "TwoRemovedSiblingsService",
-                    BTreeSet::from([
-                        scenario(&[("IsGold", false), ("IsProduction", false)]),
-                        scenario(&[("IsGold", true)]),
-                    ])
-                ),
-                (
-                    "ThreeRemovedSiblingsService",
-                    BTreeSet::from([
-                        scenario(&[("IsGold", false), ("IsProduction", false), ("Never", false)]),
-                        scenario(&[("IsGold", true)]),
-                    ])
-                ),
-                ("AlwaysRemovedSiblingService", BTreeSet::from([scenario(&[("Never", false)])])),
-                ("UnevenBranchesService", BTreeSet::from([scenario(&[("IsProduction", false)])])),
+                ("TwoRemovedSiblingsService", BTreeSet::from([scenario(&[("IsGold", true)])])),
+                ("ThreeRemovedSiblingsService", BTreeSet::from([scenario(&[("IsGold", true)])])),
+                ("AlwaysRemovedSiblingService", BTreeSet::new()),
+                ("UnevenBranchesService", BTreeSet::new()),
                 ("ParameterSiblingService", BTreeSet::new()),
-                (
-                    "ConditionalServiceWithRemovedSibling",
-                    BTreeSet::from([scenario(&[("IsGold", false), ("IsProduction", true)])])
-                ),
+                ("ConditionalServiceWithRemovedSibling", BTreeSet::new()),
             ]),
-            "a positive base places tasks whatever the weight, and an entry alone in a deployment places tasks there"
+            "a positive base places tasks whatever the weight, and an entry without a positive count places no task, \
+             even alone in a deployment"
         );
+    }
+
+    #[test]
+    fn fargate_capacity_provider_entries_place_tasks_only_in_a_strategy_with_a_positive_weight() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  IsGold: !Equals [!Ref Tier, gold]
+Parameters:
+  Environment: {Type: String}
+  Tier: {Type: String}
+  AsgWeight: {Type: Number}
+  AsgProviderName: {Type: String}
+Resources:
+  AllZeroWeightsService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: 0}
+  StringZeroWeightsService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: '0', Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: '0'}
+  OmittedWeightsService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName}
+  ParameterWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !Ref AsgWeight}
+  LoneBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 2}
+  ConditionalSiblingWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !If [IsProduction, 1, !Ref AWS::NoValue]}
+  ConditionalSiblingEntryService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Base: 1}
+        - !If [IsGold, {CapacityProvider: !Ref AsgProviderName, Weight: 1}, !Ref AWS::NoValue]
+  ConditionalOwnAndSiblingWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 1}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !If [IsProduction, 2, 0]}
+  StringSiblingWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 1}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: '3'}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
+            "AllZeroWeightsService",
+            "StringZeroWeightsService",
+            "OmittedWeightsService",
+            "ParameterWeightService",
+            "LoneBaseService",
+            "ConditionalSiblingWeightService",
+            "ConditionalSiblingEntryService",
+            "ConditionalOwnAndSiblingWeightService",
+            "StringSiblingWeightService",
+        ]
+        .into_iter()
+        .map(|service_id| {
+            let scenarios = fargate_service_scenarios(&model, service_id);
+            let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
+                scenarios.iter().map(sorted_scenario_conditions).collect();
+            assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
+            (service_id, distinct_scenarios)
+        })
+        .collect();
+
+        assert_eq!(
+            fargate_scenarios,
+            BTreeMap::from([
+                ("AllZeroWeightsService", BTreeSet::new()),
+                ("StringZeroWeightsService", BTreeSet::new()),
+                ("OmittedWeightsService", BTreeSet::new()),
+                ("ParameterWeightService", BTreeSet::new()),
+                ("LoneBaseService", BTreeSet::new()),
+                ("ConditionalSiblingWeightService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("ConditionalSiblingEntryService", BTreeSet::from([scenario(&[("IsGold", true)])])),
+                ("ConditionalOwnAndSiblingWeightService", BTreeSet::from([scenario(&[])])),
+                ("StringSiblingWeightService", BTreeSet::from([scenario(&[])])),
+            ]),
+            "a Fargate base places tasks only where some entry has a literal positive weight, and a deployment \
+             already placing tasks unconditionally is not repeated per sibling weight"
+        );
+    }
+
+    #[test]
+    fn services_without_launch_type_or_strategy_place_tasks_with_their_cluster_default_strategy() {
+        let template = "Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  HasCluster: !Equals [!Ref Tier, gold]
+Parameters:
+  Environment: {Type: String}
+  Tier: {Type: String}
+  AsgProviderName: {Type: String}
+  ClusterName: {Type: String}
+  LaunchTypeName: {Type: String}
+Resources:
+  FargateCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  ConditionalDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: !If
+        - IsProduction
+        - [{CapacityProvider: FARGATE_SPOT, Weight: 1}]
+        - [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]
+  AllZeroCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: 0}
+  GatedCluster:
+    Type: AWS::ECS::Cluster
+    Condition: HasCluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  AssociatedCluster: {Type: AWS::ECS::Cluster}
+  AssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Condition: IsProduction
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  DualSourceCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  DualSourceClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref DualSourceCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  TwiceAssociatedCluster: {Type: AWS::ECS::Cluster}
+  FirstTwiceAssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  SecondTwiceAssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  OmittedPlacementService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref FargateCluster}
+  ArnClusterService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !GetAtt FargateCluster.Arn}
+  EmptyStrategyService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref FargateCluster, CapacityProviderStrategy: []}
+  ConditionalEmptyStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref FargateCluster
+      CapacityProviderStrategy: !If [IsProduction, [], [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]]
+  RemovedLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref FargateCluster, LaunchType: !If [IsProduction, !Ref AWS::NoValue, EC2]}
+  Ec2LaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref FargateCluster, LaunchType: EC2}
+  ParameterLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref FargateCluster, LaunchType: !Ref LaunchTypeName}
+  ConditionalDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ConditionalDefaultCluster}
+  ConditionalClusterService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !If [IsProduction, !Ref FargateCluster, !Ref AllZeroCluster]}
+  AllZeroDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref AllZeroCluster}
+  GatedClusterService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !If [HasCluster, !Ref GatedCluster, !Ref ClusterName]}
+  ExternalClusterService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ClusterName}
+  DefaultClusterService:
+    Type: AWS::ECS::Service
+  AssociationDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref AssociatedCluster}
+  DualSourceService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref DualSourceCluster}
+  TwiceAssociatedService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref TwiceAssociatedCluster}
+";
+        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+
+        let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
+            "OmittedPlacementService",
+            "ArnClusterService",
+            "EmptyStrategyService",
+            "ConditionalEmptyStrategyService",
+            "RemovedLaunchTypeService",
+            "Ec2LaunchTypeService",
+            "ParameterLaunchTypeService",
+            "ConditionalDefaultService",
+            "ConditionalClusterService",
+            "AllZeroDefaultService",
+            "GatedClusterService",
+            "ExternalClusterService",
+            "DefaultClusterService",
+            "AssociationDefaultService",
+            "DualSourceService",
+            "TwiceAssociatedService",
+        ]
+        .into_iter()
+        .map(|service_id| {
+            let scenarios = fargate_service_scenarios(&model, service_id);
+            let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
+                scenarios.iter().map(sorted_scenario_conditions).collect();
+            assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
+            (service_id, distinct_scenarios)
+        })
+        .collect();
+
+        assert_eq!(
+            fargate_scenarios,
+            BTreeMap::from([
+                ("OmittedPlacementService", BTreeSet::from([scenario(&[])])),
+                ("ArnClusterService", BTreeSet::from([scenario(&[])])),
+                ("EmptyStrategyService", BTreeSet::from([scenario(&[])])),
+                ("ConditionalEmptyStrategyService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("RemovedLaunchTypeService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("Ec2LaunchTypeService", BTreeSet::new()),
+                ("ParameterLaunchTypeService", BTreeSet::new()),
+                ("ConditionalDefaultService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("ConditionalClusterService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("AllZeroDefaultService", BTreeSet::new()),
+                ("GatedClusterService", BTreeSet::from([scenario(&[("HasCluster", true)])])),
+                ("ExternalClusterService", BTreeSet::new()),
+                ("DefaultClusterService", BTreeSet::new()),
+                ("AssociationDefaultService", BTreeSet::from([scenario(&[("IsProduction", true)])])),
+                ("DualSourceService", BTreeSet::new()),
+                ("TwiceAssociatedService", BTreeSet::new()),
+            ]),
+            "a service that sets no placement uses the one default strategy of its declared cluster, in the \
+             deployments that select the cluster, the default and its source"
+        );
+    }
+
+    #[test]
+    fn cluster_defaults_are_judged_only_in_deployments_no_conditional_association_can_redefine() {
+        let preamble = "Conditions:
+  A: !Equals [!Ref Environment, production]
+  P: !Equals [!Ref Tier, gold]
+Parameters:
+  Environment: {Type: String}
+  Tier: {Type: String}
+  AsgProviderName: {Type: String}
+  ExistingCluster: {Type: String}
+Resources:
+  ClusterX: {Type: AWS::ECS::Cluster}
+  ServiceB:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ClusterB}
+";
+        let fargate_default_cluster_b = "  ClusterB:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: shared-name
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+";
+        let asg_association = |cluster: &str, condition: &str| {
+            format!(
+                "  Association:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations{condition}
+    Properties:
+      Cluster: {cluster}
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: !Ref AsgProviderName, Weight: 1}}]
+"
+            )
+        };
+        let cases = [
+            (
+                "literal name in one branch",
+                format!("{fargate_default_cluster_b}{}", asg_association("!If [A, !Ref ClusterX, shared-name]", "")),
+                BTreeMap::from([("ServiceB", BTreeSet::from([scenario(&[("A", true)])]))]),
+            ),
+            (
+                "parameter in one branch",
+                format!(
+                    "{fargate_default_cluster_b}{}",
+                    asg_association("!If [A, !Ref ClusterX, !Ref ExistingCluster]", "")
+                ),
+                BTreeMap::from([("ServiceB", BTreeSet::from([scenario(&[("A", true)])]))]),
+            ),
+            (
+                "parameter in every deployment",
+                format!("{fargate_default_cluster_b}{}", asg_association("!Ref ExistingCluster", "")),
+                BTreeMap::from([("ServiceB", BTreeSet::new())]),
+            ),
+            (
+                "the cluster itself in one branch",
+                format!("{fargate_default_cluster_b}{}", asg_association("!If [A, !Ref ClusterB, !Ref ClusterX]", "")),
+                BTreeMap::from([("ServiceB", BTreeSet::from([scenario(&[("A", false)])]))]),
+            ),
+            (
+                "an association kept out by its own condition",
+                format!("{fargate_default_cluster_b}{}", asg_association("!Ref ClusterB", "\n    Condition: P")),
+                BTreeMap::from([("ServiceB", BTreeSet::from([scenario(&[("P", false)])]))]),
+            ),
+            (
+                "two associations sparing the cluster under opposite values of one condition",
+                format!(
+                    "{fargate_default_cluster_b}  FirstAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, !Ref ClusterX, some-name]
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: !Ref AsgProviderName, Weight: 1}}]
+  SecondAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, other-name, !Ref ClusterX]
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: !Ref AsgProviderName, Weight: 1}}]
+"
+                ),
+                BTreeMap::from([("ServiceB", BTreeSet::new())]),
+            ),
+            (
+                "an association naming each cluster in one branch",
+                "  ClusterB: {Type: AWS::ECS::Cluster}
+  ServiceX:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ClusterX}
+  Association:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, !Ref ClusterX, !Ref ClusterB]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+"
+                .to_string(),
+                BTreeMap::from([
+                    ("ServiceB", BTreeSet::from([scenario(&[("A", false)])])),
+                    ("ServiceX", BTreeSet::from([scenario(&[("A", true)])])),
+                ]),
+            ),
+        ];
+
+        for (case, resources, expected) in cases {
+            let template = format!("{preamble}{resources}");
+            let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+            let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = expected
+                .keys()
+                .map(|service_id| {
+                    let scenarios = fargate_service_scenarios(&model, service_id);
+                    (*service_id, scenarios.iter().map(sorted_scenario_conditions).collect())
+                })
+                .collect();
+            assert_eq!(fargate_scenarios, expected, "{case}");
+        }
     }
 
     #[test]

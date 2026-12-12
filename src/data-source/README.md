@@ -170,11 +170,39 @@ under a Fatal id. `sync` fails, listing every violation, when the decisions and 
 
 After a cfn-lint update fails the gate, review each reported fragment and owner, then update the decision, including its
 `sha256`, before rerunning `sync`. A passing gate writes `generated/data/extension_ownership.json`: every fragment's
-digest and each owner's rule id, disposition, bound targets, and `not_enforced` reason, sorted so the generated diff
-shows exactly how ownership changed. Neither the decisions nor the plan are embedded; the build checks that the
-reviewed decisions still agree with the certified plan, then derives the embedded targeted applications from that plan
-and `schema-validator/extensions.json`. When they disagree the build fails, except a build with the `maintenance`
-feature, which prints the disagreement as a warning and goes on so that `sync` can certify the edited decision.
+digest and each owner's whole decision (rule id, `binding`, disposition, `not_enforced` reason, `targets`, and
+`excluded_targets` with their reasons), with owners sorted by rule id and both target lists sorted, so the generated
+diff shows exactly how ownership changed.
+
+Neither the decisions nor the plan are embedded. The build and the gate read both files strictly: a member name
+repeated within one JSON object, an unknown field, `"reason": null`, or `"excluded_targets": []` is refused (an absent
+reason or exclusion list is omitted, never spelled out). Every build fails on:
+
+- either file repeating a member name;
+- a plan that breaks an invariant of the plan the gate writes, such as unsorted or repeated owners, targets, or
+  exclusions, a target or excluded target that does not parse, a target both bound and excluded, or one fragment
+  content (`sha256`) certified under two fragment paths.
+
+A build without the `maintenance` feature also fails on:
+
+- decisions that break a rule the gate checks when it reads them, such as a repeated owner, fragment, or target, a
+  blank or unparseable target or excluded target, a target both bound and excluded, a blank exclusion reason, or a
+  reason on an owner that is not `not_enforced`;
+- any difference in any field between the reviewed decisions and the plan.
+
+A build with the `maintenance` feature prints those two failures as a warning and goes on, so that `sync` can read and
+certify the edited decisions. Apart from JSON whitespace and the order of members within an object, the only decision
+edits a build without the `maintenance` feature accepts without a new `sync` are changes to the order of fragments, of
+owners within a fragment, or of the entries in `targets` or `excluded_targets`.
+
+The build then derives the embedded targeted applications from the plan's `schema_evaluated` owners, their bound
+targets, and `schema-validator/extensions.json`. Bindings, exclusions, and reasons are certified review records; they
+never reach the applications.
+
+The build cannot see the extraction. A decision and plan edited by hand to agree with each other while keeping every
+invariant therefore still build until the next `sync` checks them against cfn-lint. Only `sync` may write
+`generated/`; that ownership is what makes the plan a certification.
+
 Fragments are never merged into a schema's own composition, so a compiled schema's root `allOf` and conditionals are
 the provider's alone.
 

@@ -1,0 +1,72 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A capacity provider association whose Cluster selects one of two clusters of
+  this template sets the Fargate default strategy of each cluster only in the
+  deployments that select it, so each service runs on Fargate, where its
+  containers support only the awslogs, splunk, and awsfirelens log drivers, in
+  just those deployments.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  ProductionCluster:
+    Type: AWS::ECS::Cluster
+  StagingCluster:
+    Type: AWS::ECS::Cluster
+  SelectedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [IsProduction, !Ref ProductionCluster, !Ref StagingCluster]
+      CapacityProviders: [FARGATE]
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+  ProductionTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  StagingTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  ProductionService:
+    Type: AWS::ECS::Service
+    DependsOn: SelectedClusterProviders
+    Properties:
+      Cluster: !Ref ProductionCluster
+      TaskDefinition: !Ref ProductionTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  StagingService:
+    Type: AWS::ECS::Service
+    DependsOn: SelectedClusterProviders
+    Properties:
+      Cluster: !Ref StagingCluster
+      TaskDefinition: !Ref StagingTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

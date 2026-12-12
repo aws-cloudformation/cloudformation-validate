@@ -1,0 +1,158 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A service that sets neither a launch type nor a non-empty capacity provider
+  strategy uses the default capacity provider strategy of its cluster, set on the
+  cluster or by the one capacity provider association that names it; a default
+  that places tasks on Fargate runs the service's containers there, in the
+  deployments that select it, and those containers support only the awslogs,
+  splunk, and awsfirelens log drivers.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  AsgProviderName:
+    Type: String
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  FargateDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      CapacityProviders: [FARGATE, FARGATE_SPOT]
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+  ConditionalDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: !If
+        - IsProduction
+        - - CapacityProvider: FARGATE_SPOT
+            Weight: 1
+        - - CapacityProvider: !Ref AsgProviderName
+            Weight: 1
+  AsgDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: !Ref AsgProviderName
+          Weight: 1
+  AssociatedCluster:
+    Type: AWS::ECS::Cluster
+  AssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      CapacityProviders: [FARGATE, FARGATE_SPOT]
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Weight: 1
+  OmittedPlacementTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  EmptyStrategyTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  ConditionalDefaultTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: journald
+  ConditionalClusterTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: gelf
+  AssociationDefaultTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: fluentd
+  OmittedPlacementService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref FargateDefaultCluster
+      TaskDefinition: !Ref OmittedPlacementTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  EmptyStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !GetAtt FargateDefaultCluster.Arn
+      TaskDefinition: !Ref EmptyStrategyTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy: []
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalDefaultService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref ConditionalDefaultCluster
+      TaskDefinition: !Ref ConditionalDefaultTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ConditionalClusterService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !If [IsProduction, !Ref FargateDefaultCluster, !Ref AsgDefaultCluster]
+      TaskDefinition: !Ref ConditionalClusterTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  AssociationDefaultService:
+    Type: AWS::ECS::Service
+    DependsOn: AssociatedClusterProviders
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      TaskDefinition: !Ref AssociationDefaultTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

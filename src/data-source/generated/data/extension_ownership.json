@@ -5,6 +5,7 @@
       "owners": [
         {
           "rule_id": "E3670",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::AmazonMQ::Broker/Properties/HostInstanceType"
@@ -17,6 +18,7 @@
       "owners": [
         {
           "rule_id": "E3718",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::ApiGateway::Authorizer/Properties"
@@ -29,6 +31,7 @@
       "owners": [
         {
           "rule_id": "E3699",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ApiGateway::Method/Properties"
@@ -41,6 +44,7 @@
       "owners": [
         {
           "rule_id": "E3708",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ApiGateway::Method/Properties"
@@ -53,6 +57,7 @@
       "owners": [
         {
           "rule_id": "E3660",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ApiGateway::RestApi/Properties"
@@ -65,6 +70,7 @@
       "owners": [
         {
           "rule_id": "E3723",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ApiGateway::Stage/Properties/MethodSettings/*"
@@ -77,6 +83,7 @@
       "owners": [
         {
           "rule_id": "E3698",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ApiGateway::Stage/Properties"
@@ -89,6 +96,7 @@
       "owners": [
         {
           "rule_id": "E3621",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::AppStream::Fleet/Properties/InstanceType"
@@ -101,6 +109,7 @@
       "owners": [
         {
           "rule_id": "E3706",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::AutoScaling::AutoScalingGroup/Properties"
@@ -113,9 +122,16 @@
       "owners": [
         {
           "rule_id": "E3671",
+          "binding": "rule_selected",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*/Ebs"
+          ],
+          "excluded_targets": [
+            {
+              "target": "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs",
+              "reason": "E3671 validates EC2 instance block device mappings against aws_ec2_instance/blockdevicemappings.json"
+            }
           ]
         }
       ]
@@ -125,6 +141,7 @@
       "owners": [
         {
           "rule_id": "E3712",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::AutoScaling::ScalingPolicy/Properties"
@@ -137,6 +154,7 @@
       "owners": [
         {
           "rule_id": "E3722",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::CloudFront::Distribution/Properties/DistributionConfig/CacheBehaviors/*",
@@ -150,6 +168,7 @@
       "owners": [
         {
           "rule_id": "E3615",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::CloudWatch::Alarm/Properties"
@@ -162,6 +181,7 @@
       "owners": [
         {
           "rule_id": "E3636",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::CodeBuild::Project/Properties/Artifacts",
@@ -175,6 +195,7 @@
       "owners": [
         {
           "rule_id": "E3672",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::DAX::Cluster/Properties/NodeType"
@@ -187,6 +208,7 @@
       "owners": [
         {
           "rule_id": "E3620",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::DocDB::DBInstance/Properties/DBInstanceClass"
@@ -199,6 +221,7 @@
       "owners": [
         {
           "rule_id": "E3638",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::DynamoDB::Table/Properties"
@@ -211,6 +234,7 @@
       "owners": [
         {
           "rule_id": "E3639",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::DynamoDB::Table/Properties"
@@ -223,13 +247,21 @@
       "owners": [
         {
           "rule_id": "E3671",
+          "binding": "rule_selected",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs"
+          ],
+          "excluded_targets": [
+            {
+              "target": "Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*/Ebs",
+              "reason": "E3671 validates Auto Scaling launch configuration block device mappings against aws_autoscaling_launchconfiguration/blockdevicemappings.json, whose gp3 Iops maximum is lower"
+            }
           ]
         },
         {
           "rule_id": "W3672",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::EC2::LaunchTemplate/Properties/LaunchTemplateData/BlockDeviceMappings/*/Ebs",
@@ -243,6 +275,7 @@
       "owners": [
         {
           "rule_id": "W3673",
+          "binding": "every_keyword",
           "disposition": "not_enforced",
           "reason": "The fragment flags gp3 Iops through a not that states numeric bounds, which compiles only into excluded values, and no hand-written rule reports W3673.",
           "targets": [
@@ -256,6 +289,7 @@
       "owners": [
         {
           "rule_id": "E3628",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::EC2::CapacityReservationFleet/Properties/InstanceTypeSpecifications/*/InstanceType",
@@ -272,6 +306,7 @@
       "owners": [
         {
           "rule_id": "E3674",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::Instance/Properties",
@@ -285,6 +320,7 @@
       "owners": [
         {
           "rule_id": "E3715",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*",
@@ -301,6 +337,7 @@
       "owners": [
         {
           "rule_id": "E3714",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::LaunchTemplate/Properties"
@@ -313,6 +350,7 @@
       "owners": [
         {
           "rule_id": "E3688",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
@@ -328,6 +366,7 @@
       "owners": [
         {
           "rule_id": "W3687",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
@@ -343,6 +382,7 @@
       "owners": [
         {
           "rule_id": "E3687",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::EC2::SecurityGroup/Properties/SecurityGroupEgress/*",
@@ -358,6 +398,7 @@
       "owners": [
         {
           "rule_id": "W3703",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::EC2::VPNGateway/Properties/Type"
@@ -370,6 +411,7 @@
       "owners": [
         {
           "rule_id": "E3044",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::Service/Properties"
@@ -382,6 +424,7 @@
       "owners": [
         {
           "rule_id": "E3054",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::Service/Properties"
@@ -394,6 +437,7 @@
       "owners": [
         {
           "rule_id": "E3713",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::Service/Properties"
@@ -406,6 +450,7 @@
       "owners": [
         {
           "rule_id": "E3052",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::Service/Properties"
@@ -418,6 +463,7 @@
       "owners": [
         {
           "rule_id": "E3042",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::TaskDefinition/Properties/ContainerDefinitions"
@@ -430,6 +476,7 @@
       "owners": [
         {
           "rule_id": "E3047",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::TaskDefinition/Properties"
@@ -442,6 +489,7 @@
       "owners": [
         {
           "rule_id": "E3048",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::TaskDefinition/Properties"
@@ -454,6 +502,7 @@
       "owners": [
         {
           "rule_id": "E3046",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ECS::TaskDefinition/Properties/ContainerDefinitions/*/LogConfiguration"
@@ -466,6 +515,7 @@
       "owners": [
         {
           "rule_id": "E3647",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::ElastiCache::CacheCluster/Properties/CacheNodeType"
@@ -478,6 +528,7 @@
       "owners": [
         {
           "rule_id": "E3695",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::ElastiCache::CacheCluster/Properties"
@@ -490,6 +541,7 @@
       "owners": [
         {
           "rule_id": "E3704",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElastiCache::ReplicationGroup/Properties"
@@ -502,6 +554,7 @@
       "owners": [
         {
           "rule_id": "E3679",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancing::LoadBalancer/Properties/Listeners/*"
@@ -514,6 +567,7 @@
       "owners": [
         {
           "rule_id": "E3676",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::Listener/Properties"
@@ -526,6 +580,7 @@
       "owners": [
         {
           "rule_id": "E3711",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::ListenerRule/Properties"
@@ -538,6 +593,7 @@
       "owners": [
         {
           "rule_id": "E3680",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::LoadBalancer/Properties"
@@ -550,6 +606,7 @@
       "owners": [
         {
           "rule_id": "E3684",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
@@ -562,6 +619,7 @@
       "owners": [
         {
           "rule_id": "E3683",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
@@ -574,6 +632,7 @@
       "owners": [
         {
           "rule_id": "E3681",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::ElasticLoadBalancingV2::TargetGroup/Properties"
@@ -586,6 +645,7 @@
       "owners": [
         {
           "rule_id": "E3652",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::Elasticsearch::Domain/Properties/ElasticsearchClusterConfig/InstanceType"
@@ -598,6 +658,7 @@
       "owners": [
         {
           "rule_id": "E3675",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::EMR::Cluster/Properties/Instances/CoreInstanceFleet/InstanceTypeConfigs/*/InstanceType",
@@ -617,6 +678,7 @@
       "owners": [
         {
           "rule_id": "E3725",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::FSx::FileSystem/Properties"
@@ -629,6 +691,7 @@
       "owners": [
         {
           "rule_id": "E3641",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::GameLift::Fleet/Properties/EC2InstanceType"
@@ -641,6 +704,7 @@
       "owners": [
         {
           "rule_id": "E3705",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::EventSourceMapping/Properties"
@@ -653,6 +717,7 @@
       "owners": [
         {
           "rule_id": "E3505",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::EventSourceMapping/Properties"
@@ -665,6 +730,7 @@
       "owners": [
         {
           "rule_id": "E3634",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::EventSourceMapping/Properties"
@@ -677,6 +743,7 @@
       "owners": [
         {
           "rule_id": "E3633",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::EventSourceMapping/Properties"
@@ -689,6 +756,7 @@
       "owners": [
         {
           "rule_id": "W3702",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties/Layers/*"
@@ -701,6 +769,7 @@
       "owners": [
         {
           "rule_id": "E3717",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties",
@@ -714,6 +783,7 @@
       "owners": [
         {
           "rule_id": "E3663",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties/Environment/Variables",
@@ -727,6 +797,7 @@
       "owners": [
         {
           "rule_id": "E3696",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties",
@@ -740,6 +811,7 @@
       "owners": [
         {
           "rule_id": "E3685",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties",
@@ -753,6 +825,7 @@
       "owners": [
         {
           "rule_id": "E3677",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties",
@@ -766,6 +839,7 @@
       "owners": [
         {
           "rule_id": "E3678",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Function/Properties",
@@ -779,6 +853,7 @@
       "owners": [
         {
           "rule_id": "W3664",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Permission/Properties"
@@ -791,6 +866,7 @@
       "owners": [
         {
           "rule_id": "W3663",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Lambda::Permission/Properties"
@@ -803,6 +879,7 @@
       "owners": [
         {
           "rule_id": "E3617",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::ManagedBlockchain::Node/Properties/NodeConfiguration/InstanceType"
@@ -815,6 +892,7 @@
       "owners": [
         {
           "rule_id": "E3635",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::Neptune::DBInstance/Properties/DBInstanceClass"
@@ -827,6 +905,7 @@
       "owners": [
         {
           "rule_id": "E3653",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::OpenSearchService::Domain/Properties/ClusterConfig/InstanceType"
@@ -839,6 +918,7 @@
       "owners": [
         {
           "rule_id": "E3693",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -851,6 +931,7 @@
       "owners": [
         {
           "rule_id": "W3693",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -863,6 +944,7 @@
       "owners": [
         {
           "rule_id": "E3694",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -875,6 +957,7 @@
       "owners": [
         {
           "rule_id": "E3690",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -887,6 +970,7 @@
       "owners": [
         {
           "rule_id": "W3690",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -899,6 +983,7 @@
       "owners": [
         {
           "rule_id": "E3689",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -911,6 +996,7 @@
       "owners": [
         {
           "rule_id": "E3692",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -923,6 +1009,7 @@
       "owners": [
         {
           "rule_id": "E3686",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -935,6 +1022,7 @@
       "owners": [
         {
           "rule_id": "W3688",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -947,6 +1035,7 @@
       "owners": [
         {
           "rule_id": "W3689",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBCluster/Properties"
@@ -959,6 +1048,7 @@
       "owners": [
         {
           "rule_id": "E3682",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -971,6 +1061,7 @@
       "owners": [
         {
           "rule_id": "I3013",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::DocDB::DBCluster/Properties",
@@ -989,6 +1080,7 @@
       "owners": [
         {
           "rule_id": "E3719",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1001,6 +1093,7 @@
       "owners": [
         {
           "rule_id": "E3062",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1013,6 +1106,7 @@
       "owners": [
         {
           "rule_id": "E3025",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1025,6 +1119,7 @@
       "owners": [
         {
           "rule_id": "E3691",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1037,6 +1132,7 @@
       "owners": [
         {
           "rule_id": "W3691",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1049,6 +1145,7 @@
       "owners": [
         {
           "rule_id": "E3707",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1061,6 +1158,7 @@
       "owners": [
         {
           "rule_id": "E3709",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1073,6 +1171,7 @@
       "owners": [
         {
           "rule_id": "E3720",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1085,6 +1184,7 @@
       "owners": [
         {
           "rule_id": "E3721",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::RDS::DBInstance/Properties"
@@ -1097,6 +1197,7 @@
       "owners": [
         {
           "rule_id": "E3667",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::Redshift::Cluster/Properties/NodeType"
@@ -1109,6 +1210,7 @@
       "owners": [
         {
           "rule_id": "E3661",
+          "binding": "every_keyword",
           "disposition": "schema_evaluated",
           "targets": [
             "Resources/AWS::Route53::HealthCheck/Properties/HealthCheckConfig"
@@ -1121,6 +1223,7 @@
       "owners": [
         {
           "rule_id": "E3029",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Route53::RecordSet/Properties",
@@ -1134,6 +1237,7 @@
       "owners": [
         {
           "rule_id": "E3023",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::Route53::RecordSet/Properties",
@@ -1147,6 +1251,7 @@
       "owners": [
         {
           "rule_id": "E3045",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::S3::Bucket/Properties"
@@ -1159,6 +1264,7 @@
       "owners": [
         {
           "rule_id": "E3644",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::SageMaker::Cluster/Properties/InstanceGroups/*/InstanceType",
@@ -1172,6 +1278,7 @@
       "owners": [
         {
           "rule_id": "E3642",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::SageMaker::InferenceExperiment/Properties/ModelVariants/*/InfrastructureConfig/RealTimeInferenceConfig/InstanceType"
@@ -1184,6 +1291,7 @@
       "owners": [
         {
           "rule_id": "E3640",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::SageMaker::DataQualityJobDefinition/Properties/JobResources/ClusterConfig/InstanceType",
@@ -1200,6 +1308,7 @@
       "owners": [
         {
           "rule_id": "E3643",
+          "binding": "every_keyword",
           "disposition": "data_document",
           "targets": [
             "Resources/AWS::SageMaker::ModelPackage/Properties/ValidationSpecification/ValidationProfiles/*/TransformJobDefinition/TransformResources/InstanceType"
@@ -1212,6 +1321,7 @@
       "owners": [
         {
           "rule_id": "W3694",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::SNS::Subscription/Properties"
@@ -1224,6 +1334,7 @@
       "owners": [
         {
           "rule_id": "E3501",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::SQS::Queue/Properties"
@@ -1236,6 +1347,7 @@
       "owners": [
         {
           "rule_id": "E3502",
+          "binding": "every_keyword",
           "disposition": "dedicated_rule",
           "targets": [
             "Resources/AWS::SQS::Queue/Properties"

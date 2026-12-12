@@ -990,6 +990,51 @@
       "LastUpdatedTime",
       "TieringConfigurationArn"
     ],
+    "AWS::BackupExternal::Appliance": [
+      "ApplianceArn",
+      "ApplianceId",
+      "ApplianceManagementStatus",
+      "ApplianceOperationMode",
+      "CreatedAt",
+      "HealthStatus",
+      "PatchedAt",
+      "SoftwareVersion"
+    ],
+    "AWS::BackupExternal::ApplianceNode": [
+      "CreatedAt",
+      "EnvironmentType",
+      "HealthStatus",
+      "IpAddress",
+      "NodeArn",
+      "NodeId",
+      "NodeManagementStatus"
+    ],
+    "AWS::BackupExternal::ResourceProvider": [
+      "AgentComplianceStatus",
+      "AgentUpgradeStatus",
+      "AgentUpgradeStatusMessage",
+      "AgentVersionCurrent",
+      "AgentVersionLatest",
+      "Arn",
+      "CreatedAt",
+      "LastSyncCompletedAt",
+      "LastSyncStartedAt",
+      "Status",
+      "StatusMessage",
+      "UpdatedAt"
+    ],
+    "AWS::BackupExternal::ResourceTarget": [
+      "CreatedAt",
+      "ExternalIdentifier",
+      "ExternalName",
+      "LastSyncedAt",
+      "ProviderArn",
+      "ProviderType",
+      "Status",
+      "StatusMessage",
+      "TargetType",
+      "UpdatedAt"
+    ],
     "AWS::BackupGateway::Hypervisor": [
       "HypervisorArn"
     ],
@@ -1840,6 +1885,11 @@
     "AWS::CloudFormation::TypeActivation": [
       "Arn"
     ],
+    "AWS::CloudFormation::TypePolicy": [
+      "OrganizationId",
+      "OwnerAccountId",
+      "UpdatedAt"
+    ],
     "AWS::CloudFormation::WaitCondition": [
       "Data",
       "Id"
@@ -2238,6 +2288,7 @@
     "AWS::Cognito::UserPoolClient": [
       "ClientId",
       "ClientSecret",
+      "ClientSecretArn",
       "Name"
     ],
     "AWS::Cognito::UserPoolDomain": [
@@ -2659,6 +2710,12 @@
       "Status",
       "VpcEndpoint",
       "VpcEndpointServiceName"
+    ],
+    "AWS::DSQL::Stream": [
+      "Arn",
+      "CreationTime",
+      "Status",
+      "StreamIdentifier"
     ],
     "AWS::DataExchange::DataSet": [
       "Arn",
@@ -5146,7 +5203,8 @@
       "UpdateDate"
     ],
     "AWS::IAM::OIDCProvider": [
-      "Arn"
+      "Arn",
+      "IdentityStoreArn"
     ],
     "AWS::IAM::Policy": [
       "Id"
@@ -5157,6 +5215,7 @@
     ],
     "AWS::IAM::SAMLProvider": [
       "Arn",
+      "IdentityStoreArn",
       "SamlProviderUUID"
     ],
     "AWS::IAM::ServerCertificate": [
@@ -6006,6 +6065,9 @@
       "SnapStartResponse.ApplyOn",
       "SnapStartResponse.OptimizationStatus"
     ],
+    "AWS::Lambda::Layer": [
+      "Arn"
+    ],
     "AWS::Lambda::LayerVersion": [
       "LayerVersionArn"
     ],
@@ -6352,7 +6414,8 @@
       "LastModifiedTimeStamp"
     ],
     "AWS::Logs::LogGroup": [
-      "Arn"
+      "Arn",
+      "LogGroupArn"
     ],
     "AWS::Logs::QueryDefinition": [
       "QueryDefinitionId"
@@ -7433,6 +7496,10 @@
     "AWS::Oam::Sink": [
       "Arn"
     ],
+    "AWS::ObservabilityAdmin::Connector": [
+      "Arn",
+      "Provider"
+    ],
     "AWS::ObservabilityAdmin::DatasetIntegration": [
       "Arn",
       "CreatedAt",
@@ -8362,7 +8429,12 @@
     ],
     "AWS::RDS::Integration": [
       "CreateTime",
-      "IntegrationArn"
+      "IntegrationArn",
+      "Statistics",
+      "Statistics.ReplicationLagMilliseconds",
+      "Statistics.TablesDropped",
+      "Statistics.TablesErrored",
+      "Statistics.TablesReplicating"
     ],
     "AWS::RTBFabric::InboundExternalLink": [
       "Arn",
@@ -8731,13 +8803,16 @@
       "Arn"
     ],
     "AWS::RolesAnywhere::CRL": [
+      "AliasArn",
       "CrlId"
     ],
     "AWS::RolesAnywhere::Profile": [
+      "AliasArn",
       "ProfileArn",
       "ProfileId"
     ],
     "AWS::RolesAnywhere::TrustAnchor": [
+      "AliasArn",
       "TrustAnchorArn",
       "TrustAnchorId"
     ],
@@ -9579,6 +9654,16 @@
     "AWS::SageMaker::HumanTaskUi": [
       "CreationTime",
       "HumanTaskUiArn"
+    ],
+    "AWS::SageMaker::HyperParameterTuningJob": [
+      "CreationTime",
+      "FailureReason",
+      "HyperParameterTuningEndTime",
+      "HyperParameterTuningJobArn",
+      "HyperParameterTuningJobStatus",
+      "LastModifiedTime",
+      "ObjectiveStatusCounters",
+      "TrainingJobStatusCounters"
     ],
     "AWS::SageMaker::Image": [
       "ImageArn"
@@ -10881,6 +10966,7 @@
       "KeyAlgorithm": "string",
       "KeyStorageSecurityStandard": "string",
       "RevocationConfiguration": "object",
+      "ServiceAffiliation": "object",
       "SigningAlgorithm": "string",
       "Subject": "object",
       "Tags": "array",
@@ -12986,6 +13072,75 @@
       "TieringConfigurationName": "string",
       "TieringConfigurationTags": "object"
     },
+    "AWS::BackupExternal::Appliance": {
+      "ApplianceArn": "string",
+      "ApplianceIamRoleArn": "string",
+      "ApplianceId": "string",
+      "ApplianceManagementStatus": "string",
+      "ApplianceName": "string",
+      "ApplianceOperationMode": "string",
+      "CreatedAt": "string",
+      "EnvironmentType": "string",
+      "HealthStatus": "string",
+      "NetworkConfiguration": "object",
+      "NodeFaultTolerance": "integer",
+      "PatchedAt": "string",
+      "SoftwareVersion": "string",
+      "Tags": "array"
+    },
+    "AWS::BackupExternal::ApplianceNode": {
+      "ApplianceArn": "string",
+      "CreatedAt": "string",
+      "EnvironmentType": "string",
+      "HealthStatus": "string",
+      "InstanceId": "string",
+      "IpAddress": "string",
+      "NodeArn": "string",
+      "NodeId": "string",
+      "NodeManagementStatus": "string",
+      "Tags": "array"
+    },
+    "AWS::BackupExternal::ResourceProvider": {
+      "AgentComplianceStatus": "string",
+      "AgentUpgradeStatus": "string",
+      "AgentUpgradeStatusMessage": "string",
+      "AgentVersionCurrent": "string",
+      "AgentVersionLatest": "string",
+      "ApplianceArn": "string",
+      "Arn": "string",
+      "AutoDeleteNotFoundTargetsAfterDays": "integer",
+      "CreatedAt": "string",
+      "LastSyncCompletedAt": "string",
+      "LastSyncStartedAt": "string",
+      "Name": "string",
+      "ProviderConfiguration": "object",
+      "ProviderType": "string",
+      "SecretConfigurationArn": "string",
+      "Status": "string",
+      "StatusMessage": "string",
+      "Tags": "array",
+      "TargetConfiguration": "object",
+      "TargetTagKeysToSync": "array",
+      "TargetTagsOnCreate": "array",
+      "UpdatedAt": "string"
+    },
+    "AWS::BackupExternal::ResourceTarget": {
+      "Arn": "string",
+      "CreatedAt": "string",
+      "ExternalIdentifier": "string",
+      "ExternalName": "string",
+      "LastSyncedAt": "string",
+      "Name": "string",
+      "ProviderArn": "string",
+      "ProviderType": "string",
+      "Status": "string",
+      "StatusMessage": "string",
+      "Tags": "array",
+      "TargetConfiguration": "object",
+      "TargetConfigurationSource": "string",
+      "TargetType": "string",
+      "UpdatedAt": "string"
+    },
     "AWS::BackupGateway::Hypervisor": {
       "Host": "string",
       "HypervisorArn": "string",
@@ -13576,7 +13731,8 @@
       "UpdatedAt": "string",
       "WafConfiguration": "object",
       "WebAclArn": "string",
-      "WorkloadIdentityDetails": "object"
+      "WorkloadIdentityDetails": "object",
+      "WorkloadIdentityTemplateArn": "string"
     },
     "AWS::BedrockAgentCore::GatewayRateLimit": {
       "CreatedAt": "string",
@@ -14659,6 +14815,13 @@
       "TypeNameAlias": "string",
       "VersionBump": "string"
     },
+    "AWS::CloudFormation::TypePolicy": {
+      "OrganizationId": "string",
+      "OwnerAccountId": "string",
+      "PolicyDocument": "object",
+      "TypeArn": "string",
+      "UpdatedAt": "string"
+    },
     "AWS::CloudFormation::WaitCondition": {
       "Count": "integer",
       "Data": "string",
@@ -15174,6 +15337,7 @@
     },
     "AWS::CloudWatch::OTelEnrichment": {
       "AccountId": "string",
+      "EnableTagEnrichment": "boolean",
       "ExcludeFilters": "array",
       "IncludeFilters": "array",
       "Status": "string"
@@ -15550,6 +15714,7 @@
     },
     "AWS::Cognito::UserPool": {
       "AccountRecoverySetting": "object",
+      "AcrConfiguration": "object",
       "AdminCreateUserConfig": "object",
       "AliasAttributes": "array",
       "Arn": "string",
@@ -15598,6 +15763,7 @@
       "ClientId": "string",
       "ClientName": "string",
       "ClientSecret": "string",
+      "ClientSecretArn": "string",
       "DefaultRedirectURI": "string",
       "EnablePropagateAdditionalUserContextData": "boolean",
       "EnableTokenRevocation": "boolean",
@@ -15607,6 +15773,7 @@
       "LogoutURLs": "array",
       "Name": "string",
       "PreventUserExistenceErrors": "string",
+      "PublishSecretsInAWSSecretsManager": "boolean",
       "ReadAttributes": "array",
       "RefreshTokenRotation": "object",
       "RefreshTokenValidity": "integer",
@@ -16751,6 +16918,7 @@
       "LaunchIntoSourceInstance": "boolean",
       "Licensing": "object",
       "PostLaunchEnabled": "boolean",
+      "RecoveryMode": "string",
       "Tags": "array",
       "TargetInstanceTypeRightSizingMethod": "string"
     },
@@ -16803,11 +16971,24 @@
       "MultiRegionProperties": "object",
       "PolicyDocument": "string",
       "PolicyVersion": "string",
+      "RecoveryPeriodInDays": "integer",
       "ResourceArn": "string",
+      "Source": "object",
       "Status": "string",
       "Tags": "array",
       "VpcEndpoint": "string",
       "VpcEndpointServiceName": "string"
+    },
+    "AWS::DSQL::Stream": {
+      "Arn": "string",
+      "ClusterIdentifier": "string",
+      "CreationTime": "string",
+      "Format": "string",
+      "Ordering": "string",
+      "Status": "string",
+      "StreamIdentifier": "string",
+      "Tags": "array",
+      "TargetDefinition": "object"
     },
     "AWS::DataBrew::Dataset": {
       "Format": "string",
@@ -17286,7 +17467,8 @@
       "DomainIdentifier": "string",
       "MemberIdentifier": "string",
       "MemberIdentifierType": "string",
-      "ProjectIdentifier": "string"
+      "ProjectIdentifier": "string",
+      "UserCreatedDesignationId": "string"
     },
     "AWS::DataZone::ProjectProfile": {
       "AllowCustomProjectResourceTags": "boolean",
@@ -19398,12 +19580,14 @@
       "Iops": "integer",
       "KmsKeyId": "string",
       "MultiAttachEnabled": "boolean",
+      "MultiAvailabilityZoneConfiguration": "object",
       "OutpostArn": "string",
       "Size": "integer",
       "SnapshotId": "string",
       "SourceVolumeId": "string",
       "Tags": "array",
       "Throughput": "integer",
+      "TrimOnAttach": "string",
       "VolumeId": "string",
       "VolumeInitializationRate": "integer",
       "VolumeType": "string"
@@ -22066,6 +22250,9 @@
     "AWS::IAM::OIDCProvider": {
       "Arn": "string",
       "ClientIdList": "array",
+      "ContextProvider": "object",
+      "IdentityCenterInstanceArn": "string",
+      "IdentityStoreArn": "string",
       "Tags": "array",
       "ThumbprintList": "array",
       "Url": "string"
@@ -22100,6 +22287,9 @@
       "AddPrivateKey": "string",
       "Arn": "string",
       "AssertionEncryptionMode": "string",
+      "ContextProvider": "object",
+      "IdentityCenterInstanceArn": "string",
+      "IdentityStoreArn": "string",
       "Name": "string",
       "PrivateKeyList": "array",
       "RemovePrivateKey": "string",
@@ -23973,6 +24163,12 @@
       "TracingConfig": "object",
       "VpcConfig": "object"
     },
+    "AWS::Lambda::Layer": {
+      "Arn": "string",
+      "Description": "string",
+      "LayerName": "string",
+      "Tags": "array"
+    },
     "AWS::Lambda::LayerVersion": {
       "CompatibleArchitectures": "array",
       "CompatibleRuntimes": "array",
@@ -24678,6 +24874,7 @@
       "DeletionProtectionEnabled": "boolean",
       "FieldIndexPolicies": "array",
       "KmsKeyId": "string",
+      "LogGroupArn": "string",
       "LogGroupClass": "string",
       "LogGroupName": "string",
       "ResourcePolicyDocument": "object",
@@ -26911,6 +27108,15 @@
       "Policy": "object",
       "Tags": "object"
     },
+    "AWS::ObservabilityAdmin::Connector": {
+      "Arn": "string",
+      "ConnectorConfiguration": "object",
+      "Name": "string",
+      "Provider": "string",
+      "RoleArn": "string",
+      "Tags": "array",
+      "TelemetryManifest": "object"
+    },
     "AWS::ObservabilityAdmin::DatasetIntegration": {
       "Arn": "string",
       "CreatedAt": "string",
@@ -27505,6 +27711,7 @@
       "IamInstanceProfileArn": "string",
       "Id": "string",
       "InstanceConfigs": "array",
+      "InstanceHealthChecks": "object",
       "LaunchTemplateMode": "string",
       "Name": "string",
       "NodeLifecycleActions": "object",
@@ -28334,7 +28541,8 @@
       "Name": "string",
       "Permissions": "array",
       "PublishState": "string",
-      "StepAliases": "array"
+      "StepAliases": "array",
+      "Tags": "array"
     },
     "AWS::QuickSight::Folder": {
       "Arn": "string",
@@ -28957,11 +29165,17 @@
       "AdditionalEncryptionContext": "object",
       "CreateTime": "string",
       "DataFilter": "string",
+      "DataRules": "string",
       "Description": "string",
       "IntegrationArn": "string",
       "IntegrationName": "string",
       "KMSKeyId": "string",
       "SourceArn": "string",
+      "Statistics": "object",
+      "Statistics.ReplicationLagMilliseconds": "integer",
+      "Statistics.TablesDropped": "integer",
+      "Statistics.TablesErrored": "integer",
+      "Statistics.TablesReplicating": "integer",
       "Tags": "array",
       "TargetArn": "string"
     },
@@ -29661,6 +29875,8 @@
       "CurrentRevisionId": "string"
     },
     "AWS::RolesAnywhere::CRL": {
+      "AliasArn": "string",
+      "AliasName": "string",
       "CrlData": "string",
       "CrlId": "string",
       "Enabled": "boolean",
@@ -29670,6 +29886,8 @@
     },
     "AWS::RolesAnywhere::Profile": {
       "AcceptRoleSessionName": "boolean",
+      "AliasArn": "string",
+      "AliasName": "string",
       "AttributeMappings": "array",
       "DurationSeconds": "number",
       "Enabled": "boolean",
@@ -29683,6 +29901,8 @@
       "Tags": "array"
     },
     "AWS::RolesAnywhere::TrustAnchor": {
+      "AliasArn": "string",
+      "AliasName": "string",
       "CrlDpRevocationEnabled": "boolean",
       "Enabled": "boolean",
       "Name": "string",
@@ -31413,6 +31633,40 @@
       "Tags": "array",
       "UiTemplate": "object"
     },
+    "AWS::SageMaker::HyperParameterTuningJob": {
+      "Autotune": "object",
+      "BestTrainingJob": "object",
+      "ConsumedResources": "object",
+      "CreationTime": "string",
+      "CreationTimeAfter": "string",
+      "CreationTimeBefore": "string",
+      "FailureReason": "string",
+      "HyperParameterTuningEndTime": "string",
+      "HyperParameterTuningJobArn": "string",
+      "HyperParameterTuningJobConfig": "object",
+      "HyperParameterTuningJobName": "string",
+      "HyperParameterTuningJobStatus": "string",
+      "HyperParameterTuningJobSummaries": "array",
+      "LastModifiedTime": "string",
+      "LastModifiedTimeAfter": "string",
+      "LastModifiedTimeBefore": "string",
+      "MaxResults": "integer",
+      "NameContains": "string",
+      "NextToken": "string",
+      "ObjectiveStatusCounters": "object",
+      "OverallBestTrainingJob": "object",
+      "ResourceLimits": "object",
+      "SortBy": "string",
+      "SortOrder": "string",
+      "StatusEquals": "string",
+      "Strategy": "string",
+      "Tags": "array",
+      "TrainingJobDefinition": "object",
+      "TrainingJobDefinitions": "array",
+      "TrainingJobStatusCounters": "object",
+      "TuningJobCompletionDetails": "object",
+      "WarmStartConfig": "object"
+    },
     "AWS::SageMaker::Image": {
       "ImageArn": "string",
       "ImageDescription": "string",
@@ -32054,6 +32308,7 @@
     "AWS::SecurityHub::HubV2": {
       "HubV2Arn": "string",
       "NetworkScanning": "object",
+      "SecurityHubPlan": "string",
       "SubscribedAt": "string",
       "Tags": "object"
     },

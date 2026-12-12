@@ -1,11 +1,12 @@
 use cel_engine::CelEngine;
+use composite_engine::CompositeEngine;
 use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
-use rules::{FilterConfig, RuleFilterConfig};
+use rules::{FilterConfig, RuleFilterConfig, Severity};
 use schema_validator::SchemaValidator;
 use std::sync::Arc;
 use template_model::{PseudoParameterOverrides, SemanticModel};
-use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
+use validation_engine::{CompositeEngineConfig, EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
 fn selected_findings(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
     selected_findings_with_config(engine, template, rule_ids, ValidateConfig::default())
@@ -5152,29 +5153,157 @@ fn lambda_layer_arns_are_limited_by_the_partition_and_region_they_name() {
     );
 }
 
-#[test]
-fn lambda_layer_arn_length_is_judged_only_for_layers_in_the_configured_region() {
-    let template = include_str!("../../resources/templates/bad/E3716_lambda_layer_arn_too_long.yaml");
-    let (rego, cel) = engines();
-    for (region, expected_functions) in [
-        ("us-gov-west-1", vec!["TooLongInGovCloud"]),
-        ("us-east-1", vec!["ConditionalLayer", "SecondLayerTooLong", "ServerlessFunction", "TooLongInUsEast1"]),
-        ("eu-west-1", vec![]),
-    ] {
-        let config = ValidateConfig {
-            pseudo_parameter_overrides: PseudoParameterOverrides {
-                region: Some(region.to_string()),
-                ..Default::default()
-            },
+fn region_config(region: Option<&str>) -> ValidateConfig {
+    ValidateConfig {
+        pseudo_parameter_overrides: PseudoParameterOverrides {
+            region: region.map(str::to_string),
             ..Default::default()
-        };
-        let rego_findings = selected_findings_with_config(&rego, template, &["E3716"], config.clone());
-        let cel_findings = selected_findings_with_config(&cel, template, &["E3716"], config);
-        assert_eq!(rego_findings, cel_findings, "layer ARN diagnostics must be identical in {region}");
-        let reported_functions: Vec<&str> =
-            rego_findings.iter().map(|finding| finding.split('|').nth(2).unwrap_or_default()).collect();
-        assert_eq!(reported_functions, expected_functions, "unexpected layer ARN findings in {region}");
+        },
+        ..Default::default()
     }
+}
+
+/// The E3716 findings for `template` with `region` configured, identical across
+/// engines in rule, severity, location, message and condition scenario.
+fn layer_arn_findings_in_region(template: &str, region: Option<&str>) -> Vec<String> {
+    let (rego, cel) = engines();
+    let findings_with_scenarios = |engine: &dyn ValidationEngine| {
+        let mut findings: Vec<String> =
+            selected_diagnostics_with_config(engine, template, &["E3716"], region_config(region))
+                .iter()
+                .map(|diagnostic| {
+                    format!(
+                        "{}|{:?}|{:?}",
+                        diagnostic_identity(diagnostic),
+                        diagnostic.location,
+                        diagnostic.condition_scenario
+                    )
+                })
+                .collect();
+        findings.sort();
+        findings
+    };
+    assert_eq!(
+        findings_with_scenarios(&rego),
+        findings_with_scenarios(&cel),
+        "layer ARN diagnostics must be identical in {region:?}"
+    );
+    selected_findings_with_config(&rego, template, &["E3716"], region_config(region))
+}
+
+#[test]
+fn lambda_layer_arn_length_is_judged_against_the_configured_region_for_every_layer() {
+    let template = include_str!("../../resources/templates/bad/E3716_lambda_layer_arn_too_long.yaml");
+    let commercial_arn = layer_arn_too_long("aws", "us-east-1");
+    let gov_cloud_arn = layer_arn_too_long("aws-us-gov", "us-gov-west-1");
+    let every_layer_in = |max_length: usize, region: &str| {
+        vec![
+            layer_arn_length_finding("ConditionalLayer", 0, &commercial_arn, max_length, region),
+            layer_arn_length_finding("SecondLayerTooLong", 1, &commercial_arn, max_length, region),
+            layer_arn_length_finding("ServerlessFunction", 0, &commercial_arn, max_length, region),
+            layer_arn_length_finding("TooLongInGovCloud", 0, &gov_cloud_arn, max_length, region),
+            layer_arn_length_finding("TooLongInUsEast1", 0, &commercial_arn, max_length, region),
+        ]
+    };
+    for (region, expected_findings) in [
+        ("us-gov-west-1", vec![layer_arn_length_finding("TooLongInGovCloud", 0, &gov_cloud_arn, 199, "us-gov-west-1")]),
+        ("us-east-1", every_layer_in(188, "us-east-1")),
+        ("eu-west-1", every_layer_in(188, "eu-west-1")),
+    ] {
+        assert_eq!(
+            layer_arn_findings_in_region(template, Some(region)),
+            expected_findings,
+            "a configured Region measures every layer against its own limit, whatever Region the layer names"
+        );
+    }
+}
+
+#[test]
+fn lambda_layer_arn_partition_boundaries_follow_the_configured_region_or_the_arn() {
+    let template = include_str!("../../resources/templates/bad/E3716_layer_arn_partition_region_boundaries.yaml");
+    let at_limit = |partition: &str, region: &str| {
+        format!("arn:{partition}:lambda:{region}:123456789012:layer:{}:1", "a".repeat(142))
+    };
+    let commercial_past_limit = layer_arn_too_long("aws", "eu-west-1");
+    let gov_cloud_at_limit = at_limit("aws-us-gov", "us-gov-west-1");
+    let gov_cloud_past_limit = layer_arn_too_long("aws-us-gov", "us-gov-west-1");
+    let china_at_limit = at_limit("aws-cn", "cn-north-1");
+    let china_past_limit = layer_arn_too_long("aws-cn", "cn-north-1");
+    let longer_region_at_limit = at_limit("aws", "ap-southeast-1");
+
+    assert_eq!(
+        layer_arn_findings_in_region(template, None),
+        [
+            layer_arn_length_finding("ChinaPastLimit", 0, &china_past_limit, 192, "cn-north-1"),
+            layer_arn_length_finding("CommercialPastLimit", 0, &commercial_past_limit, 188, "eu-west-1"),
+            layer_arn_length_finding("GovCloudPastLimit", 0, &gov_cloud_past_limit, 199, "us-gov-west-1"),
+        ],
+        "with no Region configured each ARN is judged at the limit of the partition and Region it names"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(template, Some("eu-west-1")),
+        [
+            layer_arn_length_finding("ChinaAtLimit", 0, &china_at_limit, 188, "eu-west-1"),
+            layer_arn_length_finding("ChinaPastLimit", 0, &china_past_limit, 188, "eu-west-1"),
+            layer_arn_length_finding("CommercialPastLimit", 0, &commercial_past_limit, 188, "eu-west-1"),
+            layer_arn_length_finding("GovCloudAtLimit", 0, &gov_cloud_at_limit, 188, "eu-west-1"),
+            layer_arn_length_finding("GovCloudPastLimit", 0, &gov_cloud_past_limit, 188, "eu-west-1"),
+            layer_arn_length_finding("LongerRegionAtLimit", 0, &longer_region_at_limit, 188, "eu-west-1"),
+        ],
+        "a commercial Region allows 188 characters to every layer"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(template, Some("us-gov-west-1")),
+        [layer_arn_length_finding("GovCloudPastLimit", 0, &gov_cloud_past_limit, 199, "us-gov-west-1")],
+        "a GovCloud Region allows 199 characters to every layer"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(template, Some("cn-north-1")),
+        [
+            layer_arn_length_finding("ChinaPastLimit", 0, &china_past_limit, 192, "cn-north-1"),
+            layer_arn_length_finding("GovCloudAtLimit", 0, &gov_cloud_at_limit, 192, "cn-north-1"),
+            layer_arn_length_finding("GovCloudPastLimit", 0, &gov_cloud_past_limit, 192, "cn-north-1"),
+            layer_arn_length_finding("LongerRegionAtLimit", 0, &longer_region_at_limit, 192, "cn-north-1"),
+        ],
+        "a China Region allows 192 characters to every layer"
+    );
+}
+
+#[test]
+fn lambda_layer_arns_within_the_limit_of_the_region_they_name_are_not_reported_without_a_region() {
+    let template = include_str!("../../resources/templates/good/E3716_layer_arn_within_its_own_region_limit.yaml");
+    assert!(
+        layer_arn_findings_in_region(template, None).is_empty(),
+        "an ARN at the limit of its own GovCloud, China or longer commercial Region is accepted"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(template, Some("us-east-1")).len(),
+        3,
+        "each of those ARNs is longer than the us-east-1 limit once that Region is configured"
+    );
+}
+
+#[test]
+fn configured_region_judges_a_layer_value_that_is_not_an_arn() {
+    let template = format!(
+        "Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers:
+        - layer-{}
+",
+        "a".repeat(190)
+    );
+    assert!(
+        layer_arn_findings_in_region(&template, None).is_empty(),
+        "a value without an ARN Region is not judged when no Region is configured"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("us-east-1")),
+        [layer_arn_length_finding("Function", 0, &format!("layer-{}", "a".repeat(190)), 188, "us-east-1")],
+        "the configured Region sets the limit for every literal layer value"
+    );
 }
 
 #[test]
@@ -5478,16 +5607,14 @@ fn fargate_capacity_provider_entries_that_place_tasks_report_unsupported_log_dri
             unsupported_driver("BaseWithParameterWeightTaskDefinition", "json-file"),
             unsupported_driver("ConditionalEntryTaskDefinition", "logentries"),
             unsupported_driver("ConditionalWeightTaskDefinition", "gelf"),
-            unsupported_driver("LoneEntryTaskDefinition", "fluentd"),
             unsupported_driver("OnePlacingEntryTaskDefinition", "syslog"),
-            unsupported_driver("RemovedSiblingTaskDefinition", "syslog"),
             unsupported_driver("SharedTaskDefinition", "json-file"),
             unsupported_driver("StringWeightTaskDefinition", "journald"),
             unsupported_driver("WeightTaskDefinition", "syslog"),
         ],
-        "a base, also beside an unknown weight, a weight, a string weight, a lone entry, an entry left alone by a \
-         removed sibling, a conditional weight or entry, and one placing entry of two each run the task on Fargate; \
-         a task shared by a launch-type and a strategy service is reported once"
+        "a base, also beside an unknown weight, a weight, a string weight, a conditional weight or entry, and one \
+         placing entry of two each run the task on Fargate; an entry without a positive count places no task, even \
+         alone; a task shared by a launch-type and a strategy service is reported once"
     );
     assert_eq!(
         finding_scenarios(template, &["E3713"]),
@@ -5498,16 +5625,12 @@ fn fargate_capacity_provider_entries_that_place_tasks_report_unsupported_log_dri
              IsProduction=true",
             "ConditionalWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
              IsProduction=true",
-            "LoneEntryTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
             "OnePlacingEntryTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
-            "RemovedSiblingTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
-             IsProduction=false",
             "SharedTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
             "StringWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
             "WeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
         ],
-        "a condition selecting the placing entry, or removing every other entry, is reported for the deployment it \
-         selects"
+        "a condition selecting the placing entry is reported for the deployment it selects"
     );
 }
 
@@ -5623,7 +5746,7 @@ Resources:
 }
 
 #[test]
-fn fargate_entries_left_alone_by_any_number_of_removed_siblings_are_reported_for_that_deployment() {
+fn fargate_entries_left_alone_without_a_positive_count_are_not_reported() {
     let template = r#"
 Parameters:
   Environment: {Type: String, AllowedValues: [development, production]}
@@ -5663,16 +5786,66 @@ Resources:
         - {CapacityProvider: FARGATE_SPOT, Weight: 0, Base: 0}
         - !If [IsBlue, {CapacityProvider: !Ref AsgProvider, Weight: 3}, !Ref AWS::NoValue]
 "#;
-    findings_identical_across_engines(template, &["E3713"]);
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "an entry left alone where every conditional sibling is removed places no task without a positive weight \
+         or base: {findings:?}"
+    );
+}
+
+#[test]
+fn lone_fargate_capacity_provider_entries_without_a_positive_count_are_not_reported() {
+    let template =
+        include_str!("../../resources/templates/good/E3713_lone_capacity_provider_entry_without_positive_count.yaml");
+    let (rego, cel) = engines();
+    let validator = SchemaValidator::default();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        let mut findings: Vec<String> = report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity >= Severity::Warn)
+            .map(|diagnostic| format!("{}|{}", diagnostic.rule_id, diagnostic.property_path.as_deref().unwrap_or("")))
+            .collect();
+        findings.sort();
+        assert_eq!(
+            findings,
+            ["W9003|Properties.CapacityProviderStrategy.0.Base", "W9003|Properties.CapacityProviderStrategy.0.Weight"],
+            "a lone Fargate entry with zero, omitted, or unknown weight and base places no task, so only the string \
+             counts are reported, as coerced"
+        );
+    }
+}
+
+#[test]
+fn lone_fargate_capacity_provider_entries_with_a_positive_count_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3713_lone_capacity_provider_entry_positive_count.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+
+    let fix = "Use 'awslogs', 'splunk', or 'awsfirelens'";
+    let unsupported_driver = |task_definition: &str, log_driver: &str| {
+        format!(
+            "E3713|Error|{task_definition}|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|Log driver \
+             '{log_driver}' is not supported for tasks that run on Fargate|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unsupported_driver("ConditionalWeightTaskDefinition", "syslog"),
+            unsupported_driver("WeightTaskDefinition", "json-file"),
+        ],
+        "a lone entry with a positive weight runs the task on Fargate"
+    );
     assert_eq!(
         finding_scenarios(template, &["E3713"]),
         [
-            "ThreeSiblingsTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
-             IsBlue=false,IsGold=false,IsProduction=false",
-            "TwoSiblingsTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
-             IsGold=false,IsProduction=false",
+            "ConditionalWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "WeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
         ],
-        "the entry is alone only where every conditional sibling is removed"
+        "a weight removed with AWS::NoValue places no task, so only the deployment keeping it is reported"
     );
 }
 
@@ -5685,6 +5858,362 @@ fn fargate_capacity_provider_entries_that_place_no_task_are_not_reported() {
         "a Fargate entry beside another provider with zero, omitted, removed, or unknown weight and base places no \
          task: {findings:?}"
     );
+}
+
+fn unsupported_fargate_log_driver_finding(task_definition: &str, log_driver: &str) -> String {
+    format!(
+        "E3713|Error|{task_definition}|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|Log driver \
+         '{log_driver}' is not supported for tasks that run on Fargate|Use 'awslogs', 'splunk', or 'awsfirelens'"
+    )
+}
+
+#[test]
+fn fargate_entries_in_a_strategy_with_a_positive_weight_report_unsupported_log_drivers() {
+    let template =
+        include_str!("../../resources/templates/bad/E3713_strategy_with_positive_weight_places_fargate_tasks.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("BaseBesideConditionalWeightTaskDefinition", "syslog"),
+            unsupported_fargate_log_driver_finding("BaseBesideStringWeightTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("WeightBesideZeroWeightTaskDefinition", "json-file"),
+        ],
+        "a positive Fargate weight beside a zero weight, and a Fargate base beside a positive weight, place tasks"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "BaseBesideConditionalWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "BaseBesideStringWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "WeightBesideZeroWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ],
+        "a Fargate base places tasks only in the deployment that keeps the sibling's positive weight"
+    );
+}
+
+#[test]
+fn fargate_entries_in_a_strategy_without_a_positive_weight_are_not_reported() {
+    let template =
+        include_str!("../../resources/templates/good/E3713_strategy_without_positive_weight_places_no_task.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "ECS rejects a strategy without a positive weight, so a Fargate base places no task when every weight is \
+         zero, a string zero, omitted, removed, or a parameter, also when the Fargate entry is alone: {findings:?}"
+    );
+}
+
+#[test]
+fn services_placed_by_a_fargate_cluster_default_strategy_report_unsupported_log_drivers() {
+    let template =
+        include_str!("../../resources/templates/bad/E3713_cluster_default_strategy_places_fargate_tasks.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("AssociationDefaultTaskDefinition", "fluentd"),
+            unsupported_fargate_log_driver_finding("ConditionalClusterTaskDefinition", "gelf"),
+            unsupported_fargate_log_driver_finding("ConditionalDefaultTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("EmptyStrategyTaskDefinition", "syslog"),
+            unsupported_fargate_log_driver_finding("OmittedPlacementTaskDefinition", "json-file"),
+        ],
+        "an omitted or empty service placement uses the Fargate default of the cluster or its one association"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "AssociationDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "ConditionalClusterTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "ConditionalDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "EmptyStrategyTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "OmittedPlacementTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ],
+        "a conditional default or cluster is reported for the deployment that selects the Fargate default"
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3713"]),
+        [
+            "AssociationDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|106:13",
+            "ConditionalClusterTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|95:13",
+            "ConditionalDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|84:13",
+            "EmptyStrategyTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|73:13",
+            "OmittedPlacementTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|62:13",
+        ]
+    );
+}
+
+#[test]
+fn cluster_default_strategy_findings_merge_service_cluster_and_association_conditions() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  Tier: {Type: String, AllowedValues: [gold, silver]}
+  AsgProviderName: {Type: String}
+  ClusterName: {Type: String}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  HasCluster: !Equals [!Ref Tier, gold]
+Resources:
+  FargateCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  GatedCluster:
+    Type: AWS::ECS::Cluster
+    Condition: HasCluster
+    Properties:
+      DefaultCapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Base: 1}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !If [IsProduction, 1, 0]}
+  AssociatedCluster: {Type: AWS::ECS::Cluster}
+  AssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Condition: IsProduction
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  TwiceAssociatedCluster: {Type: AWS::ECS::Cluster}
+  FirstTwiceAssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  SecondTwiceAssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Weight: 1}]
+  TwiceAssociatedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: fluentd}}]
+  TwiceAssociatedService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      TaskDefinition: !Ref TwiceAssociatedTaskDefinition
+  RemovedLaunchTypeTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ConditionalEmptyStrategyTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}]
+  GatedClusterTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: journald}}]
+  ConditionalAssociationTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: gelf}}]
+  RemovedLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref FargateCluster
+      TaskDefinition: !Ref RemovedLaunchTypeTaskDefinition
+      LaunchType: !If [IsProduction, !Ref AWS::NoValue, EC2]
+  ConditionalEmptyStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref FargateCluster
+      TaskDefinition: !Ref ConditionalEmptyStrategyTaskDefinition
+      CapacityProviderStrategy: !If [IsProduction, [], [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]]
+  GatedClusterService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !If [HasCluster, !Ref GatedCluster, !Ref ClusterName]
+      TaskDefinition: !Ref GatedClusterTaskDefinition
+  ConditionalAssociationService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      TaskDefinition: !Ref ConditionalAssociationTaskDefinition
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("ConditionalAssociationTaskDefinition", "gelf"),
+            unsupported_fargate_log_driver_finding("ConditionalEmptyStrategyTaskDefinition", "syslog"),
+            unsupported_fargate_log_driver_finding("GatedClusterTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("RemovedLaunchTypeTaskDefinition", "json-file"),
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ConditionalAssociationTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "ConditionalEmptyStrategyTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "GatedClusterTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             HasCluster=true,IsProduction=true",
+            "RemovedLaunchTypeTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+        ],
+        "each finding holds only where the service, its cluster, the default source and a positive weight all \
+         apply, and a cluster two associations name has no known default"
+    );
+}
+
+#[test]
+fn cluster_own_defaults_are_reported_only_where_no_partly_attributed_association_can_redefine_them() {
+    let template =
+        include_str!("../../resources/templates/bad/E3713_cluster_default_with_partly_attributed_association.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("SharedNameTaskDefinition", "json-file"),
+            unsupported_fargate_log_driver_finding("UnnamedTaskDefinition", "syslog"),
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "SharedNameTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true",
+            "UnnamedTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true",
+        ],
+        "an association naming a cluster name or parameter when IsProduction is false may redefine either default \
+         there, so only the deployment where both associations name other clusters is reported"
+    );
+}
+
+#[test]
+fn association_defaults_are_reported_under_the_deployments_that_select_each_cluster() {
+    let template = include_str!("../../resources/templates/bad/E3713_conditional_association_cluster_reference.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("ProductionTaskDefinition", "json-file"),
+            unsupported_fargate_log_driver_finding("StagingTaskDefinition", "syslog"),
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ProductionTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true",
+            "StagingTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=false",
+        ],
+        "the association sets each cluster's default only in the deployment whose Cluster branch names it"
+    );
+}
+
+#[test]
+fn a_partly_attributed_association_leaves_another_cluster_default_known_only_where_it_names_a_declared_cluster() {
+    let template_with_association_cluster = |association_cluster: &str| {
+        format!(
+            "
+Parameters:
+  Environment: {{Type: String, AllowedValues: [development, production]}}
+  AsgProviderName: {{Type: String}}
+  ExistingCluster: {{Type: String}}
+Conditions:
+  A: !Equals [!Ref Environment, production]
+Resources:
+  TdB:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{{Name: app, Image: nginx, LogConfiguration: {{LogDriver: json-file}}}}]
+  ClusterX: {{Type: AWS::ECS::Cluster}}
+  ClusterB:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: shared-name
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: FARGATE, Weight: 1}}]
+  Association:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: {association_cluster}
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: !Ref AsgProviderName, Weight: 1}}]
+  ServiceB:
+    Type: AWS::ECS::Service
+    Properties: {{Cluster: !Ref ClusterB, TaskDefinition: !Ref TdB}}
+"
+        )
+    };
+    let cluster_b_finding = "TdB|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|A=true";
+    for (association_cluster, expected_scenarios) in [
+        ("!If [A, !Ref ClusterX, shared-name]", vec![cluster_b_finding]),
+        ("!If [A, !Ref ClusterX, !Ref ExistingCluster]", vec![cluster_b_finding]),
+        ("!Ref ExistingCluster", vec![]),
+    ] {
+        let template = template_with_association_cluster(association_cluster);
+        findings_identical_across_engines(&template, &["E3713"]);
+        assert_eq!(
+            finding_scenarios(&template, &["E3713"]),
+            expected_scenarios,
+            "ClusterB's own default is known only where the association names {association_cluster} as ClusterX"
+        );
+    }
+}
+
+#[test]
+fn associations_sparing_a_cluster_under_opposite_condition_values_leave_its_default_unknown_in_every_engine() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  AsgProviderName: {Type: String}
+Conditions:
+  A: !Equals [!Ref Environment, production]
+Resources:
+  TdB:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ClusterX: {Type: AWS::ECS::Cluster}
+  ClusterB:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  FirstAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, !Ref ClusterX, some-name]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]
+  SecondAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, other-name, !Ref ClusterX]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]
+  ServiceB:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ClusterB, TaskDefinition: !Ref TdB}
+"#;
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel), ("composite", &composite)] {
+        assert_eq!(
+            selected_findings_with_spans(engine, template, &["E3713"]),
+            Vec::<String>::new(),
+            "{engine_name}: in every deployment one association may name ClusterB, so its default is unknown"
+        );
+    }
+}
+
+#[test]
+fn services_whose_cluster_default_strategy_is_not_a_known_fargate_placement_are_not_reported() {
+    for template in [
+        include_str!("../../resources/templates/good/E3713_cluster_default_strategy_places_no_fargate_task.yaml"),
+        include_str!(
+            "../../resources/templates/good/E3713_cluster_default_strategy_with_unattributed_association.yaml"
+        ),
+    ] {
+        let findings = findings_identical_across_engines(template, &["E3713"]);
+        assert!(
+            findings.is_empty(),
+            "a default without a Fargate placement, a launch type or strategy of the service, an external or default \
+             cluster, a default set on the cluster and by an association, or an unattributed association places no \
+             known Fargate task: {findings:?}"
+        );
+    }
 }
 
 #[test]

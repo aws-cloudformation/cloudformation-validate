@@ -480,6 +480,9 @@
       "RevocationConfiguration": {
         "ref_name": "RevocationConfiguration"
       },
+      "ServiceAffiliation": {
+        "ref_name": "ServiceAffiliation"
+      },
       "SigningAlgorithm": {
         "type": "string"
       },
@@ -776,6 +779,21 @@
       "Rfc822Name": {
         "type": "string"
       },
+      "ServiceAffiliation": {
+        "type": "object",
+        "properties": {
+          "ServiceAffiliationCode": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "required": [
+          "ServiceAffiliationCode"
+        ],
+        "additional_properties": false
+      },
       "Subject": {
         "type": "object",
         "properties": {
@@ -873,7 +891,8 @@
       "Subject",
       "CsrExtensions",
       "RevocationConfiguration",
-      "KeyStorageSecurityStandard"
+      "KeyStorageSecurityStandard",
+      "ServiceAffiliation"
     ],
     "create_only_properties": [
       "Type",
@@ -882,7 +901,8 @@
       "Subject",
       "CsrExtensions",
       "KeyStorageSecurityStandard",
-      "UsageMode"
+      "UsageMode",
+      "ServiceAffiliation"
     ],
     "primary_identifier": [
       "Arn"
@@ -6271,7 +6291,8 @@
       "AutoDetectionScope": {
         "type": "string",
         "enum": [
-          "ORGANIZATION"
+          "ORGANIZATION",
+          "ACCOUNT"
         ]
       },
       "AutoDetectionStatus": {
@@ -19659,7 +19680,7 @@
       },
       "Description": {
         "type": "string",
-        "min_length": 1,
+        "min_length": 0,
         "max_length": 1000
       },
       "FileConfiguration": {
@@ -38382,6 +38403,1189 @@
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-backup.git"
   },
+  "AWS::BackupExternal::Appliance": {
+    "type_name": "AWS::BackupExternal::Appliance",
+    "properties": {
+      "ApplianceArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance:[a-zA-Z0-9-]{36}$",
+        "max_length": 256
+      },
+      "ApplianceIamRoleArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:iam::[0-9]{12}:role/[a-zA-Z0-9+=,.@_/-]+$",
+        "max_length": 256,
+        "format": "AWS::IAM::Role.Arn"
+      },
+      "ApplianceId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9-]{36}$"
+      },
+      "ApplianceManagementStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "AVAILABLE",
+          "DELETING",
+          "DELETED",
+          "UPDATING",
+          "DELETE_FAILED",
+          "DISCONNECTED",
+          "SUSPENDED"
+        ]
+      },
+      "ApplianceName": {
+        "type": "string"
+      },
+      "ApplianceOperationMode": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "RUNNING",
+          "PAUSED"
+        ]
+      },
+      "CreatedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "EnvironmentType": {
+        "type": "string",
+        "enum": [
+          "EC2",
+          "VMWARE"
+        ]
+      },
+      "HealthStatus": {
+        "type": "string",
+        "enum": [
+          "UNKNOWN",
+          "HEALTHY",
+          "WARNING",
+          "CRITICAL"
+        ]
+      },
+      "NetworkConfiguration": {
+        "ref_name": "NetworkConfiguration"
+      },
+      "NodeFaultTolerance": {
+        "type": "integer",
+        "minimum": 1.0,
+        "maximum": 2.0
+      },
+      "PatchedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "SoftwareVersion": {
+        "type": "string"
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 200,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      }
+    },
+    "definitions": {
+      "NetworkConfiguration": {
+        "type": "object",
+        "properties": {
+          "DnsServers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "DomainName": {
+            "type": "string"
+          },
+          "NtpServers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "SearchDomains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "SubnetGateway": {
+            "type": "string"
+          },
+          "SubnetMask": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "SubnetGateway",
+          "SubnetMask"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "ApplianceName",
+      "EnvironmentType",
+      "ApplianceIamRoleArn",
+      "NodeFaultTolerance",
+      "NetworkConfiguration"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "ApplianceArn",
+      "ApplianceId",
+      "ApplianceManagementStatus",
+      "ApplianceOperationMode",
+      "HealthStatus",
+      "CreatedAt",
+      "PatchedAt",
+      "SoftwareVersion"
+    ],
+    "create_only_properties": [
+      "ApplianceName",
+      "EnvironmentType",
+      "NodeFaultTolerance",
+      "NetworkConfiguration.SubnetGateway",
+      "NetworkConfiguration.SubnetMask"
+    ],
+    "primary_identifier": [
+      "ApplianceArn"
+    ]
+  },
+  "AWS::BackupExternal::ApplianceNode": {
+    "type_name": "AWS::BackupExternal::ApplianceNode",
+    "properties": {
+      "ApplianceArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance:[a-zA-Z0-9-]{36}$",
+        "max_length": 256
+      },
+      "CreatedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "EnvironmentType": {
+        "type": "string",
+        "enum": [
+          "EC2",
+          "VMWARE"
+        ]
+      },
+      "HealthStatus": {
+        "type": "string",
+        "enum": [
+          "UNKNOWN",
+          "HEALTHY",
+          "WARNING",
+          "CRITICAL"
+        ]
+      },
+      "InstanceId": {
+        "type": "string",
+        "pattern": "^i-[0-9a-f]{8}([0-9a-f]{9})?$",
+        "max_length": 64
+      },
+      "IpAddress": {
+        "type": "string"
+      },
+      "NodeArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance-node:[a-zA-Z0-9-]{36}$",
+        "max_length": 256
+      },
+      "NodeId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9-]{36}$"
+      },
+      "NodeManagementStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING_VERIFICATION",
+          "PENDING_NODE_ADDITION",
+          "AVAILABLE",
+          "FAILED",
+          "UPDATING",
+          "DELETING",
+          "DELETED"
+        ]
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 200,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      }
+    },
+    "definitions": {
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "ApplianceArn",
+      "InstanceId"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "NodeArn",
+      "NodeId",
+      "IpAddress",
+      "EnvironmentType",
+      "NodeManagementStatus",
+      "HealthStatus",
+      "CreatedAt"
+    ],
+    "write_only_properties": [
+      "InstanceId"
+    ],
+    "create_only_properties": [
+      "ApplianceArn",
+      "InstanceId"
+    ],
+    "primary_identifier": [
+      "ApplianceArn",
+      "NodeArn"
+    ]
+  },
+  "AWS::BackupExternal::ResourceProvider": {
+    "type_name": "AWS::BackupExternal::ResourceProvider",
+    "properties": {
+      "AgentComplianceStatus": {
+        "type": "string"
+      },
+      "AgentUpgradeStatus": {
+        "type": "string"
+      },
+      "AgentUpgradeStatusMessage": {
+        "type": "string"
+      },
+      "AgentVersionCurrent": {
+        "type": "string"
+      },
+      "AgentVersionLatest": {
+        "type": "string"
+      },
+      "ApplianceArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance:[a-zA-Z0-9-]{36}$",
+        "max_length": 256
+      },
+      "Arn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:resource-provider:[a-z0-9-]{1,30}/[a-z0-9]{1,36}$",
+        "max_length": 256
+      },
+      "AutoDeleteNotFoundTargetsAfterDays": {
+        "type": "integer",
+        "minimum": -1.0
+      },
+      "CreatedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "LastSyncCompletedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "LastSyncStartedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "Name": {
+        "type": "string",
+        "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$",
+        "min_length": 0,
+        "max_length": 64
+      },
+      "ProviderConfiguration": {
+        "ref_name": "ResourceProviderConfiguration"
+      },
+      "ProviderType": {
+        "type": "string",
+        "enum": [
+          "MSSQL_SERVER",
+          "NAS_SHARE",
+          "ORACLEDB_CLUSTER",
+          "ORACLEDB_SERVER",
+          "SERVER_HOST",
+          "VMWARE_ESXI",
+          "VMWARE_VCENTER"
+        ]
+      },
+      "SecretConfigurationArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:secretsmanager:[a-z0-9-]{1,30}:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]{1,512}$",
+        "min_length": 1,
+        "max_length": 1024
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "DELETING",
+          "DELETION_FAILED",
+          "MIGRATING",
+          "MIGRATION_FAILED",
+          "SYNCING",
+          "SYNC_COMPLETED",
+          "SYNC_FAILED"
+        ]
+      },
+      "StatusMessage": {
+        "type": "string"
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 200,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TargetConfiguration": {
+        "ref_name": "ResourceTargetConfigurations"
+      },
+      "TargetTagKeysToSync": {
+        "type": "array",
+        "max_items": 10,
+        "unique_items": true,
+        "items": {
+          "type": "string",
+          "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$",
+          "min_length": 1,
+          "max_length": 100
+        }
+      },
+      "TargetTagsOnCreate": {
+        "type": "array",
+        "max_items": 10,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "UpdatedAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "definitions": {
+      "MssqlDatabaseTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupStreamCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 8.0
+          },
+          "FullBackupAfterDays": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 31.0
+          },
+          "FullBackupAfterScheduleExpression": {
+            "type": "string",
+            "pattern": "^cron\\([^()]+\\)$",
+            "min_length": 1,
+            "max_length": 50
+          },
+          "IsCopyOnlyFull": {
+            "type": "boolean"
+          },
+          "LogBackupFrequencyInMinutes": {
+            "type": "integer",
+            "minimum": 15.0,
+            "maximum": 720.0
+          }
+        },
+        "required": [
+          "FullBackupAfterDays",
+          "IsCopyOnlyFull"
+        ],
+        "additional_properties": false
+      },
+      "MssqlServerConfiguration": {
+        "type": "object",
+        "properties": {
+          "Endpoint": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._:\\[\\]-]+$",
+            "min_length": 1,
+            "max_length": 260
+          }
+        },
+        "required": [
+          "Endpoint"
+        ],
+        "additional_properties": false
+      },
+      "NasFilesystemTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "AllowUnencryptedDataTransfer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "AllowUnencryptedDataTransfer"
+        ],
+        "additional_properties": false
+      },
+      "NasShareConfiguration": {
+        "type": "object",
+        "properties": {
+          "Protocol": {
+            "type": "string",
+            "enum": [
+              "NFS_3",
+              "NFS_4_1",
+              "SMB"
+            ]
+          },
+          "SharePath": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 512
+          }
+        },
+        "required": [
+          "SharePath",
+          "Protocol"
+        ],
+        "additional_properties": false
+      },
+      "OracledbClusterConfiguration": {
+        "type": "object",
+        "properties": {
+          "AlternativeEndpoint": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._:\\[\\]-]+$",
+            "min_length": 1,
+            "max_length": 260
+          },
+          "Endpoint": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._:\\[\\]-]+$",
+            "min_length": 1,
+            "max_length": 260
+          }
+        },
+        "required": [
+          "Endpoint"
+        ],
+        "additional_properties": false
+      },
+      "OracledbDatabaseTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupChannelCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 255.0
+          },
+          "BackupNodeHostName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]+$",
+            "min_length": 1,
+            "max_length": 253
+          },
+          "FullBackupAfterDays": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 31.0
+          },
+          "FullBackupAfterScheduleExpression": {
+            "type": "string",
+            "pattern": "^cron\\([^()]+\\)$",
+            "min_length": 1,
+            "max_length": 50
+          },
+          "LogBackupFrequencyInMinutes": {
+            "type": "integer",
+            "minimum": 15.0,
+            "maximum": 720.0
+          },
+          "LogRetentionOnHostInHours": {
+            "type": "integer",
+            "minimum": 0.0
+          }
+        },
+        "required": [
+          "FullBackupAfterDays"
+        ],
+        "additional_properties": false
+      },
+      "OracledbServerConfiguration": {
+        "type": "object",
+        "properties": {
+          "Endpoint": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._:\\[\\]-]+$",
+            "min_length": 1,
+            "max_length": 260
+          }
+        },
+        "required": [
+          "Endpoint"
+        ],
+        "additional_properties": false
+      },
+      "PostBackupScript": {
+        "type": "object",
+        "properties": {
+          "ScriptParams": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "ScriptPath": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "TimeoutInMinutes": {
+            "type": "integer",
+            "minimum": 1.0
+          }
+        },
+        "required": [
+          "ScriptPath"
+        ],
+        "additional_properties": false
+      },
+      "PreBackupScript": {
+        "type": "object",
+        "properties": {
+          "ContinueBackupOnScriptFailure": {
+            "type": "boolean"
+          },
+          "ScriptParams": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "ScriptPath": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "TimeoutInMinutes": {
+            "type": "integer",
+            "minimum": 1.0
+          }
+        },
+        "required": [
+          "ContinueBackupOnScriptFailure",
+          "ScriptPath"
+        ],
+        "additional_properties": false
+      },
+      "ResourceProviderConfiguration": {
+        "type": "object",
+        "properties": {
+          "MssqlServer": {
+            "ref_name": "MssqlServerConfiguration"
+          },
+          "NasShare": {
+            "ref_name": "NasShareConfiguration"
+          },
+          "OracledbCluster": {
+            "ref_name": "OracledbClusterConfiguration"
+          },
+          "OracledbServer": {
+            "ref_name": "OracledbServerConfiguration"
+          },
+          "ServerHost": {
+            "ref_name": "ServerHostConfiguration"
+          },
+          "VmwareEsxi": {
+            "ref_name": "VmwareEsxiConfiguration"
+          },
+          "VmwareVcenter": {
+            "ref_name": "VmwareVcenterConfiguration"
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "MssqlServer"
+            ]
+          },
+          {
+            "required": [
+              "NasShare"
+            ]
+          },
+          {
+            "required": [
+              "OracledbServer"
+            ]
+          },
+          {
+            "required": [
+              "OracledbCluster"
+            ]
+          },
+          {
+            "required": [
+              "ServerHost"
+            ]
+          },
+          {
+            "required": [
+              "VmwareVcenter"
+            ]
+          },
+          {
+            "required": [
+              "VmwareEsxi"
+            ]
+          }
+        ]
+      },
+      "ResourceTargetConfigurations": {
+        "type": "object",
+        "properties": {
+          "MssqlDatabase": {
+            "ref_name": "MssqlDatabaseTargetConfiguration"
+          },
+          "NasFilesystem": {
+            "ref_name": "NasFilesystemTargetConfiguration"
+          },
+          "OracledbDatabase": {
+            "ref_name": "OracledbDatabaseTargetConfiguration"
+          },
+          "ServerFilesystem": {
+            "ref_name": "ServerFilesystemTargetConfiguration"
+          },
+          "VmwareVm": {
+            "ref_name": "VmwareVmTargetConfiguration"
+          }
+        },
+        "additional_properties": false
+      },
+      "ServerFilesystemTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupConsistency": {
+            "type": "string",
+            "enum": [
+              "CRASH_CONSISTENT",
+              "CRASH_CONSISTENT_FALLBACK_TO_NON_CONSISTENT",
+              "NON_CONSISTENT"
+            ]
+          },
+          "PostBackupScript": {
+            "ref_name": "PostBackupScript"
+          },
+          "PreBackupScript": {
+            "ref_name": "PreBackupScript"
+          }
+        },
+        "additional_properties": false
+      },
+      "ServerHostConfiguration": {
+        "type": "object",
+        "properties": {
+          "Endpoint": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._:\\[\\]-]+$",
+            "min_length": 1,
+            "max_length": 260
+          }
+        },
+        "required": [
+          "Endpoint"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "VmwareEsxiConfiguration": {
+        "type": "object",
+        "properties": {
+          "Endpoint": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 260
+          },
+          "MaxConcurrentStreamsPerDatastore": {
+            "type": "integer",
+            "minimum": 1.0
+          },
+          "MinFreeDatastoreSpaceForBackupGB": {
+            "type": "number",
+            "minimum": 0.0
+          },
+          "MinFreeDatastoreSpaceForBackupPercentage": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 100.0
+          }
+        },
+        "required": [
+          "Endpoint"
+        ],
+        "additional_properties": false
+      },
+      "VmwareVcenterConfiguration": {
+        "type": "object",
+        "properties": {
+          "Endpoint": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 260
+          },
+          "MaxConcurrentStreamsPerDatastore": {
+            "type": "integer",
+            "minimum": 1.0
+          },
+          "MaxConcurrentVmBackups": {
+            "type": "integer",
+            "minimum": 1.0
+          },
+          "MinFreeDatastoreSpaceForBackupGB": {
+            "type": "number",
+            "minimum": 0.0
+          },
+          "MinFreeDatastoreSpaceForBackupPercentage": {
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 100.0
+          }
+        },
+        "required": [
+          "Endpoint"
+        ],
+        "additional_properties": false
+      },
+      "VmwareVmTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupConsistency": {
+            "type": "string",
+            "enum": [
+              "APP_CONSISTENT_FALLBACK_TO_CRASH_CONSISTENT",
+              "APP_CONSISTENT",
+              "CRASH_CONSISTENT"
+            ]
+          }
+        },
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "ApplianceArn",
+      "ProviderType",
+      "ProviderConfiguration",
+      "TargetConfiguration"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "Arn",
+      "Status",
+      "StatusMessage",
+      "AgentComplianceStatus",
+      "AgentUpgradeStatus",
+      "AgentUpgradeStatusMessage",
+      "AgentVersionCurrent",
+      "AgentVersionLatest",
+      "LastSyncStartedAt",
+      "LastSyncCompletedAt",
+      "CreatedAt",
+      "UpdatedAt"
+    ],
+    "create_only_properties": [
+      "ProviderType",
+      "ApplianceArn",
+      "ProviderConfiguration.NasShare"
+    ],
+    "primary_identifier": [
+      "Arn"
+    ]
+  },
+  "AWS::BackupExternal::ResourceTarget": {
+    "type_name": "AWS::BackupExternal::ResourceTarget",
+    "properties": {
+      "Arn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:resource-target:[a-z0-9-]{1,30}/[a-z0-9]{1,36}$",
+        "max_length": 256
+      },
+      "CreatedAt": {
+        "type": "string"
+      },
+      "ExternalIdentifier": {
+        "type": "string"
+      },
+      "ExternalName": {
+        "type": "string"
+      },
+      "LastSyncedAt": {
+        "type": "string"
+      },
+      "Name": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 256
+      },
+      "ProviderArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:resource-provider:[a-z0-9-]{1,30}/[a-z0-9]{1,36}$",
+        "max_length": 256
+      },
+      "ProviderType": {
+        "type": "string",
+        "enum": [
+          "MSSQL_SERVER",
+          "NAS_SHARE",
+          "ORACLEDB_CLUSTER",
+          "ORACLEDB_SERVER",
+          "SERVER_HOST",
+          "VMWARE_ESXI",
+          "VMWARE_VCENTER"
+        ]
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "AVAILABLE",
+          "UNAVAILABLE",
+          "NOT_FOUND",
+          "DELETING",
+          "MIGRATING"
+        ]
+      },
+      "StatusMessage": {
+        "type": "string"
+      },
+      "Tags": {
+        "type": "array",
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TargetConfiguration": {
+        "ref_name": "ResourceTargetConfiguration"
+      },
+      "TargetConfigurationSource": {
+        "type": "string",
+        "enum": [
+          "PROVIDER",
+          "TARGET"
+        ]
+      },
+      "TargetType": {
+        "type": "string",
+        "enum": [
+          "MSSQL_DATABASE",
+          "NAS_FILESYSTEM",
+          "ORACLEDB_DATABASE",
+          "SERVER_FILESYSTEM",
+          "VMWARE_VM"
+        ]
+      },
+      "UpdatedAt": {
+        "type": "string"
+      }
+    },
+    "definitions": {
+      "MssqlDatabaseTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupStreamCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 8.0
+          },
+          "FullBackupAfterDays": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 31.0
+          },
+          "FullBackupAfterScheduleExpression": {
+            "type": "string",
+            "pattern": "^cron\\([^()]+\\)$",
+            "min_length": 1,
+            "max_length": 50
+          },
+          "IsCopyOnlyFull": {
+            "type": "boolean"
+          },
+          "LogBackupFrequencyInMinutes": {
+            "type": "integer",
+            "minimum": 15.0,
+            "maximum": 720.0
+          }
+        },
+        "required": [
+          "FullBackupAfterDays",
+          "IsCopyOnlyFull"
+        ],
+        "additional_properties": false
+      },
+      "NasFilesystemTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "AllowUnencryptedDataTransfer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "AllowUnencryptedDataTransfer"
+        ],
+        "additional_properties": false
+      },
+      "OracledbDatabaseTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupChannelCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 255.0
+          },
+          "BackupNodeHostName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._-]+$",
+            "min_length": 1,
+            "max_length": 253
+          },
+          "FullBackupAfterDays": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 31.0
+          },
+          "FullBackupAfterScheduleExpression": {
+            "type": "string",
+            "pattern": "^cron\\([^()]+\\)$",
+            "min_length": 1,
+            "max_length": 50
+          },
+          "LogBackupFrequencyInMinutes": {
+            "type": "integer",
+            "minimum": 15.0,
+            "maximum": 720.0
+          },
+          "LogRetentionOnHostInHours": {
+            "type": "integer",
+            "minimum": 0.0
+          }
+        },
+        "required": [
+          "FullBackupAfterDays"
+        ],
+        "additional_properties": false
+      },
+      "PostBackupScript": {
+        "type": "object",
+        "properties": {
+          "ScriptParams": {
+            "type": "string",
+            "max_length": 256
+          },
+          "ScriptPath": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "TimeoutInMinutes": {
+            "type": "integer",
+            "minimum": 1.0
+          }
+        },
+        "required": [
+          "ScriptPath"
+        ],
+        "additional_properties": false
+      },
+      "PreBackupScript": {
+        "type": "object",
+        "properties": {
+          "ContinueBackupOnScriptFailure": {
+            "type": "boolean"
+          },
+          "ScriptParams": {
+            "type": "string",
+            "max_length": 256
+          },
+          "ScriptPath": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "TimeoutInMinutes": {
+            "type": "integer",
+            "minimum": 1.0
+          }
+        },
+        "required": [
+          "ContinueBackupOnScriptFailure",
+          "ScriptPath"
+        ],
+        "additional_properties": false
+      },
+      "ResourceTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "MssqlDatabase": {
+            "ref_name": "MssqlDatabaseTargetConfiguration"
+          },
+          "NasFilesystem": {
+            "ref_name": "NasFilesystemTargetConfiguration"
+          },
+          "OracledbDatabase": {
+            "ref_name": "OracledbDatabaseTargetConfiguration"
+          },
+          "ServerFilesystem": {
+            "ref_name": "ServerFilesystemTargetConfiguration"
+          },
+          "VmwareVm": {
+            "ref_name": "VmwareVmTargetConfiguration"
+          }
+        },
+        "additional_properties": false
+      },
+      "ServerFilesystemTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupConsistency": {
+            "type": "string",
+            "enum": [
+              "CRASH_CONSISTENT",
+              "CRASH_CONSISTENT_FALLBACK_TO_NON_CONSISTENT",
+              "NON_CONSISTENT"
+            ]
+          },
+          "PostBackupScript": {
+            "ref_name": "PostBackupScript"
+          },
+          "PreBackupScript": {
+            "ref_name": "PreBackupScript"
+          }
+        },
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "VmwareVmTargetConfiguration": {
+        "type": "object",
+        "properties": {
+          "BackupConsistency": {
+            "type": "string",
+            "enum": [
+              "APP_CONSISTENT_FALLBACK_TO_CRASH_CONSISTENT",
+              "APP_CONSISTENT",
+              "CRASH_CONSISTENT"
+            ]
+          }
+        },
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "Arn"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "ProviderArn",
+      "ProviderType",
+      "TargetType",
+      "Status",
+      "StatusMessage",
+      "ExternalIdentifier",
+      "ExternalName",
+      "LastSyncedAt",
+      "CreatedAt",
+      "UpdatedAt"
+    ],
+    "create_only_properties": [
+      "Arn"
+    ],
+    "primary_identifier": [
+      "Arn"
+    ]
+  },
   "AWS::BackupGateway::Hypervisor": {
     "type_name": "AWS::BackupGateway::Hypervisor",
     "properties": {
@@ -53979,6 +55183,12 @@
       },
       "WorkloadIdentityDetails": {
         "ref_name": "WorkloadIdentityDetails"
+      },
+      "WorkloadIdentityTemplateArn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+        "min_length": 1,
+        "max_length": 1011
       }
     },
     "definitions": {
@@ -54181,7 +55391,7 @@
           },
           "DiscoveryUrl": {
             "type": "string",
-            "pattern": "^.+/\\.well-known/openid-configuration$"
+            "pattern": "^[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?$"
           },
           "PrivateEndpoint": {
             "ref_name": "PrivateEndpoint"
@@ -55866,6 +57076,18 @@
               "IamCredentialProvider"
             ],
             "additional_properties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "SvidCredentialProvider": {
+                "ref_name": "SvidCredentialProvider"
+              }
+            },
+            "required": [
+              "SvidCredentialProvider"
+            ],
+            "additional_properties": false
           }
         ]
       },
@@ -55891,7 +57113,8 @@
           "OAUTH",
           "API_KEY",
           "CALLER_IAM_CREDENTIALS",
-          "JWT_PASSTHROUGH"
+          "JWT_PASSTHROUGH",
+          "JWT_SVID"
         ]
       },
       "EndpointIpAddressType": {
@@ -56719,6 +57942,32 @@
           "Identifier"
         ],
         "additional_properties": false
+      },
+      "SvidCredentialProvider": {
+        "type": "object",
+        "properties": {
+          "Audiences": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 1,
+            "items": {
+              "type": "string",
+              "min_length": 1,
+              "max_length": 1000
+            }
+          },
+          "SigningAlgorithm": {
+            "ref_name": "SvidSigningAlgorithm"
+          }
+        },
+        "additional_properties": false
+      },
+      "SvidSigningAlgorithm": {
+        "type": "string",
+        "enum": [
+          "RS256",
+          "ES384"
+        ]
       },
       "TagsMap": {
         "type": "object",
@@ -76821,6 +78070,54 @@
       }
     ]
   },
+  "AWS::CloudFormation::TypePolicy": {
+    "type_name": "AWS::CloudFormation::TypePolicy",
+    "properties": {
+      "OrganizationId": {
+        "type": "string",
+        "pattern": "^o-[a-z0-9]{10,32}$",
+        "min_length": 12,
+        "max_length": 34
+      },
+      "OwnerAccountId": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 12
+      },
+      "PolicyDocument": {
+        "type": "object",
+        "min_length": 1,
+        "max_length": 8192
+      },
+      "TypeArn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[a-z]+)*:cloudformation:[a-z]+(-[a-z0-9]+)*:[0-9]{12}:type/resource/[A-Za-z0-9]{2,64}-[A-Za-z0-9]{2,64}-[A-Za-z0-9]{2,64}$",
+        "min_length": 1,
+        "max_length": 1024
+      },
+      "UpdatedAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "definitions": {},
+    "required": [
+      "TypeArn",
+      "PolicyDocument"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "OrganizationId",
+      "OwnerAccountId",
+      "UpdatedAt"
+    ],
+    "create_only_properties": [
+      "TypeArn"
+    ],
+    "primary_identifier": [
+      "TypeArn"
+    ]
+  },
   "AWS::CloudFormation::WaitCondition": {
     "type_name": "AWS::CloudFormation::WaitCondition",
     "properties": {
@@ -85442,6 +86739,9 @@
       "AccountId": {
         "type": "string"
       },
+      "EnableTagEnrichment": {
+        "type": "boolean"
+      },
       "ExcludeFilters": {
         "type": "array",
         "min_items": 0,
@@ -91096,6 +92396,9 @@
       "AccountRecoverySetting": {
         "ref_name": "AccountRecoverySetting"
       },
+      "AcrConfiguration": {
+        "ref_name": "AcrConfiguration"
+      },
       "AdminCreateUserConfig": {
         "ref_name": "AdminCreateUserConfig"
       },
@@ -91295,6 +92598,39 @@
             }
           }
         },
+        "additional_properties": false
+      },
+      "AcrConfiguration": {
+        "type": "object",
+        "properties": {
+          "Level1": {
+            "ref_name": "AcrLevelConfig"
+          },
+          "Level2": {
+            "ref_name": "AcrLevelConfig"
+          },
+          "Level3": {
+            "ref_name": "AcrLevelConfig"
+          },
+          "Level4": {
+            "ref_name": "AcrLevelConfig"
+          }
+        },
+        "additional_properties": false
+      },
+      "AcrLevelConfig": {
+        "type": "object",
+        "properties": {
+          "AcrValue": {
+            "type": "string",
+            "pattern": "^[\\x21\\x23-\\x5B\\x5D-\\x7E]+$",
+            "min_length": 1,
+            "max_length": 64
+          }
+        },
+        "required": [
+          "AcrValue"
+        ],
         "additional_properties": false
       },
       "AdminCreateUserConfig": {
@@ -92048,6 +93384,9 @@
         "min_length": 24,
         "max_length": 64
       },
+      "ClientSecretArn": {
+        "type": "string"
+      },
       "DefaultRedirectURI": {
         "type": "string",
         "pattern": "^[\\p{L}\\p{M}\\p{S}\\p{N}\\p{P}]+$",
@@ -92108,6 +93447,9 @@
           "ENABLED",
           "LEGACY"
         ]
+      },
+      "PublishSecretsInAWSSecretsManager": {
+        "type": "boolean"
       },
       "ReadAttributes": {
         "type": "array",
@@ -92241,6 +93583,7 @@
     "additional_properties": false,
     "read_only_properties": [
       "ClientSecret",
+      "ClientSecretArn",
       "Name",
       "ClientId"
     ],
@@ -103291,6 +104634,7 @@
         "enum": [
           "ALL",
           "ASSIGNED",
+          "PUBLIC",
           "NONE"
         ]
       },
@@ -113437,6 +114781,13 @@
       "PostLaunchEnabled": {
         "type": "boolean"
       },
+      "RecoveryMode": {
+        "type": "string",
+        "enum": [
+          "FAST",
+          "OPTIMAL"
+        ]
+      },
       "Tags": {
         "type": "array",
         "items": {
@@ -113924,8 +115275,25 @@
       "PolicyVersion": {
         "type": "string"
       },
+      "RecoveryPeriodInDays": {
+        "type": "integer",
+        "minimum": 0.0,
+        "maximum": 35.0
+      },
       "ResourceArn": {
         "type": "string"
+      },
+      "Source": {
+        "type": "object",
+        "properties": {
+          "PointInTime": {
+            "ref_name": "PointInTimeSource"
+          }
+        },
+        "required": [
+          "PointInTime"
+        ],
+        "additional_properties": false
       },
       "Status": {
         "type": "string"
@@ -113959,6 +115327,47 @@
         ],
         "additional_properties": false
       },
+      "PointInTimeSource": {
+        "type": "object",
+        "properties": {
+          "SourceClusterIdentifier": {
+            "type": "string"
+          },
+          "Target": {
+            "ref_name": "PointInTimeTarget"
+          }
+        },
+        "required": [
+          "SourceClusterIdentifier",
+          "Target"
+        ],
+        "additional_properties": false
+      },
+      "PointInTimeTarget": {
+        "type": "object",
+        "properties": {
+          "Timespec": {
+            "ref_name": "Timespec"
+          },
+          "Timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "Timestamp"
+            ]
+          },
+          {
+            "required": [
+              "Timespec"
+            ]
+          }
+        ]
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -113978,6 +115387,26 @@
           "Value"
         ],
         "additional_properties": false
+      },
+      "Timespec": {
+        "type": "object",
+        "properties": {
+          "Nanoseconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 999999999.0
+          },
+          "Seconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 253402300799.0,
+            "format": "int64"
+          }
+        },
+        "required": [
+          "Seconds"
+        ],
+        "additional_properties": false
       }
     },
     "required": [],
@@ -113994,10 +115423,150 @@
       "VpcEndpoint"
     ],
     "write_only_properties": [
-      "KmsEncryptionKey"
+      "KmsEncryptionKey",
+      "Source"
+    ],
+    "create_only_properties": [
+      "Source"
     ],
     "primary_identifier": [
       "Identifier"
+    ]
+  },
+  "AWS::DSQL::Stream": {
+    "type_name": "AWS::DSQL::Stream",
+    "properties": {
+      "Arn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[^:]+)?:dsql:[a-z0-9-]{1,20}:[0-9]{12}:cluster/[a-z0-9]{26}/stream/[a-z0-9]{26}$"
+      },
+      "ClusterIdentifier": {
+        "type": "string",
+        "pattern": "^[a-z0-9]{26}$"
+      },
+      "CreationTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "Format": {
+        "type": "string",
+        "enum": [
+          "JSON"
+        ]
+      },
+      "Ordering": {
+        "type": "string",
+        "enum": [
+          "UNORDERED"
+        ]
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "CREATING",
+          "ACTIVE",
+          "DELETING",
+          "DELETED",
+          "FAILED",
+          "IMPAIRED"
+        ]
+      },
+      "StreamIdentifier": {
+        "type": "string",
+        "pattern": "^[a-z0-9]{26}$"
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TargetDefinition": {
+        "ref_name": "TargetDefinition"
+      }
+    },
+    "definitions": {
+      "KinesisTargetDefinition": {
+        "type": "object",
+        "properties": {
+          "RoleArn": {
+            "type": "string",
+            "pattern": "^arn:aws(-[^:]+)?:iam::[0-9]{12}:role(/[a-zA-Z0-9+=,.@_-]+)+$",
+            "min_length": 20,
+            "max_length": 2048,
+            "format": "AWS::IAM::Role.Arn"
+          },
+          "StreamArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-zA-Z-]*:kinesis:[a-z0-9-]*:[0-9]{12}:stream/[a-zA-Z0-9+=,.@_/\\-]+$",
+            "min_length": 1,
+            "max_length": 2048
+          }
+        },
+        "required": [
+          "StreamArn",
+          "RoleArn"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_.:/=+\\-@ ]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_.:/=+\\-@ ]*$",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TargetDefinition": {
+        "type": "object",
+        "properties": {
+          "Kinesis": {
+            "ref_name": "KinesisTargetDefinition"
+          }
+        },
+        "required": [
+          "Kinesis"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "ClusterIdentifier",
+      "TargetDefinition",
+      "Ordering",
+      "Format"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "Arn",
+      "StreamIdentifier",
+      "Status",
+      "CreationTime"
+    ],
+    "create_only_properties": [
+      "ClusterIdentifier",
+      "TargetDefinition",
+      "Ordering",
+      "Format"
+    ],
+    "primary_identifier": [
+      "Arn"
     ]
   },
   "AWS::DataBrew::Dataset": {
@@ -122038,6 +123607,10 @@
           "ProjectIdentifier": {
             "type": "string",
             "pattern": "^[a-zA-Z0-9_-]{1,36}$"
+          },
+          "UserCreatedDesignationId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,36}$"
           }
         },
         "additional_properties": false
@@ -122349,6 +123922,10 @@
           },
           "Member": {
             "ref_name": "Member"
+          },
+          "UserCreatedDesignationId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,36}$"
           }
         },
         "required": [
@@ -122462,6 +124039,10 @@
       "ProjectIdentifier": {
         "type": "string",
         "pattern": "^[a-zA-Z0-9_-]{1,36}$"
+      },
+      "UserCreatedDesignationId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{1,36}$"
       }
     },
     "definitions": {
@@ -122518,7 +124099,8 @@
     ],
     "write_only_properties": [
       "Designation",
-      "Member"
+      "Member",
+      "UserCreatedDesignationId"
     ],
     "create_only_properties": [
       "DomainIdentifier",
@@ -122527,6 +124109,8 @@
     ],
     "primary_identifier": [
       "DomainIdentifier",
+      "MemberIdentifier",
+      "MemberIdentifierType",
       "ProjectIdentifier"
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-datazone"
@@ -124569,6 +126153,13 @@
       "PriorityFifoSchedulingConfiguration": {
         "type": "object",
         "additional_properties": false
+      },
+      "RegionalJobAttachmentSetting": {
+        "properties": {
+          "S3BucketName": {
+            "format": "AWS::S3::Bucket.Name"
+          }
+        }
       },
       "RunAs": {
         "type": "string",
@@ -149369,6 +150960,9 @@
       "MultiAttachEnabled": {
         "type": "boolean"
       },
+      "MultiAvailabilityZoneConfiguration": {
+        "ref_name": "MultiAvailabilityZoneConfiguration"
+      },
       "OutpostArn": {
         "type": "string"
       },
@@ -149389,6 +150983,13 @@
       },
       "Throughput": {
         "type": "integer"
+      },
+      "TrimOnAttach": {
+        "type": "string",
+        "enum_case_insensitive": [
+          "disabled",
+          "enabled"
+        ]
       },
       "VolumeId": {
         "type": "string"
@@ -149412,6 +151013,43 @@
       }
     },
     "definitions": {
+      "MultiAvailabilityZoneConfiguration": {
+        "type": "object",
+        "properties": {
+          "ConfigurationType": {
+            "type": "string",
+            "enum_case_insensitive": [
+              "multi-az-1"
+            ]
+          },
+          "ForceDetachStandby": {
+            "type": "boolean"
+          },
+          "StandbyAvailabilityZones": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 1,
+            "items": {
+              "ref_name": "StandbyAvailabilityZone"
+            }
+          }
+        },
+        "additional_properties": false
+      },
+      "StandbyAvailabilityZone": {
+        "type": "object",
+        "properties": {
+          "AvailabilityZone": {
+            "type": "string",
+            "min_length": 1
+          },
+          "AvailabilityZoneId": {
+            "type": "string",
+            "min_length": 1
+          }
+        },
+        "additional_properties": false
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -149435,7 +151073,8 @@
       "VolumeId"
     ],
     "write_only_properties": [
-      "OutpostArn"
+      "OutpostArn",
+      "MultiAvailabilityZoneConfiguration.ForceDetachStandby"
     ],
     "primary_identifier": [
       "VolumeId"
@@ -162226,7 +163865,8 @@
               "i7i.metal-24xl",
               "i7i.metal-48xl",
               "r7i.metal-24xl",
-              "r7i.metal-48xl"
+              "r7i.metal-48xl",
+              "i7ie.metal-24xl"
             ]
           },
           "KeyName": {
@@ -194606,6 +196246,19 @@
           "max_length": 255
         }
       },
+      "ContextProvider": {
+        "ref_name": "ContextProvider"
+      },
+      "IdentityCenterInstanceArn": {
+        "type": "string",
+        "min_length": 10,
+        "max_length": 1224
+      },
+      "IdentityStoreArn": {
+        "type": "string",
+        "min_length": 62,
+        "max_length": 93
+      },
       "Tags": {
         "type": "array",
         "max_items": 50,
@@ -194630,6 +196283,57 @@
       }
     },
     "definitions": {
+      "ContextProvider": {
+        "type": "object",
+        "properties": {
+          "KeyDefinitionList": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 10,
+            "items": {
+              "ref_name": "ContextProviderKeyDefinition"
+            }
+          },
+          "SubjectSourceKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "SubjectTypeSourceKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "SubjectTypeValue": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 128
+          }
+        },
+        "required": [
+          "SubjectSourceKey"
+        ],
+        "additional_properties": false
+      },
+      "ContextProviderKeyDefinition": {
+        "type": "object",
+        "properties": {
+          "SourceKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "TargetKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "required": [
+          "SourceKey"
+        ],
+        "additional_properties": false
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -194656,7 +196360,8 @@
     "required": [],
     "additional_properties": false,
     "read_only_properties": [
-      "Arn"
+      "Arn",
+      "IdentityStoreArn"
     ],
     "create_only_properties": [
       "Url"
@@ -194931,6 +196636,19 @@
           "Required"
         ]
       },
+      "ContextProvider": {
+        "ref_name": "ContextProvider"
+      },
+      "IdentityCenterInstanceArn": {
+        "type": "string",
+        "min_length": 10,
+        "max_length": 1224
+      },
+      "IdentityStoreArn": {
+        "type": "string",
+        "min_length": 62,
+        "max_length": 93
+      },
       "Name": {
         "type": "string",
         "pattern": "[\\w._-]+",
@@ -194970,6 +196688,57 @@
       }
     },
     "definitions": {
+      "ContextProvider": {
+        "type": "object",
+        "properties": {
+          "KeyDefinitionList": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 10,
+            "items": {
+              "ref_name": "ContextProviderKeyDefinition"
+            }
+          },
+          "SubjectSourceKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "SubjectTypeSourceKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "SubjectTypeValue": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 128
+          }
+        },
+        "required": [
+          "SubjectSourceKey"
+        ],
+        "additional_properties": false
+      },
+      "ContextProviderKeyDefinition": {
+        "type": "object",
+        "properties": {
+          "SourceKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "TargetKey": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "required": [
+          "SourceKey"
+        ],
+        "additional_properties": false
+      },
       "SAMLPrivateKey": {
         "type": "object",
         "properties": {
@@ -195017,7 +196786,8 @@
     "additional_properties": false,
     "read_only_properties": [
       "Arn",
-      "SamlProviderUUID"
+      "SamlProviderUUID",
+      "IdentityStoreArn"
     ],
     "write_only_properties": [
       "AddPrivateKey",
@@ -195224,6 +196994,11 @@
       "LoginProfile": {
         "type": "object",
         "properties": {
+          "MaxSigninSessionDuration": {
+            "type": "integer",
+            "minimum": 3600.0,
+            "maximum": 7776000.0
+          },
           "Password": {
             "type": "string"
           },
@@ -200037,15 +201812,86 @@
       }
     },
     "definitions": {
+      "CodeSecurityIntegrationVpcConfiguration": {
+        "type": "object",
+        "properties": {
+          "codeConnectionsHostArn": {
+            "type": "string",
+            "pattern": "^arn:aws(-[\\w]+)*:(codestar-connections|codeconnections):.+:[0-9]{12}:host\\/.+$"
+          },
+          "securityGroups": {
+            "type": "array",
+            "max_items": 5,
+            "items": {
+              "type": "string",
+              "pattern": "^sg-([a-z0-9]{8}|[a-z0-9]{17})$"
+            }
+          },
+          "subnetIds": {
+            "type": "array",
+            "max_items": 16,
+            "items": {
+              "type": "string",
+              "pattern": "^subnet-([a-z0-9]{8}|[a-z0-9]{17})$"
+            }
+          },
+          "tlsCertificate": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 16384
+          },
+          "vpcEndpointId": {
+            "type": "string",
+            "pattern": "^vpce-[0-9a-f]{8}([0-9a-f]{9})?$"
+          },
+          "vpcId": {
+            "type": "string",
+            "pattern": "^vpc-([a-z0-9]{8}|[a-z0-9]{17})$"
+          }
+        },
+        "required": [
+          "vpcId",
+          "vpcEndpointId"
+        ],
+        "additional_properties": false
+      },
       "CreateDetails": {
         "type": "object",
         "properties": {
+          "githubEnterprise": {
+            "ref_name": "CreateGitHubEnterpriseIntegrationDetail"
+          },
           "gitlabSelfManaged": {
             "ref_name": "CreateGitLabSelfManagedIntegrationDetail"
           }
         },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "gitlabSelfManaged"
+            ]
+          },
+          {
+            "required": [
+              "githubEnterprise"
+            ]
+          }
+        ]
+      },
+      "CreateGitHubEnterpriseIntegrationDetail": {
+        "type": "object",
+        "properties": {
+          "instanceUrl": {
+            "type": "string",
+            "pattern": "^https://[-a-zA-Z0-9()@:%_+.~#?&//=]{1,1024}$"
+          },
+          "vpcConfiguration": {
+            "ref_name": "CodeSecurityIntegrationVpcConfiguration"
+          }
+        },
         "required": [
-          "gitlabSelfManaged"
+          "instanceUrl"
         ],
         "additional_properties": false
       },
@@ -200058,11 +201904,29 @@
           "instanceUrl": {
             "type": "string",
             "pattern": "^https://[-a-zA-Z0-9()@:%_+.~#?&//=]{1,1024}$"
+          },
+          "vpcConfiguration": {
+            "ref_name": "CodeSecurityIntegrationVpcConfiguration"
           }
         },
         "required": [
           "instanceUrl",
           "accessToken"
+        ],
+        "additional_properties": false
+      },
+      "GitHubEnterpriseServerAppRegistrationDetail": {
+        "type": "object",
+        "properties": {
+          "manifestCode": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9._~+/-]+$",
+            "min_length": 1,
+            "max_length": 1024
+          }
+        },
+        "required": [
+          "manifestCode"
         ],
         "additional_properties": false
       },
@@ -200075,6 +201939,10 @@
           "INACTIVE",
           "DISABLING",
           "DELETE_IN_PROGRESS",
+          "ESTABLISHING_CONNECTION_IN_PROGRESS",
+          "ESTABLISHING_CONNECTION_COMPLETED",
+          "ESTABLISHING_CONNECTION_FAILED",
+          "PENDING_MANIFEST_CODE",
           "DELETE_FAILED"
         ]
       },
@@ -200082,7 +201950,8 @@
         "type": "string",
         "enum": [
           "GITLAB_SELF_MANAGED",
-          "GITHUB"
+          "GITHUB",
+          "GITHUB_ENTERPRISE_SERVER"
         ]
       },
       "TagMap": {
@@ -200101,6 +201970,9 @@
           "github": {
             "ref_name": "UpdateGitHubIntegrationDetail"
           },
+          "githubEnterpriseServer": {
+            "ref_name": "UpdateGitHubEnterpriseServerIntegrationDetail"
+          },
           "gitlabSelfManaged": {
             "ref_name": "UpdateGitLabSelfManagedIntegrationDetail"
           }
@@ -200115,6 +201987,62 @@
           {
             "required": [
               "github"
+            ]
+          },
+          {
+            "required": [
+              "githubEnterpriseServer"
+            ]
+          }
+        ]
+      },
+      "UpdateGitHubEnterpriseServerAppInstallationDetail": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 1024
+          },
+          "installationId": {
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "min_length": 1,
+            "max_length": 1024
+          },
+          "stateToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "min_length": 1,
+            "max_length": 1024
+          }
+        },
+        "required": [
+          "code",
+          "installationId"
+        ],
+        "additional_properties": false
+      },
+      "UpdateGitHubEnterpriseServerIntegrationDetail": {
+        "type": "object",
+        "properties": {
+          "appInstallation": {
+            "ref_name": "UpdateGitHubEnterpriseServerAppInstallationDetail"
+          },
+          "appRegistration": {
+            "ref_name": "GitHubEnterpriseServerAppRegistrationDetail"
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "appInstallation"
+            ]
+          },
+          {
+            "required": [
+              "appRegistration"
             ]
           }
         ]
@@ -200131,6 +202059,12 @@
             "type": "string",
             "min_length": 1,
             "max_length": 1024
+          },
+          "stateToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "min_length": 1,
+            "max_length": 1024
           }
         },
         "required": [
@@ -200144,6 +202078,12 @@
         "properties": {
           "authCode": {
             "type": "string",
+            "min_length": 1,
+            "max_length": 1024
+          },
+          "stateToken": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$",
             "min_length": 1,
             "max_length": 1024
           }
@@ -200923,8 +202863,17 @@
           "Name": {
             "ref_name": "StringFilter"
           },
+          "PurlQualifier": {
+            "ref_name": "PurlQualifierFilter"
+          },
           "Release": {
             "ref_name": "StringFilter"
+          },
+          "RuntimeReachability": {
+            "ref_name": "RuntimeReachabilityFilter"
+          },
+          "RuntimeReachabilityReason": {
+            "ref_name": "RuntimeReachabilityReasonFilter"
           },
           "SourceLambdaLayerArn": {
             "ref_name": "StringFilter"
@@ -200970,6 +202919,102 @@
         "items": {
           "ref_name": "PortRangeFilter"
         }
+      },
+      "PurlQualifierFilter": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "ref_name": "MapComparison"
+          },
+          "Key": {
+            "ref_name": "PurlQualifierKey"
+          },
+          "Value": {
+            "ref_name": "MapValue"
+          }
+        },
+        "required": [
+          "Comparison",
+          "Key"
+        ],
+        "additional_properties": false
+      },
+      "PurlQualifierKey": {
+        "type": "string",
+        "enum": [
+          "arch",
+          "collector",
+          "dev_dependency",
+          "distro",
+          "epoch",
+          "go_toolchain",
+          "hardened",
+          "private",
+          "rust_toolchain",
+          "scope",
+          "skip_chromium_download",
+          "source",
+          "stream",
+          "transitive_dependency",
+          "unresolved",
+          "vendor"
+        ]
+      },
+      "RuntimeReachability": {
+        "type": "string",
+        "enum": [
+          "REACHABLE",
+          "NOT_REACHABLE",
+          "UNKNOWN"
+        ]
+      },
+      "RuntimeReachabilityComparison": {
+        "type": "string",
+        "enum": [
+          "EQUALS",
+          "NOT_EQUALS"
+        ]
+      },
+      "RuntimeReachabilityFilter": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "ref_name": "RuntimeReachabilityComparison"
+          },
+          "Value": {
+            "ref_name": "RuntimeReachability"
+          }
+        },
+        "required": [
+          "Comparison",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "RuntimeReachabilityReason": {
+        "type": "string",
+        "enum": [
+          "PACKAGE_IN_DOCKERFILE_WORKLOAD_PATH",
+          "PACKAGE_NOT_IN_DOCKERFILE_WORKLOAD_PATH",
+          "PROCESS_OBSERVED_IN_EC2_RUNTIME",
+          "PROCESS_NOT_OBSERVED_IN_EC2_RUNTIME"
+        ]
+      },
+      "RuntimeReachabilityReasonFilter": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "ref_name": "RuntimeReachabilityComparison"
+          },
+          "Value": {
+            "ref_name": "RuntimeReachabilityReason"
+          }
+        },
+        "required": [
+          "Comparison",
+          "Value"
+        ],
+        "additional_properties": false
       },
       "StringComparison": {
         "type": "string",
@@ -228698,6 +230743,65 @@
       "FunctionName"
     ]
   },
+  "AWS::Lambda::Layer": {
+    "type_name": "AWS::Lambda::Layer",
+    "properties": {
+      "Arn": {
+        "type": "string"
+      },
+      "Description": {
+        "type": "string",
+        "min_length": 0,
+        "max_length": 256
+      },
+      "LayerName": {
+        "type": "string",
+        "pattern": "^(arn:(aws[a-zA-Z-]*)?:lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:layer:[a-zA-Z0-9-_]{1,140}|[a-zA-Z0-9-_]{1,140})$",
+        "min_length": 1,
+        "max_length": 2048
+      },
+      "Tags": {
+        "type": "array",
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      }
+    },
+    "definitions": {
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [],
+    "additional_properties": false,
+    "read_only_properties": [
+      "Arn"
+    ],
+    "create_only_properties": [
+      "LayerName"
+    ],
+    "primary_identifier": [
+      "Arn"
+    ]
+  },
   "AWS::Lambda::LayerVersion": {
     "type_name": "AWS::Lambda::LayerVersion",
     "properties": {
@@ -229575,6 +231679,9 @@
           },
           {
             "ref_name": "WebFunctionResourceArn"
+          },
+          {
+            "ref_name": "RuntimeResourceArn"
           }
         ]
       }
@@ -229583,6 +231690,10 @@
       "FunctionResourceArn": {
         "type": "string",
         "pattern": "^(arn:(aws[a-zA-Z-]*)?:lambda:)?((eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?$"
+      },
+      "RuntimeResourceArn": {
+        "type": "string",
+        "pattern": "^(?:arn:(?:aws[a-zA-Z-]*)?:lambda:)?(?:(?:eusc-)?[a-z]{2}(?:(?:-gov)|(?:-iso(?:[a-z]?)))?-[a-z]+-\\d{1}:)?(?:\\d{12}:)?runtime/[a-z0-9](?:[a-z0-9_.-]{0,126})?[a-z0-9]$"
       },
       "WebFunctionResourceArn": {
         "type": "string",
@@ -239231,12 +241342,16 @@
           }
         ]
       },
+      "LogGroupArn": {
+        "type": "string"
+      },
       "LogGroupClass": {
         "type": "string",
         "enum": [
           "STANDARD",
           "INFREQUENT_ACCESS",
-          "DELIVERY"
+          "DELIVERY",
+          "ESSENTIALS"
         ]
       },
       "LogGroupName": {
@@ -239309,7 +241424,8 @@
     "required": [],
     "additional_properties": false,
     "read_only_properties": [
-      "Arn"
+      "Arn",
+      "LogGroupArn"
     ],
     "create_only_properties": [
       "LogGroupName"
@@ -243863,7 +245979,7 @@
           },
           "ConsumerGroupsToExclude": {
             "type": "array",
-            "min_items": 1,
+            "min_items": 0,
             "max_items": 100,
             "unique_items": true,
             "items": {
@@ -244281,7 +246397,7 @@
           },
           "TopicsToExclude": {
             "type": "array",
-            "min_items": 1,
+            "min_items": 0,
             "max_items": 100,
             "unique_items": true,
             "items": {
@@ -257372,6 +259488,12 @@
       "MulticastSource": {
         "type": "object",
         "properties": {
+          "SecondarySourceIp": {
+            "type": "string"
+          },
+          "SecondaryUrl": {
+            "type": "string"
+          },
           "SourceIp": {
             "type": "string"
           },
@@ -257387,6 +259509,12 @@
       "MulticastSourceCreateRequest": {
         "type": "object",
         "properties": {
+          "SecondarySourceIp": {
+            "type": "string"
+          },
+          "SecondaryUrl": {
+            "type": "string"
+          },
           "SourceIp": {
             "type": "string"
           },
@@ -257402,6 +259530,12 @@
       "MulticastSourceUpdateRequest": {
         "type": "object",
         "properties": {
+          "SecondarySourceIp": {
+            "type": "string"
+          },
+          "SecondaryUrl": {
+            "type": "string"
+          },
           "SourceIp": {
             "type": "string"
           },
@@ -275236,6 +277370,471 @@
       "Arn"
     ]
   },
+  "AWS::ObservabilityAdmin::Connector": {
+    "type_name": "AWS::ObservabilityAdmin::Connector",
+    "properties": {
+      "Arn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[a-z]+)*:observabilityadmin:[a-z]{2,4}(-[a-z]+)+-[0-9]{1,2}:[0-9]{12}:connector/[a-z]+/[0-9a-z]{1,25}$",
+        "min_length": 1,
+        "max_length": 1011
+      },
+      "ConnectorConfiguration": {
+        "ref_name": "ConnectorConfiguration"
+      },
+      "Name": {
+        "type": "string",
+        "pattern": "^[a-zA-Z][a-zA-Z0-9\\-_.]*$",
+        "min_length": 1,
+        "max_length": 256
+      },
+      "Provider": {
+        "type": "string",
+        "enum": [
+          "AZURE"
+        ]
+      },
+      "RoleArn": {
+        "type": "string",
+        "pattern": "^arn:aws([a-z0-9\\-]+)?:([a-zA-Z0-9\\-]+):([a-z0-9\\-]+)?:([0-9]{12})?:(.+)$",
+        "min_length": 20,
+        "max_length": 1011,
+        "format": "AWS::IAM::Role.Arn"
+      },
+      "Tags": {
+        "type": "array",
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TelemetryManifest": {
+        "ref_name": "TelemetryManifest"
+      }
+    },
+    "definitions": {
+      "AzureConnectorConfiguration": {
+        "type": "object",
+        "properties": {
+          "ClientIdentifier": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "min_length": 36,
+            "max_length": 36
+          },
+          "TenantIdentifier": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "min_length": 36,
+            "max_length": 36
+          }
+        },
+        "required": [
+          "TenantIdentifier",
+          "ClientIdentifier"
+        ],
+        "additional_properties": false
+      },
+      "AzureEventHubConfiguration": {
+        "type": "object",
+        "properties": {
+          "PartitionCount": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 100.0
+          },
+          "Tier": {
+            "type": "string",
+            "enum": [
+              "Standard",
+              "Premium"
+            ]
+          }
+        },
+        "required": [
+          "Tier",
+          "PartitionCount"
+        ],
+        "additional_properties": false
+      },
+      "AzureFlowLogStorageAccountScope": {
+        "type": "object",
+        "properties": {
+          "Region": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+$",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "StorageAccountIds": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "pattern": "^/[sS][uU][bB][sS][cC][rR][iI][pP][tT][iI][oO][nN][sS]/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/[rR][eE][sS][oO][uU][rR][cC][eE][gG][rR][oO][uU][pP][sS]/[^/${}'\"`\\\\<>%&?#\\s\\u0000-\\u001F\\u007F]+/[pP][rR][oO][vV][iI][dD][eE][rR][sS]/[mM][iI][cC][rR][oO][sS][oO][fF][tT]\\.[sS][tT][oO][rR][aA][gG][eE]/[sS][tT][oO][rR][aA][gG][eE][aA][cC][cC][oO][uU][nN][tT][sS]/[a-z0-9]{3,24}$",
+              "min_length": 1,
+              "max_length": 1024
+            }
+          }
+        },
+        "required": [
+          "Region",
+          "StorageAccountIds"
+        ],
+        "additional_properties": false
+      },
+      "AzureFlowLogsInfrastructure": {
+        "type": "object",
+        "properties": {
+          "AwsManaged": {
+            "type": "object",
+            "properties": {
+              "RetentionDays": {
+                "type": "integer",
+                "minimum": 1.0,
+                "maximum": 365.0
+              }
+            },
+            "required": [
+              "RetentionDays"
+            ],
+            "additional_properties": false
+          },
+          "CustomerManaged": {
+            "type": "object",
+            "properties": {
+              "StorageAccounts": {
+                "type": "array",
+                "min_items": 1,
+                "max_items": 100,
+                "unique_items": true,
+                "items": {
+                  "ref_name": "AzureFlowLogStorageAccountScope"
+                }
+              }
+            },
+            "required": [
+              "StorageAccounts"
+            ],
+            "additional_properties": false
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "CustomerManaged"
+            ]
+          },
+          {
+            "required": [
+              "AwsManaged"
+            ]
+          }
+        ]
+      },
+      "AzureInfrastructure": {
+        "type": "object",
+        "properties": {
+          "EventHubs": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 1,
+            "items": {
+              "ref_name": "AzureEventHubConfiguration"
+            }
+          },
+          "FlowLogs": {
+            "ref_name": "AzureFlowLogsInfrastructure"
+          },
+          "SubscriptionId": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+            "min_length": 36,
+            "max_length": 36
+          }
+        },
+        "additional_properties": false
+      },
+      "AzureResourceIdScope": {
+        "type": "object",
+        "properties": {
+          "Region": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+$",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "ResourceIds": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 1000,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "pattern": "^/[sS][uU][bB][sS][cC][rR][iI][pP][tT][iI][oO][nN][sS]/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(/[rR][eE][sS][oO][uU][rR][cC][eE][gG][rR][oO][uU][pP][sS]/[^/${}'\"`\\\\<>%&?#\\s\\u0000-\\u001F\\u007F]+)?/[pP][rR][oO][vV][iI][dD][eE][rR][sS]/[A-Za-z0-9.]+/[^/${}'\"`\\\\<>%&?#\\s\\u0000-\\u001F\\u007F]+(/[^/${}'\"`\\\\<>%&?#\\s\\u0000-\\u001F\\u007F]+)*$",
+              "min_length": 1,
+              "max_length": 1024
+            }
+          }
+        },
+        "required": [
+          "Region",
+          "ResourceIds"
+        ],
+        "additional_properties": false
+      },
+      "AzureScope": {
+        "type": "object",
+        "properties": {
+          "Regions": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+$",
+              "min_length": 1,
+              "max_length": 64
+            }
+          },
+          "ResourceTypes": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9]+\\.[A-Za-z0-9]+/[A-Za-z0-9/]+$",
+              "min_length": 1,
+              "max_length": 256
+            }
+          },
+          "Resources": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "unique_items": true,
+            "items": {
+              "ref_name": "AzureResourceIdScope"
+            }
+          },
+          "Subscriptions": {
+            "ref_name": "AzureSubscriptionScope"
+          },
+          "TagFilters": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 50,
+            "unique_items": true,
+            "items": {
+              "ref_name": "TagFilter"
+            }
+          }
+        },
+        "additional_properties": false
+      },
+      "AzureScopeItem": {
+        "type": "object",
+        "properties": {
+          "Scope": {
+            "ref_name": "AzureScope"
+          },
+          "TelemetryTypes": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 3,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "ResourceLogs",
+                "Metrics",
+                "FlowLogs"
+              ]
+            }
+          }
+        },
+        "required": [
+          "TelemetryTypes",
+          "Scope"
+        ],
+        "additional_properties": false
+      },
+      "AzureSubscriptionScope": {
+        "type": "object",
+        "properties": {
+          "All": {
+            "type": "object",
+            "additional_properties": false
+          },
+          "Ids": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 1000,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+              "min_length": 36,
+              "max_length": 36
+            }
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "All"
+            ]
+          },
+          {
+            "required": [
+              "Ids"
+            ]
+          }
+        ]
+      },
+      "ConnectorConfiguration": {
+        "type": "object",
+        "properties": {
+          "Azure": {
+            "ref_name": "AzureConnectorConfiguration"
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "Azure"
+            ]
+          }
+        ]
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TagFilter": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^[^<>%&\\\\?/${}'\"`\\u0000-\\u001F\\u007F]+$",
+            "min_length": 1,
+            "max_length": 512
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 50,
+            "unique_items": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[^${}'\"`\\\\<>\\u0000-\\u001F\\u007F]*$",
+              "min_length": 0,
+              "max_length": 256
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Values"
+        ],
+        "additional_properties": false
+      },
+      "TelemetryManifest": {
+        "type": "object",
+        "properties": {
+          "Infrastructure": {
+            "ref_name": "TelemetryManifestInfrastructure"
+          },
+          "Source": {
+            "ref_name": "TelemetryManifestSource"
+          }
+        },
+        "required": [
+          "Source"
+        ],
+        "additional_properties": false
+      },
+      "TelemetryManifestInfrastructure": {
+        "type": "object",
+        "properties": {
+          "Azure": {
+            "ref_name": "AzureInfrastructure"
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "Azure"
+            ]
+          }
+        ]
+      },
+      "TelemetryManifestSource": {
+        "type": "object",
+        "properties": {
+          "Azure": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "ref_name": "AzureScopeItem"
+            }
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "Azure"
+            ]
+          }
+        ]
+      }
+    },
+    "required": [
+      "Name",
+      "ConnectorConfiguration",
+      "RoleArn"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "Arn",
+      "Provider"
+    ],
+    "create_only_properties": [
+      "Name",
+      "ConnectorConfiguration",
+      "RoleArn"
+    ],
+    "primary_identifier": [
+      "Arn"
+    ],
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git"
+  },
   "AWS::ObservabilityAdmin::DatasetIntegration": {
     "type_name": "AWS::ObservabilityAdmin::DatasetIntegration",
     "properties": {
@@ -275402,6 +278001,12 @@
         "properties": {
           "BackupConfiguration": {
             "ref_name": "LogsBackupConfiguration"
+          },
+          "LogGroupDeletionProtection": {
+            "type": "string",
+            "enum": [
+              "ENABLED"
+            ]
           },
           "LogGroupNameConfiguration": {
             "ref_name": "LogGroupNameConfiguration"
@@ -275868,7 +278473,7 @@
         "properties": {
           "LabelName": {
             "type": "string",
-            "pattern": "^[0-9A-Za-z_\\-:]+$",
+            "pattern": "^[0-9A-Za-z_\\-:.]+$",
             "min_length": 1,
             "max_length": 1024
           }
@@ -276743,7 +279348,7 @@
         "properties": {
           "LabelName": {
             "type": "string",
-            "pattern": "^[0-9A-Za-z_\\-:]+$",
+            "pattern": "^[0-9A-Za-z_\\-:.]+$",
             "min_length": 1,
             "max_length": 1024
           }
@@ -284137,6 +286742,14 @@
               "ref_name": "CgroupCustomSetting"
             }
           },
+          "JobSubmitPlugins": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 1,
+            "items": {
+              "ref_name": "JobSubmitPlugin"
+            }
+          },
           "JwtAuth": {
             "ref_name": "JwtAuth"
           },
@@ -284277,6 +286890,57 @@
             "type": "string"
           }
         },
+        "additional_properties": false
+      },
+      "JobSubmitPlugin": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "ScriptSource": {
+            "ref_name": "JobSubmitScriptSource"
+          },
+          "Type": {
+            "type": "string",
+            "enum": [
+              "STARLARK"
+            ]
+          }
+        },
+        "required": [
+          "Name",
+          "Type",
+          "ScriptSource"
+        ],
+        "additional_properties": false
+      },
+      "JobSubmitScriptSource": {
+        "type": "object",
+        "properties": {
+          "Checksum": {
+            "type": "string",
+            "pattern": "^[a-fA-F0-9]{64}$",
+            "min_length": 64,
+            "max_length": 64
+          },
+          "S3VersionId": {
+            "type": "string",
+            "max_length": 1024
+          },
+          "ScriptLocation": {
+            "type": "string",
+            "pattern": "^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/.+$",
+            "min_length": 1,
+            "max_length": 1024
+          }
+        },
+        "required": [
+          "ScriptLocation"
+        ],
         "additional_properties": false
       },
       "JwtAuth": {
@@ -284449,6 +287113,9 @@
           "ref_name": "InstanceConfig"
         }
       },
+      "InstanceHealthChecks": {
+        "ref_name": "InstanceHealthChecks"
+      },
       "LaunchTemplateMode": {
         "type": "string",
         "enum": [
@@ -284566,6 +287233,45 @@
       }
     },
     "definitions": {
+      "DeepHealthCheckOnStart": {
+        "type": "object",
+        "properties": {
+          "Profile": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "QUICK",
+              "MEDIUM",
+              "LONG"
+            ]
+          },
+          "RepairAction": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "REPLACE",
+              "ISOLATE",
+              "NONE"
+            ]
+          }
+        },
+        "required": [
+          "Profile"
+        ],
+        "additional_properties": false
+      },
+      "DeepHealthChecks": {
+        "type": "object",
+        "properties": {
+          "OnStart": {
+            "ref_name": "DeepHealthCheckOnStart"
+          }
+        },
+        "required": [
+          "OnStart"
+        ],
+        "additional_properties": false
+      },
       "ErrorInfo": {
         "type": "object",
         "properties": {
@@ -284587,11 +287293,49 @@
           }
         }
       },
+      "HealthMonitoring": {
+        "type": "object",
+        "properties": {
+          "Mode": {
+            "type": "string",
+            "enum": [
+              "NONE",
+              "STANDARD"
+            ]
+          },
+          "RepairAction": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "REPLACE",
+              "ISOLATE",
+              "NONE"
+            ]
+          }
+        },
+        "required": [
+          "Mode"
+        ],
+        "additional_properties": false
+      },
       "InstanceConfig": {
         "type": "object",
         "properties": {
           "InstanceType": {
             "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "InstanceHealthChecks": {
+        "type": "object",
+        "min_properties": 1,
+        "properties": {
+          "DeepHealthChecks": {
+            "ref_name": "DeepHealthChecks"
+          },
+          "HealthMonitoring": {
+            "ref_name": "HealthMonitoring"
           }
         },
         "additional_properties": false
@@ -327585,6 +330329,13 @@
         "items": {
           "ref_name": "StepAliasMapping"
         }
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 200,
+        "items": {
+          "ref_name": "FlowTag"
+        }
       }
     },
     "definitions": {
@@ -327595,6 +330346,26 @@
           "DRAFT",
           "PENDING_APPROVAL"
         ]
+      },
+      "FlowTag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
       },
       "Permission": {
         "type": "object",
@@ -342776,7 +345547,7 @@
           "CustomInstructionsString": {
             "type": "string",
             "min_length": 0,
-            "max_length": 10000
+            "max_length": 50000
           }
         },
         "required": [
@@ -343725,7 +346496,7 @@
           "CustomInstructionsString": {
             "type": "string",
             "min_length": 0,
-            "max_length": 5000
+            "max_length": 50000
           }
         },
         "required": [
@@ -345410,13 +348181,34 @@
             }
           }
         }
+      },
+      {
+        "condition": {
+          "required": [
+            "MasterUserPassword"
+          ],
+          "not": {
+            "any_of": [
+              {
+                "required": [
+                  "SnapshotIdentifier"
+                ]
+              },
+              {
+                "required": [
+                  "SourceDBClusterIdentifier"
+                ]
+              }
+            ]
+          }
+        },
+        "then_schema": {
+          "required": [
+            "MasterUsername"
+          ]
+        }
       }
-    ],
-    "dependent_required": {
-      "MasterUserPassword": [
-        "MasterUsername"
-      ]
-    }
+    ]
   },
   "AWS::RDS::DBClusterEndpoint": {
     "type_name": "AWS::RDS::DBClusterEndpoint",
@@ -347504,7 +350296,7 @@
       "GlobalClusterIdentifier"
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-    "one_of": [
+    "any_of": [
       {
         "required": [
           "SourceDBClusterIdentifier"
@@ -347531,6 +350323,11 @@
         "pattern": "[a-zA-Z0-9_ \"\\\\\\-$,*.:?+\\/]*",
         "min_length": 1,
         "max_length": 25600
+      },
+      "DataRules": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 2097152
       },
       "Description": {
         "type": "string",
@@ -347566,6 +350363,9 @@
         "min_length": 1,
         "max_length": 255
       },
+      "Statistics": {
+        "ref_name": "IntegrationStatistics"
+      },
       "Tags": {
         "type": "array",
         "max_items": 50,
@@ -347591,6 +350391,28 @@
             "max_length": 131072
           }
         }
+      },
+      "IntegrationStatistics": {
+        "type": "object",
+        "properties": {
+          "ReplicationLagMilliseconds": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "TablesDropped": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "TablesErrored": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "TablesReplicating": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "additional_properties": false
       },
       "Tag": {
         "type": "object",
@@ -347627,7 +350449,12 @@
     "additional_properties": false,
     "read_only_properties": [
       "IntegrationArn",
-      "CreateTime"
+      "CreateTime",
+      "Statistics",
+      "Statistics.ReplicationLagMilliseconds",
+      "Statistics.TablesReplicating",
+      "Statistics.TablesErrored",
+      "Statistics.TablesDropped"
     ],
     "create_only_properties": [
       "SourceArn",
@@ -356151,6 +358978,18 @@
   "AWS::RolesAnywhere::CRL": {
     "type_name": "AWS::RolesAnywhere::CRL",
     "properties": {
+      "AliasArn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:alias/crl/.*)$",
+        "min_length": 1,
+        "max_length": 1011
+      },
+      "AliasName": {
+        "type": "string",
+        "pattern": "^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$",
+        "min_length": 1,
+        "max_length": 256
+      },
       "CrlData": {
         "type": "string"
       },
@@ -356205,7 +359044,8 @@
     ],
     "additional_properties": false,
     "read_only_properties": [
-      "CrlId"
+      "CrlId",
+      "AliasArn"
     ],
     "primary_identifier": [
       "CrlId"
@@ -356216,6 +359056,18 @@
     "properties": {
       "AcceptRoleSessionName": {
         "type": "boolean"
+      },
+      "AliasArn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:alias/profile/.*)$",
+        "min_length": 1,
+        "max_length": 1011
+      },
+      "AliasName": {
+        "type": "string",
+        "pattern": "^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$",
+        "min_length": 1,
+        "max_length": 256
       },
       "AttributeMappings": {
         "type": "array",
@@ -356350,7 +359202,8 @@
     "additional_properties": false,
     "read_only_properties": [
       "ProfileId",
-      "ProfileArn"
+      "ProfileArn",
+      "AliasArn"
     ],
     "write_only_properties": [
       "RequireInstanceProperties"
@@ -356365,6 +359218,18 @@
   "AWS::RolesAnywhere::TrustAnchor": {
     "type_name": "AWS::RolesAnywhere::TrustAnchor",
     "properties": {
+      "AliasArn": {
+        "type": "string",
+        "pattern": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:alias/trust-anchor/.*)$",
+        "min_length": 1,
+        "max_length": 1011
+      },
+      "AliasName": {
+        "type": "string",
+        "pattern": "^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$",
+        "min_length": 1,
+        "max_length": 256
+      },
       "CrlDpRevocationEnabled": {
         "type": "boolean"
       },
@@ -356524,7 +359389,8 @@
     "additional_properties": false,
     "read_only_properties": [
       "TrustAnchorId",
-      "TrustAnchorArn"
+      "TrustAnchorArn",
+      "AliasArn"
     ],
     "primary_identifier": [
       "TrustAnchorId"
@@ -361705,7 +364571,7 @@
       },
       "Name": {
         "type": "string",
-        "pattern": "^[a-z0-9]([a-z0-9\\-]*[a-z0-9])?$",
+        "pattern": "^(?!.*-s3alias$)[a-z0-9]([a-z0-9\\-]*[a-z0-9])?$",
         "min_length": 3,
         "max_length": 50
       },
@@ -361849,7 +364715,7 @@
       },
       "BucketName": {
         "type": "string",
-        "pattern": "^([a-z0-9][a-z0-9.-]*[a-z0-9])?$",
+        "pattern": "^(?!xn--|sthree-|amzn-s3-demo-)(?!.*(-s3alias|--ol-s3|\\.mrap|--x-s3|--table-s3)$)(?![0-9]{1,3}(\\.[0-9]{1,3}){3}$)([a-z0-9][a-z0-9.-]*[a-z0-9])?$",
         "max_length": 63,
         "format": "AWS::S3::Bucket.Name"
       },
@@ -362980,7 +365846,8 @@
             "type": "string"
           },
           "Bucket": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^arn:aws[a-z\\-]*:s3:::[^/]+$"
           },
           "EncryptionConfiguration": {
             "ref_name": "EncryptionConfiguration"
@@ -363009,12 +365876,33 @@
           "Bucket"
         ],
         "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Metrics": {
+                  "type": "object",
+                  "required": [
+                    "EventThreshold"
+                  ]
+                }
+              },
+              "required": [
+                "Metrics"
+              ],
+              "type": "object"
+            },
+            "then_schema": {
+              "type": "object",
+              "required": [
+                "ReplicationTime"
+              ]
+            }
+          }
+        ],
         "dependent_required": {
           "AccessControlTranslation": [
             "Account"
-          ],
-          "Metrics": [
-            "ReplicationTime"
           ],
           "ReplicationTime": [
             "Metrics"
@@ -363060,9 +365948,53 @@
           "Status"
         ],
         "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "SourceSelectionCriteria": {
+                  "type": "object",
+                  "properties": {
+                    "SseKmsEncryptedObjects": {
+                      "type": "object",
+                      "properties": {
+                        "Status": {
+                          "type": "string",
+                          "const": "Enabled"
+                        }
+                      },
+                      "required": [
+                        "Status"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "SseKmsEncryptedObjects"
+                  ]
+                }
+              },
+              "required": [
+                "SourceSelectionCriteria"
+              ],
+              "type": "object"
+            },
+            "then_schema": {
+              "type": "object",
+              "properties": {
+                "Destination": {
+                  "type": "object",
+                  "required": [
+                    "EncryptionConfiguration"
+                  ]
+                }
+              }
+            }
+          }
+        ],
         "dependent_required": {
           "Filter": [
-            "DeleteMarkerReplication"
+            "DeleteMarkerReplication",
+            "Priority"
           ]
         },
         "dependent_excluded": {
@@ -363189,7 +366121,8 @@
             "ref_name": "iso8601UTC"
           },
           "ExpirationInDays": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0
           },
           "ExpiredObjectDeleteMarker": {
             "type": "boolean"
@@ -363306,13 +366239,28 @@
           "ObjectSizeLessThan": [
             "AbortIncompleteMultipartUpload"
           ],
+          "TagFilters": [
+            "AbortIncompleteMultipartUpload"
+          ],
           "Transition": [
             "Transitions"
           ],
           "Transitions": [
             "Transition"
           ]
-        }
+        },
+        "required_or": [
+          "AbortIncompleteMultipartUpload",
+          "ExpirationDate",
+          "ExpirationInDays",
+          "ExpiredObjectDeleteMarker",
+          "NoncurrentVersionExpiration",
+          "NoncurrentVersionExpirationInDays",
+          "NoncurrentVersionTransition",
+          "NoncurrentVersionTransitions",
+          "Transition",
+          "Transitions"
+        ]
       },
       "S3KeyFilter": {
         "type": "object",
@@ -363648,7 +366596,7 @@
       },
       "iso8601UTC": {
         "type": "string",
-        "pattern": "^(\\d{4})-(0[0-9]|1[0-2])-([0-2]\\d|3[01])T([01]\\d|2[0-4]):([0-5]\\d):([0-6]\\d)((\\.\\d{3})?)Z$"
+        "pattern": "^(\\d{4})-(0[0-9]|1[0-2])-([0-2]\\d|3[01])T00:00:00(\\.\\d{3})?Z$"
       }
     },
     "required": [],
@@ -363905,7 +366853,59 @@
         "required": [
           "BucketLevel"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "BucketLevel": {
+                  "type": "object",
+                  "properties": {
+                    "AdvancedDataProtectionMetrics": {
+                      "type": "object",
+                      "properties": {
+                        "IsEnabled": {
+                          "type": "boolean",
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "IsEnabled"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "AdvancedDataProtectionMetrics"
+                  ]
+                }
+              },
+              "required": [
+                "BucketLevel"
+              ],
+              "type": "object"
+            },
+            "then_schema": {
+              "type": "object",
+              "properties": {
+                "AdvancedDataProtectionMetrics": {
+                  "type": "object",
+                  "properties": {
+                    "IsEnabled": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "IsEnabled"
+                  ]
+                }
+              },
+              "required": [
+                "AdvancedDataProtectionMetrics"
+              ]
+            }
+          }
+        ]
       },
       "ActivityMetrics": {
         "type": "object",
@@ -363989,7 +366989,8 @@
             "type": "array",
             "unique_items": true,
             "items": {
-              "ref_name": "Arn"
+              "type": "string",
+              "pattern": "^arn:aws[a-z\\-]*:s3:::[^/]+$"
             }
           },
           "Regions": {
@@ -364243,7 +367244,8 @@
             "type": "boolean"
           },
           "PrefixDelimiter": {
-            "type": "string"
+            "type": "string",
+            "max_length": 1
           },
           "StorageLensArn": {
             "type": "string"
@@ -364254,7 +367256,15 @@
           "AccountLevel",
           "IsEnabled"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "dependent_excluded": {
+          "Exclude": [
+            "Include"
+          ],
+          "Include": [
+            "Exclude"
+          ]
+        }
       },
       "StorageLensExpandedPrefixesDataExport": {
         "type": "object",
@@ -364425,6 +367435,7 @@
       },
       "MatchAnyPrefix": {
         "type": "array",
+        "max_items": 10,
         "unique_items": true,
         "items": {
           "type": "string",
@@ -364433,6 +367444,7 @@
       },
       "MatchAnySuffix": {
         "type": "array",
+        "max_items": 10,
         "unique_items": true,
         "items": {
           "type": "string",
@@ -364441,6 +367453,7 @@
       },
       "MatchAnyTag": {
         "type": "array",
+        "max_items": 10,
         "unique_items": true,
         "items": {
           "ref_name": "Tag"
@@ -364560,7 +367573,7 @@
       },
       "Name": {
         "type": "string",
-        "pattern": "^[a-z0-9]([a-z0-9\\-]*[a-z0-9])?$",
+        "pattern": "^[a-z0-9][a-z0-9-]*--[a-z0-9-]+--xa-s3$",
         "min_length": 3,
         "max_length": 50
       },
@@ -364732,7 +367745,7 @@
       },
       "BucketName": {
         "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9//.//-]*[a-z0-9]$",
+        "pattern": "^(?!xn--|sthree-|amzn-s3-demo-)[a-z0-9][a-z0-9-]*--[a-z0-9-]+--x-s3$",
         "max_length": 63,
         "format": "AWS::S3::Bucket.Name"
       },
@@ -364959,13 +367972,18 @@
         "required": [
           "Status"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "required_or": [
+          "AbortIncompleteMultipartUpload",
+          "ExpirationInDays"
+        ]
       },
       "ServerSideEncryptionByDefault": {
         "type": "object",
         "properties": {
           "KMSMasterKeyID": {
             "type": "string",
+            "pattern": "^(arn:aws[a-z\\-]*:kms:[a-z0-9-]+:[0-9]{12}:key/)?[A-Za-z0-9-]+$",
             "any_of": [
               {
                 "format": "AWS::KMS::Key.Arn"
@@ -365019,7 +368037,40 @@
             "ref_name": "ServerSideEncryptionByDefault"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "ServerSideEncryptionByDefault": {
+                  "type": "object",
+                  "properties": {
+                    "SSEAlgorithm": {
+                      "type": "string",
+                      "const": "aws:kms"
+                    }
+                  },
+                  "required": [
+                    "SSEAlgorithm"
+                  ]
+                }
+              },
+              "required": [
+                "ServerSideEncryptionByDefault"
+              ],
+              "type": "object"
+            },
+            "then_schema": {
+              "type": "object",
+              "properties": {
+                "BucketKeyEnabled": {
+                  "type": "boolean",
+                  "const": true
+                }
+              }
+            }
+          }
+        ]
       },
       "Tag": {
         "type": "object",
@@ -375472,7 +378523,20 @@
         "type": "string",
         "enum": [
           "text",
-          "aws:ec2:image"
+          "aws:ec2:image",
+          "aws:region",
+          "aws:account:id",
+          "boolean",
+          "integer",
+          "float",
+          "binary",
+          "hostname",
+          "email",
+          "ipv4-address",
+          "ipv6-address",
+          "url",
+          "json",
+          "jsonc"
         ],
         "min_length": 0,
         "max_length": 128
@@ -386467,6 +389531,1510 @@
     "primary_identifier": [
       "HumanTaskUiArn"
     ]
+  },
+  "AWS::SageMaker::HyperParameterTuningJob": {
+    "type_name": "AWS::SageMaker::HyperParameterTuningJob",
+    "properties": {
+      "Autotune": {
+        "ref_name": "Autotune"
+      },
+      "BestTrainingJob": {
+        "ref_name": "BestTrainingJob"
+      },
+      "ConsumedResources": {
+        "ref_name": "HyperParameterTuningJobConsumedResources"
+      },
+      "CreationTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "CreationTimeAfter": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "CreationTimeBefore": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "FailureReason": {
+        "type": "string",
+        "min_length": 0,
+        "max_length": 1024
+      },
+      "HyperParameterTuningEndTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "HyperParameterTuningJobArn": {
+        "type": "string",
+        "pattern": "^arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:hyper-parameter-tuning-job/.*$",
+        "min_length": 0,
+        "max_length": 256
+      },
+      "HyperParameterTuningJobConfig": {
+        "ref_name": "HyperParameterTuningJobConfig"
+      },
+      "HyperParameterTuningJobName": {
+        "type": "string",
+        "pattern": "[a-zA-Z0-9](-*[a-zA-Z0-9]){0,31}",
+        "min_length": 1,
+        "max_length": 32
+      },
+      "HyperParameterTuningJobStatus": {
+        "type": "string",
+        "enum": [
+          "Completed",
+          "InProgress",
+          "Failed",
+          "Stopped",
+          "Stopping",
+          "Deleting",
+          "DeleteFailed"
+        ]
+      },
+      "HyperParameterTuningJobSummaries": {
+        "type": "array",
+        "items": {
+          "ref_name": "HyperParameterTuningJobSummary"
+        }
+      },
+      "LastModifiedTime": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "LastModifiedTimeAfter": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "LastModifiedTimeBefore": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "MaxResults": {
+        "type": "integer",
+        "minimum": 1.0,
+        "maximum": 100.0
+      },
+      "NameContains": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9\\-]+$",
+        "min_length": 0,
+        "max_length": 63
+      },
+      "NextToken": {
+        "type": "string",
+        "pattern": ".*",
+        "min_length": 0,
+        "max_length": 8192
+      },
+      "ObjectiveStatusCounters": {
+        "ref_name": "ObjectiveStatusCounters"
+      },
+      "OverallBestTrainingJob": {
+        "ref_name": "OverallBestTrainingJob"
+      },
+      "ResourceLimits": {
+        "ref_name": "ResourceLimits"
+      },
+      "SortBy": {
+        "type": "string",
+        "enum": [
+          "Name",
+          "Status",
+          "CreationTime"
+        ]
+      },
+      "SortOrder": {
+        "type": "string",
+        "enum": [
+          "Ascending",
+          "Descending"
+        ]
+      },
+      "StatusEquals": {
+        "type": "string",
+        "enum": [
+          "Completed",
+          "InProgress",
+          "Failed",
+          "Stopped",
+          "Stopping",
+          "Deleting",
+          "DeleteFailed"
+        ]
+      },
+      "Strategy": {
+        "type": "string",
+        "enum": [
+          "Bayesian",
+          "Random",
+          "Hyperband",
+          "Grid"
+        ]
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TrainingJobDefinition": {
+        "ref_name": "TrainingJobDefinition"
+      },
+      "TrainingJobDefinitions": {
+        "type": "array",
+        "min_items": 1,
+        "max_items": 10,
+        "items": {
+          "ref_name": "TrainingJobDefinition"
+        }
+      },
+      "TrainingJobStatusCounters": {
+        "ref_name": "TrainingJobStatusCounters"
+      },
+      "TuningJobCompletionDetails": {
+        "ref_name": "TuningJobCompletionDetails"
+      },
+      "WarmStartConfig": {
+        "ref_name": "HyperParameterTuningJobWarmStartConfig"
+      }
+    },
+    "definitions": {
+      "Autotune": {
+        "type": "object",
+        "properties": {
+          "Mode": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "BestTrainingJob": {
+        "type": "object",
+        "properties": {
+          "CreationTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "FailureReason": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 1024
+          },
+          "FinalHyperParameterTuningJobObjectiveMetric": {
+            "ref_name": "FinalHyperParameterTuningJobObjectiveMetric"
+          },
+          "ObjectiveStatus": {
+            "type": "string",
+            "enum": [
+              "Succeeded",
+              "Pending",
+              "Failed"
+            ]
+          },
+          "TrainingEndTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "TrainingJobArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:training-job/[a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}$",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "TrainingJobDefinitionName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,63}$",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "TrainingJobName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}$",
+            "min_length": 1,
+            "max_length": 63
+          },
+          "TrainingJobStatus": {
+            "type": "string",
+            "enum": [
+              "InProgress",
+              "Completed",
+              "Failed",
+              "Stopping",
+              "Stopped"
+            ]
+          },
+          "TrainingStartTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "TunedHyperParameters": {
+            "type": "object",
+            "min_properties": 0,
+            "max_properties": 100,
+            "additional_properties": false,
+            "pattern_properties": {
+              ".*": {
+                "type": "string",
+                "pattern": ".*",
+                "min_length": 0,
+                "max_length": 2500
+              }
+            }
+          },
+          "TuningJobName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,31}$",
+            "min_length": 1,
+            "max_length": 32
+          }
+        },
+        "required": [
+          "CreationTime",
+          "TrainingJobArn",
+          "TrainingJobName",
+          "TrainingJobStatus",
+          "TunedHyperParameters"
+        ],
+        "additional_properties": false
+      },
+      "FinalHyperParameterTuningJobObjectiveMetric": {
+        "type": "object",
+        "properties": {
+          "MetricName": {
+            "type": "string",
+            "pattern": ".+",
+            "min_length": 1,
+            "max_length": 255
+          },
+          "Type": {
+            "type": "string",
+            "enum": [
+              "Maximize",
+              "Minimize"
+            ]
+          },
+          "Value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "MetricName",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "HyperParameterTuningInstanceConfig": {
+        "type": "object",
+        "properties": {
+          "InstanceCount": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "InstanceType": {
+            "ref_name": "InstanceType"
+          },
+          "VolumeSizeInGB": {
+            "type": "integer",
+            "minimum": 1.0
+          }
+        },
+        "required": [
+          "InstanceCount",
+          "InstanceType",
+          "VolumeSizeInGB"
+        ],
+        "additional_properties": false
+      },
+      "HyperParameterTuningJobConfig": {
+        "type": "object",
+        "properties": {
+          "HyperParameterTuningJobObjective": {
+            "type": "object",
+            "properties": {
+              "MetricName": {
+                "type": "string",
+                "pattern": ".+",
+                "min_length": 1,
+                "max_length": 255
+              },
+              "Type": {
+                "type": "string",
+                "enum": [
+                  "Maximize",
+                  "Minimize"
+                ]
+              }
+            },
+            "required": [
+              "MetricName",
+              "Type"
+            ],
+            "additional_properties": false
+          },
+          "ParameterRanges": {
+            "ref_name": "ParameterRanges"
+          },
+          "RandomSeed": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "ResourceLimits": {
+            "ref_name": "ResourceLimits"
+          },
+          "Strategy": {
+            "type": "string",
+            "enum": [
+              "Bayesian",
+              "Random",
+              "Hyperband",
+              "Grid"
+            ]
+          },
+          "StrategyConfig": {
+            "type": "object",
+            "properties": {
+              "HyperbandStrategyConfig": {
+                "type": "object",
+                "properties": {
+                  "MaxResource": {
+                    "type": "integer",
+                    "minimum": 1.0
+                  },
+                  "MinResource": {
+                    "type": "integer",
+                    "minimum": 1.0
+                  }
+                },
+                "additional_properties": false
+              }
+            },
+            "additional_properties": false
+          },
+          "TrainingJobEarlyStoppingType": {
+            "type": "string",
+            "enum": [
+              "Off",
+              "Auto"
+            ]
+          },
+          "TuningJobCompletionCriteria": {
+            "type": "object",
+            "properties": {
+              "BestObjectiveNotImproving": {
+                "type": "object",
+                "properties": {
+                  "MaxNumberOfTrainingJobsNotImproving": {
+                    "type": "integer",
+                    "minimum": 3.0
+                  }
+                },
+                "additional_properties": false
+              },
+              "ConvergenceDetected": {
+                "type": "object",
+                "properties": {
+                  "CompleteOnConvergence": {
+                    "type": "string",
+                    "enum": [
+                      "Disabled",
+                      "Enabled"
+                    ]
+                  }
+                },
+                "additional_properties": false
+              },
+              "TargetObjectiveMetricValue": {
+                "type": "number"
+              }
+            },
+            "additional_properties": false
+          }
+        },
+        "required": [
+          "Strategy",
+          "ResourceLimits"
+        ],
+        "additional_properties": false
+      },
+      "HyperParameterTuningJobConsumedResources": {
+        "type": "object",
+        "properties": {
+          "RuntimeInSeconds": {
+            "type": "number"
+          }
+        },
+        "additional_properties": false
+      },
+      "HyperParameterTuningJobSummary": {
+        "type": "object",
+        "properties": {
+          "CreationTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "HyperParameterTuningEndTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "HyperParameterTuningJobArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:hyper-parameter-tuning-job/.*$",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "HyperParameterTuningJobName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,31}$",
+            "min_length": 1,
+            "max_length": 32
+          },
+          "HyperParameterTuningJobStatus": {
+            "type": "string",
+            "enum": [
+              "Completed",
+              "InProgress",
+              "Failed",
+              "Stopped",
+              "Stopping",
+              "Deleting",
+              "DeleteFailed"
+            ]
+          },
+          "LastModifiedTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ObjectiveStatusCounters": {
+            "ref_name": "ObjectiveStatusCounters"
+          },
+          "ResourceLimits": {
+            "ref_name": "ResourceLimits"
+          },
+          "Strategy": {
+            "type": "string",
+            "enum": [
+              "Bayesian",
+              "Random",
+              "Hyperband",
+              "Grid"
+            ]
+          },
+          "TrainingJobStatusCounters": {
+            "ref_name": "TrainingJobStatusCounters"
+          }
+        },
+        "required": [
+          "CreationTime",
+          "HyperParameterTuningJobArn",
+          "HyperParameterTuningJobName",
+          "HyperParameterTuningJobStatus",
+          "ObjectiveStatusCounters",
+          "Strategy",
+          "TrainingJobStatusCounters"
+        ],
+        "additional_properties": false
+      },
+      "HyperParameterTuningJobWarmStartConfig": {
+        "type": "object",
+        "properties": {
+          "ParentHyperParameterTuningJobs": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 5,
+            "items": {
+              "type": "object",
+              "properties": {
+                "HyperParameterTuningJobName": {
+                  "type": "string",
+                  "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,31}$",
+                  "min_length": 1,
+                  "max_length": 32
+                }
+              },
+              "additional_properties": false
+            }
+          },
+          "WarmStartType": {
+            "type": "string",
+            "enum": [
+              "IdenticalDataAndAlgorithm",
+              "TransferLearning"
+            ]
+          }
+        },
+        "required": [
+          "ParentHyperParameterTuningJobs",
+          "WarmStartType"
+        ],
+        "additional_properties": false
+      },
+      "HyperParameterTuningResourceConfig": {
+        "type": "object",
+        "properties": {
+          "AllocationStrategy": {
+            "type": "string",
+            "enum": [
+              "Prioritized"
+            ]
+          },
+          "InstanceConfigs": {
+            "type": "array",
+            "min_items": 1,
+            "items": {
+              "ref_name": "HyperParameterTuningInstanceConfig"
+            }
+          },
+          "InstanceCount": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "InstanceType": {
+            "ref_name": "InstanceType"
+          },
+          "VolumeKmsKeyId": {
+            "type": "string",
+            "pattern": "[a-zA-Z0-9:/_-]+",
+            "min_length": 1,
+            "max_length": 2048
+          },
+          "VolumeSizeInGB": {
+            "type": "integer",
+            "minimum": 0.0
+          }
+        },
+        "additional_properties": false
+      },
+      "InstanceType": {
+        "type": "string",
+        "enum": [
+          "ml.m4.xlarge",
+          "ml.m4.2xlarge",
+          "ml.m4.4xlarge",
+          "ml.m4.10xlarge",
+          "ml.m4.16xlarge",
+          "ml.g4dn.xlarge",
+          "ml.g4dn.2xlarge",
+          "ml.g4dn.4xlarge",
+          "ml.g4dn.8xlarge",
+          "ml.g4dn.12xlarge",
+          "ml.g4dn.16xlarge",
+          "ml.m5.large",
+          "ml.m5.xlarge",
+          "ml.m5.2xlarge",
+          "ml.m5.4xlarge",
+          "ml.m5.12xlarge",
+          "ml.m5.24xlarge",
+          "ml.c4.xlarge",
+          "ml.c4.2xlarge",
+          "ml.c4.4xlarge",
+          "ml.c4.8xlarge",
+          "ml.p2.xlarge",
+          "ml.p2.8xlarge",
+          "ml.p2.16xlarge",
+          "ml.p3.2xlarge",
+          "ml.p3.8xlarge",
+          "ml.p3.16xlarge",
+          "ml.p3dn.24xlarge",
+          "ml.p4d.24xlarge",
+          "ml.p4de.24xlarge",
+          "ml.p5.48xlarge",
+          "ml.p5e.48xlarge",
+          "ml.p5en.48xlarge",
+          "ml.c5.xlarge",
+          "ml.c5.2xlarge",
+          "ml.c5.4xlarge",
+          "ml.c5.9xlarge",
+          "ml.c5.18xlarge",
+          "ml.c5n.xlarge",
+          "ml.c5n.2xlarge",
+          "ml.c5n.4xlarge",
+          "ml.c5n.9xlarge",
+          "ml.c5n.18xlarge",
+          "ml.g5.xlarge",
+          "ml.g5.2xlarge",
+          "ml.g5.4xlarge",
+          "ml.g5.8xlarge",
+          "ml.g5.16xlarge",
+          "ml.g5.12xlarge",
+          "ml.g5.24xlarge",
+          "ml.g5.48xlarge",
+          "ml.g6.xlarge",
+          "ml.g6.2xlarge",
+          "ml.g6.4xlarge",
+          "ml.g6.8xlarge",
+          "ml.g6.16xlarge",
+          "ml.g6.12xlarge",
+          "ml.g6.24xlarge",
+          "ml.g6.48xlarge",
+          "ml.g6e.xlarge",
+          "ml.g6e.2xlarge",
+          "ml.g6e.4xlarge",
+          "ml.g6e.8xlarge",
+          "ml.g6e.16xlarge",
+          "ml.g6e.12xlarge",
+          "ml.g6e.24xlarge",
+          "ml.g6e.48xlarge",
+          "ml.trn1.2xlarge",
+          "ml.trn1.32xlarge",
+          "ml.trn1n.32xlarge",
+          "ml.trn2.48xlarge",
+          "ml.m6i.large",
+          "ml.m6i.xlarge",
+          "ml.m6i.2xlarge",
+          "ml.m6i.4xlarge",
+          "ml.m6i.8xlarge",
+          "ml.m6i.12xlarge",
+          "ml.m6i.16xlarge",
+          "ml.m6i.24xlarge",
+          "ml.m6i.32xlarge",
+          "ml.c6i.xlarge",
+          "ml.c6i.2xlarge",
+          "ml.c6i.8xlarge",
+          "ml.c6i.4xlarge",
+          "ml.c6i.12xlarge",
+          "ml.c6i.16xlarge",
+          "ml.c6i.24xlarge",
+          "ml.c6i.32xlarge",
+          "ml.r5d.large",
+          "ml.r5d.xlarge",
+          "ml.r5d.2xlarge",
+          "ml.r5d.4xlarge",
+          "ml.r5d.8xlarge",
+          "ml.r5d.12xlarge",
+          "ml.r5d.16xlarge",
+          "ml.r5d.24xlarge",
+          "ml.t3.medium",
+          "ml.t3.large",
+          "ml.t3.xlarge",
+          "ml.t3.2xlarge",
+          "ml.r5.large",
+          "ml.r5.xlarge",
+          "ml.r5.2xlarge",
+          "ml.r5.4xlarge",
+          "ml.r5.8xlarge",
+          "ml.r5.12xlarge",
+          "ml.r5.16xlarge",
+          "ml.r5.24xlarge",
+          "ml.p6-b200.48xlarge",
+          "ml.m7i.large",
+          "ml.m7i.xlarge",
+          "ml.m7i.2xlarge",
+          "ml.m7i.4xlarge",
+          "ml.m7i.8xlarge",
+          "ml.m7i.12xlarge",
+          "ml.m7i.16xlarge",
+          "ml.m7i.24xlarge",
+          "ml.m7i.48xlarge",
+          "ml.c7i.large",
+          "ml.c7i.xlarge",
+          "ml.c7i.2xlarge",
+          "ml.c7i.4xlarge",
+          "ml.c7i.8xlarge",
+          "ml.c7i.12xlarge",
+          "ml.c7i.16xlarge",
+          "ml.c7i.24xlarge",
+          "ml.c7i.48xlarge",
+          "ml.r7i.large",
+          "ml.r7i.xlarge",
+          "ml.r7i.2xlarge",
+          "ml.r7i.4xlarge",
+          "ml.r7i.8xlarge",
+          "ml.r7i.12xlarge",
+          "ml.r7i.16xlarge",
+          "ml.r7i.24xlarge",
+          "ml.r7i.48xlarge",
+          "ml.p6e-gb200.36xlarge",
+          "ml.p5.4xlarge"
+        ]
+      },
+      "ObjectiveStatusCounters": {
+        "type": "object",
+        "properties": {
+          "Failed": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "Pending": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "Succeeded": {
+            "type": "integer",
+            "minimum": 0.0
+          }
+        },
+        "additional_properties": false
+      },
+      "OverallBestTrainingJob": {
+        "type": "object",
+        "properties": {
+          "CreationTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "FailureReason": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 1024
+          },
+          "FinalHyperParameterTuningJobObjectiveMetric": {
+            "ref_name": "FinalHyperParameterTuningJobObjectiveMetric"
+          },
+          "ObjectiveStatus": {
+            "type": "string",
+            "enum": [
+              "Succeeded",
+              "Pending",
+              "Failed"
+            ]
+          },
+          "TrainingEndTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "TrainingJobArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:training-job/[a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}$",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "TrainingJobDefinitionName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,63}$",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "TrainingJobName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}$",
+            "min_length": 1,
+            "max_length": 63
+          },
+          "TrainingJobStatus": {
+            "type": "string",
+            "enum": [
+              "InProgress",
+              "Completed",
+              "Failed",
+              "Stopping",
+              "Stopped"
+            ]
+          },
+          "TrainingStartTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "TunedHyperParameters": {
+            "type": "object",
+            "min_properties": 0,
+            "max_properties": 100,
+            "additional_properties": false,
+            "pattern_properties": {
+              ".*": {
+                "type": "string",
+                "pattern": ".*",
+                "min_length": 0,
+                "max_length": 2500
+              }
+            }
+          },
+          "TuningJobName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,31}$",
+            "min_length": 1,
+            "max_length": 32
+          }
+        },
+        "required": [
+          "CreationTime",
+          "TrainingJobArn",
+          "TrainingJobName",
+          "TrainingJobStatus",
+          "TunedHyperParameters"
+        ],
+        "additional_properties": false
+      },
+      "ParameterRanges": {
+        "type": "object",
+        "properties": {
+          "AutoParameters": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Name": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "ValueHint": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                }
+              },
+              "required": [
+                "Name",
+                "ValueHint"
+              ],
+              "additional_properties": false
+            }
+          },
+          "CategoricalParameterRanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Name": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "Values": {
+                  "type": "array",
+                  "min_items": 1,
+                  "max_items": 30,
+                  "items": {
+                    "type": "string",
+                    "min_length": 0,
+                    "max_length": 256
+                  }
+                }
+              },
+              "required": [
+                "Name",
+                "Values"
+              ],
+              "additional_properties": false
+            }
+          },
+          "ContinuousParameterRanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "MaxValue": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "MinValue": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "Name": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "ScalingType": {
+                  "type": "string",
+                  "enum": [
+                    "Auto",
+                    "Linear",
+                    "Logarithmic",
+                    "ReverseLogarithmic"
+                  ]
+                }
+              },
+              "required": [
+                "Name",
+                "MinValue",
+                "MaxValue"
+              ],
+              "additional_properties": false
+            }
+          },
+          "IntegerParameterRanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "MaxValue": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "MinValue": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "Name": {
+                  "type": "string",
+                  "min_length": 0,
+                  "max_length": 256
+                },
+                "ScalingType": {
+                  "type": "string",
+                  "enum": [
+                    "Auto",
+                    "Linear",
+                    "Logarithmic",
+                    "ReverseLogarithmic"
+                  ]
+                }
+              },
+              "required": [
+                "Name",
+                "MinValue",
+                "MaxValue"
+              ],
+              "additional_properties": false
+            }
+          }
+        },
+        "additional_properties": false
+      },
+      "ResourceLimits": {
+        "type": "object",
+        "properties": {
+          "MaxNumberOfTrainingJobs": {
+            "type": "integer",
+            "minimum": 1.0
+          },
+          "MaxParallelTrainingJobs": {
+            "type": "integer",
+            "minimum": 1.0
+          },
+          "MaxRuntimeInSeconds": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 15768000.0
+          }
+        },
+        "required": [
+          "MaxParallelTrainingJobs"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^[\\w\\s_.:/=+\\-@]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "pattern": "^[\\w\\s_.:/=+\\-@]*$",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TrainingJobDefinition": {
+        "type": "object",
+        "properties": {
+          "AlgorithmSpecification": {
+            "type": "object",
+            "properties": {
+              "AlgorithmName": {
+                "type": "string",
+                "pattern": "^(arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:algorithm\\/[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9]|[a-zA-Z0-9][a-zA-Z0-9-]*[a-zA-Z0-9])$",
+                "min_length": 1,
+                "max_length": 170
+              },
+              "MetricDefinitions": {
+                "type": "array",
+                "min_items": 0,
+                "max_items": 40,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Name": {
+                      "type": "string",
+                      "pattern": ".+",
+                      "min_length": 1,
+                      "max_length": 255
+                    },
+                    "Regex": {
+                      "type": "string",
+                      "pattern": ".+",
+                      "min_length": 1,
+                      "max_length": 500
+                    }
+                  },
+                  "required": [
+                    "Name",
+                    "Regex"
+                  ],
+                  "additional_properties": false
+                }
+              },
+              "TrainingImage": {
+                "type": "string",
+                "min_length": 1,
+                "max_length": 255
+              },
+              "TrainingInputMode": {
+                "type": "string",
+                "enum": [
+                  "Pipe",
+                  "File",
+                  "FastFile"
+                ]
+              }
+            },
+            "required": [
+              "TrainingInputMode"
+            ],
+            "additional_properties": false
+          },
+          "CheckpointConfig": {
+            "type": "object",
+            "properties": {
+              "LocalPath": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9/\\-_\\.]+$",
+                "min_length": 1,
+                "max_length": 1024
+              },
+              "S3Uri": {
+                "type": "string",
+                "pattern": "^(https|s3)://([^/]+)/?(.*)$",
+                "min_length": 1,
+                "max_length": 1024
+              }
+            },
+            "additional_properties": false
+          },
+          "DefinitionName": {
+            "type": "string",
+            "pattern": "[a-zA-Z0-9](-*[a-zA-Z0-9]){0,63}",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "EnableInterContainerTrafficEncryption": {
+            "type": "boolean"
+          },
+          "EnableManagedSpotTraining": {
+            "type": "boolean"
+          },
+          "EnableNetworkIsolation": {
+            "type": "boolean"
+          },
+          "Environment": {
+            "type": "object",
+            "min_properties": 0,
+            "max_properties": 48,
+            "additional_properties": false,
+            "pattern_properties": {
+              "^[a-zA-Z_][a-zA-Z0-9_]*$": {
+                "type": "string",
+                "pattern": "[\\S\\s]*",
+                "min_length": 0,
+                "max_length": 512
+              }
+            }
+          },
+          "HyperParameterRanges": {
+            "ref_name": "ParameterRanges"
+          },
+          "InputDataConfig": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "ChannelName": {
+                  "type": "string"
+                },
+                "DataSource": {
+                  "type": "object",
+                  "properties": {
+                    "S3DataSource": {
+                      "type": "object",
+                      "properties": {
+                        "S3DataDistributionType": {
+                          "type": "string"
+                        },
+                        "S3DataType": {
+                          "type": "string"
+                        },
+                        "S3Uri": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "S3DataType",
+                        "S3Uri"
+                      ],
+                      "additional_properties": false
+                    }
+                  },
+                  "required": [
+                    "S3DataSource"
+                  ],
+                  "additional_properties": false
+                }
+              },
+              "required": [
+                "ChannelName",
+                "DataSource"
+              ],
+              "additional_properties": false
+            }
+          },
+          "OutputDataConfig": {
+            "type": "object",
+            "properties": {
+              "CompressionType": {
+                "type": "string",
+                "enum": [
+                  "None",
+                  "Gzip"
+                ]
+              },
+              "KmsKeyId": {
+                "type": "string",
+                "pattern": ".*",
+                "min_length": 1,
+                "max_length": 2048,
+                "any_of": [
+                  {
+                    "format": "AWS::KMS::Key.Arn"
+                  },
+                  {
+                    "format": "AWS::KMS::Key.Id"
+                  },
+                  {
+                    "format": "AWS::KMS::Alias.AliasName"
+                  }
+                ]
+              },
+              "S3OutputPath": {
+                "type": "string",
+                "pattern": "^(https|s3)://([^/]+)/?(.*)$",
+                "min_length": 1,
+                "max_length": 1024
+              }
+            },
+            "required": [
+              "S3OutputPath"
+            ],
+            "additional_properties": false
+          },
+          "ResourceConfig": {
+            "type": "object",
+            "properties": {
+              "InstanceCount": {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              "InstanceGroups": {
+                "type": "array",
+                "min_items": 0,
+                "max_items": 5,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "InstanceCount": {
+                      "type": "integer",
+                      "minimum": 0.0
+                    },
+                    "InstanceGroupName": {
+                      "type": "string",
+                      "pattern": ".+",
+                      "min_length": 1,
+                      "max_length": 64
+                    },
+                    "InstanceType": {
+                      "ref_name": "InstanceType"
+                    }
+                  },
+                  "required": [
+                    "InstanceCount",
+                    "InstanceGroupName",
+                    "InstanceType"
+                  ],
+                  "additional_properties": false
+                }
+              },
+              "InstancePlacementConfig": {
+                "type": "object",
+                "properties": {
+                  "EnableMultipleJobs": {
+                    "type": "boolean"
+                  },
+                  "PlacementSpecifications": {
+                    "type": "array",
+                    "min_items": 0,
+                    "max_items": 10,
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "InstanceCount": {
+                          "type": "integer",
+                          "minimum": 0.0
+                        },
+                        "UltraServerId": {
+                          "type": "string",
+                          "min_length": 0,
+                          "max_length": 256
+                        }
+                      },
+                      "required": [
+                        "InstanceCount"
+                      ],
+                      "additional_properties": false
+                    }
+                  }
+                },
+                "additional_properties": false
+              },
+              "InstanceType": {
+                "ref_name": "InstanceType"
+              },
+              "KeepAlivePeriodInSeconds": {
+                "type": "integer",
+                "minimum": 0.0,
+                "maximum": 3600.0
+              },
+              "TrainingPlanArn": {
+                "type": "string",
+                "pattern": "^arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:training-plan/.*$",
+                "min_length": 50,
+                "max_length": 2048
+              },
+              "VolumeKmsKeyId": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9:/_-]*$",
+                "min_length": 0,
+                "max_length": 2048
+              },
+              "VolumeSizeInGB": {
+                "type": "integer",
+                "minimum": 1.0
+              }
+            },
+            "required": [
+              "VolumeSizeInGB"
+            ],
+            "additional_properties": false
+          },
+          "RetryStrategy": {
+            "type": "object",
+            "properties": {
+              "MaximumRetryAttempts": {
+                "type": "integer",
+                "minimum": 1.0,
+                "maximum": 30.0
+              }
+            },
+            "required": [
+              "MaximumRetryAttempts"
+            ],
+            "additional_properties": false
+          },
+          "RoleArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-z\\-]*:iam::\\d{12}:role/?[a-zA-Z_0-9+=,.@\\-_/]+$",
+            "min_length": 20,
+            "max_length": 2048,
+            "format": "AWS::IAM::Role.Arn"
+          },
+          "StaticHyperParameters": {
+            "type": "object",
+            "min_properties": 0,
+            "max_properties": 100,
+            "additional_properties": false,
+            "pattern_properties": {
+              ".*": {
+                "type": "string",
+                "pattern": ".*",
+                "min_length": 0,
+                "max_length": 2500
+              }
+            }
+          },
+          "StoppingCondition": {
+            "type": "object",
+            "properties": {
+              "MaxPendingTimeInSeconds": {
+                "type": "integer",
+                "minimum": 7200.0,
+                "maximum": 2419200.0
+              },
+              "MaxRuntimeInSeconds": {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              "MaxWaitTimeInSeconds": {
+                "type": "integer",
+                "minimum": 1.0
+              }
+            },
+            "additional_properties": false
+          },
+          "TuningObjective": {
+            "type": "object",
+            "properties": {
+              "MetricName": {
+                "type": "string",
+                "pattern": ".+",
+                "min_length": 1,
+                "max_length": 255
+              },
+              "Type": {
+                "type": "string",
+                "enum": [
+                  "Maximize",
+                  "Minimize"
+                ]
+              }
+            },
+            "required": [
+              "MetricName",
+              "Type"
+            ],
+            "additional_properties": false
+          },
+          "VpcConfig": {
+            "type": "object",
+            "properties": {
+              "SecurityGroupIds": {
+                "type": "array",
+                "min_items": 1,
+                "max_items": 5,
+                "format": "AWS::EC2::SecurityGroup.Ids",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[-0-9a-zA-Z]+$",
+                  "min_length": 0,
+                  "max_length": 32,
+                  "format": "AWS::EC2::SecurityGroup.Id"
+                }
+              },
+              "Subnets": {
+                "type": "array",
+                "min_items": 1,
+                "max_items": 16,
+                "format": "AWS::EC2::Subnet.Ids",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[-0-9a-zA-Z]+$",
+                  "min_length": 0,
+                  "max_length": 32,
+                  "format": "AWS::EC2::Subnet.Id"
+                }
+              }
+            },
+            "required": [
+              "SecurityGroupIds",
+              "Subnets"
+            ],
+            "additional_properties": false
+          }
+        },
+        "required": [
+          "AlgorithmSpecification",
+          "OutputDataConfig",
+          "RoleArn",
+          "StoppingCondition"
+        ],
+        "additional_properties": false
+      },
+      "TrainingJobStatusCounters": {
+        "type": "object",
+        "properties": {
+          "Completed": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "InProgress": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "NonRetryableError": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "RetryableError": {
+            "type": "integer",
+            "minimum": 0.0
+          },
+          "Stopped": {
+            "type": "integer",
+            "minimum": 0.0
+          }
+        },
+        "additional_properties": false
+      },
+      "TuningJobCompletionDetails": {
+        "type": "object",
+        "properties": {
+          "ConvergenceDetectedTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "NumberOfTrainingJobsObjectiveNotImproving": {
+            "type": "integer"
+          }
+        },
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "HyperParameterTuningJobConfig",
+      "HyperParameterTuningJobName"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "HyperParameterTuningJobArn",
+      "CreationTime",
+      "LastModifiedTime",
+      "HyperParameterTuningJobStatus",
+      "FailureReason",
+      "HyperParameterTuningEndTime",
+      "ObjectiveStatusCounters",
+      "TrainingJobStatusCounters"
+    ],
+    "write_only_properties": [
+      "Autotune.Mode",
+      "HyperParameterTuningJobConfig",
+      "Tags.*.Key",
+      "Tags.*.Value",
+      "TrainingJobDefinitions",
+      "HyperParameterTuningJobSummaries",
+      "TrainingJobDefinition",
+      "ConsumedResources",
+      "ResourceLimits",
+      "NextToken",
+      "StatusEquals",
+      "WarmStartConfig",
+      "CreationTimeBefore",
+      "CreationTimeAfter",
+      "LastModifiedTimeBefore",
+      "NameContains",
+      "SortOrder",
+      "MaxResults",
+      "Strategy",
+      "SortBy",
+      "LastModifiedTimeAfter",
+      "OverallBestTrainingJob",
+      "BestTrainingJob",
+      "TuningJobCompletionDetails"
+    ],
+    "create_only_properties": [
+      "HyperParameterTuningJobName",
+      "TrainingJobDefinition",
+      "TrainingJobDefinitions",
+      "WarmStartConfig"
+    ],
+    "primary_identifier": [
+      "HyperParameterTuningJobArn"
+    ],
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sagemaker"
   },
   "AWS::SageMaker::Image": {
     "type_name": "AWS::SageMaker::Image",
@@ -397605,6 +402173,13 @@
           "MasterSecretKmsKeyArn": {
             "type": "string"
           },
+          "PermissionsBoundaryArn": {
+            "type": "string"
+          },
+          "RoleArn": {
+            "type": "string",
+            "format": "AWS::IAM::Role.Arn"
+          },
           "RotationLambdaName": {
             "type": "string"
           },
@@ -397662,6 +402237,8 @@
       "HostedRotationLambda.KmsKeyArn",
       "HostedRotationLambda.MasterSecretArn",
       "HostedRotationLambda.MasterSecretKmsKeyArn",
+      "HostedRotationLambda.PermissionsBoundaryArn",
+      "HostedRotationLambda.RoleArn",
       "HostedRotationLambda.RotationLambdaName",
       "HostedRotationLambda.RotationType",
       "HostedRotationLambda.Runtime",
@@ -401248,7 +405825,7 @@
     "properties": {
       "ConnectorArn": {
         "type": "string",
-        "pattern": "^arn:aws\\S*:securityhub:[a-z0-9-]+:[0-9]{12}:connector/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        "pattern": "^arn:aws\\S*:securityhub:[a-z0-9-]+:[0-9]{12}:connector/(aws-service-connector/[^/\\s]+/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
       },
       "ConnectorId": {
         "type": "string",
@@ -401964,6 +406541,9 @@
       "NetworkScanning": {
         "ref_name": "NetworkScanning"
       },
+      "SecurityHubPlan": {
+        "ref_name": "SecurityHubPlan"
+      },
       "SubscribedAt": {
         "ref_name": "ISO8601DateString"
       },
@@ -401991,6 +406571,13 @@
           "Status"
         ],
         "additional_properties": false
+      },
+      "SecurityHubPlan": {
+        "type": "string",
+        "enum": [
+          "SECURITYHUB",
+          "SECURITYHUB_ESSENTIALS"
+        ]
       },
       "Tags": {
         "type": "object",
@@ -433064,7 +437651,6 @@
       "ApiFormat",
       "AssistantId",
       "Name",
-      "Tags",
       "TemplateType",
       "Type"
     ],
@@ -434042,8 +438628,7 @@
       "KnowledgeBaseType",
       "Name",
       "ServerSideEncryptionConfiguration",
-      "SourceConfiguration",
-      "Tags"
+      "SourceConfiguration"
     ],
     "primary_identifier": [
       "KnowledgeBaseId"

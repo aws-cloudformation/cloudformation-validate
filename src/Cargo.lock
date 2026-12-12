@@ -639,6 +639,7 @@ version = "1.18.0"
 dependencies = [
  "anyhow",
  "chrono",
+ "cloudformation-validate-template-model",
  "env_logger",
  "log",
  "lz4_flex",

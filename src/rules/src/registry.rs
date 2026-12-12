@@ -2242,19 +2242,19 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
     },
     RuleDefinition {
         id: "W3672",
-        category: Category::Resource,
+        category: Category::BestPractice,
         description: "EC2 launch template and Spot Fleet EBS volumes must keep Iops within the range their VolumeType supports",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
         id: "W3702",
-        category: Category::Resource,
+        category: Category::BestPractice,
         description: "Lambda function layer ARNs must not name the awslayer pseudo-account",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
         id: "W3703",
-        category: Category::Resource,
+        category: Category::BestPractice,
         description: "EC2 VPN gateway Type must be 'ipsec.1'",
         origin: RuleOrigin::CfnLint,
     },
@@ -2402,6 +2402,40 @@ mod tests {
         let id_re = regex::Regex::new(r"^[FEWID]\d{4}$").unwrap();
         for rule in RULE_REGISTRY {
             assert!(id_re.is_match(rule.id), "Rule ID '{}' does not match [FEWID]NNNN format", rule.id);
+        }
+    }
+
+    const WARN_CATEGORIES: [Category; 3] = [Category::Security, Category::Deprecation, Category::BestPractice];
+
+    const WARN_RULES_OUTSIDE_WARN_CATEGORIES: [(&str, Category); 7] = [
+        ("W1019", Category::Intrinsic),
+        ("W1051", Category::Intrinsic),
+        ("W1054", Category::Intrinsic),
+        ("W1100", Category::Structure),
+        ("W1103", Category::Intrinsic),
+        ("W3030", Category::Schema),
+        ("W9052", Category::Structure),
+    ];
+
+    #[test]
+    fn warn_rules_use_warn_categories_unless_explicitly_excepted() {
+        for rule in RULE_REGISTRY.iter().filter(|rule| rule.severity() == Severity::Warn) {
+            let is_excepted = WARN_RULES_OUTSIDE_WARN_CATEGORIES.contains(&(rule.id, rule.category));
+            assert!(
+                WARN_CATEGORIES.contains(&rule.category) || is_excepted,
+                "Warn rule {} uses category {:?}; warnings must be one of {:?}",
+                rule.id,
+                rule.category,
+                WARN_CATEGORIES
+            );
+        }
+    }
+
+    #[test]
+    fn warn_category_exceptions_name_registered_rules_outside_warn_categories() {
+        for (id, category) in WARN_RULES_OUTSIDE_WARN_CATEGORIES {
+            let rule = lookup_rule(id).unwrap_or_else(|| panic!("excepted rule {id} is not registered"));
+            assert_eq!(rule.category, category, "excepted rule {id} changed category; remove or update its exception");
         }
     }
 

@@ -1,0 +1,93 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A capacity provider strategy places tasks once some entry has a weight greater
+  than zero, and then runs tasks on Fargate through a Fargate entry with a
+  positive weight or base, in the deployments that keep both, so the containers of
+  those tasks support only the awslogs, splunk, and awsfirelens log drivers.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  AsgProviderName:
+    Type: String
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  WeightBesideZeroWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  BaseBesideConditionalWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: syslog
+  BaseBesideStringWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: journald
+  WeightBesideZeroWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref WeightBesideZeroWeightTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+        - CapacityProvider: !Ref AsgProviderName
+          Weight: 0
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  BaseBesideConditionalWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseBesideConditionalWeightTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 0
+          Base: 2
+        - CapacityProvider: !Ref AsgProviderName
+          Weight: !If [IsProduction, 1, !Ref AWS::NoValue]
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  BaseBesideStringWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseBesideStringWeightTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: FARGATE_SPOT
+          Base: 1
+        - CapacityProvider: !Ref AsgProviderName
+          Weight: "3"
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

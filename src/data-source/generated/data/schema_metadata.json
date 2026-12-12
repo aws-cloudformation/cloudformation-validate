@@ -79,6 +79,7 @@
         "KeyAlgorithm",
         "KeyStorageSecurityStandard",
         "RevocationConfiguration",
+        "ServiceAffiliation",
         "SigningAlgorithm",
         "Subject",
         "Tags",
@@ -98,6 +99,7 @@
         "KeyAlgorithm": "string",
         "KeyStorageSecurityStandard": "string",
         "RevocationConfiguration": "object",
+        "ServiceAffiliation": "object",
         "SigningAlgorithm": "string",
         "Subject": "object",
         "Tags": "array",
@@ -1437,7 +1439,8 @@
           "AWS_IAM"
         ],
         "AutoDetectionScope": [
-          "ORGANIZATION"
+          "ORGANIZATION",
+          "ACCOUNT"
         ],
         "AutoDetectionStatus": [
           "ACTIVE",
@@ -4978,7 +4981,7 @@
           "maxLength": 2048
         },
         "Description": {
-          "minLength": 1,
+          "minLength": 0,
           "maxLength": 1000
         },
         "Id": {
@@ -9360,6 +9363,385 @@
       },
       "property_enums": {}
     },
+    "AWS::BackupExternal::Appliance": {
+      "properties": [
+        "ApplianceArn",
+        "ApplianceIamRoleArn",
+        "ApplianceId",
+        "ApplianceManagementStatus",
+        "ApplianceName",
+        "ApplianceOperationMode",
+        "CreatedAt",
+        "EnvironmentType",
+        "HealthStatus",
+        "NetworkConfiguration",
+        "NodeFaultTolerance",
+        "PatchedAt",
+        "SoftwareVersion",
+        "Tags"
+      ],
+      "required": [
+        "ApplianceName",
+        "EnvironmentType",
+        "ApplianceIamRoleArn",
+        "NodeFaultTolerance",
+        "NetworkConfiguration"
+      ],
+      "property_types": {
+        "ApplianceArn": "string",
+        "ApplianceIamRoleArn": "string",
+        "ApplianceId": "string",
+        "ApplianceManagementStatus": "string",
+        "ApplianceName": "string",
+        "ApplianceOperationMode": "string",
+        "CreatedAt": "string",
+        "EnvironmentType": "string",
+        "HealthStatus": "string",
+        "NetworkConfiguration": "object",
+        "NodeFaultTolerance": "integer",
+        "PatchedAt": "string",
+        "SoftwareVersion": "string",
+        "Tags": "array"
+      },
+      "property_enums": {
+        "ApplianceManagementStatus": [
+          "PENDING",
+          "AVAILABLE",
+          "DELETING",
+          "DELETED",
+          "UPDATING",
+          "DELETE_FAILED",
+          "DISCONNECTED",
+          "SUSPENDED"
+        ],
+        "ApplianceOperationMode": [
+          "PENDING",
+          "RUNNING",
+          "PAUSED"
+        ],
+        "EnvironmentType": [
+          "EC2",
+          "VMWARE"
+        ],
+        "HealthStatus": [
+          "UNKNOWN",
+          "HEALTHY",
+          "WARNING",
+          "CRITICAL"
+        ]
+      },
+      "property_constraints": {
+        "ApplianceArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance:[a-zA-Z0-9-]{36}$",
+          "maxLength": 256
+        },
+        "ApplianceIamRoleArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:iam::[0-9]{12}:role/[a-zA-Z0-9+=,.@_/-]+$",
+          "maxLength": 256,
+          "format": "AWS::IAM::Role.Arn"
+        },
+        "ApplianceId": {
+          "pattern": "^[a-zA-Z0-9-]{36}$"
+        },
+        "CreatedAt": {
+          "format": "date-time"
+        },
+        "NodeFaultTolerance": {
+          "minimum": 1,
+          "maximum": 2
+        },
+        "PatchedAt": {
+          "format": "date-time"
+        },
+        "Tags": {
+          "maxItems": 200,
+          "uniqueItems": true
+        }
+      }
+    },
+    "AWS::BackupExternal::ApplianceNode": {
+      "properties": [
+        "ApplianceArn",
+        "CreatedAt",
+        "EnvironmentType",
+        "HealthStatus",
+        "InstanceId",
+        "IpAddress",
+        "NodeArn",
+        "NodeId",
+        "NodeManagementStatus",
+        "Tags"
+      ],
+      "required": [
+        "ApplianceArn",
+        "InstanceId"
+      ],
+      "property_types": {
+        "ApplianceArn": "string",
+        "CreatedAt": "string",
+        "EnvironmentType": "string",
+        "HealthStatus": "string",
+        "InstanceId": "string",
+        "IpAddress": "string",
+        "NodeArn": "string",
+        "NodeId": "string",
+        "NodeManagementStatus": "string",
+        "Tags": "array"
+      },
+      "property_enums": {
+        "EnvironmentType": [
+          "EC2",
+          "VMWARE"
+        ],
+        "HealthStatus": [
+          "UNKNOWN",
+          "HEALTHY",
+          "WARNING",
+          "CRITICAL"
+        ],
+        "NodeManagementStatus": [
+          "PENDING_VERIFICATION",
+          "PENDING_NODE_ADDITION",
+          "AVAILABLE",
+          "FAILED",
+          "UPDATING",
+          "DELETING",
+          "DELETED"
+        ]
+      },
+      "property_constraints": {
+        "ApplianceArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance:[a-zA-Z0-9-]{36}$",
+          "maxLength": 256
+        },
+        "CreatedAt": {
+          "format": "date-time"
+        },
+        "InstanceId": {
+          "pattern": "^i-[0-9a-f]{8}([0-9a-f]{9})?$",
+          "maxLength": 64
+        },
+        "NodeArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance-node:[a-zA-Z0-9-]{36}$",
+          "maxLength": 256
+        },
+        "NodeId": {
+          "pattern": "^[a-zA-Z0-9-]{36}$"
+        },
+        "Tags": {
+          "maxItems": 200,
+          "uniqueItems": true
+        }
+      }
+    },
+    "AWS::BackupExternal::ResourceProvider": {
+      "properties": [
+        "AgentComplianceStatus",
+        "AgentUpgradeStatus",
+        "AgentUpgradeStatusMessage",
+        "AgentVersionCurrent",
+        "AgentVersionLatest",
+        "ApplianceArn",
+        "Arn",
+        "AutoDeleteNotFoundTargetsAfterDays",
+        "CreatedAt",
+        "LastSyncCompletedAt",
+        "LastSyncStartedAt",
+        "Name",
+        "ProviderConfiguration",
+        "ProviderType",
+        "SecretConfigurationArn",
+        "Status",
+        "StatusMessage",
+        "Tags",
+        "TargetConfiguration",
+        "TargetTagKeysToSync",
+        "TargetTagsOnCreate",
+        "UpdatedAt"
+      ],
+      "required": [
+        "ApplianceArn",
+        "ProviderType",
+        "ProviderConfiguration",
+        "TargetConfiguration"
+      ],
+      "property_types": {
+        "AgentComplianceStatus": "string",
+        "AgentUpgradeStatus": "string",
+        "AgentUpgradeStatusMessage": "string",
+        "AgentVersionCurrent": "string",
+        "AgentVersionLatest": "string",
+        "ApplianceArn": "string",
+        "Arn": "string",
+        "AutoDeleteNotFoundTargetsAfterDays": "integer",
+        "CreatedAt": "string",
+        "LastSyncCompletedAt": "string",
+        "LastSyncStartedAt": "string",
+        "Name": "string",
+        "ProviderConfiguration": "object",
+        "ProviderType": "string",
+        "SecretConfigurationArn": "string",
+        "Status": "string",
+        "StatusMessage": "string",
+        "Tags": "array",
+        "TargetConfiguration": "object",
+        "TargetTagKeysToSync": "array",
+        "TargetTagsOnCreate": "array",
+        "UpdatedAt": "string"
+      },
+      "property_enums": {
+        "ProviderType": [
+          "MSSQL_SERVER",
+          "NAS_SHARE",
+          "ORACLEDB_CLUSTER",
+          "ORACLEDB_SERVER",
+          "SERVER_HOST",
+          "VMWARE_ESXI",
+          "VMWARE_VCENTER"
+        ],
+        "Status": [
+          "DELETING",
+          "DELETION_FAILED",
+          "MIGRATING",
+          "MIGRATION_FAILED",
+          "SYNCING",
+          "SYNC_COMPLETED",
+          "SYNC_FAILED"
+        ]
+      },
+      "property_constraints": {
+        "ApplianceArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:appliance:[a-zA-Z0-9-]{36}$",
+          "maxLength": 256
+        },
+        "Arn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:resource-provider:[a-z0-9-]{1,30}/[a-z0-9]{1,36}$",
+          "maxLength": 256
+        },
+        "AutoDeleteNotFoundTargetsAfterDays": {
+          "minimum": -1
+        },
+        "CreatedAt": {
+          "format": "date-time"
+        },
+        "LastSyncCompletedAt": {
+          "format": "date-time"
+        },
+        "LastSyncStartedAt": {
+          "format": "date-time"
+        },
+        "Name": {
+          "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "SecretConfigurationArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:secretsmanager:[a-z0-9-]{1,30}:[0-9]{12}:secret:[a-zA-Z0-9/_+=.@-]{1,512}$",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "Tags": {
+          "maxItems": 200,
+          "uniqueItems": true
+        },
+        "TargetTagKeysToSync": {
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "TargetTagsOnCreate": {
+          "maxItems": 10,
+          "uniqueItems": true
+        },
+        "UpdatedAt": {
+          "format": "date-time"
+        }
+      }
+    },
+    "AWS::BackupExternal::ResourceTarget": {
+      "properties": [
+        "Arn",
+        "CreatedAt",
+        "ExternalIdentifier",
+        "ExternalName",
+        "LastSyncedAt",
+        "Name",
+        "ProviderArn",
+        "ProviderType",
+        "Status",
+        "StatusMessage",
+        "Tags",
+        "TargetConfiguration",
+        "TargetConfigurationSource",
+        "TargetType",
+        "UpdatedAt"
+      ],
+      "required": [
+        "Arn"
+      ],
+      "property_types": {
+        "Arn": "string",
+        "CreatedAt": "string",
+        "ExternalIdentifier": "string",
+        "ExternalName": "string",
+        "LastSyncedAt": "string",
+        "Name": "string",
+        "ProviderArn": "string",
+        "ProviderType": "string",
+        "Status": "string",
+        "StatusMessage": "string",
+        "Tags": "array",
+        "TargetConfiguration": "object",
+        "TargetConfigurationSource": "string",
+        "TargetType": "string",
+        "UpdatedAt": "string"
+      },
+      "property_enums": {
+        "ProviderType": [
+          "MSSQL_SERVER",
+          "NAS_SHARE",
+          "ORACLEDB_CLUSTER",
+          "ORACLEDB_SERVER",
+          "SERVER_HOST",
+          "VMWARE_ESXI",
+          "VMWARE_VCENTER"
+        ],
+        "Status": [
+          "AVAILABLE",
+          "UNAVAILABLE",
+          "NOT_FOUND",
+          "DELETING",
+          "MIGRATING"
+        ],
+        "TargetConfigurationSource": [
+          "PROVIDER",
+          "TARGET"
+        ],
+        "TargetType": [
+          "MSSQL_DATABASE",
+          "NAS_FILESYSTEM",
+          "ORACLEDB_DATABASE",
+          "SERVER_FILESYSTEM",
+          "VMWARE_VM"
+        ]
+      },
+      "property_constraints": {
+        "Arn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:resource-target:[a-z0-9-]{1,30}/[a-z0-9]{1,36}$",
+          "maxLength": 256
+        },
+        "Name": {
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "ProviderArn": {
+          "pattern": "^arn:aws[a-z0-9-]{0,30}:backup-external:[a-z0-9-]{1,30}:[0-9]{12}:resource-provider:[a-z0-9-]{1,30}/[a-z0-9]{1,36}$",
+          "maxLength": 256
+        },
+        "Tags": {
+          "uniqueItems": true
+        }
+      }
+    },
     "AWS::BackupGateway::Hypervisor": {
       "properties": [
         "Host",
@@ -12305,7 +12687,8 @@
         "UpdatedAt",
         "WafConfiguration",
         "WebAclArn",
-        "WorkloadIdentityDetails"
+        "WorkloadIdentityDetails",
+        "WorkloadIdentityTemplateArn"
       ],
       "required": [
         "AuthorizerType",
@@ -12332,7 +12715,8 @@
         "UpdatedAt": "string",
         "WafConfiguration": "object",
         "WebAclArn": "string",
-        "WorkloadIdentityDetails": "object"
+        "WorkloadIdentityDetails": "object",
+        "WorkloadIdentityTemplateArn": "string"
       },
       "property_enums": {
         "AuthorizerType": [
@@ -12400,6 +12784,11 @@
           "pattern": "^arn:[a-z0-9\\-]+:wafv2:[a-z0-9\\-]+:[0-9]{12}:regional/webacl/.+$",
           "minLength": 1,
           "maxLength": 2048
+        },
+        "WorkloadIdentityTemplateArn": {
+          "pattern": "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+          "minLength": 1,
+          "maxLength": 1011
         }
       }
     },
@@ -18161,6 +18550,50 @@
         }
       }
     },
+    "AWS::CloudFormation::TypePolicy": {
+      "properties": [
+        "OrganizationId",
+        "OwnerAccountId",
+        "PolicyDocument",
+        "TypeArn",
+        "UpdatedAt"
+      ],
+      "required": [
+        "TypeArn",
+        "PolicyDocument"
+      ],
+      "property_types": {
+        "OrganizationId": "string",
+        "OwnerAccountId": "string",
+        "PolicyDocument": "object",
+        "TypeArn": "string",
+        "UpdatedAt": "string"
+      },
+      "property_enums": {},
+      "property_constraints": {
+        "OrganizationId": {
+          "pattern": "^o-[a-z0-9]{10,32}$",
+          "minLength": 12,
+          "maxLength": 34
+        },
+        "OwnerAccountId": {
+          "minLength": 1,
+          "maxLength": 12
+        },
+        "PolicyDocument": {
+          "minLength": 1,
+          "maxLength": 8192
+        },
+        "TypeArn": {
+          "pattern": "^arn:aws(-[a-z]+)*:cloudformation:[a-z]+(-[a-z0-9]+)*:[0-9]{12}:type/resource/[A-Za-z0-9]{2,64}-[A-Za-z0-9]{2,64}-[A-Za-z0-9]{2,64}$",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "UpdatedAt": {
+          "format": "date-time"
+        }
+      }
+    },
     "AWS::CloudFormation::WaitCondition": {
       "properties": [
         "Count",
@@ -20511,6 +20944,7 @@
     "AWS::CloudWatch::OTelEnrichment": {
       "properties": [
         "AccountId",
+        "EnableTagEnrichment",
         "ExcludeFilters",
         "IncludeFilters",
         "Status"
@@ -20518,6 +20952,7 @@
       "required": [],
       "property_types": {
         "AccountId": "string",
+        "EnableTagEnrichment": "boolean",
         "ExcludeFilters": "array",
         "IncludeFilters": "array",
         "Status": "string"
@@ -22429,6 +22864,7 @@
     "AWS::Cognito::UserPool": {
       "properties": [
         "AccountRecoverySetting",
+        "AcrConfiguration",
         "AdminCreateUserConfig",
         "AliasAttributes",
         "Arn",
@@ -22469,6 +22905,7 @@
       "required": [],
       "property_types": {
         "AccountRecoverySetting": "object",
+        "AcrConfiguration": "object",
         "AdminCreateUserConfig": "object",
         "AliasAttributes": "array",
         "Arn": "string",
@@ -22588,6 +23025,7 @@
         "ClientId",
         "ClientName",
         "ClientSecret",
+        "ClientSecretArn",
         "DefaultRedirectURI",
         "EnablePropagateAdditionalUserContextData",
         "EnableTokenRevocation",
@@ -22597,6 +23035,7 @@
         "LogoutURLs",
         "Name",
         "PreventUserExistenceErrors",
+        "PublishSecretsInAWSSecretsManager",
         "ReadAttributes",
         "RefreshTokenRotation",
         "RefreshTokenValidity",
@@ -22619,6 +23058,7 @@
         "ClientId": "string",
         "ClientName": "string",
         "ClientSecret": "string",
+        "ClientSecretArn": "string",
         "DefaultRedirectURI": "string",
         "EnablePropagateAdditionalUserContextData": "boolean",
         "EnableTokenRevocation": "boolean",
@@ -22628,6 +23068,7 @@
         "LogoutURLs": "array",
         "Name": "string",
         "PreventUserExistenceErrors": "string",
+        "PublishSecretsInAWSSecretsManager": "boolean",
         "ReadAttributes": "array",
         "RefreshTokenRotation": "object",
         "RefreshTokenValidity": "integer",
@@ -26319,6 +26760,7 @@
         "Visibility": [
           "ALL",
           "ASSIGNED",
+          "PUBLIC",
           "NONE"
         ]
       },
@@ -28464,6 +28906,7 @@
         "LaunchIntoSourceInstance",
         "Licensing",
         "PostLaunchEnabled",
+        "RecoveryMode",
         "Tags",
         "TargetInstanceTypeRightSizingMethod"
       ],
@@ -28478,6 +28921,7 @@
         "LaunchIntoSourceInstance": "boolean",
         "Licensing": "object",
         "PostLaunchEnabled": "boolean",
+        "RecoveryMode": "string",
         "Tags": "array",
         "TargetInstanceTypeRightSizingMethod": "string"
       },
@@ -28485,6 +28929,10 @@
         "LaunchDisposition": [
           "STOPPED",
           "STARTED"
+        ],
+        "RecoveryMode": [
+          "FAST",
+          "OPTIMAL"
         ],
         "TargetInstanceTypeRightSizingMethod": [
           "NONE",
@@ -28744,7 +29192,9 @@
         "MultiRegionProperties",
         "PolicyDocument",
         "PolicyVersion",
+        "RecoveryPeriodInDays",
         "ResourceArn",
+        "Source",
         "Status",
         "Tags",
         "VpcEndpoint",
@@ -28762,7 +29212,9 @@
         "MultiRegionProperties": "object",
         "PolicyDocument": "string",
         "PolicyVersion": "string",
+        "RecoveryPeriodInDays": "integer",
         "ResourceArn": "string",
+        "Source": "object",
         "Status": "string",
         "Tags": "array",
         "VpcEndpoint": "string",
@@ -28780,6 +29232,74 @@
         },
         "MetricGroups": {
           "maxItems": 20,
+          "uniqueItems": true
+        },
+        "RecoveryPeriodInDays": {
+          "minimum": 0,
+          "maximum": 35
+        }
+      }
+    },
+    "AWS::DSQL::Stream": {
+      "properties": [
+        "Arn",
+        "ClusterIdentifier",
+        "CreationTime",
+        "Format",
+        "Ordering",
+        "Status",
+        "StreamIdentifier",
+        "Tags",
+        "TargetDefinition"
+      ],
+      "required": [
+        "ClusterIdentifier",
+        "TargetDefinition",
+        "Ordering",
+        "Format"
+      ],
+      "property_types": {
+        "Arn": "string",
+        "ClusterIdentifier": "string",
+        "CreationTime": "string",
+        "Format": "string",
+        "Ordering": "string",
+        "Status": "string",
+        "StreamIdentifier": "string",
+        "Tags": "array",
+        "TargetDefinition": "object"
+      },
+      "property_enums": {
+        "Format": [
+          "JSON"
+        ],
+        "Ordering": [
+          "UNORDERED"
+        ],
+        "Status": [
+          "CREATING",
+          "ACTIVE",
+          "DELETING",
+          "DELETED",
+          "FAILED",
+          "IMPAIRED"
+        ]
+      },
+      "property_constraints": {
+        "Arn": {
+          "pattern": "^arn:aws(-[^:]+)?:dsql:[a-z0-9-]{1,20}:[0-9]{12}:cluster/[a-z0-9]{26}/stream/[a-z0-9]{26}$"
+        },
+        "ClusterIdentifier": {
+          "pattern": "^[a-z0-9]{26}$"
+        },
+        "CreationTime": {
+          "format": "date-time"
+        },
+        "StreamIdentifier": {
+          "pattern": "^[a-z0-9]{26}$"
+        },
+        "Tags": {
+          "maxItems": 50,
           "uniqueItems": true
         }
       }
@@ -31231,7 +31751,8 @@
         "Member",
         "MemberIdentifier",
         "MemberIdentifierType",
-        "ProjectIdentifier"
+        "ProjectIdentifier",
+        "UserCreatedDesignationId"
       ],
       "required": [
         "Designation",
@@ -31244,7 +31765,8 @@
         "DomainIdentifier": "string",
         "MemberIdentifier": "string",
         "MemberIdentifierType": "string",
-        "ProjectIdentifier": "string"
+        "ProjectIdentifier": "string",
+        "UserCreatedDesignationId": "string"
       },
       "property_enums": {
         "MemberIdentifierType": [
@@ -31260,6 +31782,9 @@
           "pattern": "^dzd[-_][a-zA-Z0-9_-]{1,36}$"
         },
         "ProjectIdentifier": {
+          "pattern": "^[a-zA-Z0-9_-]{1,36}$"
+        },
+        "UserCreatedDesignationId": {
           "pattern": "^[a-zA-Z0-9_-]{1,36}$"
         }
       }
@@ -39395,12 +39920,14 @@
         "Iops",
         "KmsKeyId",
         "MultiAttachEnabled",
+        "MultiAvailabilityZoneConfiguration",
         "OutpostArn",
         "Size",
         "SnapshotId",
         "SourceVolumeId",
         "Tags",
         "Throughput",
+        "TrimOnAttach",
         "VolumeId",
         "VolumeInitializationRate",
         "VolumeType"
@@ -39414,17 +39941,23 @@
         "Iops": "integer",
         "KmsKeyId": "string",
         "MultiAttachEnabled": "boolean",
+        "MultiAvailabilityZoneConfiguration": "object",
         "OutpostArn": "string",
         "Size": "integer",
         "SnapshotId": "string",
         "SourceVolumeId": "string",
         "Tags": "array",
         "Throughput": "integer",
+        "TrimOnAttach": "string",
         "VolumeId": "string",
         "VolumeInitializationRate": "integer",
         "VolumeType": "string"
       },
       "property_enums": {
+        "TrimOnAttach": [
+          "disabled",
+          "enabled"
+        ],
         "VolumeType": [
           "gp2",
           "gp3",
@@ -51393,6 +51926,9 @@
       "properties": [
         "Arn",
         "ClientIdList",
+        "ContextProvider",
+        "IdentityCenterInstanceArn",
+        "IdentityStoreArn",
         "Tags",
         "ThumbprintList",
         "Url"
@@ -51401,6 +51937,9 @@
       "property_types": {
         "Arn": "string",
         "ClientIdList": "array",
+        "ContextProvider": "object",
+        "IdentityCenterInstanceArn": "string",
+        "IdentityStoreArn": "string",
         "Tags": "array",
         "ThumbprintList": "array",
         "Url": "string"
@@ -51410,6 +51949,14 @@
         "Arn": {
           "minLength": 20,
           "maxLength": 2048
+        },
+        "IdentityCenterInstanceArn": {
+          "minLength": 10,
+          "maxLength": 1224
+        },
+        "IdentityStoreArn": {
+          "minLength": 62,
+          "maxLength": 93
         },
         "Tags": {
           "maxItems": 50
@@ -51571,6 +52118,9 @@
         "AddPrivateKey",
         "Arn",
         "AssertionEncryptionMode",
+        "ContextProvider",
+        "IdentityCenterInstanceArn",
+        "IdentityStoreArn",
         "Name",
         "PrivateKeyList",
         "RemovePrivateKey",
@@ -51583,6 +52133,9 @@
         "AddPrivateKey": "string",
         "Arn": "string",
         "AssertionEncryptionMode": "string",
+        "ContextProvider": "object",
+        "IdentityCenterInstanceArn": "string",
+        "IdentityStoreArn": "string",
         "Name": "string",
         "PrivateKeyList": "array",
         "RemovePrivateKey": "string",
@@ -51605,6 +52158,14 @@
         "Arn": {
           "minLength": 1,
           "maxLength": 1600
+        },
+        "IdentityCenterInstanceArn": {
+          "minLength": 10,
+          "maxLength": 1224
+        },
+        "IdentityStoreArn": {
+          "minLength": 62,
+          "maxLength": 93
         },
         "Name": {
           "pattern": "[\\w._-]+",
@@ -53459,11 +54020,16 @@
           "INACTIVE",
           "DISABLING",
           "DELETE_IN_PROGRESS",
+          "ESTABLISHING_CONNECTION_IN_PROGRESS",
+          "ESTABLISHING_CONNECTION_COMPLETED",
+          "ESTABLISHING_CONNECTION_FAILED",
+          "PENDING_MANIFEST_CODE",
           "DELETE_FAILED"
         ],
         "Type": [
           "GITLAB_SELF_MANAGED",
-          "GITHUB"
+          "GITHUB",
+          "GITHUB_ENTERPRISE_SERVER"
         ]
       },
       "property_constraints": {
@@ -60851,6 +61417,36 @@
         }
       }
     },
+    "AWS::Lambda::Layer": {
+      "properties": [
+        "Arn",
+        "Description",
+        "LayerName",
+        "Tags"
+      ],
+      "required": [],
+      "property_types": {
+        "Arn": "string",
+        "Description": "string",
+        "LayerName": "string",
+        "Tags": "array"
+      },
+      "property_enums": {},
+      "property_constraints": {
+        "Description": {
+          "minLength": 0,
+          "maxLength": 256
+        },
+        "LayerName": {
+          "pattern": "^(arn:(aws[a-zA-Z-]*)?:lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:layer:[a-zA-Z0-9-_]{1,140}|[a-zA-Z0-9-_]{1,140})$",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "Tags": {
+          "uniqueItems": true
+        }
+      }
+    },
     "AWS::Lambda::LayerVersion": {
       "properties": [
         "CompatibleArchitectures",
@@ -64295,6 +64891,7 @@
         "DeletionProtectionEnabled",
         "FieldIndexPolicies",
         "KmsKeyId",
+        "LogGroupArn",
         "LogGroupClass",
         "LogGroupName",
         "ResourcePolicyDocument",
@@ -64309,6 +64906,7 @@
         "DeletionProtectionEnabled": "boolean",
         "FieldIndexPolicies": "array",
         "KmsKeyId": "string",
+        "LogGroupArn": "string",
         "LogGroupClass": "string",
         "LogGroupName": "string",
         "ResourcePolicyDocument": "object",
@@ -64319,7 +64917,8 @@
         "LogGroupClass": [
           "STANDARD",
           "INFREQUENT_ACCESS",
-          "DELIVERY"
+          "DELIVERY",
+          "ESSENTIALS"
         ],
         "RetentionInDays": [
           1,
@@ -74162,6 +74761,57 @@
         }
       }
     },
+    "AWS::ObservabilityAdmin::Connector": {
+      "properties": [
+        "Arn",
+        "ConnectorConfiguration",
+        "Name",
+        "Provider",
+        "RoleArn",
+        "Tags",
+        "TelemetryManifest"
+      ],
+      "required": [
+        "Name",
+        "ConnectorConfiguration",
+        "RoleArn"
+      ],
+      "property_types": {
+        "Arn": "string",
+        "ConnectorConfiguration": "object",
+        "Name": "string",
+        "Provider": "string",
+        "RoleArn": "string",
+        "Tags": "array",
+        "TelemetryManifest": "object"
+      },
+      "property_enums": {
+        "Provider": [
+          "AZURE"
+        ]
+      },
+      "property_constraints": {
+        "Arn": {
+          "pattern": "^arn:aws(-[a-z]+)*:observabilityadmin:[a-z]{2,4}(-[a-z]+)+-[0-9]{1,2}:[0-9]{12}:connector/[a-z]+/[0-9a-z]{1,25}$",
+          "minLength": 1,
+          "maxLength": 1011
+        },
+        "Name": {
+          "pattern": "^[a-zA-Z][a-zA-Z0-9\\-_.]*$",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "RoleArn": {
+          "pattern": "^arn:aws([a-z0-9\\-]+)?:([a-zA-Z0-9\\-]+):([a-z0-9\\-]+)?:([0-9]{12})?:(.+)$",
+          "minLength": 20,
+          "maxLength": 1011,
+          "format": "AWS::IAM::Role.Arn"
+        },
+        "Tags": {
+          "uniqueItems": true
+        }
+      }
+    },
     "AWS::ObservabilityAdmin::DatasetIntegration": {
       "properties": [
         "Arn",
@@ -77073,6 +77723,7 @@
         "IamInstanceProfileArn",
         "Id",
         "InstanceConfigs",
+        "InstanceHealthChecks",
         "LaunchTemplateMode",
         "Name",
         "NodeLifecycleActions",
@@ -77102,6 +77753,7 @@
         "IamInstanceProfileArn": "string",
         "Id": "string",
         "InstanceConfigs": "array",
+        "InstanceHealthChecks": "object",
         "LaunchTemplateMode": "string",
         "Name": "string",
         "NodeLifecycleActions": "object",
@@ -81094,7 +81746,8 @@
         "Name",
         "Permissions",
         "PublishState",
-        "StepAliases"
+        "StepAliases",
+        "Tags"
       ],
       "required": [
         "AwsAccountId",
@@ -81111,7 +81764,8 @@
         "Name": "string",
         "Permissions": "array",
         "PublishState": "string",
-        "StepAliases": "array"
+        "StepAliases": "array",
+        "Tags": "array"
       },
       "property_enums": {
         "PublishState": [
@@ -81144,6 +81798,9 @@
           "pattern": "^(?!\\s+$)[^{}\"\\\\<>]*$",
           "minLength": 1,
           "maxLength": 128
+        },
+        "Tags": {
+          "maxItems": 200
         }
       }
     },
@@ -82674,11 +83331,6 @@
           "format": "AWS::EC2::SecurityGroup.Ids",
           "uniqueItems": true
         }
-      },
-      "dependent_required": {
-        "MasterUserPassword": [
-          "MasterUsername"
-        ]
       }
     },
     "AWS::RDS::DBClusterEndpoint": {
@@ -83714,11 +84366,13 @@
         "AdditionalEncryptionContext",
         "CreateTime",
         "DataFilter",
+        "DataRules",
         "Description",
         "IntegrationArn",
         "IntegrationName",
         "KMSKeyId",
         "SourceArn",
+        "Statistics",
         "Tags",
         "TargetArn"
       ],
@@ -83730,11 +84384,13 @@
         "AdditionalEncryptionContext": "object",
         "CreateTime": "string",
         "DataFilter": "string",
+        "DataRules": "string",
         "Description": "string",
         "IntegrationArn": "string",
         "IntegrationName": "string",
         "KMSKeyId": "string",
         "SourceArn": "string",
+        "Statistics": "object",
         "Tags": "array",
         "TargetArn": "string"
       },
@@ -83744,6 +84400,10 @@
           "pattern": "[a-zA-Z0-9_ \"\\\\\\-$,*.:?+\\/]*",
           "minLength": 1,
           "maxLength": 25600
+        },
+        "DataRules": {
+          "minLength": 1,
+          "maxLength": 2097152
         },
         "Description": {
           "minLength": 1,
@@ -86937,6 +87597,8 @@
     },
     "AWS::RolesAnywhere::CRL": {
       "properties": [
+        "AliasArn",
+        "AliasName",
         "CrlData",
         "CrlId",
         "Enabled",
@@ -86949,6 +87611,8 @@
         "CrlData"
       ],
       "property_types": {
+        "AliasArn": "string",
+        "AliasName": "string",
         "CrlData": "string",
         "CrlId": "string",
         "Enabled": "boolean",
@@ -86958,6 +87622,16 @@
       },
       "property_enums": {},
       "property_constraints": {
+        "AliasArn": {
+          "pattern": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:alias/crl/.*)$",
+          "minLength": 1,
+          "maxLength": 1011
+        },
+        "AliasName": {
+          "pattern": "^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$",
+          "minLength": 1,
+          "maxLength": 256
+        },
         "CrlId": {
           "pattern": "[a-f0-9]{8}-([a-z0-9]{4}-){3}[a-z0-9]{12}"
         },
@@ -86973,6 +87647,8 @@
     "AWS::RolesAnywhere::Profile": {
       "properties": [
         "AcceptRoleSessionName",
+        "AliasArn",
+        "AliasName",
         "AttributeMappings",
         "DurationSeconds",
         "Enabled",
@@ -86991,6 +87667,8 @@
       ],
       "property_types": {
         "AcceptRoleSessionName": "boolean",
+        "AliasArn": "string",
+        "AliasName": "string",
         "AttributeMappings": "array",
         "DurationSeconds": "number",
         "Enabled": "boolean",
@@ -87005,6 +87683,16 @@
       },
       "property_enums": {},
       "property_constraints": {
+        "AliasArn": {
+          "pattern": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:alias/profile/.*)$",
+          "minLength": 1,
+          "maxLength": 1011
+        },
+        "AliasName": {
+          "pattern": "^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$",
+          "minLength": 1,
+          "maxLength": 256
+        },
         "DurationSeconds": {
           "minimum": 900,
           "maximum": 43200
@@ -87035,6 +87723,8 @@
     },
     "AWS::RolesAnywhere::TrustAnchor": {
       "properties": [
+        "AliasArn",
+        "AliasName",
         "CrlDpRevocationEnabled",
         "Enabled",
         "Name",
@@ -87049,6 +87739,8 @@
         "Source"
       ],
       "property_types": {
+        "AliasArn": "string",
+        "AliasName": "string",
         "CrlDpRevocationEnabled": "boolean",
         "Enabled": "boolean",
         "Name": "string",
@@ -87060,6 +87752,16 @@
       },
       "property_enums": {},
       "property_constraints": {
+        "AliasArn": {
+          "pattern": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:alias/trust-anchor/.*)$",
+          "minLength": 1,
+          "maxLength": 1011
+        },
+        "AliasName": {
+          "pattern": "^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$",
+          "minLength": 1,
+          "maxLength": 256
+        },
         "Name": {
           "pattern": "^[ a-zA-Z0-9-_]*$",
           "minLength": 1,
@@ -89628,7 +90330,7 @@
           "maxLength": 64
         },
         "Name": {
-          "pattern": "^[a-z0-9]([a-z0-9\\-]*[a-z0-9])?$",
+          "pattern": "^(?!.*-s3alias$)[a-z0-9]([a-z0-9\\-]*[a-z0-9])?$",
           "minLength": 3,
           "maxLength": 50
         },
@@ -89734,7 +90436,7 @@
           "uniqueItems": true
         },
         "BucketName": {
-          "pattern": "^([a-z0-9][a-z0-9.-]*[a-z0-9])?$",
+          "pattern": "^(?!xn--|sthree-|amzn-s3-demo-)(?!.*(-s3alias|--ol-s3|\\.mrap|--x-s3|--table-s3)$)(?![0-9]{1,3}(\\.[0-9]{1,3}){3}$)([a-z0-9][a-z0-9.-]*[a-z0-9])?$",
           "maxLength": 63,
           "format": "AWS::S3::Bucket.Name"
         },
@@ -89923,7 +90625,7 @@
           "maxLength": 64
         },
         "Name": {
-          "pattern": "^[a-z0-9]([a-z0-9\\-]*[a-z0-9])?$",
+          "pattern": "^[a-z0-9][a-z0-9-]*--[a-z0-9-]+--xa-s3$",
           "minLength": 3,
           "maxLength": 50
         },
@@ -89984,7 +90686,7 @@
       },
       "property_constraints": {
         "BucketName": {
-          "pattern": "^[a-z0-9][a-z0-9//.//-]*[a-z0-9]$",
+          "pattern": "^(?!xn--|sthree-|amzn-s3-demo-)[a-z0-9][a-z0-9-]*--[a-z0-9-]+--x-s3$",
           "maxLength": 63,
           "format": "AWS::S3::Bucket.Name"
         },
@@ -93373,7 +94075,20 @@
       "property_enums": {
         "DataType": [
           "text",
-          "aws:ec2:image"
+          "aws:ec2:image",
+          "aws:region",
+          "aws:account:id",
+          "boolean",
+          "integer",
+          "float",
+          "binary",
+          "hostname",
+          "email",
+          "ipv4-address",
+          "ipv6-address",
+          "url",
+          "json",
+          "jsonc"
         ],
         "Tier": [
           "Standard",
@@ -95753,6 +96468,173 @@
         },
         "Tags": {
           "maxItems": 50
+        }
+      }
+    },
+    "AWS::SageMaker::HyperParameterTuningJob": {
+      "properties": [
+        "Autotune",
+        "BestTrainingJob",
+        "ConsumedResources",
+        "CreationTime",
+        "CreationTimeAfter",
+        "CreationTimeBefore",
+        "FailureReason",
+        "HyperParameterTuningEndTime",
+        "HyperParameterTuningJobArn",
+        "HyperParameterTuningJobConfig",
+        "HyperParameterTuningJobName",
+        "HyperParameterTuningJobStatus",
+        "HyperParameterTuningJobSummaries",
+        "LastModifiedTime",
+        "LastModifiedTimeAfter",
+        "LastModifiedTimeBefore",
+        "MaxResults",
+        "NameContains",
+        "NextToken",
+        "ObjectiveStatusCounters",
+        "OverallBestTrainingJob",
+        "ResourceLimits",
+        "SortBy",
+        "SortOrder",
+        "StatusEquals",
+        "Strategy",
+        "Tags",
+        "TrainingJobDefinition",
+        "TrainingJobDefinitions",
+        "TrainingJobStatusCounters",
+        "TuningJobCompletionDetails",
+        "WarmStartConfig"
+      ],
+      "required": [
+        "HyperParameterTuningJobConfig",
+        "HyperParameterTuningJobName"
+      ],
+      "property_types": {
+        "Autotune": "object",
+        "BestTrainingJob": "object",
+        "ConsumedResources": "object",
+        "CreationTime": "string",
+        "CreationTimeAfter": "string",
+        "CreationTimeBefore": "string",
+        "FailureReason": "string",
+        "HyperParameterTuningEndTime": "string",
+        "HyperParameterTuningJobArn": "string",
+        "HyperParameterTuningJobConfig": "object",
+        "HyperParameterTuningJobName": "string",
+        "HyperParameterTuningJobStatus": "string",
+        "HyperParameterTuningJobSummaries": "array",
+        "LastModifiedTime": "string",
+        "LastModifiedTimeAfter": "string",
+        "LastModifiedTimeBefore": "string",
+        "MaxResults": "integer",
+        "NameContains": "string",
+        "NextToken": "string",
+        "ObjectiveStatusCounters": "object",
+        "OverallBestTrainingJob": "object",
+        "ResourceLimits": "object",
+        "SortBy": "string",
+        "SortOrder": "string",
+        "StatusEquals": "string",
+        "Strategy": "string",
+        "Tags": "array",
+        "TrainingJobDefinition": "object",
+        "TrainingJobDefinitions": "array",
+        "TrainingJobStatusCounters": "object",
+        "TuningJobCompletionDetails": "object",
+        "WarmStartConfig": "object"
+      },
+      "property_enums": {
+        "HyperParameterTuningJobStatus": [
+          "Completed",
+          "InProgress",
+          "Failed",
+          "Stopped",
+          "Stopping",
+          "Deleting",
+          "DeleteFailed"
+        ],
+        "SortBy": [
+          "Name",
+          "Status",
+          "CreationTime"
+        ],
+        "SortOrder": [
+          "Ascending",
+          "Descending"
+        ],
+        "StatusEquals": [
+          "Completed",
+          "InProgress",
+          "Failed",
+          "Stopped",
+          "Stopping",
+          "Deleting",
+          "DeleteFailed"
+        ],
+        "Strategy": [
+          "Bayesian",
+          "Random",
+          "Hyperband",
+          "Grid"
+        ]
+      },
+      "property_constraints": {
+        "CreationTime": {
+          "format": "date-time"
+        },
+        "CreationTimeAfter": {
+          "format": "date-time"
+        },
+        "CreationTimeBefore": {
+          "format": "date-time"
+        },
+        "FailureReason": {
+          "minLength": 0,
+          "maxLength": 1024
+        },
+        "HyperParameterTuningEndTime": {
+          "format": "date-time"
+        },
+        "HyperParameterTuningJobArn": {
+          "pattern": "^arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:hyper-parameter-tuning-job/.*$",
+          "minLength": 0,
+          "maxLength": 256
+        },
+        "HyperParameterTuningJobName": {
+          "pattern": "[a-zA-Z0-9](-*[a-zA-Z0-9]){0,31}",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "LastModifiedTime": {
+          "format": "date-time"
+        },
+        "LastModifiedTimeAfter": {
+          "format": "date-time"
+        },
+        "LastModifiedTimeBefore": {
+          "format": "date-time"
+        },
+        "MaxResults": {
+          "minimum": 1,
+          "maximum": 100
+        },
+        "NameContains": {
+          "pattern": "^[a-zA-Z0-9\\-]+$",
+          "minLength": 0,
+          "maxLength": 63
+        },
+        "NextToken": {
+          "pattern": ".*",
+          "minLength": 0,
+          "maxLength": 8192
+        },
+        "Tags": {
+          "maxItems": 50
+        },
+        "TrainingJobDefinitions": {
+          "minItems": 1,
+          "maxItems": 10
         }
       }
     },
@@ -98857,7 +99739,7 @@
       "property_enums": {},
       "property_constraints": {
         "ConnectorArn": {
-          "pattern": "^arn:aws\\S*:securityhub:[a-z0-9-]+:[0-9]{12}:connector/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          "pattern": "^arn:aws\\S*:securityhub:[a-z0-9-]+:[0-9]{12}:connector/(aws-service-connector/[^/\\s]+/)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
         },
         "ConnectorId": {
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
@@ -99052,6 +99934,7 @@
       "properties": [
         "HubV2Arn",
         "NetworkScanning",
+        "SecurityHubPlan",
         "SubscribedAt",
         "Tags"
       ],
@@ -99059,10 +99942,16 @@
       "property_types": {
         "HubV2Arn": "string",
         "NetworkScanning": "object",
+        "SecurityHubPlan": "string",
         "SubscribedAt": "string",
         "Tags": "object"
       },
-      "property_enums": {},
+      "property_enums": {
+        "SecurityHubPlan": [
+          "SECURITYHUB",
+          "SECURITYHUB_ESSENTIALS"
+        ]
+      },
       "property_constraints": {
         "HubV2Arn": {
           "pattern": "arn:aws(?:-[a-z]+)*:securityhub:[a-z0-9-]+:\\d{12}:hubv2/[^/](.{0,1022}[^/:])?$"

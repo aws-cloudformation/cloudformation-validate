@@ -165,6 +165,9 @@
     "AWS::Backup::TieringConfiguration": [
       "TieringConfigurationName"
     ],
+    "AWS::BackupExternal::ResourceTarget": [
+      "Arn"
+    ],
     "AWS::Batch::JobDefinition": [
       "JobDefinitionName"
     ],
@@ -200,6 +203,9 @@
     ],
     "AWS::CloudFormation::ModuleDefaultVersion": [
       "Arn"
+    ],
+    "AWS::CloudFormation::TypePolicy": [
+      "TypeArn"
     ],
     "AWS::CloudFront::KeyValueStore": [
       "Name"
@@ -444,10 +450,6 @@
     ],
     "AWS::DataBrew::Schedule": [
       "Name"
-    ],
-    "AWS::DataZone::ProjectMembership": [
-      "DomainIdentifier",
-      "ProjectIdentifier"
     ],
     "AWS::Deadline::QueueFleetAssociation": [
       "FarmId",

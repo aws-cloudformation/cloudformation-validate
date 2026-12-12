@@ -37,6 +37,7 @@ wasm-bindings = ["dep:tsify", "dep:wasm-bindgen"]
 uniffi-bindings = ["dep:uniffi"]
 
 [dependencies]
+template-model = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }
@@ -54,6 +55,7 @@ wasm-bindgen = { version = "0.2", optional = true }
 uniffi = { workspace = true, optional = true }
 
 [build-dependencies]
+template-model = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"

@@ -2622,37 +2622,6 @@ impl SemanticModel {
         absences
     }
 
-    /// The condition assignments extending `conditions` under which every value
-    /// at `paths` is absent at deployment, because the `Fn::If` branches that
-    /// deployment selects resolve it to `AWS::NoValue`. The assignments combine
-    /// one absent alternative of each path, so the result is exact for any number
-    /// of paths; it is `conditions` alone when `paths` is empty, and empty when
-    /// some path is present in every deployment compatible with `conditions`.
-    #[must_use]
-    pub fn joint_absence_scenarios(
-        &self,
-        resource_id: &str,
-        paths: &[&str],
-        conditions: &HashMap<String, bool>,
-    ) -> Vec<HashMap<String, bool>> {
-        paths.iter().fold(vec![conditions.clone()], |scenarios, path| {
-            let absences: Vec<HashMap<String, bool>> = self
-                .resolve_outer_scenarios(resource_id, path)
-                .into_iter()
-                .filter(|(value, _)| is_resolved_null(value))
-                .map(|(_, absence_conditions)| absence_conditions)
-                .collect();
-            scenarios
-                .iter()
-                .flat_map(|scenario| {
-                    absences
-                        .iter()
-                        .filter_map(|absence| self.merge_provably_reachable_conditions(resource_id, scenario, absence))
-                })
-                .collect()
-        })
-    }
-
     fn resolve_properties_scenarios_selected(
         &self,
         resource_id: &str,
@@ -6219,54 +6188,5 @@ Resources:
             "parse-time output ref diagnostic must have dot-separated path"
         );
         assert_ne!(ref_defect.span, crate::UNKNOWN_SPAN, "span must be resolved");
-    }
-
-    #[test]
-    fn joint_absence_scenarios_combine_one_removed_branch_of_every_path() {
-        let template = "Conditions:
-  A: !Equals [!Ref First, on]
-  B: !Equals [!Ref Second, on]
-  Never: !Equals [always, never]
-Parameters:
-  First: {Type: String}
-  Second: {Type: String}
-Resources:
-  R:
-    Type: T
-    Properties:
-      Items:
-        - present
-        - !If [A, a, !Ref AWS::NoValue]
-        - !If [B, !Ref AWS::NoValue, b]
-        - !If [Never, never, !Ref AWS::NoValue]
-        - !Ref AWS::NoValue
-";
-        let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
-        let absences = |paths: &[&str], conditions: &[(&str, bool)]| -> BTreeSet<Vec<(String, bool)>> {
-            let conditions: HashMap<String, bool> =
-                conditions.iter().map(|(condition, value)| ((*condition).to_string(), *value)).collect();
-            model
-                .joint_absence_scenarios("R", paths, &conditions)
-                .into_iter()
-                .map(|scenario| scenario.into_iter().collect::<BTreeMap<_, _>>().into_iter().collect())
-                .collect()
-        };
-        let assignment = |conditions: &[(&str, bool)]| -> Vec<(String, bool)> {
-            conditions.iter().map(|(condition, value)| ((*condition).to_string(), *value)).collect()
-        };
-
-        assert_eq!(absences(&[], &[("A", true)]), BTreeSet::from([assignment(&[("A", true)])]));
-        assert_eq!(absences(&["Properties.Items.0"], &[]), BTreeSet::new(), "a literal item is never absent");
-        assert_eq!(absences(&["Properties.Items.4"], &[]), BTreeSet::from([assignment(&[])]));
-        assert_eq!(
-            absences(&["Properties.Items.1", "Properties.Items.2", "Properties.Items.3", "Properties.Items.4"], &[]),
-            BTreeSet::from([assignment(&[("A", false), ("B", true), ("Never", false)])]),
-            "every path is absent only where each one selects its removed branch"
-        );
-        assert_eq!(
-            absences(&["Properties.Items.1", "Properties.Items.2"], &[("A", true)]),
-            BTreeSet::new(),
-            "an assignment that keeps one path present leaves no deployment"
-        );
     }
 }

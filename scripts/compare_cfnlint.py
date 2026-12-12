@@ -535,7 +535,18 @@ def _match_key(d):
         msg = d.get("message", "")
         if msg.startswith("Error transforming template:"):
             return (rule_id, "", msg)
-    return (rule_id, d["resource_id"], d.get("resource_path", "") or d.get("json_path", ""))
+    return (rule_id, d["resource_id"], _match_path(d))
+
+
+def _match_path(d):
+    return d.get("resource_path", "") or d.get("json_path", "")
+
+
+def _paths_diverge(exp, act):
+    """True when both diagnostics name a property path and the paths differ."""
+    exp_path = _match_path(exp)
+    act_path = _match_path(act)
+    return bool(exp_path) and bool(act_path) and exp_path != act_path
 
 
 def _alias_keys(key):
@@ -596,12 +607,17 @@ def _location_diverges(exp, act):
 
 
 def compare_template(cfnlint_diags, engine_diags):
-    """Return (matched, unmatched_engine, false_negatives, generic_extension).
+    """Return (matched, unmatched_engine, false_negatives, generic_extension,
+    path_divergent).
 
     Match by (rule_id, resource_id, path), then fall back to (rule_id,
     resource_id). Each phase consumes every exact rule-ID match before aliases,
     and alias matching consumes all available buckets as multisets. Remaining
     diagnostics receive the SAM generated-resource matching pass.
+
+    A (rule_id, resource_id) fallback pair stays in matched, but when both
+    sides name different property paths it is also returned in path_divergent:
+    the finding fired on the resource yet possibly on another property.
 
     Generic extension findings never enter matching. They report a cfn-lint
     concern under a generic rule ID, so pairing one with a cfn-lint finding -
@@ -649,6 +665,7 @@ def compare_template(cfnlint_diags, engine_diags):
     for diagnostic in remaining_actual:
         actual_by_rule_resource[(diagnostic["rule_id"], diagnostic["resource_id"])].append(diagnostic)
 
+    resource_fallback_matches = []
     pending_expected_rule_resource = []
     for key in sorted(expected_by_rule_resource):
         exact_matches, unmatched_expected = _consume_match_buckets(
@@ -656,7 +673,7 @@ def compare_template(cfnlint_diags, engine_diags):
             actual_by_rule_resource,
             [key],
         )
-        matched.extend(exact_matches)
+        resource_fallback_matches.extend(exact_matches)
         pending_expected_rule_resource.append((key, unmatched_expected))
 
     false_negatives = []
@@ -671,8 +688,10 @@ def compare_template(cfnlint_diags, engine_diags):
             actual_by_rule_resource,
             alias_keys,
         )
-        matched.extend(alias_matches)
+        resource_fallback_matches.extend(alias_matches)
         false_negatives.extend(unmatched_expected)
+    matched.extend(resource_fallback_matches)
+    path_divergent = [(exp, act) for exp, act in resource_fallback_matches if _paths_diverge(exp, act)]
 
     remaining_actual = sorted(
         (
@@ -728,7 +747,7 @@ def compare_template(cfnlint_diags, engine_diags):
             continue
         matched.append((expected_diagnostic, remaining_actual.pop(partner_index)))
 
-    return matched, remaining_actual, unmatched_after_sam, generic_extension
+    return matched, remaining_actual, unmatched_after_sam, generic_extension, path_divergent
 
 
 # ── Report ───────────────────────────────────────────────────────────────────
@@ -868,9 +887,11 @@ def run_single():
     # compared: the engine deliberately re-severities some split rules and is
     # free to word diagnostics differently, so neither is a defect.
     location_mismatches = []  # (key, exp, act)
+    path_divergent_matches = []  # (key, exp, act)
 
     for key in matched_keys:
-        m, fp_all, fn, gx = compare_template(cfnlint_all[key], engine_all[key])
+        m, fp_all, fn, gx, path_divergent = compare_template(cfnlint_all[key], engine_all[key])
+        path_divergent_matches.extend((key, exp, act) for exp, act in path_divergent)
         # If cfn-lint reported a parse error (F0000/E0000), it stopped further
         # validation. Engine findings beyond what cfn-lint reports are engine-extra.
         cfnlint_has_parse_error = any(
@@ -906,7 +927,7 @@ def run_single():
         total_ee += len(ee)
         total_gx += len(gx)
         total_fn += len(fn)
-        if not fp and not fn:
+        if not fp and not gx and not fn:
             perfect_templates += 1
         tpl_stats[key] = {
             "tp": len(m),
@@ -945,7 +966,8 @@ def run_single():
             rules[rid]["description"] = rules[rid]["description"] or d.get("rule_description", "")
             rules[rid]["source_url"] = rules[rid]["source_url"] or d.get("rule_source", "")
 
-    precision = total_tp / (total_tp + total_fp) * 100 if (total_tp + total_fp) else 0
+    total_fp_equivalent = total_fp + total_gx
+    precision = total_tp / (total_tp + total_fp_equivalent) * 100 if (total_tp + total_fp_equivalent) else 0
     recall = total_tp / (total_tp + total_fn) * 100 if (total_tp + total_fn) else 0
     f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0
 
@@ -971,9 +993,9 @@ def run_single():
     w("| **TP** (True Positive) | Engine and cfn-lint agree - correct finding |")
     w("| **FP** (False Positive) | Engine reports it, cfn-lint doesn't - noise or engine bug |")
     w("| **EE** (Engine Extra) | Correct engine finding that cfn-lint does not cover |")
-    w("| **GX** (Generic Extension) | Finding the generic extension path reports for a cfn-lint concern under a generic ID - never matched, never coverage |")
+    w("| **GX** (Generic Extension) | Finding the generic extension path reports for a cfn-lint concern under a generic ID - never matched, never coverage, counted as a false positive in precision and mismatches |")
     w("| **FN** (False Negative) | cfn-lint expects it, engine misses it - gap in coverage |")
-    w("| **Precision** | TP/(TP+FP) - excludes Engine Extra from noise count |")
+    w("| **Precision** | TP/(TP+FP+GX) - excludes Engine Extra from noise count |")
     w("| **Recall** | TP/(TP+FN) - how much of what cfn-lint expects the engine catches |")
     w("| **F1** | Harmonic mean of Precision and Recall - single quality score |")
     w("")
@@ -994,6 +1016,7 @@ def run_single():
     w(f"| Unique rules detected | {len(rules)} |")
     w(f"| Perfect templates | {perfect_templates}/{len(matched_keys)} |")
     w(f"| Location mismatches (matched pairs) | {len(location_mismatches)} |")
+    w(f"| Path-divergent fallback matches (counted as TP) | {len(path_divergent_matches)} |")
     w("")
 
     # ── Per-severity summary ─────────────────────────────────────────────
@@ -1012,7 +1035,7 @@ def run_single():
     w("|----------|---:|---:|---:|---:|---:|----------:|-------:|")
     for sev in ["Fatal", "Error", "Warning", "Info"]:
         tp, fp_s, fn_s, ee_s, gx_s = sev_stats.get(sev, [0, 0, 0, 0, 0])
-        p = tp / (tp + fp_s) * 100 if (tp + fp_s) else 0
+        p = tp / (tp + fp_s + gx_s) * 100 if (tp + fp_s + gx_s) else 0
         rc = tp / (tp + fn_s) * 100 if (tp + fn_s) else 0
         w(f"| {sev} | {tp} | {fp_s} | {ee_s} | {gx_s} | {fn_s} | {p:.2f}% | {rc:.2f}% |")
     w("")
@@ -1092,8 +1115,9 @@ def run_single():
     w("")
     w("These findings come from the schema validator's generic extension path, which")
     w("reports a cfn-lint concern under a generic rule ID when no rule owns it. They")
-    w("are neither false positives nor coverage: the concern they render stays a false")
-    w("negative until its own rule or an explicit alias reports it.")
+    w("are never coverage: the concern they render stays a false negative until its")
+    w("own rule or an explicit alias reports it. Each one counts as a false positive")
+    w("in precision, per-template mismatches and perfect-template status.")
     w("")
 
     for rid in sorted(gx_rules, key=lambda r: (-len(gx_rules[r]["gx"]), r)):
@@ -1110,13 +1134,13 @@ def run_single():
         w("")
 
     # ── Per-Template Breakdown ───────────────────────────────────────────
-    imperfect = [(k, s) for k, s in tpl_stats.items() if s["fp"] or s["fn"]]
-    imperfect.sort(key=lambda x: (-(len(x[1]["fp"]) + len(x[1]["fn"])), x[0]))
+    imperfect = [(k, s) for k, s in tpl_stats.items() if s["fp"] or s["gx"] or s["fn"]]
+    imperfect.sort(key=lambda x: (-(len(x[1]["fp"]) + len(x[1]["gx"]) + len(x[1]["fn"])), x[0]))
 
     w(f"## Per-Template Breakdown - {len(imperfect)} templates with mismatches")
     w("")
     for key, s in imperfect:
-        total_mis = len(s["fp"]) + len(s["fn"])
+        total_mis = len(s["fp"]) + len(s["gx"]) + len(s["fn"])
         w(f"### `{key}` - {total_mis} mismatches ({s['tp']} TP, {len(s['fp'])} FP, {len(s['ee'])} EE, {len(s['gx'])} GX, {len(s['fn'])} FN)")
         w("")
         if s["fn"]:
@@ -1282,13 +1306,34 @@ def run_single():
               f"reference L{exp.get('line','?')} vs engine L{act.get('line','?')}")
         w("")
 
+    # The (rule_id, resource_id) fallback credits these as TP; listing them
+    # keeps a finding that moved to another property on the same resource from
+    # passing silently as a match.
+    if path_divergent_matches:
+        w(f"## Path-Divergent Fallback Matches - {len(path_divergent_matches)} pairs matched on resource only")
+        w("")
+        w("Same rule (or alias) and resource, but the engine and the reference name")
+        w("different property paths. They count as TP; review each for a finding")
+        w("that fired on the wrong property.")
+        w("")
+        for key, exp, act in sorted(path_divergent_matches, key=lambda x: (
+            x[1]["rule_id"], x[0], x[1].get("resource_id", ""),
+            _match_path(x[1]), _match_path(x[2]), x[2]["rule_id"],
+            x[1].get("line", 0), x[2].get("line", 0),
+        )):
+            engine_rule = "" if act["rule_id"] == exp["rule_id"] else f" (engine {act['rule_id']})"
+            w(f"- **{exp['rule_id']}**{engine_rule} `{exp.get('resource_id','')}` in `{key}`: "
+              f"reference `{_match_path(exp)}` L{exp.get('line','?')} vs "
+              f"engine `{_match_path(act)}` L{act.get('line','?')}")
+        w("")
+
     # ── Write ────────────────────────────────────────────────────────────
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text("\n".join(lines) + "\n")
     print(f"\nReport written to {OUTPUT_PATH} ({len(lines)} lines)")
     print(f"  Precision: {precision:.2f}%  Recall: {recall:.2f}%  F1: {f1:.2f}%")
     print(f"  TP={total_tp}  FP={total_fp}  EE={total_ee}  GX={total_gx}  FN={total_fn}")
-    print(f"  LocationMismatch={len(location_mismatches)}")
+    print(f"  LocationMismatch={len(location_mismatches)}  PathDivergentFallback={len(path_divergent_matches)}")
     print(f"  Template pairs verified byte-identical: {len(matched_keys)}")
     print(f"  Unmatched: {len(cfnlint_only)} cfn-lint-only, {len(engine_only)} engine-only (excluded from comparison)")
 

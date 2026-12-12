@@ -135,10 +135,10 @@ fn main() {
 
     let decisions_path = handwritten_dir.join(OWNERSHIP_DECISIONS_FILE);
     require_file(&decisions_path, "reviewed extension ownership decisions");
-    let decisions = read_json(&decisions_path, "reviewed extension ownership decisions");
+    let decisions = read_ownership_document(&decisions_path, "reviewed extension ownership decisions");
     let plan_path = generated_data_dir.join(EXTENSION_OWNERSHIP_PLAN_FILE);
     require_file(&plan_path, "certified extension ownership plan");
-    let plan = read_json(&plan_path, "certified extension ownership plan");
+    let plan = read_ownership_document(&plan_path, "certified extension ownership plan");
     if let Err(error) = extension_grammar::verify_decisions_match_certified_plan(&decisions, &plan) {
         // Only the maintenance sync can re-certify an edited decision, and it is an
         // example of this crate, so the build it needs must get past this check;
@@ -246,10 +246,12 @@ fn require_file(path: &Path, label: &str) {
     }
 }
 
-fn read_json(path: &Path, label: &str) -> serde_json::Value {
-    let bytes =
-        fs::read(path).unwrap_or_else(|error| panic!("failed to read {label} from {}: {error}", path.display()));
-    serde_json::from_slice(&bytes)
+fn read_ownership_document(path: &Path, label: &str) -> serde_json::Value {
+    let text = fs::read_to_string(path)
+        .unwrap_or_else(|error| panic!("failed to read {label} from {}: {error}", path.display()));
+    extension_grammar::reject_repeated_members(&text)
+        .unwrap_or_else(|error| panic!("failed to parse {label} from {}: {error}", path.display()));
+    serde_json::from_str(&text)
         .unwrap_or_else(|error| panic!("failed to parse {label} from {}: {error}", path.display()))
 }
 

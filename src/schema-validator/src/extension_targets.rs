@@ -23,7 +23,7 @@ use data_source::rule_data::{PathSegment, ResourcePropertyPath};
 use diagnostics::Diagnostic;
 use rules::lookup_rule;
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use template_model::coercion::{coerce_to_number, coerce_to_string, scalar_eq, type_compatible};
 use template_model::consts::{
@@ -55,9 +55,10 @@ pub struct TargetedApplication {
     target: Vec<PathSegment>,
     schema: FragmentSchema,
     /// What the schema reads of each instance: the instance value itself, or
-    /// only the named members. Reading members one at a time keeps a finding's
-    /// conditions to the members it depends on, so an unrelated conditional
-    /// property neither multiplies nor hides it.
+    /// only the named members of each independent assertion. Reading members
+    /// one assertion at a time keeps a finding's conditions to the members it
+    /// depends on, so an unrelated conditional property neither multiplies,
+    /// tags nor hides it.
     reads: InstanceReads,
     /// The [`CASE_INSENSITIVE_MEMBERS`] under this target, as member paths
     /// relative to the instance; an empty path is the instance itself.
@@ -70,7 +71,15 @@ pub struct TargetedApplication {
 #[derive(Debug, PartialEq, Eq)]
 enum InstanceReads {
     Value,
-    Members(Vec<String>),
+    Members(Vec<AssertionReads>),
+}
+
+/// One assertion that holds or fails independently of the others, and the
+/// instance members it reads.
+#[derive(Debug, PartialEq, Eq)]
+struct AssertionReads {
+    schema: FragmentSchema,
+    members: Vec<String>,
 }
 
 impl TargetedExtensionStore {
@@ -174,7 +183,9 @@ impl TargetedApplication {
         for instance_path in instance_paths {
             let findings = match &self.reads {
                 InstanceReads::Value => self.evaluate_value(model, rid, seed, &instance_path),
-                InstanceReads::Members(members) => self.evaluate_members(model, rid, seed, &instance_path, members),
+                InstanceReads::Members(assertions) => {
+                    self.evaluate_members(model, rid, seed, &instance_path, assertions)
+                }
             };
             for (violation, world) in findings {
                 let full_path = violation.path_from(&instance_path);
@@ -236,51 +247,57 @@ impl TargetedApplication {
         MemberScope::instance(&self.case_insensitive_members, self.owner_description)
     }
 
-    /// The instance as an object, assembled per reachable assignment of the
-    /// conditions its read members depend on. The instance must itself be a
-    /// present object in that world; a `null` or unknown instance has no members
-    /// to judge.
+    /// The instance as an object, assembled for each independent assertion per
+    /// reachable assignment of the conditions that assertion's members depend
+    /// on. The instance must itself be a present object in that world; a `null`
+    /// or unknown instance has no members to judge. An assertion whose
+    /// assignments exceed the budget is not judged, and the others still are.
     fn evaluate_members(
         &self,
         model: &Arc<SemanticModel>,
         rid: &str,
         seed: &HashMap<String, bool>,
         instance_path: &str,
-        members: &[String],
+        assertions: &[AssertionReads],
     ) -> Vec<(Violation, HashMap<String, bool>)> {
-        let member_paths: Vec<String> = members.iter().map(|member| format!("{instance_path}.{member}")).collect();
         let mut findings = Vec::new();
         for (instance, existence) in instance_scenarios(model, rid, seed, instance_path) {
             let container = Node::Resolved(&instance);
             if !container.is_object() {
                 continue;
             }
-            // A member the selected branch of the container does not hold is
-            // absent there, whatever a path read through the other branch returns.
-            let present: Vec<(&String, &String)> =
-                members.iter().zip(&member_paths).filter(|(member, _)| container.member(member).is_some()).collect();
-            let member_path_refs: Vec<&str> = present.iter().map(|(_, member_path)| member_path.as_str()).collect();
-            let assignments = {
-                let _existence_scope = ScenarioFilterScope::enter(existence.clone());
-                property_scenario_assignments(model, rid, &member_path_refs)
-            };
-            let Some(assignments) = assignments else {
-                continue;
-            };
-            for assignment in assignments {
-                let entries: Vec<MapEntry> = present
+            for assertion in assertions {
+                // A member the selected branch of the container does not hold is
+                // absent there, whatever a path read through the other branch returns.
+                let present: Vec<(&String, String)> = assertion
+                    .members
                     .iter()
-                    .filter_map(|(member, member_path)| {
-                        member_value(model, rid, member_path, &assignment)
-                            .map(|value| MapEntry { key: (*member).clone(), value })
-                    })
+                    .filter(|member| container.member(member).is_some())
+                    .map(|member| (member, format!("{instance_path}.{member}")))
                     .collect();
-                let projected = ResolvedValue::Map { entries };
-                findings.extend(
-                    evaluate_schema(&self.schema, Node::Resolved(&projected), &self.instance_scope(), &[])
-                        .into_iter()
-                        .map(|violation| (violation, assignment.clone())),
-                );
+                let member_path_refs: Vec<&str> = present.iter().map(|(_, member_path)| member_path.as_str()).collect();
+                let assignments = {
+                    let _existence_scope = ScenarioFilterScope::enter(existence.clone());
+                    property_scenario_assignments(model, rid, &member_path_refs)
+                };
+                let Some(assignments) = assignments else {
+                    continue;
+                };
+                for assignment in assignments {
+                    let entries: Vec<MapEntry> = present
+                        .iter()
+                        .filter_map(|(member, member_path)| {
+                            member_value(model, rid, member_path, &assignment)
+                                .map(|value| MapEntry { key: (*member).clone(), value })
+                        })
+                        .collect();
+                    let projected = ResolvedValue::Map { entries };
+                    findings.extend(
+                        evaluate_schema(&assertion.schema, Node::Resolved(&projected), &self.instance_scope(), &[])
+                            .into_iter()
+                            .map(|violation| (violation, assignment.clone())),
+                    );
+                }
             }
         }
         findings
@@ -591,12 +608,43 @@ fn with_deployment_decided_values_unknown(
 /// What a schema reads of each instance. Only the instance level is inspected:
 /// a member's own sub-schema reads that member, which is already named.
 fn instance_reads(schema: &FragmentSchema) -> InstanceReads {
-    let mut members = BTreeSet::new();
-    if schema_reads_value(schema, &mut members) {
-        InstanceReads::Value
-    } else {
-        InstanceReads::Members(members.into_iter().collect())
+    if schema_reads_value(schema, &mut BTreeSet::new()) {
+        return InstanceReads::Value;
     }
+    InstanceReads::Members(
+        independent_assertions(schema)
+            .into_iter()
+            .map(|assertion| {
+                let schema = FragmentSchema { assertions: vec![assertion] };
+                let mut members = BTreeSet::new();
+                schema_reads_value(&schema, &mut members);
+                AssertionReads { schema, members: members.into_iter().collect() }
+            })
+            .collect(),
+    )
+}
+
+/// The schema's instance-level assertions split into parts that each hold or
+/// fail on their own: `allOf` is flattened, and every member of `properties`,
+/// every name of `required` and every set of the exclusivity idiom stands
+/// alone. A conditional stays whole, its condition and branches one part.
+fn independent_assertions(schema: &FragmentSchema) -> Vec<Assertion> {
+    schema
+        .assertions
+        .iter()
+        .flat_map(|assertion| match assertion {
+            Assertion::AllOf(schemas) => schemas.iter().flat_map(independent_assertions).collect(),
+            Assertion::Properties(members) => members
+                .iter()
+                .map(|(name, member)| Assertion::Properties(BTreeMap::from([(name.clone(), member.clone())])))
+                .collect(),
+            Assertion::Required(names) => names.iter().map(|name| Assertion::Required(vec![name.clone()])).collect(),
+            Assertion::NoneOfRequired(sets) => {
+                sets.iter().map(|set| Assertion::NoneOfRequired(vec![set.clone()])).collect()
+            }
+            Assertion::Value(_) | Assertion::Conditional { .. } => vec![assertion.clone()],
+        })
+        .collect()
 }
 
 fn schema_reads_value(schema: &FragmentSchema, members: &mut BTreeSet<String>) -> bool {
@@ -1020,10 +1068,13 @@ impl ValueCheck {
     }
 }
 
-/// Item counts are known for a list whose items are not all concrete; every
-/// other constraint needs the concrete value. A constraint outside its scope
-/// (a bound on a non-number, a pattern on a container) holds, as in JSON Schema.
-/// `ignores_case` is the node's declared text comparison for `enum` and `const`.
+/// Item counts are known for a list whose items are not all concrete, and a
+/// known list or object is decided by every other constraint without its
+/// members: it matches no scalar of an `enum` or `const`, and the remaining
+/// constraints are outside their scope on it. Anything else needs the concrete
+/// value. A constraint outside its scope (a bound on a non-number, a pattern on
+/// a container) holds, as in JSON Schema. `ignores_case` is the node's declared
+/// text comparison for `enum` and `const`.
 fn check_value(constraint: &ValueConstraint, node: Node<'_>, ignores_case: bool) -> ValueCheck {
     match constraint {
         ValueConstraint::MinItems(bound) => match node.item_count() {
@@ -1042,10 +1093,29 @@ fn check_value(constraint: &ValueConstraint, node: Node<'_>, ignores_case: bool)
             None if node.is_unknown() => ValueCheck::Unknown,
             None => ValueCheck::Holds,
         },
-        scalar_constraint => match node.concrete() {
-            Some(value) => ValueCheck::from_failure(scalar_failure(scalar_constraint, value, ignores_case)),
-            None => ValueCheck::Unknown,
+        scalar_constraint => match (node.concrete(), node.container_type()) {
+            (Some(value), _) => ValueCheck::from_failure(scalar_failure(scalar_constraint, value, ignores_case)),
+            (None, Some(container)) => ValueCheck::from_failure(container_failure(scalar_constraint, container)),
+            (None, None) => ValueCheck::Unknown,
         },
+    }
+}
+
+/// What a scalar constraint says about a known list or object whose members are
+/// not all concrete.
+fn container_failure(constraint: &ValueConstraint, container: TypeName) -> Option<String> {
+    let found = match container {
+        TypeName::Array => "a list",
+        _ => "an object",
+    };
+    match constraint {
+        ValueConstraint::Enum(allowed) => {
+            Some(format!("{found} is not one of {}", render_value_list(&scalars_to_json(allowed))))
+        }
+        ValueConstraint::Const(expected) => {
+            Some(format!("{found} does not equal {}", render_value(&scalar_to_json(expected))))
+        }
+        _ => None,
     }
 }
 
@@ -1374,6 +1444,7 @@ mod tests {
     use super::*;
     use data_source::embedded::EXTENSION_APPLICATIONS_BYTES;
     use serde_json::json;
+    use template_model::consts::MAX_SCHEMA_SCENARIO_ASSIGNMENTS;
     use template_model::{ParseConfig, PseudoParameterOverrides};
 
     const DB_INSTANCE: &str = "AWS::RDS::DBInstance";
@@ -1631,6 +1702,144 @@ mod tests {
                 &[],
             )],
             "conditions the fragment does not read must not appear in the finding or duplicate it"
+        );
+    }
+
+    /// A literal-only assertion on `EngineVersion` beside a conditional one
+    /// that reads only `Tags`.
+    fn independent_assertions_schema() -> Value {
+        json!({
+            "allOf": [
+                { "properties": { "EngineVersion": { "enum": ["8.0"] } } },
+                { "if": { "required": ["Tags"] }, "then": { "required": ["StorageType"] } }
+            ]
+        })
+    }
+
+    const ENGINE_VERSION_FINDING: &str = "'1.2.3' is not one of ['8.0']";
+
+    #[test]
+    fn a_literal_violation_beside_an_unrelated_conditional_assertion_is_reported_once_without_a_witness() {
+        let store = store(vec![record("E3691", DB_INSTANCE, PROPERTIES, independent_assertions_schema())]);
+        let template = "Parameters:\n  Env:\n    Type: String\nConditions:\n  Prod: !Equals [!Ref Env, prod]\nResources:\n  Db:\n    \
+                        Type: AWS::RDS::DBInstance\n    Properties:\n      EngineVersion: 1.2.3\n      StorageType: gp3\n      \
+                        Tags: !If [Prod, [{ Key: team, Value: data }], !Ref AWS::NoValue]\n";
+
+        assert_eq!(
+            findings(&store, template),
+            vec![finding("E3691", "Properties.EngineVersion", ENGINE_VERSION_FINDING, 10, &[])],
+            "the conditions of a member the failed assertion does not read must not tag or repeat it"
+        );
+    }
+
+    #[test]
+    fn a_conditional_assertion_keeps_the_witness_of_its_own_members() {
+        let store = store(vec![record("E3691", DB_INSTANCE, PROPERTIES, independent_assertions_schema())]);
+        let template = "Parameters:\n  Env:\n    Type: String\nConditions:\n  Prod: !Equals [!Ref Env, prod]\nResources:\n  Db:\n    \
+                        Type: AWS::RDS::DBInstance\n    Properties:\n      EngineVersion: 1.2.3\n      \
+                        Tags: !If [Prod, [{ Key: team, Value: data }], !Ref AWS::NoValue]\n";
+
+        assert_eq!(
+            findings(&store, template),
+            vec![
+                finding(
+                    "E3691",
+                    "Properties",
+                    "'StorageType' is a required property when 'Tags' is specified",
+                    9,
+                    &[("Prod", true)]
+                ),
+                finding("E3691", "Properties.EngineVersion", ENGINE_VERSION_FINDING, 10, &[]),
+            ],
+            "the conditional fails only where its own member is present"
+        );
+    }
+
+    #[test]
+    fn an_assertion_past_the_scenario_budget_does_not_suppress_an_unrelated_literal_violation() {
+        let store = store(vec![record("E3691", DB_INSTANCE, PROPERTIES, independent_assertions_schema())]);
+        let independent_conditions = MAX_SCHEMA_SCENARIO_ASSIGNMENTS.ilog2() as usize + 1;
+        let parameters: String =
+            (0..independent_conditions).map(|index| format!("  Choice{index}:\n    Type: String\n")).collect();
+        let conditions: String = (0..independent_conditions)
+            .map(|index| format!("  Has{index}: !Equals [!Ref Choice{index}, 'yes']\n"))
+            .collect();
+        let tags: String = (0..independent_conditions)
+            .map(|index| format!("        - !If [Has{index}, {{ Key: k{index}, Value: v }}, !Ref AWS::NoValue]\n"))
+            .collect();
+        let template = format!(
+            "Parameters:\n{parameters}Conditions:\n{conditions}Resources:\n  Db:\n    Type: AWS::RDS::DBInstance\n    \
+             Properties:\n      EngineVersion: 1.2.3\n      Tags:\n{tags}"
+        );
+        let engine_version_line = 3 * independent_conditions as u32 + 7;
+
+        assert_eq!(
+            findings(&store, &template),
+            vec![finding("E3691", "Properties.EngineVersion", ENGINE_VERSION_FINDING, engine_version_line, &[])],
+            "only the assertion whose worlds cannot all be enumerated goes unjudged"
+        );
+    }
+
+    /// A literal `EngineVersion` beside `Tags`, which only the `Prod` deployment holds.
+    const LITERAL_BESIDE_CONDITIONAL_MEMBER: &str = "Parameters:\n  Env:\n    Type: String\nConditions:\n  \
+                                                     Prod: !Equals [!Ref Env, prod]\nResources:\n  Db:\n    \
+                                                     Type: AWS::RDS::DBInstance\n    Properties:\n      \
+                                                     EngineVersion: 1.2.3\n      Tags: !If\n        - Prod\n        \
+                                                     - [{ Key: team, Value: data }]\n        - !Ref AWS::NoValue\n";
+
+    #[test]
+    fn each_member_of_one_properties_assertion_keeps_only_its_own_witness() {
+        let store = store(vec![record(
+            "E3691",
+            DB_INSTANCE,
+            PROPERTIES,
+            json!({ "properties": { "EngineVersion": { "enum": ["8.0"] }, "Tags": { "minItems": 5 } } }),
+        )]);
+
+        assert_eq!(
+            findings(&store, LITERAL_BESIDE_CONDITIONAL_MEMBER),
+            vec![
+                finding("E3691", "Properties.EngineVersion", ENGINE_VERSION_FINDING, 10, &[]),
+                finding(
+                    "E3691",
+                    "Properties.Tags",
+                    "the list has 1 items, fewer than the minimum of 5",
+                    13,
+                    &[("Prod", true)]
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_name_of_one_required_assertion_keeps_only_its_own_witness() {
+        let store =
+            store(vec![record("E3691", DB_INSTANCE, PROPERTIES, json!({ "required": ["StorageType", "Tags"] }))]);
+
+        assert_eq!(
+            findings(&store, LITERAL_BESIDE_CONDITIONAL_MEMBER),
+            vec![
+                finding("E3691", "Properties", "'StorageType' is a required property", 9, &[]),
+                finding("E3691", "Properties", "'Tags' is a required property", 9, &[("Prod", false)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn each_set_of_one_exclusivity_assertion_keeps_only_its_own_witness() {
+        let store = store(vec![record(
+            "E3691",
+            DB_INSTANCE,
+            PROPERTIES,
+            json!({ "not": { "anyOf": [{ "required": ["EngineVersion"] }, { "required": ["Tags"] }] } }),
+        )]);
+
+        assert_eq!(
+            findings(&store, LITERAL_BESIDE_CONDITIONAL_MEMBER),
+            vec![
+                finding("E3691", "Properties.EngineVersion", "'EngineVersion' is not allowed", 10, &[]),
+                finding("E3691", "Properties.Tags", "'Tags' is not allowed", 13, &[("Prod", true)]),
+            ]
         );
     }
 
@@ -2279,6 +2488,93 @@ mod tests {
             )],
             "a case variant the fragment does not list is rejected"
         );
+    }
+
+    /// Containers whose members a parameter decides, so neither is concrete.
+    const KNOWN_CONTAINERS: [(&str, &str); 2] = [("an object", "{ Name: !Ref Param }"), ("a list", "[!Ref Param]")];
+
+    #[test]
+    fn a_known_container_fails_scalar_alternatives_and_holds_outside_scalar_scope() {
+        let template = |value: &str| {
+            format!(
+                "Parameters:\n  Param:\n    Type: String\nResources:\n  Gateway:\n    Type: AWS::EC2::VPNGateway\n    \
+                 Properties:\n      Type: {value}\n"
+            )
+        };
+        let constraints = [
+            (json!({ "enum": ["ipsec.1"] }), Some("is not one of ['ipsec.1']")),
+            (json!({ "const": "ipsec.1" }), Some("does not equal 'ipsec.1'")),
+            (json!({ "pattern": "^ipsec" }), None),
+            (json!({ "maxLength": 1 }), None),
+            (json!({ "minLength": 1 }), None),
+            (json!({ "minimum": 1 }), None),
+        ];
+
+        for (constraint, failure) in constraints {
+            let store =
+                store(vec![record("E3716", "AWS::EC2::VPNGateway", &["Properties", "Type"], constraint.clone())]);
+            for (container, authored) in KNOWN_CONTAINERS {
+                let expected: Vec<Finding> = failure
+                    .map(|tail| finding("E3716", "Properties.Type", &format!("{container} {tail}"), 8, &[]))
+                    .into_iter()
+                    .collect();
+                assert_eq!(findings(&store, &template(authored)), expected, "{constraint} on {container}");
+            }
+            assert_eq!(findings(&store, &template("!Ref Param")), Vec::new(), "{constraint} on a reference is unknown");
+        }
+    }
+
+    #[test]
+    fn a_known_container_decides_scalar_conditions_directly_and_under_not() {
+        let template = |config: &str| {
+            format!(
+                "Parameters:\n  Param:\n    Type: String\nResources:\n  Db:\n    Type: AWS::RDS::DBInstance\n    \
+                 Properties:\n      Config: {config}\n"
+            )
+        };
+        let branch_taken = |found: Vec<Finding>| -> Option<&'static str> {
+            assert!(found.len() <= 1, "{found:?}");
+            found.first().map(|finding| if finding.message.starts_with("'ThenMarker'") { "then" } else { "else" })
+        };
+        let conditions = [
+            (json!({ "enum": ["a"] }), "else"),
+            (json!({ "const": "a" }), "else"),
+            (json!({ "pattern": "^a$" }), "then"),
+            (json!({ "maxLength": 1 }), "then"),
+            (json!({ "minLength": 1 }), "then"),
+            (json!({ "minimum": 1 }), "then"),
+            (json!({ "not": { "enum": ["a"] } }), "then"),
+            (json!({ "not": { "const": "a" } }), "then"),
+            (json!({ "not": { "pattern": "^a$" } }), "else"),
+            (json!({ "not": { "maxLength": 1 } }), "else"),
+            (json!({ "not": { "minLength": 1 } }), "else"),
+            (json!({ "not": { "minimum": 1 } }), "else"),
+        ];
+
+        for (condition, expected_branch) in conditions {
+            let store = store(vec![record(
+                "E3691",
+                DB_INSTANCE,
+                PROPERTIES,
+                json!({
+                    "if": { "properties": { "Config": condition }, "required": ["Config"] },
+                    "then": { "required": ["ThenMarker"] },
+                    "else": { "required": ["ElseMarker"] }
+                }),
+            )]);
+            for (container, authored) in KNOWN_CONTAINERS {
+                assert_eq!(
+                    branch_taken(findings(&store, &template(authored))),
+                    Some(expected_branch),
+                    "{condition} on {container}"
+                );
+            }
+            assert_eq!(
+                branch_taken(findings(&store, &template("!Ref Param"))),
+                None,
+                "{condition} on a reference is unknown"
+            );
+        }
     }
 
     #[test]

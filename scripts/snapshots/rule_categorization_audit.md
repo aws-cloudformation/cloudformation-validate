@@ -8,7 +8,7 @@ severity model documented in `product.md`.
 - Total rules: **360**
 - By severity: Fatal=69, Error=192, Warn=77, Info=22
 - By true origin: CfnLint=255, Engine=35, Engine(collision)=1, Schema=69
-- By category: BestPractice=58, Deprecation=10, Intrinsic=53, Parameter=8, Reference=2, Resource=131, Schema=27, Security=14, Structure=57
+- By category: BestPractice=61, Deprecation=10, Intrinsic=53, Parameter=8, Reference=2, Resource=128, Schema=27, Security=14, Structure=57
 - cfn-lint reference: 330 rule IDs loaded
 - E→F promoted rules: 48
 - Engine-extra rules: 66
@@ -87,7 +87,7 @@ cfn-lint's `shortdesc`. Fatal rules are exempt
 
 ## 3. Severity/category model compliance
 
-### Warn in unexpected categories (10)
+### Warn in unexpected categories (7)
 
 | ID | Category | Description |
 |----|----------|-------------|
@@ -97,9 +97,6 @@ cfn-lint's `shortdesc`. Fatal rules are exempt
 | `W1100` | Structure | YAML merge key '<<' is not supported by CloudFormation |
 | `W1103` | Intrinsic | Unknown intrinsic function name |
 | `W3030` | Schema | Value not in allowed enum |
-| `W3672` | Resource | EC2 launch template and Spot Fleet EBS volumes must keep Iops within the range their VolumeType supports |
-| `W3702` | Resource | Lambda function layer ARNs must not name the awslayer pseudo-account |
-| `W3703` | Resource | EC2 VPN gateway Type must be 'ipsec.1' |
 | `W9052` | Structure | Deterministic validation budgets were exhausted; see report metadata for completeness impact |
 
 ## 4. Duplicate descriptions
@@ -612,7 +609,7 @@ _Scanned 289 CEL sites (229 IDs), 351 Rego sites (229 IDs)._
 | `W3663` | Warn | Security | CfnLint | CfnLint | Validate SourceAccount is required property |
 | `W3664` | Warn | BestPractice | CfnLint | CfnLint | Validate Lambda permission Principal matches SourceArn resource type |
 | `W3671` | Warn | BestPractice | CfnLint | CfnLint | Iops is ignored for certain EBS volume types |
-| `W3672` | Warn | Resource | CfnLint | CfnLint | EC2 launch template and Spot Fleet EBS volumes must keep Iops within the range their VolumeType supports |
+| `W3672` | Warn | BestPractice | CfnLint | CfnLint | EC2 launch template and Spot Fleet EBS volumes must keep Iops within the range their VolumeType supports |
 | `W3687` | Warn | BestPractice | CfnLint | CfnLint | Validate that ports aren't specified for certain protocols |
 | `W3688` | Warn | BestPractice | CfnLint | CfnLint | When restoring DBCluster certain properties are ignored |
 | `W3689` | Warn | BestPractice | CfnLint | CfnLint | When using a source DB certain properties are ignored |
@@ -623,8 +620,8 @@ _Scanned 289 CEL sites (229 IDs), 351 Rego sites (229 IDs)._
 | `W3696` | Warn | Deprecation | CfnLint | CfnLint | Resource type is from a service that is sunsetting |
 | `W3697` | Warn | Deprecation | CfnLint | CfnLint | Resource type is from a service in maintenance mode |
 | `W3698` | Warn | BestPractice | CfnLint | CfnLint | VirtualName is ignored when Ebs is specified |
-| `W3702` | Warn | Resource | CfnLint | CfnLint | Lambda function layer ARNs must not name the awslayer pseudo-account |
-| `W3703` | Warn | Resource | CfnLint | CfnLint | EC2 VPN gateway Type must be 'ipsec.1' |
+| `W3702` | Warn | BestPractice | CfnLint | CfnLint | Lambda function layer ARNs must not name the awslayer pseudo-account |
+| `W3703` | Warn | BestPractice | CfnLint | CfnLint | EC2 VPN gateway Type must be 'ipsec.1' |
 | `W4011` | Warn | BestPractice | Engine ⚠ | CfnLint | Metadata Context block has no 'why' rationale and no low-confidence trust declaration |
 | `W4012` | Warn | BestPractice | Engine ⚠ | CfnLint | Metadata Context block does not match the Metadata Context schema |
 | `W7001` | Warn | BestPractice | CfnLint | CfnLint | Check if Mappings are Used |
