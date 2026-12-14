@@ -5,7 +5,7 @@ use data_source::types::{ArtifactCountEntry, CodepipelineArtifactCounts, GetattD
 use regex::Regex;
 use regorus::Value;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use template_model::SemanticModel;
 use template_model::coercion::{
@@ -128,7 +128,7 @@ pub(crate) fn register_all(
     register_input_region(rego);
     register_is_valid_region(rego);
     register_partition_for_region(rego);
-    register_consistent_scenario_combinations(rego);
+    register_provably_reachable_scenario_product(rego);
     register_region_flat_invalid(rego);
     register_region_conditional_invalid(rego);
     register_render_list(rego);
@@ -2007,44 +2007,38 @@ fn register_is_valid_region(rego: &mut regorus::Engine) {
     );
 }
 
-/// Registers `consistent_scenario_combinations(choices)`: every condition
-/// assignment formed by taking one assignment from each array in `choices` whose
-/// values never disagree, merged. No choices give the empty assignment, and a
-/// choice with no assignments gives none. Satisfiability is left to the caller.
-fn register_consistent_scenario_combinations(rego: &mut regorus::Engine) {
+/// Registers `provably_reachable_scenario_product(name, choices)`: the
+/// deployments of resource `name` formed by taking one condition assignment from
+/// each array in `choices`, merged where they agree and kept where a deployment
+/// of the resource provably satisfies the merge, from the shared
+/// `template_model` product. Undefined when the product exceeds its merge
+/// budget, which the model records, so a rule judges none of those deployments.
+fn register_provably_reachable_scenario_product(rego: &mut regorus::Engine) {
     let _ = rego.add_extension(
-        "consistent_scenario_combinations".into(),
-        1,
+        "provably_reachable_scenario_product".into(),
+        2,
         Box::new(|params: Vec<Value>| {
-            let mut combinations = vec![BTreeMap::new()];
-            for choice in params[0].as_array()?.iter() {
-                let assignments: Vec<Vec<(String, bool)>> =
-                    choice.as_array()?.iter().map(condition_assumptions).collect();
-                combinations = combinations
-                    .iter()
-                    .flat_map(|combination| {
-                        assignments.iter().filter_map(move |assignment| merge_consistent(combination, assignment))
-                    })
-                    .collect();
-            }
-            let results: Vec<Value> =
-                combinations.iter().map(|combination| json_to_value(&serde_json::json!(combination))).collect();
-            Ok(Value::from(results))
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let choices: Vec<Vec<HashMap<String, bool>>> = params[1]
+                .as_array()?
+                .iter()
+                .map(|choice| {
+                    Ok(choice
+                        .as_array()?
+                        .iter()
+                        .map(|assignment| condition_assumptions(assignment).into_iter().collect())
+                        .collect())
+                })
+                .collect::<anyhow::Result<_>>()?;
+            let Some(scenarios) = model.provably_reachable_scenario_product(resource_id.as_ref(), &choices) else {
+                return Ok(Value::Undefined);
+            };
+            Ok(json_to_value(&serde_json::json!(scenarios)))
         }),
     );
-}
-
-fn merge_consistent(
-    combination: &BTreeMap<String, bool>,
-    assignment: &[(String, bool)],
-) -> Option<BTreeMap<String, bool>> {
-    let mut merged = combination.clone();
-    for (condition, value) in assignment {
-        if *merged.entry(condition.clone()).or_insert(*value) != *value {
-            return None;
-        }
-    }
-    Some(merged)
 }
 
 /// Registers `partition_for_region(region)`: the partition `region` belongs to,
@@ -3911,23 +3905,23 @@ mod tests {
             eval_builtin(r#"partition_for_region("us-gov-west-1")"#),
         ];
         assert_eq!(partitions, [Value::from("aws"), Value::from("aws-cn"), Value::from("aws-us-gov")]);
-    }
-
-    #[test]
-    fn consistent_scenario_combinations_merge_one_assignment_per_choice_without_contradictions() {
-        let combinations = [
-            eval_builtin(
-                r#"consistent_scenario_combinations([[{"A": true}, {"A": false}], [{"A": true, "B": false}]])"#,
-            ),
-            eval_builtin(r#"consistent_scenario_combinations([])"#),
-            eval_builtin(r#"consistent_scenario_combinations([[{"A": true}], []])"#),
+        let isolated_partitions = [
+            eval_builtin(r#"partition_for_region("us-iso-east-1")"#),
+            eval_builtin(r#"partition_for_region("us-isob-east-1")"#),
+            eval_builtin(r#"partition_for_region("eu-isoe-west-1")"#),
+            eval_builtin(r#"partition_for_region("us-isof-south-1")"#),
+            eval_builtin(r#"partition_for_region("eusc-de-east-1")"#),
         ];
-        let expected = [
-            json_to_value(&serde_json::json!([{"A": true, "B": false}])),
-            json_to_value(&serde_json::json!([{}])),
-            json_to_value(&serde_json::json!([])),
-        ];
-        assert_eq!(combinations, expected);
+        assert_eq!(
+            isolated_partitions,
+            [
+                Value::from("aws-iso"),
+                Value::from("aws-iso-b"),
+                Value::from("aws-iso-e"),
+                Value::from("aws-iso-f"),
+                Value::from("aws-eusc")
+            ]
+        );
     }
 
     #[test]

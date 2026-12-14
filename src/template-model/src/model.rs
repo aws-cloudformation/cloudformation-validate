@@ -1986,6 +1986,73 @@ impl SemanticModel {
         within_budget
     }
 
+    /// The deployments of `resource_id` formed by taking one condition
+    /// assignment from each of `choices`, merged where their values agree and
+    /// kept where a deployment of the resource provably satisfies the merge, as
+    /// [`Self::merge_provably_reachable_conditions`] decides. A choice with no
+    /// assignment leaves no deployment, equal assignments and partial merges are
+    /// combined before the next choice, and a choice holding only the empty
+    /// assignment constrains nothing; none of these costs a merge attempt. Choice
+    /// sets are ordered by deduplicated size and then value, so caller order cannot
+    /// change whether the product fits its budget. Satisfiability is searched only
+    /// for the finished merges, so combinations that a later choice discards spend
+    /// none of the shared search budget. When the product needs more than
+    /// [`MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS`] merge attempts it is
+    /// abandoned and recorded as exhausted, and `None` tells the caller its
+    /// deployments are unknown.
+    #[must_use]
+    pub fn provably_reachable_scenario_product(
+        &self,
+        resource_id: &str,
+        choices: &[Vec<HashMap<String, bool>>],
+    ) -> Option<Vec<HashMap<String, bool>>> {
+        let mut canonical_choices: Vec<BTreeSet<BTreeMap<String, bool>>> = choices
+            .iter()
+            .map(|choice| {
+                choice
+                    .iter()
+                    .map(|assignment| assignment.iter().map(|(condition, value)| (condition.clone(), *value)).collect())
+                    .collect()
+            })
+            .collect();
+        if canonical_choices.iter().any(BTreeSet::is_empty) {
+            return Some(Vec::new());
+        }
+        canonical_choices.retain(|assignments| !assignments.iter().all(BTreeMap::is_empty));
+        canonical_choices.sort_by(|left, right| left.len().cmp(&right.len()).then_with(|| left.cmp(right)));
+
+        let mut partial_merges: BTreeSet<BTreeMap<String, bool>> = BTreeSet::from([BTreeMap::new()]);
+        let mut merge_attempts = 0usize;
+        for assignments in &canonical_choices {
+            merge_attempts = merge_attempts.saturating_add(partial_merges.len().saturating_mul(assignments.len()));
+            if merge_attempts > MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS {
+                self.budget_tracker.record(BudgetKind::ScenarioChoiceProductMergeAttempts);
+                return None;
+            }
+            partial_merges = partial_merges
+                .iter()
+                .flat_map(|partial| {
+                    assignments.iter().filter_map(move |assignment| agreeing_merge(partial, assignment))
+                })
+                .collect();
+            if partial_merges.is_empty() {
+                return Some(Vec::new());
+            }
+        }
+        Some(
+            partial_merges
+                .into_iter()
+                .filter_map(|merged| {
+                    self.merge_provably_reachable_conditions(
+                        resource_id,
+                        &merged.into_iter().collect(),
+                        &HashMap::new(),
+                    )
+                })
+                .collect(),
+        )
+    }
+
     /// Merges two condition assignments for `resource_id` and returns the merge
     /// only when a deployment of the resource provably satisfies it. Unlike a
     /// conservative reachability guard, an assignment whose satisfiability is
@@ -4069,6 +4136,21 @@ fn resolve_output(arena: &Arena, node_ref: NodeRef, resolver: &mut Resolver) -> 
     ResolvedOutput { value, description, condition, export_name }
 }
 
+/// `partial` extended by `assignment`, unless they fix one condition to
+/// different values.
+fn agreeing_merge(
+    partial: &BTreeMap<String, bool>,
+    assignment: &BTreeMap<String, bool>,
+) -> Option<BTreeMap<String, bool>> {
+    let mut merged = partial.clone();
+    for (condition, value) in assignment {
+        if *merged.entry(condition.clone()).or_insert(*value) != *value {
+            return None;
+        }
+    }
+    Some(merged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4674,6 +4756,148 @@ Resources:
             Some(unconditional.clone()),
             "an empty assignment needs no search and stays reachable"
         );
+    }
+
+    fn model_with_independent_conditions(condition_count: usize) -> SemanticModel {
+        let parameters: String = (0..condition_count)
+            .map(|index| format!("  P{index}:\n    Type: String\n    AllowedValues: ['on-value', 'off-value']\n"))
+            .collect();
+        let conditions: String =
+            (0..condition_count).map(|index| format!("  C{index}: !Equals [!Ref P{index}, 'on-value']\n")).collect();
+        let template = format!(
+            "Parameters:\n{parameters}Conditions:\n{conditions}Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n  \
+             GatedBucket:\n    Type: AWS::S3::Bucket\n    Condition: C0\n"
+        );
+        SemanticModel::from_bytes(template.as_bytes()).unwrap()
+    }
+
+    fn assignment(conditions: &[(&str, bool)]) -> HashMap<String, bool> {
+        conditions.iter().map(|(condition, value)| (condition.to_string(), *value)).collect()
+    }
+
+    fn independent_condition_choices(condition_count: usize) -> Vec<Vec<HashMap<String, bool>>> {
+        (0..condition_count)
+            .map(|index| {
+                let condition = format!("C{index}");
+                vec![assignment(&[(&condition, true)]), assignment(&[(&condition, false)])]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn scenario_product_merges_agreeing_choices_with_the_resource_condition() {
+        let model = model_with_independent_conditions(2);
+        let choices = vec![
+            vec![assignment(&[("C1", true)]), assignment(&[("C1", false)])],
+            vec![HashMap::new()],
+            vec![assignment(&[("C1", true), ("C0", false)]), assignment(&[("C1", false)])],
+        ];
+
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &choices),
+            Some(vec![assignment(&[("C0", false), ("C1", true)]), assignment(&[("C1", false)])]),
+            "an assignment comes from one agreeing choice of each resource"
+        );
+        assert_eq!(
+            model.provably_reachable_scenario_product("GatedBucket", &choices),
+            Some(vec![assignment(&[("C0", true), ("C1", false)])]),
+            "a merge that keeps the resource out of the deployment is not reachable for it"
+        );
+        assert_eq!(
+            model.provably_reachable_scenario_product("GatedBucket", &[]),
+            Some(vec![assignment(&[("C0", true)])]),
+            "no choice leaves only the resource's own deployment"
+        );
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &[vec![], independent_condition_choices(1)[0].clone()]),
+            Some(Vec::new()),
+            "a resource with no assignment to choose from leaves no deployment"
+        );
+        assert!(model.exhausted_budget_kinds().is_empty());
+    }
+
+    #[test]
+    fn scenario_product_combines_equal_partial_merges_once() {
+        let model = model_with_independent_conditions(1);
+        let repeated_choices = vec![independent_condition_choices(1)[0].clone(); 1_000];
+
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &repeated_choices),
+            Some(vec![assignment(&[("C0", false)]), assignment(&[("C0", true)])]),
+            "a thousand resources choosing on one condition leave its two values"
+        );
+        assert!(model.exhausted_budget_kinds().is_empty(), "equal merges are combined before the next choice");
+    }
+
+    #[test]
+    fn scenario_product_deduplicates_assignments_and_canonicalizes_choice_order() {
+        let model = model_with_independent_conditions(12);
+        let binary_choices = independent_condition_choices(9);
+        let distinct_wide_assignments = vec![
+            assignment(&[("C9", false), ("C10", false), ("C11", false)]),
+            assignment(&[("C9", true), ("C10", false), ("C11", false)]),
+            assignment(&[("C9", false), ("C10", true), ("C11", false)]),
+            assignment(&[("C9", false), ("C10", false), ("C11", true)]),
+            assignment(&[("C9", true), ("C10", true), ("C11", true)]),
+        ];
+        let mut wide_choice_with_duplicates = distinct_wide_assignments.clone();
+        wide_choice_with_duplicates.extend(distinct_wide_assignments);
+        let mut wide_choice_first = vec![wide_choice_with_duplicates.clone()];
+        wide_choice_first.extend(binary_choices.clone());
+        let mut wide_choice_last = binary_choices;
+        wide_choice_last.push(wide_choice_with_duplicates);
+
+        let first_product = model
+            .provably_reachable_scenario_product("Bucket", &wide_choice_first)
+            .expect("deduplicated choices need 3,582 merge attempts");
+        assert_eq!(first_product.len(), 2_560);
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &wide_choice_last),
+            Some(first_product),
+            "declaration order cannot change the product or whether it fits the budget"
+        );
+        assert!(model.exhausted_budget_kinds().is_empty());
+    }
+
+    #[test]
+    fn scenario_product_is_abandoned_past_its_merge_attempt_budget_without_searching() {
+        let at_limit_count = 11;
+        let at_limit_model = model_with_independent_conditions(at_limit_count);
+        let at_limit_product = at_limit_model
+            .provably_reachable_scenario_product("Bucket", &independent_condition_choices(at_limit_count))
+            .expect("4,094 merge attempts stay within the budget");
+        assert_eq!(at_limit_product.len(), 1 << at_limit_count);
+        assert!(at_limit_model.exhausted_budget_kinds().is_empty());
+
+        let past_limit_count = 12;
+        let past_limit_model = model_with_independent_conditions(past_limit_count);
+        let searches_before = past_limit_model.conditions.sat_iterations_used();
+        assert_eq!(
+            past_limit_model
+                .provably_reachable_scenario_product("Bucket", &independent_condition_choices(past_limit_count)),
+            None,
+            "8,190 merge attempts exceed the budget"
+        );
+        assert_eq!(
+            past_limit_model.exhausted_budget_kinds().into_iter().collect::<Vec<_>>(),
+            [BudgetKind::ScenarioChoiceProductMergeAttempts]
+        );
+        assert!(past_limit_model.budget_analysis_incomplete());
+        assert_eq!(
+            past_limit_model.conditions.sat_iterations_used(),
+            searches_before,
+            "an abandoned product spends none of the shared search budget"
+        );
+
+        let unsatisfiable_model = model_with_independent_conditions(past_limit_count);
+        let mut choices_with_an_empty_one = independent_condition_choices(past_limit_count);
+        choices_with_an_empty_one.push(Vec::new());
+        assert_eq!(
+            unsatisfiable_model.provably_reachable_scenario_product("Bucket", &choices_with_an_empty_one),
+            Some(Vec::new()),
+            "a choice with no assignment empties the product before any merge, wherever it comes"
+        );
+        assert!(unsatisfiable_model.exhausted_budget_kinds().is_empty());
     }
 
     #[test]

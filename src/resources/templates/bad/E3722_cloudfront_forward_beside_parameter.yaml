@@ -1,27 +1,35 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
-  A parameter in one forwarded-values field decides only that field; the literal
-  cookie forwarding mode beside it is still checked.
+  A deployment-decided query-string setting does not hide an invalid literal
+  cookie forwarding mode beside it.
 Parameters:
   ForwardQueryString:
     Type: String
     AllowedValues: ["true", "false"]
-    Default: "false"
 Resources:
-  Distribution:
+  EdgeDistribution:
     Type: AWS::CloudFront::Distribution
     Properties:
       DistributionConfig:
+        Comment: Focused cookie forwarding validation
         Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
         Origins:
-          - Id: S3Origin
-            DomainName: mybucket.s3.amazonaws.com
-            S3OriginConfig:
-              OriginAccessIdentity: ""
+          - Id: ApiOrigin
+            DomainName: api.example.com
+            CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
         DefaultCacheBehavior:
-          TargetOriginId: S3Origin
-          ViewerProtocolPolicy: redirect-to-https
+          TargetOriginId: ApiOrigin
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
           ForwardedValues:
             QueryString: !Ref ForwardQueryString
+            Headers: [Authorization]
             Cookies:
               Forward: bogus

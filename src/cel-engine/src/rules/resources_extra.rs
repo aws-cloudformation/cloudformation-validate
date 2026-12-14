@@ -7,6 +7,8 @@ use diagnostics::ResourceRef;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, LazyLock};
+#[cfg(test)]
+use template_model::AWS_REGIONS;
 use template_model::coercion::{coerce_port_to_string, coerce_to_bool, coerce_to_integer, coerce_to_string, scalar_eq};
 use template_model::consts::{
     EDGE_KIND_GET_ATT, EDGE_KIND_REF, EDGE_KIND_SELECT, FIELD_ATTR, FIELD_KIND, FIELD_MAPPINGS, FIELD_OUTGOING_REFS,
@@ -25,7 +27,7 @@ use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
 use template_model::{CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, SourceSpan};
 use template_model::{ListMemberScenario, SemanticModel};
-use template_model::{hardcoded_az, partition_for_region, region_enums, schedule_expression_errors};
+use template_model::{hardcoded_az, is_known_region, partition_for_region, region_enums, schedule_expression_errors};
 use validation_engine::{make_resource_diagnostic, make_resource_diagnostic_at_source};
 
 static DOMAIN_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
@@ -1470,6 +1472,7 @@ const LAMBDA_LAYERS_PATH: &str = "Properties.Layers";
 /// The longest layer version ARN Lambda accepts is this many characters plus the
 /// length of its partition and Region.
 const LAMBDA_LAYER_ARN_BASE_LENGTH: usize = 176;
+const LAMBDA_LAYER_ARN_LONGEST_KNOWN_REGION_LIMIT: usize = 200;
 const LAMBDA_FUNCTION_TYPE: &str = "AWS::Lambda::Function";
 const LAMBDA_CODE_ZIP_FILE_PATH: &str = "Properties.Code.ZipFile";
 const LAMBDA_RUNTIME_PROPERTY: &str = "Runtime";
@@ -1937,37 +1940,48 @@ fn lambda_environment_size_diagnostics(m: &SemanticModel) -> Vec<Diagnostic> {
     diagnostics
 }
 
-/// The partition and Region fields of an ARN.
-fn arn_partition_and_region(arn: &str) -> Option<(&str, &str)> {
+/// The Region field of an ARN.
+fn arn_region(arn: &str) -> Option<&str> {
     let mut fields = arn.split(':');
     if fields.next()? != "arn" {
         return None;
     }
-    let partition = fields.next()?;
     fields.next()?;
-    let region = fields.next()?;
-    Some((partition, region))
+    fields.next()?;
+    fields.next()
 }
 
-/// The longest acceptable layer ARN depends on the partition and Region the
-/// function deploys to. When a Region is configured, every layer is measured
-/// against that Region and its partition, whatever Region the layer names. With
-/// no Region configured the deployment Region is unknown, so a layer ARN is
-/// measured with the partition and Region it names itself.
+/// The Region and maximum layer ARN length to use for a literal. A configured
+/// Region determines both. Otherwise, a known ARN Region determines its real
+/// partition, while an unknown ARN Region gets the longest limit of any known
+/// Region so only values invalid everywhere are reported.
+fn lambda_layer_deployment_region_and_limit<'a>(
+    configured_region: Option<&'a str>,
+    layer_arn: &'a str,
+) -> Option<(&'a str, usize)> {
+    let region = match configured_region {
+        Some(region) => region,
+        None => arn_region(layer_arn)?,
+    };
+    let max_length = if configured_region.is_some() || is_known_region(region) {
+        LAMBDA_LAYER_ARN_BASE_LENGTH + partition_for_region(region).chars().count() + region.chars().count()
+    } else {
+        LAMBDA_LAYER_ARN_LONGEST_KNOWN_REGION_LIMIT
+    };
+    Some((region, max_length))
+}
+
 fn lambda_layer_arn_length_diagnostics(m: &SemanticModel, configured_region: Option<&str>) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     for resource_type in LAMBDA_FUNCTION_RESOURCE_TYPES {
         for function_id in m.resources_of_type(resource_type) {
             for layer in list_item_scenarios(m, function_id, LAMBDA_LAYERS_PATH) {
                 for layer_arn in literal_string_scenarios(m, function_id, &layer.item_path) {
-                    let deployment_partition_and_region = match configured_region {
-                        Some(region) => Some((partition_for_region(region), region)),
-                        None => arn_partition_and_region(&layer_arn.value),
-                    };
-                    let Some((partition, region)) = deployment_partition_and_region else {
+                    let Some((region, max_length)) =
+                        lambda_layer_deployment_region_and_limit(configured_region, &layer_arn.value)
+                    else {
                         continue;
                     };
-                    let max_length = LAMBDA_LAYER_ARN_BASE_LENGTH + partition.chars().count() + region.chars().count();
                     if layer_arn.value.chars().count() <= max_length {
                         continue;
                     }
@@ -3405,14 +3419,19 @@ fn target_tracking_scaling_group_size_diagnostics(m: &SemanticModel) -> Vec<Diag
 /// so place tasks with the default strategy of their cluster. A strategy that
 /// places tasks on both Fargate providers runs on Fargate once, so each
 /// deployment appears once.
-fn fargate_service_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
+fn fargate_service_scenarios<'a>(
+    m: &'a SemanticModel,
+    service_id: &str,
+    default_fargate_scenarios_by_cluster: &BTreeMap<&'a str, Vec<HashMap<String, bool>>>,
+) -> Vec<HashMap<String, bool>> {
     let launch_type_scenarios = literal_string_scenarios(m, service_id, ECS_SERVICE_LAUNCH_TYPE_PATH)
         .into_iter()
         .filter(|launch_type| launch_type.value == FARGATE_LAUNCH_TYPE)
         .map(|launch_type| launch_type.conditions);
     let capacity_provider_scenarios =
         fargate_strategy_placement_scenarios(m, service_id, ECS_SERVICE_CAPACITY_PROVIDER_STRATEGY_PATH);
-    let cluster_default_scenarios = cluster_default_fargate_placement_scenarios(m, service_id);
+    let cluster_default_scenarios =
+        cluster_default_fargate_placement_scenarios(m, service_id, default_fargate_scenarios_by_cluster);
     let mut distinct_scenarios = BTreeSet::new();
     launch_type_scenarios
         .chain(capacity_provider_scenarios)
@@ -3527,7 +3546,11 @@ fn strategy_entry_positive_count_scenarios(
 /// default capacity provider strategy places tasks on Fargate. A service in the
 /// default cluster or in a cluster from outside the template has a default
 /// strategy unknown before deployment and is not judged.
-fn cluster_default_fargate_placement_scenarios(m: &SemanticModel, service_id: &str) -> Vec<HashMap<String, bool>> {
+fn cluster_default_fargate_placement_scenarios<'a>(
+    m: &'a SemanticModel,
+    service_id: &str,
+    default_fargate_scenarios_by_cluster: &BTreeMap<&'a str, Vec<HashMap<String, bool>>>,
+) -> Vec<HashMap<String, bool>> {
     let unset_placement_scenarios = service_unset_placement_scenarios(m, service_id);
     if unset_placement_scenarios.is_empty() {
         return Vec::new();
@@ -3538,18 +3561,20 @@ fn cluster_default_fargate_placement_scenarios(m: &SemanticModel, service_id: &s
             .iter()
             .filter_map(|unset| m.merge_provably_reachable_conditions(service_id, unset, &cluster.conditions))
             .collect();
-        for source in default_strategy_sources(m, cluster.value) {
-            for placement in
-                fargate_strategy_placement_scenarios(m, source.value, ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PATH)
-            {
-                let Some(source_conditions) =
-                    m.merge_provably_reachable_conditions(source.value, &placement, &source.conditions)
-                else {
-                    continue;
-                };
-                scenarios.extend(service_in_cluster_scenarios.iter().filter_map(|service_conditions| {
-                    m.merge_provably_reachable_conditions(service_id, service_conditions, &source_conditions)
-                }));
+        let Some(default_fargate_scenarios) = default_fargate_scenarios_by_cluster.get(cluster.value) else {
+            continue;
+        };
+        for service_conditions in &service_in_cluster_scenarios {
+            for default_conditions in default_fargate_scenarios {
+                if service_conditions.is_empty() {
+                    scenarios.push(default_conditions.clone());
+                } else if default_conditions.is_empty() {
+                    scenarios.push(service_conditions.clone());
+                } else if let Some(conditions) =
+                    m.merge_provably_reachable_conditions(service_id, service_conditions, default_conditions)
+                {
+                    scenarios.push(conditions);
+                }
             }
         }
     }
@@ -3589,29 +3614,76 @@ fn service_unset_placement_scenarios(m: &SemanticModel, service_id: &str) -> Vec
         .collect()
 }
 
+/// Fargate deployments of each cluster's default strategy, computed once for
+/// clusters that some service can use while its own placement is unset.
+fn default_fargate_scenarios_by_cluster(m: &SemanticModel) -> BTreeMap<&str, Vec<HashMap<String, bool>>> {
+    let mut default_using_clusters = BTreeSet::new();
+    for service_id in m.resources_of_type(ECS_SERVICE_TYPE) {
+        let unset_placement_scenarios = service_unset_placement_scenarios(m, service_id);
+        if unset_placement_scenarios.is_empty() {
+            continue;
+        }
+        for cluster in referenced_resource_scenarios(m, service_id, ECS_SERVICE_CLUSTER_PATH, ECS_CLUSTER_TYPE) {
+            if unset_placement_scenarios
+                .iter()
+                .any(|unset| m.merge_provably_reachable_conditions(service_id, unset, &cluster.conditions).is_some())
+            {
+                default_using_clusters.insert(cluster.value);
+            }
+        }
+    }
+    default_using_clusters
+        .into_iter()
+        .map(|cluster_id| {
+            let scenarios = default_strategy_sources(m, cluster_id)
+                .into_iter()
+                .flat_map(|source| {
+                    fargate_strategy_placement_scenarios(m, source.value, ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PATH)
+                        .into_iter()
+                        .filter_map(move |placement| {
+                            m.merge_provably_reachable_conditions(source.value, &placement, &source.conditions)
+                        })
+                })
+                .collect();
+            (cluster_id, scenarios)
+        })
+        .collect()
+}
+
 /// The resources whose `DefaultCapacityProviderStrategy` is the default strategy
 /// of the cluster, with the deployments in which each applies: the cluster itself
 /// where no capacity provider association can redefine it, or an association in
 /// the deployments where it names the cluster, the cluster sets no default and no
 /// other association can redefine it. An association that names a cluster this
 /// template cannot attribute may name any cluster, so in those deployments which
-/// strategy applies is unknown and there is none.
+/// strategy applies is unknown and there is none. When the deployments no
+/// association redefines the default are too many to combine, which strategy
+/// applies is unknown in all of them and the cluster has no source.
 fn default_strategy_sources<'a>(m: &'a SemanticModel, cluster_id: &'a str) -> Vec<LiteralScenario<&'a str>> {
     let associations = m.resources_of_type(ECS_CLUSTER_CAPACITY_PROVIDER_ASSOCIATIONS_TYPE);
     if m.has_property(cluster_id, ECS_DEFAULT_CAPACITY_PROVIDER_STRATEGY_PROPERTY) {
-        return default_kept_scenarios(m, cluster_id, cluster_id, associations.iter())
+        let Some(kept_scenarios) = default_kept_scenarios(m, cluster_id, cluster_id, associations.iter()) else {
+            return Vec::new();
+        };
+        return kept_scenarios
             .into_iter()
             .map(|conditions| LiteralScenario { value: cluster_id, conditions })
             .collect();
     }
     let mut sources = Vec::new();
     for association_id in associations {
+        let naming_scenarios: Vec<LiteralScenario<&str>> = association_cluster_scenarios(m, association_id)
+            .into_iter()
+            .filter(|named| named.value == cluster_id)
+            .collect();
+        if naming_scenarios.is_empty() {
+            continue;
+        }
         let other_associations = associations.iter().filter(|other| *other != association_id);
-        let kept_by_others = default_kept_scenarios(m, association_id, cluster_id, other_associations);
-        for named in association_cluster_scenarios(m, association_id) {
-            if named.value != cluster_id {
-                continue;
-            }
+        let Some(kept_by_others) = default_kept_scenarios(m, association_id, cluster_id, other_associations) else {
+            return Vec::new();
+        };
+        for named in naming_scenarios {
             sources.extend(kept_by_others.iter().filter_map(|kept| {
                 m.merge_provably_reachable_conditions(association_id, &named.conditions, kept)
                     .map(|conditions| LiteralScenario { value: association_id.as_str(), conditions })
@@ -3634,26 +3706,17 @@ fn association_cluster_scenarios<'a>(m: &'a SemanticModel, association_id: &str)
 
 /// The deployments of `resource_id` in which none of `associations` redefines
 /// the default strategy of the cluster: each association is either not deployed
-/// or names another cluster of this template.
+/// or names another cluster of this template. `None` when those deployments are
+/// too many to combine.
 fn default_kept_scenarios<'a>(
     m: &SemanticModel,
     resource_id: &str,
     cluster_id: &str,
     associations: impl Iterator<Item = &'a String>,
-) -> Vec<HashMap<String, bool>> {
-    let mut kept_scenarios = vec![HashMap::new()];
-    for association_id in associations {
-        let sparing_scenarios = association_sparing_scenarios(m, association_id, cluster_id);
-        kept_scenarios = kept_scenarios
-            .iter()
-            .flat_map(|kept| {
-                sparing_scenarios
-                    .iter()
-                    .filter_map(|sparing| m.merge_provably_reachable_conditions(resource_id, kept, sparing))
-            })
-            .collect();
-    }
-    kept_scenarios
+) -> Option<Vec<HashMap<String, bool>>> {
+    let sparing_choices: Vec<Vec<HashMap<String, bool>>> =
+        associations.map(|association_id| association_sparing_scenarios(m, association_id, cluster_id)).collect();
+    m.provably_reachable_scenario_product(resource_id, &sparing_choices)
 }
 
 /// The deployments in which the capacity provider association leaves the default
@@ -3706,8 +3769,9 @@ fn fargate_service_log_driver_diagnostics(
 ) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
     let mut reported_findings = BTreeSet::new();
+    let default_fargate_scenarios_by_cluster = default_fargate_scenarios_by_cluster(m);
     for service_id in m.resources_of_type(ECS_SERVICE_TYPE) {
-        let service_scenarios = fargate_service_scenarios(m, service_id);
+        let service_scenarios = fargate_service_scenarios(m, service_id, &default_fargate_scenarios_by_cluster);
         if service_scenarios.is_empty() {
             continue;
         }
@@ -8606,6 +8670,36 @@ Resources:
     }
 
     #[test]
+    fn no_configured_region_uses_the_arn_regions_real_partition_or_the_safe_unknown_limit() {
+        assert_eq!(
+            lambda_layer_deployment_region_and_limit(
+                None,
+                "arn:aws-us-gov:lambda:us-east-1:123456789012:layer:example:1"
+            ),
+            Some(("us-east-1", 188))
+        );
+        assert_eq!(
+            lambda_layer_deployment_region_and_limit(
+                None,
+                "arn:aws:lambda:future-north-1:123456789012:layer:example:1"
+            ),
+            Some(("future-north-1", 200))
+        );
+    }
+
+    #[test]
+    fn longest_known_region_sets_the_unknown_region_layer_arn_limit() {
+        let longest_known_limit = AWS_REGIONS
+            .iter()
+            .map(|region| {
+                LAMBDA_LAYER_ARN_BASE_LENGTH + partition_for_region(region).chars().count() + region.chars().count()
+            })
+            .max()
+            .expect("the published Region table is non-empty");
+        assert_eq!(longest_known_limit, LAMBDA_LAYER_ARN_LONGEST_KNOWN_REGION_LIMIT);
+    }
+
+    #[test]
     fn configured_region_measures_every_literal_layer_against_its_own_limit() {
         let layer_name = "a".repeat(143);
         let template = format!(
@@ -9335,6 +9429,7 @@ Resources:
         - {CapacityProvider: !If [Never, FARGATE, !Ref AsgProvider], Weight: 1}
 ";
         let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+        let default_fargate_scenarios_by_cluster = default_fargate_scenarios_by_cluster(&model);
 
         let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
             "BothFargateProvidersService",
@@ -9347,7 +9442,7 @@ Resources:
         ]
         .into_iter()
         .map(|service_id| {
-            let scenarios = fargate_service_scenarios(&model, service_id);
+            let scenarios = fargate_service_scenarios(&model, service_id, &default_fargate_scenarios_by_cluster);
             let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
                 scenarios.iter().map(sorted_scenario_conditions).collect();
             assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
@@ -9571,6 +9666,7 @@ Resources:
         - !If [IsGold, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
 ";
         let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+        let default_fargate_scenarios_by_cluster = default_fargate_scenarios_by_cluster(&model);
 
         let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
             "ZeroWeightZeroBaseService",
@@ -9601,7 +9697,7 @@ Resources:
         ]
         .into_iter()
         .map(|service_id| {
-            let scenarios = fargate_service_scenarios(&model, service_id);
+            let scenarios = fargate_service_scenarios(&model, service_id, &default_fargate_scenarios_by_cluster);
             let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
                 scenarios.iter().map(sorted_scenario_conditions).collect();
             assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
@@ -9709,6 +9805,7 @@ Resources:
         - {CapacityProvider: !Ref AsgProviderName, Weight: '3'}
 ";
         let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+        let default_fargate_scenarios_by_cluster = default_fargate_scenarios_by_cluster(&model);
 
         let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
             "AllZeroWeightsService",
@@ -9723,7 +9820,7 @@ Resources:
         ]
         .into_iter()
         .map(|service_id| {
-            let scenarios = fargate_service_scenarios(&model, service_id);
+            let scenarios = fargate_service_scenarios(&model, service_id, &default_fargate_scenarios_by_cluster);
             let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
                 scenarios.iter().map(sorted_scenario_conditions).collect();
             assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
@@ -9861,6 +9958,7 @@ Resources:
     Properties: {Cluster: !Ref TwiceAssociatedCluster}
 ";
         let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+        let default_fargate_scenarios_by_cluster = default_fargate_scenarios_by_cluster(&model);
 
         let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = [
             "OmittedPlacementService",
@@ -9882,7 +9980,7 @@ Resources:
         ]
         .into_iter()
         .map(|service_id| {
-            let scenarios = fargate_service_scenarios(&model, service_id);
+            let scenarios = fargate_service_scenarios(&model, service_id, &default_fargate_scenarios_by_cluster);
             let distinct_scenarios: BTreeSet<Vec<(String, bool)>> =
                 scenarios.iter().map(sorted_scenario_conditions).collect();
             assert_eq!(scenarios.len(), distinct_scenarios.len(), "{service_id} repeats a deployment: {scenarios:?}");
@@ -10016,10 +10114,12 @@ Resources:
         for (case, resources, expected) in cases {
             let template = format!("{preamble}{resources}");
             let model = SemanticModel::from_bytes(template.as_bytes()).expect("template parses");
+            let default_fargate_scenarios_by_cluster = default_fargate_scenarios_by_cluster(&model);
             let fargate_scenarios: BTreeMap<&str, BTreeSet<Vec<(String, bool)>>> = expected
                 .keys()
                 .map(|service_id| {
-                    let scenarios = fargate_service_scenarios(&model, service_id);
+                    let scenarios =
+                        fargate_service_scenarios(&model, service_id, &default_fargate_scenarios_by_cluster);
                     (*service_id, scenarios.iter().map(sorted_scenario_conditions).collect())
                 })
                 .collect();

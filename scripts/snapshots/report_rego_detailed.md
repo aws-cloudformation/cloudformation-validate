@@ -1,11 +1,11 @@
 # cloudformation-validate vs cfn-lint - Parity Report
 
-> Generated: 2026-12-11 23:32:01
+> Generated: 2026-12-14 00:04:33
 > Engine: **rego**
 > Detail level: **detailed**
 > Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback
-> Templates compared: **839**
-> Template pairs verified byte-identical (canonical vs cfn-lint-side): **839**
+> Templates compared: **790**
+> Template pairs verified byte-identical (canonical vs cfn-lint-side): **790**
 
 ## Terminology
 
@@ -24,29 +24,29 @@
 
 | Metric | Value |
 |--------|------:|
-| True Positives | 5737 |
-| False Positives (engine bugs) | 390 |
-| Engine Extra (correct, cfn-lint gap) | 10351 |
+| True Positives | 5467 |
+| False Positives (engine bugs) | 357 |
+| Engine Extra (correct, cfn-lint gap) | 9482 |
 | Generic Extension (no canonical owner) | 0 |
-| False Negatives (engine misses) | 416 |
-| Precision | 93.63% |
-| Recall | 93.24% |
-| F1 | 93.44% |
+| False Negatives (engine misses) | 392 |
+| Precision | 93.87% |
+| Recall | 93.31% |
+| F1 | 93.59% |
 | Unique rules detected | 288 |
-| Perfect templates | 515/839 |
-| Location mismatches (matched pairs) | 11 |
-| Path-divergent fallback matches (counted as TP) | 589 |
+| Perfect templates | 490/790 |
+| Location mismatches (matched pairs) | 10 |
+| Path-divergent fallback matches (counted as TP) | 582 |
 
 ### By Severity
 
 | Severity | TP | FP | EE | GX | FN | Precision | Recall |
 |----------|---:|---:|---:|---:|---:|----------:|-------:|
-| Fatal | 547 | 18 | 48 | 0 | 144 | 96.81% | 79.16% |
-| Error | 1044 | 118 | 107 | 0 | 156 | 89.85% | 87.00% |
-| Warning | 2191 | 21 | 380 | 0 | 67 | 99.05% | 97.03% |
-| Info | 1955 | 233 | 9816 | 0 | 49 | 89.35% | 97.55% |
+| Fatal | 544 | 18 | 48 | 0 | 142 | 96.80% | 79.30% |
+| Error | 1007 | 86 | 107 | 0 | 139 | 92.13% | 87.87% |
+| Warning | 2174 | 20 | 352 | 0 | 63 | 99.09% | 97.18% |
+| Info | 1742 | 233 | 8975 | 0 | 48 | 88.20% | 97.32% |
 
-## False Negatives - 416 missed findings across 95 rules
+## False Negatives - 392 missed findings across 89 rules
 
 These are diagnostics cfn-lint expects but the engine does not report.
 
@@ -246,33 +246,6 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **I4010** `myFunction` → `Resources.myFunction` L5 in `bad_transform_serverless_template_yaml`
   > These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: myFunction (AWS::Serverless::Function), ExampleLayer (AWS::Serverless::LayerVersion), AppName (AWS::Serverles
 
-### W1030 - 12 missed - Validate the values that come from a Ref function
-
-- **W1030** `Bucket` → `Properties.BucketName.Ref` L14 in `bad_W9006_every_allowed_value_too_long_json`
-  > {'Ref': 'BucketNameChoice'} is longer than 63 when 'Ref' is resolved
-- **W1030** `Bucket` → `Properties.BucketName.Ref` L14 in `bad_W9006_every_allowed_value_too_long_json`
-  > {'Ref': 'BucketNameChoice'} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Ref' is resolved
-- **W1030** `StackIdPolicies` → `DeletionPolicy.Ref` L34 in `bad_lifecycle_conditional_invalid_policies_yaml`
-  > {'Ref': 'AWS::StackId'} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate'] when 'Ref' is resolved
-- **W1030** `StackIdPolicies` → `UpdateReplacePolicy.Ref` L35 in `bad_lifecycle_conditional_invalid_policies_yaml`
-  > {'Ref': 'AWS::StackId'} is not one of ['Delete', 'Retain'] when 'Ref' is resolved
-- **W1030** `PolicyDynamicActionBadEffect` → `Properties.PolicyDocument.Statement.0.Action.Ref` L82 in `bad_resources_iam_identity_policy_e3510_yaml`
-  > 'arn' is not one of ['a2c', 'a4b', 'abuse', 'access-analyzer', 'account', 'account-access', 'acm', 'acm-pca', 'aco-automation', 'action-recommendations', 'activate', 'agent-registry', 'agentaccess-mcp
-- **W1030** `ConditionalParameterLayer` → `Properties.Layers.0.Fn::If.1.Ref` L78 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > {'Ref': 'LayerArn'} is longer than 188 in 'us-east-1' when 'Ref' is resolved
-- **W1030** `ParameterLayer` → `Properties.Layers.0.Ref` L42 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > {'Ref': 'LayerArn'} is longer than 188 in 'us-east-1' when 'Ref' is resolved
-- **W1030** `ParameterUsername` → `Properties.MasterUsername.Ref` L13 in `good_resources_rds_not_enum_master_username_parameter_yaml`
-  > {'Ref': 'DatabaseUser'} should not be valid under {'enum': [{'Ref': 'DatabaseUser'}]} when 'Ref' is resolved
-- **W1030** `rNatInstanceEni` → `Properties.GroupSet.0.Ref` L82 in `quickstart_nat-instance_json`
-  > {'Ref': 'pSecurityGroupSSHFromVpc'} is not a 'AWS::EC2::SecurityGroup.Id' with pattern '^sg-([a-fA-F0-9]{8}|[a-fA-F0-9]{17})$' when 'Ref' is resolved
-- **W1030** `rNatInstanceEni` → `Properties.GroupSet.1.Ref` L84 in `quickstart_nat-instance_json`
-  > {'Ref': 'pSecurityGroupVpcNat'} is not a 'AWS::EC2::SecurityGroup.Id' with pattern '^sg-([a-fA-F0-9]{8}|[a-fA-F0-9]{17})$' when 'Ref' is resolved
-- **W1030** `rNatInstanceEni` → `Properties.SubnetId.Ref` L79 in `quickstart_nat-instance_json`
-  > {'Ref': 'pDMZSubnetA'} is not a 'AWS::EC2::Subnet.Id' with pattern '^subnet-(([0-9A-Fa-f]{8})|([0-9A-Fa-f]{17}))$' when 'Ref' is resolved
-- **W1030** → `Parameters.pSecurityAlarmTopic.Default` L198 in `quickstart_nist_application_yaml`
-  > {'Ref': 'pSecurityAlarmTopic'} does not match '^(arn:(aws[A-Za-z\\-]*?|\\*):[^:]+:[^:]*(:(?:\\d{12}|\\*|aws)?:.+|)|\\*)$' when 'Ref' is resolved at 'Resources/rPostProcInstanceRole/Properties/Policies
-
 ### F3016 - 11 missed - Check DeletionPolicy values for Resources
 
 - **F3016** (cfn-lint: E3035) `DynamicObjectPolicy` → `DeletionPolicy` L44 in `bad_lifecycle_conditional_invalid_policies_yaml`
@@ -297,6 +270,29 @@ These are diagnostics cfn-lint expects but the engine does not report.
   > {'Fn::Join': ['t', ['Re', 'ain']]} is not of type 'string'
 - **F3016** (cfn-lint: E3035) `JoinPolicies` → `DeletionPolicy` L82 in `good_lifecycle_intrinsic_scenarios_yaml`
   > {'Fn::Join': ['t', ['Re', 'ain']]} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
+
+### E3023 - 10 missed - Validate Route53 RecordSets
+
+- **E3023** `CnameCountRecord` → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
+  > expected maximum item count: 1, found: 3
+- **E3023** `CnameCountRecord` → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
+  > expected maximum item count: 1, found: 4
+- **E3023** `CnameCountRecord` → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
+  > expected maximum item count: 1, found: 5
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 3
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 4
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 5
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' is not valid under any of the given schemas
+- **E3023** `GroupUnreachableInvalid` → `Properties.RecordSets.Fn::If.2.0.ResourceRecords.0` L61 in `good_route53_conditional_record_arrays_yaml`
+  > 'unreachable-group-invalid' is not a 'ipv4'
 
 ### F0000 - 10 missed - Parsing error found when parsing the template
 
@@ -347,14 +343,35 @@ but found another document
 - **F0018** (cfn-lint: E3036) `JoinPolicies` → `UpdateReplacePolicy` L83 in `good_lifecycle_intrinsic_scenarios_yaml`
   > {'Fn::Join': ['t', ['Dele', 'e']]} is not one of ['Delete', 'Retain']
 
-### W1031 - 10 missed - Validate the values that come from a Fn::Sub function
+### W1030 - 10 missed - Validate the values that come from a Ref function
+
+- **W1030** `Bucket` → `Properties.BucketName.Ref` L14 in `bad_W9006_every_allowed_value_too_long_json`
+  > {'Ref': 'BucketNameChoice'} is longer than 63 when 'Ref' is resolved
+- **W1030** `Bucket` → `Properties.BucketName.Ref` L14 in `bad_W9006_every_allowed_value_too_long_json`
+  > {'Ref': 'BucketNameChoice'} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Ref' is resolved
+- **W1030** `StackIdPolicies` → `DeletionPolicy.Ref` L34 in `bad_lifecycle_conditional_invalid_policies_yaml`
+  > {'Ref': 'AWS::StackId'} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate'] when 'Ref' is resolved
+- **W1030** `StackIdPolicies` → `UpdateReplacePolicy.Ref` L35 in `bad_lifecycle_conditional_invalid_policies_yaml`
+  > {'Ref': 'AWS::StackId'} is not one of ['Delete', 'Retain'] when 'Ref' is resolved
+- **W1030** `PolicyDynamicActionBadEffect` → `Properties.PolicyDocument.Statement.0.Action.Ref` L82 in `bad_resources_iam_identity_policy_e3510_yaml`
+  > 'arn' is not one of ['a2c', 'a4b', 'abuse', 'access-analyzer', 'account', 'account-access', 'acm', 'acm-pca', 'aco-automation', 'action-recommendations', 'activate', 'agent-registry', 'agentaccess-mcp
+- **W1030** `ParameterUsername` → `Properties.MasterUsername.Ref` L13 in `good_resources_rds_not_enum_master_username_parameter_yaml`
+  > {'Ref': 'DatabaseUser'} should not be valid under {'enum': [{'Ref': 'DatabaseUser'}]} when 'Ref' is resolved
+- **W1030** `rNatInstanceEni` → `Properties.GroupSet.0.Ref` L82 in `quickstart_nat-instance_json`
+  > {'Ref': 'pSecurityGroupSSHFromVpc'} is not a 'AWS::EC2::SecurityGroup.Id' with pattern '^sg-([a-fA-F0-9]{8}|[a-fA-F0-9]{17})$' when 'Ref' is resolved
+- **W1030** `rNatInstanceEni` → `Properties.GroupSet.1.Ref` L84 in `quickstart_nat-instance_json`
+  > {'Ref': 'pSecurityGroupVpcNat'} is not a 'AWS::EC2::SecurityGroup.Id' with pattern '^sg-([a-fA-F0-9]{8}|[a-fA-F0-9]{17})$' when 'Ref' is resolved
+- **W1030** `rNatInstanceEni` → `Properties.SubnetId.Ref` L79 in `quickstart_nat-instance_json`
+  > {'Ref': 'pDMZSubnetA'} is not a 'AWS::EC2::Subnet.Id' with pattern '^subnet-(([0-9A-Fa-f]{8})|([0-9A-Fa-f]{17}))$' when 'Ref' is resolved
+- **W1030** → `Parameters.pSecurityAlarmTopic.Default` L198 in `quickstart_nist_application_yaml`
+  > {'Ref': 'pSecurityAlarmTopic'} does not match '^(arn:(aws[A-Za-z\\-]*?|\\*):[^:]+:[^:]*(:(?:\\d{12}|\\*|aws)?:.+|)|\\*)$' when 'Ref' is resolved at 'Resources/rPostProcInstanceRole/Properties/Policies
+
+### W1031 - 9 missed - Validate the values that come from a Fn::Sub function
 
 - **W1031** `Bucket` → `Properties.BucketName.Fn::Sub` L6 in `bad_sub_nested_intrinsic_yaml`
   > {'Fn::Sub': '${!GetAtt OtherBucket.Arn}'} does not match '^([a-z0-9][a-z0-9.-]*[a-z0-9])?$' when 'Fn::Sub' is resolved
 - **W1031** `Bucket` → `Properties.BucketName.Fn::Sub` L6 in `bad_sub_nested_intrinsic_yaml`
   > {'Fn::Sub': '${!GetAtt OtherBucket.Arn}'} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Fn::Sub' is resolved
-- **W1031** `SubstitutedLayer` → `Properties.Layers.0.Fn::Sub` L51 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > {'Fn::Sub': 'arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 - **W1031** `Bucket4` → `Properties.BucketName.Fn::Sub` L58 in `lsp_parameter_usage_json`
   > {'Fn::Sub': 'Bucket-${Environment}'} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Fn::Sub' is resolved
 - **W1031** `Bucket5` → `Properties.BucketName.Fn::Sub` L66 in `lsp_parameter_usage_json`
@@ -369,27 +386,6 @@ but found another document
   > {'Fn::Sub': 'Bucket-${AWS::Region}'} does not match '^([a-z0-9][a-z0-9.-]*[a-z0-9])?$' when 'Fn::Sub' is resolved
 - **W1031** `Bucket7` → `Properties.BucketName.Fn::Sub` L64 in `lsp_parameter_usage_yaml`
   > {'Fn::Sub': 'Bucket-${AWS::Region}'} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Fn::Sub' is resolved
-
-### E3716 - 9 missed - Validate Lambda layer ARN length based on region
-
-- **E3716** `ProductionOnlyFunction` → `Properties.Layers.Fn::If.2.0` L62 in `bad_E3716_conditional_layers_list_yaml`
-  > 'arn:aws:lambda:us-east-1:123456789012:layer:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:1' is longe
-- **E3716** `ChinaAtLimit` → `Properties.Layers.0` L53 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > 'arn:aws-cn:lambda:cn-north-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' is lo
-- **E3716** `GovCloudAtLimit` → `Properties.Layers.0` L35 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > 'arn:aws-us-gov:lambda:us-gov-west-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1
-- **E3716** `LongerRegionAtLimit` → `Properties.Layers.0` L71 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > 'arn:aws:lambda:ap-southeast-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' is l
-- **E3716** `LongerRegionAllowsLongerArn` → `Properties.Layers.0` L34 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > 'arn:aws:lambda:ap-southeast-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' is l
-- **E3716** `UnreachableLongLayer` → `Properties.Layers.0.Fn::If.1` L70 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > 'arn:aws:lambda:us-east-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' is longe
-- **E3716** `ChinaAtLimit` → `Properties.Layers.0` L24 in `good_E3716_layer_arn_within_its_own_region_limit_yaml`
-  > 'arn:aws-cn:lambda:cn-northwest-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' i
-- **E3716** `GovCloudAtLimit` → `Properties.Layers.0` L15 in `good_E3716_layer_arn_within_its_own_region_limit_yaml`
-  > 'arn:aws-us-gov:lambda:us-gov-east-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1
-- **E3716** `LongerRegionAtLimit` → `Properties.Layers.0` L33 in `good_E3716_layer_arn_within_its_own_region_limit_yaml`
-  > 'arn:aws:lambda:ap-northeast-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' is l
 
 ### E0002 - 8 missed - Error processing rule on the template
 
@@ -467,25 +463,6 @@ but found another document
 - **F2015** (cfn-lint: E2015) → `Parameters.myAllowedValue.Default` L18 in `bad_parameters_default_yaml`
   > Default should be a value within AllowedValues
 
-### F3012 - 8 missed - Check resource properties values
-
-- **F3012** (cfn-lint: E3012) `RangeKeyFirst` → `Properties.KeySchema` L16 in `bad_E3002_key_schema_hash_range_order_yaml`
-  > [{'AttributeName': 'Sk', 'KeyType': 'RANGE'}, {'AttributeName': 'Pk', 'KeyType': 'HASH'}] is not of type 'object', 'string'
-- **F3012** (cfn-lint: E3012) `RangeKeyFirst` → `Properties.KeySchema` L17 in `bad_E3008_key_schema_order_yaml`
-  > [{'AttributeName': 'Sk', 'KeyType': 'RANGE'}, {'AttributeName': 'Pk', 'KeyType': 'HASH'}] is not of type 'object', 'string'
-- **F3012** (cfn-lint: E3012) `ExampleLambda` → `Properties.Environment.Variables` L14 in `bad_resources_properties_primitive_types_map_yaml`
-  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
-- **F3012** (cfn-lint: E3012) `ExampleLambda1` → `Properties.Environment.Variables.Fn::If.1` L34-37 in `bad_resources_properties_primitive_types_map_yaml`
-  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
-- **F3012** (cfn-lint: E3012) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
-  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not of type 'object', 'string'
-- **F3012** (cfn-lint: E3012) `DynamicProperties` → `Properties` L250 in `gh-issues_issue-235_yaml`
-  > '{{resolve:ssm:/rds/properties}}' is not of type object
-- **F3012** (cfn-lint: E3012) `MyAPI` → `Properties.EndpointConfiguration` L17 in `good_parameters_used_transform_removed_yaml`
-  > 'EDGE' is not of type 'object'
-- **F3012** (cfn-lint: E3012) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
-  > {'ApplicationId': '1'} is not of type 'string'
-
 ### F3014 - 8 missed - Validate only one of a set of required properties are specified
 
 - **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.Ebs` L47 in `bad_core_conditions_yaml`
@@ -539,39 +516,22 @@ but found another document
 - **E3047** `TrailingDecimalPointEquivalent` → `Properties` L77 in `good_ecs_fargate_decimal_units_yaml`
   > Cpu '2. vCPU' is not compatible with memory '4. GB'
 
-### E3709 - 7 missed - Validate RDS DBInstance StorageEncrypted matches DBCluster
+### F3012 - 7 missed - Check resource properties values
 
-- **E3709** `EncryptedInstanceOnConditionalSnapshotChoiceCluster` → `Properties.StorageEncrypted` L76 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > False was expected
-- **E3709** `EncryptedInstanceOnLiteralSnapshotCluster` → `Properties.StorageEncrypted` L69 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > False was expected
-- **E3709** `EncryptedInstanceOnParameterSnapshotCluster` → `Properties.StorageEncrypted` L97 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > False was expected
-- **E3709** `EncryptedInstanceOnSnapshotOrCloneCluster` → `Properties.StorageEncrypted` L83 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > False was expected
-- **E3709** `EncryptedInstanceOnUnreachablyFreshCluster` → `Properties.StorageEncrypted` L90 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > False was expected
-- **E3709** `RestoredClusterInstance` → `Properties.StorageEncrypted` L110 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > False was expected
-- **E3709** `UnreachableMismatchInstance` → `Properties.StorageEncrypted` L89 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > True was expected
-
-### I3013 - 7 missed - Check resources with auto expiring content have explicit retention period
-
-- **I3013** `QueueWithConditionalProperties` → `Properties.Fn::If.2` L73-74 in `bad_E3505_conditional_service_defaults_yaml`
-  > 'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
-- **I3013** `ConditionalPropertiesCluster` → `Properties.Fn::If.2` L54-57 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
-- **I3013** `MysqlBackupRetentionTooLong` → `Properties.BackupRetentionPeriod` L67 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
-  > 40 is greater than the maximum of 35 (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
-- **I3013** `WholePropertiesCorrelated` → `Properties.Fn::If.2` L236-239 in `gh-issues_issue-235_yaml`
-  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
-- **I3013** `WholePropertiesFalseEncryption` → `Properties.Fn::If.1` L243-245 in `gh-issues_issue-235_yaml`
-  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
-- **I3013** `WholePropertiesFalseEncryption` → `Properties.Fn::If.2` L245-248 in `gh-issues_issue-235_yaml`
-  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
-- **I3013** `CoveringConditionalQueue` → `Properties.Fn::If.2` L52-53 in `good_E3505_unresolved_dynamic_and_covering_yaml`
-  > 'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
+- **F3012** (cfn-lint: E3012) `RangeKeyFirst` → `Properties.KeySchema` L16 in `bad_E3002_key_schema_hash_range_order_yaml`
+  > [{'AttributeName': 'Sk', 'KeyType': 'RANGE'}, {'AttributeName': 'Pk', 'KeyType': 'HASH'}] is not of type 'object', 'string'
+- **F3012** (cfn-lint: E3012) `ExampleLambda` → `Properties.Environment.Variables` L14 in `bad_resources_properties_primitive_types_map_yaml`
+  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
+- **F3012** (cfn-lint: E3012) `ExampleLambda1` → `Properties.Environment.Variables.Fn::If.1` L34-37 in `bad_resources_properties_primitive_types_map_yaml`
+  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
+- **F3012** (cfn-lint: E3012) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
+  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not of type 'object', 'string'
+- **F3012** (cfn-lint: E3012) `DynamicProperties` → `Properties` L250 in `gh-issues_issue-235_yaml`
+  > '{{resolve:ssm:/rds/properties}}' is not of type object
+- **F3012** (cfn-lint: E3012) `MyAPI` → `Properties.EndpointConfiguration` L17 in `good_parameters_used_transform_removed_yaml`
+  > 'EDGE' is not of type 'object'
+- **F3012** (cfn-lint: E3012) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
+  > {'ApplicationId': '1'} is not of type 'string'
 
 ### W1001 - 7 missed - Ref/GetAtt to resource that is available when conditions are applied
 
@@ -604,6 +564,21 @@ but found another document
   > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws[A-Za-z\\-]*?):sts::\\d{12}:(?:assumed-role|root|federated-user)'
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
   > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' is not valid under any of the given schemas
+
+### I3013 - 6 missed - Check resources with auto expiring content have explicit retention period
+
+- **I3013** `QueueWithConditionalProperties` → `Properties.Fn::If.2` L73-74 in `bad_E3505_conditional_service_defaults_yaml`
+  > 'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
+- **I3013** `MysqlBackupRetentionTooLong` → `Properties.BackupRetentionPeriod` L67 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
+  > 40 is greater than the maximum of 35 (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
+- **I3013** `WholePropertiesCorrelated` → `Properties.Fn::If.2` L236-239 in `gh-issues_issue-235_yaml`
+  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
+- **I3013** `WholePropertiesFalseEncryption` → `Properties.Fn::If.1` L243-245 in `gh-issues_issue-235_yaml`
+  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
+- **I3013** `WholePropertiesFalseEncryption` → `Properties.Fn::If.2` L245-248 in `gh-issues_issue-235_yaml`
+  > 'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
+- **I3013** `CoveringConditionalQueue` → `Properties.Fn::If.2` L52-53 in `good_E3505_unresolved_dynamic_and_covering_yaml`
+  > 'MessageRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)
 
 ### W1028 - 6 missed - Check Fn::If has a path that cannot be reached
 
@@ -700,19 +675,6 @@ but found another document
 - **F3006** (cfn-lint: E3006) `UnbundledAmznType` → `Type` L14 in `good_unknown_resource_types_ignored_yaml`
   > Resource type 'AMZN::Internal::UnbundledType' does not exist in 'us-east-1'
 
-### F3018 - 5 missed - Check Properties that need only one of a list of properties
-
-- **F3018** (cfn-lint: E3018) `RangeKeyFirst` → `Properties.KeySchema` L16 in `bad_E3002_key_schema_hash_range_order_yaml`
-  > [{'AttributeName': 'Sk', 'KeyType': 'RANGE'}, {'AttributeName': 'Pk', 'KeyType': 'HASH'}] is not valid under any of the given schemas
-- **F3018** (cfn-lint: E3018) `RangeKeyFirst` → `Properties.KeySchema` L17 in `bad_E3008_key_schema_order_yaml`
-  > [{'AttributeName': 'Sk', 'KeyType': 'RANGE'}, {'AttributeName': 'Pk', 'KeyType': 'HASH'}] is not valid under any of the given schemas
-- **F3018** (cfn-lint: E3018) `NoImage` → `Properties` L6 in `bad_schema_composition_yaml`
-  > {'InstanceType': 'stream.standard.medium', 'Name': 'test-builder'} is not valid under any of the given schemas
-- **F3018** (cfn-lint: E3018) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
-  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not valid under any of the given schemas
-- **F3018** (cfn-lint: E3018) `ConditionalTemplateSource` → `Properties` L7 in `good_stackset_conditional_template_source_yaml`
-  > {'StackSetName': 'conditional-template-source', 'PermissionModel': 'SELF_MANAGED', 'TemplateBody': {'Fn::If': ['UseInlineTemplate', '{"AWSTemplateFormatVersion":"2010-09-09","Resources":{}}', {'Ref':
-
 ### W1032 - 5 missed - Validate the values that come from a Fn::Join function
 
 - **W1032** `JoinedUsername` → `Properties.MasterUsername.Fn::Join` L9 in `bad_resources_rds_not_enum_master_username_join_yaml`
@@ -748,17 +710,6 @@ but found another document
 - **E2001** → `Parameters.myInvalidParameter.NotType` L27 in `bad_parameters_configuration_yaml`
   > Additional properties are not allowed ('NotType' was unexpected)
 
-### E3023 - 4 missed - Validate Route53 RecordSets
-
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' is not valid under any of the given schemas
-- **E3023** `GroupUnreachableInvalid` → `Properties.RecordSets.Fn::If.2.0.ResourceRecords.0` L61 in `good_route53_conditional_record_arrays_yaml`
-  > 'unreachable-group-invalid' is not a 'ipv4'
-
 ### E3513 - 4 missed - Validate ECR repository policy
 
 - **E3513** `ecr1` → `Properties.RepositoryPolicyText.Statement.0.BadProperty` L16 in `bad_resources_iam_resource_policy_yaml`
@@ -769,6 +720,17 @@ but found another document
   > '*' was expected
 - **E3513** `ecr2` → `Properties.RepositoryPolicyText.Statement.0.Principal` L26 in `bad_resources_iam_resource_policy_yaml`
   > '*' was expected
+
+### F3018 - 4 missed - Check Properties that need only one of a list of properties
+
+- **F3018** (cfn-lint: E3018) `RangeKeyFirst` → `Properties.KeySchema` L16 in `bad_E3002_key_schema_hash_range_order_yaml`
+  > [{'AttributeName': 'Sk', 'KeyType': 'RANGE'}, {'AttributeName': 'Pk', 'KeyType': 'HASH'}] is not valid under any of the given schemas
+- **F3018** (cfn-lint: E3018) `NoImage` → `Properties` L6 in `bad_schema_composition_yaml`
+  > {'InstanceType': 'stream.standard.medium', 'Name': 'test-builder'} is not valid under any of the given schemas
+- **F3018** (cfn-lint: E3018) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
+  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not valid under any of the given schemas
+- **F3018** (cfn-lint: E3018) `ConditionalTemplateSource` → `Properties` L7 in `good_stackset_conditional_template_source_yaml`
+  > {'StackSetName': 'conditional-template-source', 'PermissionModel': 'SELF_MANAGED', 'TemplateBody': {'Fn::If': ['UseInlineTemplate', '{"AWSTemplateFormatVersion":"2010-09-09","Resources":{}}', {'Ref':
 
 ### F6101 - 4 missed - Validate that outputs values are a string
 
@@ -791,17 +753,6 @@ but found another document
   > 'SnapStart' is enabled but an 'AWS::Lambda::Version' resource is not attached
 - **W2530** `RepeatedConditionExcludesInnerBranch` → `Properties.SnapStart.Fn::If.1.ApplyOn.Fn::If.2` L50 in `good_W2530_snapstart_unreachable_or_published_yaml`
   > 'SnapStart' is enabled but an 'AWS::Lambda::Version' resource is not attached
-
-### W2533 - 4 missed - Check required properties for Lambda if the deployment package is a .zip file
-
-- **W2533** `ConditionalFunction` → `Properties.Code` L27 in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`
-  > Properties ['Runtime'] missing for zip file deployment at Resources/ConditionalFunction/Properties
-- **W2533** `DynamicFunction` → `Properties.Code` L15 in `bad_E3678_dynamic_zip_file_yaml`
-  > Properties ['Runtime'] missing for zip file deployment at Resources/DynamicFunction/Properties
-- **W2533** `Fn` → `Properties.CodeUri` L6 in `bad_sam_function_zip_missing_runtime_handler_yaml`
-  > Properties ['Handler', 'Runtime'] missing for zip file deployment at Resources/Fn/Properties
-- **W2533** `MyFunction` → `Properties.CodeUri` L5 in `lsp_test-template_yaml`
-  > Properties ['Handler', 'Runtime'] missing for zip file deployment at Resources/MyFunction/Properties
 
 ### E1011 - 3 missed - FindInMap validation of configuration
 
@@ -884,6 +835,15 @@ but found another document
 - **W1034** `CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E` → `Properties.Runtime.Fn::FindInMap` L579 in `cdk_py-ecs-serviceconnect--CdkExamplesServiceConnectStack.template_json`
   > Runtime {'Fn::FindInMap': ['LatestNodeRuntimeMap', {'Ref': 'AWS::Region'}, 'value']} was deprecated on '2026-04-30'. Creation was disabled on '2027-07-29' and update on '2027-08-31'. Please consider u
 
+### W2533 - 3 missed - Check required properties for Lambda if the deployment package is a .zip file
+
+- **W2533** `ConditionalFunction` → `Properties.Code` L27 in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`
+  > Properties ['Runtime'] missing for zip file deployment at Resources/ConditionalFunction/Properties
+- **W2533** `Fn` → `Properties.CodeUri` L6 in `bad_sam_function_zip_missing_runtime_handler_yaml`
+  > Properties ['Handler', 'Runtime'] missing for zip file deployment at Resources/Fn/Properties
+- **W2533** `MyFunction` → `Properties.CodeUri` L5 in `lsp_test-template_yaml`
+  > Properties ['Handler', 'Runtime'] missing for zip file deployment at Resources/MyFunction/Properties
+
 ### E1016 - 2 missed - ImportValue validation of parameters
 
 - **E1016** `subnet` → `Properties.CidrBlock.Fn::ImportValue` L10 in `bad_functions_import_value_yaml`
@@ -912,26 +872,12 @@ but found another document
 - **E2531** `SkillFunctionNotRef` → `Properties.Runtime` L30 in `bad_transform_auto_publish_alias_yaml`
   > Runtime 'python3.7' was deprecated on '2023-12-04'. Creation was disabled on '2024-01-09' and update on '2027-08-31'. Please consider updating to 'python3.14'
 
-### E3063 - 2 missed - Validate GuardDuty Detector property exclusivity
-
-- **E3063** `MutuallyExclusiveBranches` → `Properties` L29 in `good_E3063_guardduty_detector_single_configuration_yaml`
-  > Both 'DataSources' and 'Features' were provided. You can provide only one; it is recommended to use 'Features'.
-- **E3063** `UnreachableDataSources` → `Properties` L43 in `good_E3063_guardduty_detector_single_configuration_yaml`
-  > Both 'DataSources' and 'Features' were provided. You can provide only one; it is recommended to use 'Features'.
-
 ### E3066 - 2 missed - SAM resource attributes require the Serverless Transform
 
 - **E3066** `UnsupportedAttributes` → `Connectors` L20 in `bad_core_resource_attributes_yaml`
   > 'Connectors' is a SAM resource attribute that requires the serverless transform 'AWS::Serverless-2016-10-31'
 - **E3066** `UnsupportedAttributes` → `IgnoreGlobals` L21 in `bad_core_resource_attributes_yaml`
   > 'IgnoreGlobals' is a SAM resource attribute that requires the serverless transform 'AWS::Serverless-2016-10-31'
-
-### E3503 - 2 missed - ValidationDomain is superdomain of DomainName
-
-- **E3503** `ProductionOnlyCertificate` → `Properties.DomainValidationOptions.Fn::If.2.0.DomainName` L62 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > 'unreachable.org' must be a superdomain of 'www.example.com'
-- **E3503** `Certificate` → `Properties.DomainValidationOptions.2.DomainName` L36 in `good_E3503_acm_validation_domain_superdomains_yaml`
-  > 'EXAMPLE.com' must be a superdomain of 'api.Example.com'
 
 ### E3510 - 2 missed - Validate identity based IAM polices
 
@@ -946,13 +892,6 @@ but found another document
   > 'aurora-mysql' was expected
 - **E3707** `CorrelatedClusterOrEncryptedStandalone` → `Properties.Engine` L219 in `gh-issues_issue-235_yaml`
   > 'aurora-mysql' was expected
-
-### E3714 - 2 missed - Validate LaunchTemplate SecurityGroup and Subnet are in the same VPC
-
-- **E3714** `SecurityGroup` → `Properties.VpcId` L40 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > SecurityGroup VpcId does not match Subnet VpcId in the LaunchTemplate
-- **E3714** `UnreachableOtherVpcSecurityGroup` → `Properties.VpcId` L55 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > SecurityGroup VpcId does not match Subnet VpcId in the LaunchTemplate
 
 ### E3719 - 2 missed - Validate RDS BackupRetentionPeriod configuration
 
@@ -1110,15 +1049,10 @@ but found another document
 - **E3701** `Pipeline` → `Properties.Stages.0.Actions.0.InputArtifacts.0.Name` L18 in `bad_pipeline_no_source_first_stage_yaml`
   > 'SourceOutput' is not previously defined as an 'OutputArtifact'
 
-### E3711 - 1 missed - Validate ListenerRule target group protocol is not GENEVE
+### E3716 - 1 missed - Validate Lambda layer ARN length based on region
 
-- **E3711** `GeneveTargetGroup` → `Properties.Protocol` L50 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > TargetGroup protocol 'GENEVE' is not compatible with ListenerRule forwarding actions. GENEVE is only supported with Gateway Load Balancers.
-
-### E3712 - 1 missed - TargetTrackingScaling policy requires ASG MaxSize greater than MinSize
-
-- **E3712** `UnreachableFixedSizeGroup` → `Properties.MaxSize` L72 in `good_E3712_target_tracking_scalable_group_yaml`
-  > TargetTrackingScaling policy requires the referenced AutoScalingGroup to have MaxSize greater than MinSize
+- **E3716** `ProductionOnlyFunction` → `Properties.Layers.Fn::If.2.0` L62 in `bad_E3716_conditional_layers_list_yaml`
+  > 'arn:aws:lambda:us-east-1:123456789012:layer:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee:1' is longe
 
 ### E5001 - 1 missed - Check that Modules resources are valid
 
@@ -1170,7 +1104,7 @@ but found another document
 - **W6001** → `Outputs.ImportedValue.Value.Fn::ImportValue` L39 in `good_output_value_string_yaml`
   > The output value {'Fn::ImportValue': 'SomeExportedName'} is an import from another output
 
-## False Positives - 390 extra findings across 40 rules
+## False Positives - 357 extra findings across 38 rules
 
 These are diagnostics the engine reports but cfn-lint does not expect (potential bugs).
 
@@ -1688,69 +1622,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E0001** `myFunction` (AWS::Serverless::Function) → `Properties/Events/MyTimer` L39 in `bad_transform_serverless_template_yaml`
   > Error transforming template: Resource with id [myFunctionMyTimer] is invalid. Missing required property 'Schedule'.
 
-### E3713 - 30 extra - Validate Fargate ECS services use supported log drivers
-
-- **E3713** `AssociationDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L106 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Log driver 'fluentd' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalClusterTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L95 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Log driver 'gelf' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L84 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Log driver 'journald' is not supported for tasks that run on Fargate
-- **E3713** `EmptyStrategyTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L73 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `OmittedPlacementTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L62 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `SharedNameTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L67 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `UnnamedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L78 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `ProductionTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L39 in `bad_E3713_conditional_association_cluster_reference_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `StagingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L50 in `bad_E3713_conditional_association_cluster_reference_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalLaunchTypeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L91 in `bad_E3713_conditional_container_definitions_yaml`
-  > Log driver 'journald' is not supported for tasks that run on Fargate
-- **E3713** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L65 in `bad_E3713_conditional_container_definitions_yaml`
-  > Log driver 'journald' is not supported for tasks that run on Fargate
-- **E3713** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.1.LogConfiguration.LogDriver` L61 in `bad_E3713_conditional_container_definitions_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `BaseTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L35 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `BaseWithParameterWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L123 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L90 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'logentries' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L79 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'gelf' is not supported for tasks that run on Fargate
-- **E3713** `OnePlacingEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L101 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `StringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L57 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'journald' is not supported for tasks that run on Fargate
-- **E3713** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L46 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `FluentdTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L64 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
-  > Log driver 'fluentd' is not supported for tasks that run on Fargate
-- **E3713** `JournaldTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L53 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
-  > Log driver 'journald' is not supported for tasks that run on Fargate
-- **E3713** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L31 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `SyslogTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L42 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L76 in `bad_E3713_fargate_service_unsupported_log_driver_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `TaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.1.LogConfiguration.LogDriver` L34 in `bad_E3713_fargate_service_unsupported_log_driver_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L37 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L26 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-- **E3713** `BaseBesideConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L39 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Log driver 'syslog' is not supported for tasks that run on Fargate
-- **E3713** `BaseBesideStringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L50 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Log driver 'journald' is not supported for tasks that run on Fargate
-- **E3713** `WeightBesideZeroWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L28 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Log driver 'json-file' is not supported for tasks that run on Fargate
-
 ### I3011 - 12 extra - Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy
 
 - **I3011** `Function` (AWS::Serverless::Application) L3 in `good_resources_properties_templated_code_sam_yaml`
@@ -1778,7 +1649,26 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **I3011** `AppName` (AWS::Serverless::Application) L18 in `good_transform_yaml`
   > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
 
-### E3714 - 7 extra - Validate LaunchTemplate SecurityGroup and Subnet are in the same VPC
+### E3713 - 8 extra - Validate Fargate ECS services use supported log drivers
+
+- **E3713** `ProductionTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L39 in `bad_E3713_conditional_association_cluster_reference_yaml`
+  > Log driver 'json-file' is not supported for tasks that run on Fargate
+- **E3713** `StagingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L50 in `bad_E3713_conditional_association_cluster_reference_yaml`
+  > Log driver 'syslog' is not supported for tasks that run on Fargate
+- **E3713** `FluentdTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L64 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
+  > Log driver 'fluentd' is not supported for tasks that run on Fargate
+- **E3713** `JournaldTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L53 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
+  > Log driver 'journald' is not supported for tasks that run on Fargate
+- **E3713** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L31 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
+  > Log driver 'json-file' is not supported for tasks that run on Fargate
+- **E3713** `SyslogTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L42 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
+  > Log driver 'syslog' is not supported for tasks that run on Fargate
+- **E3713** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L76 in `bad_E3713_fargate_service_unsupported_log_driver_yaml`
+  > Log driver 'json-file' is not supported for tasks that run on Fargate
+- **E3713** `TaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.1.LogConfiguration.LogDriver` L34 in `bad_E3713_fargate_service_unsupported_log_driver_yaml`
+  > Log driver 'json-file' is not supported for tasks that run on Fargate
+
+### E3714 - 6 extra - Validate LaunchTemplate SecurityGroup and Subnet are in the same VPC
 
 - **E3714** `ConditionalInterfaceSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L72 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
   > Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template
@@ -1792,21 +1682,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
   > Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template
 - **E3714** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L47 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
   > Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template
-- **E3714** `SecondSubnetSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L51 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Security group VPC 'VpcB' does not match VPC 'VpcA' of a subnet in the same launch template
-
-### E3023 - 5 extra - Validate Route53 RecordSets
-
-- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
-  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
-- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `CnameCountRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
-  > CNAME records must have at most 1 ResourceRecord
-- **E3023** `AddressGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords.1` L65 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `CnameGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > CNAME records must have at most 1 ResourceRecord
 
 ### E3019 - 4 extra - Validate that all resources have unique primary identifiers
 
@@ -1863,17 +1738,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3055** `MyBucket` (AWS::S3::Bucket) → `CreationPolicy` L5 in `bad_resources_creation_policy_unsupported_e3055_yaml`
   > CreationPolicy is not supported on resource type 'AWS::S3::Bucket'
 
-### E3709 - 4 extra - Validate RDS DBInstance StorageEncrypted matches DBCluster
-
-- **E3709** `EncryptedInstanceOnConditionalPropertiesCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L91 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > StorageEncrypted true does not match DBCluster 'ConditionalPropertiesCluster', which is not encrypted
-- **E3709** `EncryptedInstanceOnElseNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L63 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > StorageEncrypted true does not match DBCluster 'ElseNoValueCluster', which is not encrypted
-- **E3709** `EncryptedInstanceOnNestedNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L77 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > StorageEncrypted true does not match DBCluster 'NestedNoValueCluster', which is not encrypted
-- **E3709** `EncryptedInstanceOnThenNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L70 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > StorageEncrypted true does not match DBCluster 'ThenNoValueCluster', which is not encrypted
-
 ### F0018 - 4 extra - Check UpdateReplacePolicy values for Resources
 
 - **F0018** `ConditionalNoValuePolicies` (AWS::S3::Bucket) → `UpdateReplacePolicy` L40 in `bad_lifecycle_conditional_invalid_policies_yaml`
@@ -1918,6 +1782,15 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W3030** `EsDomain` (AWS::Elasticsearch::Domain) → `Properties.ElasticsearchClusterConfig.InstanceType` L6 in `gh-issues_issue-49_yaml`
   > 't2.nano.elasticsearch' is not one of ['c4.2xlarge.elasticsearch', 'c4.4xlarge.elasticsearch', 'c4.8xlarge.elasticsearch', 'c4.large.elasticsearch', 'c4.xlarge.elasticsearch', 'c5.18xlarge.elasticsear
 
+### E3023 - 3 extra - Validate Route53 RecordSets
+
+- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
+  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
+- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+- **E3023** `AddressGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords.1` L65 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+
 ### E3029 - 3 extra - Validate Route53 record set aliases
 
 - **E3029** `Record` (AWS::Route53::RecordSet) → `Properties.AliasTarget` L31 in `bad_E3029_alias_projection_covering_yaml`
@@ -1936,15 +1809,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3505** `QueueWithConditionalProperties` (AWS::SQS::Queue) → `Properties.VisibilityTimeout` L70 in `bad_E3505_conditional_service_defaults_yaml`
   > Queue visibility timeout (30) is less than Function timeout (60) seconds
 
-### E3711 - 3 extra - Validate ListenerRule target group protocol is not GENEVE
-
-- **E3711** `NestedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L45 in `bad_E3711_conditional_actions_list_yaml`
-  > Listener rules cannot forward to this target group because only Gateway Load Balancers support the GENEVE protocol
-- **E3711** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L39 in `bad_E3711_conditional_actions_list_yaml`
-  > Listener rules cannot forward to this target group because only Gateway Load Balancers support the GENEVE protocol
-- **E3711** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L27 in `bad_E3711_listener_rule_geneve_target_group_yaml`
-  > Listener rules cannot forward to this target group because only Gateway Load Balancers support the GENEVE protocol
-
 ### F3017 - 3 extra - Check Properties that need at least one of a list of properties
 
 - **F3017** `JoinedUsername` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L9 in `bad_resources_rds_not_enum_master_username_join_yaml`
@@ -1953,15 +1817,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
   > 'rdsadmin' at 'MasterUsername' does not satisfy the composition branch constraint (none of ['rdsadmin']): 'rdsadmin' must not be one of ['rdsadmin']
 - **F3017** `NoImage` (AWS::AppStream::ImageBuilder) → `Properties` L6 in `bad_schema_composition_yaml`
   > Value is not valid under any of the 2 anyOf schemas for AWS::AppStream::ImageBuilder (0 branches matched; at least one is required). Required property combinations: ['ImageArn'] or ['ImageName']. Bran
-
-### W3689 - 3 extra - When using a source DB certain properties are ignored
-
-- **W3689** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L54 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > 'StorageEncrypted' is ignored when SourceDBClusterIdentifier is present
-- **W3689** `Cloned` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L25 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
-  > 'MasterUsername' is ignored when SourceDBClusterIdentifier is present
-- **W3689** `Cloned` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L26 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
-  > 'StorageEncrypted' is ignored when SourceDBClusterIdentifier is present
 
 ### W3697 - 3 extra - Resource type is from a service in maintenance mode
 
@@ -2007,6 +1862,13 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W1030** → `Parameters.BucketNameChoice.AllowedValues.1` L7 in `bad_W9006_every_allowed_value_too_long_json`
   > {'Ref': 'BucketNameChoice'} AllowedValues entry 'this-other-allowed-value-is-also-deliberately-longer-than-the-limit-for-buckets' has length 79, above maximum 63 for property 'BucketName' when resolve
 
+### W3689 - 2 extra
+
+- **W3689** `Cloned` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L25 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
+  > 'MasterUsername' is ignored when SourceDBClusterIdentifier is present
+- **W3689** `Cloned` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L26 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
+  > 'StorageEncrypted' is ignored when SourceDBClusterIdentifier is present
+
 ### W3691 - 2 extra - Validate DB Instance Engine Version is not deprecated
 
 - **W3691** `DeprecatedFromLiteralJoin` (AWS::RDS::DBInstance) → `Properties` L69 in `bad_W3691_rds_instance_engine_version_deprecated_yaml`
@@ -2034,10 +1896,10 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3697** `ServerlessFunction` (AWS::Serverless::Function) → `Properties.Environment.Variables` L100 in `bad_E3697_lambda_environment_exceeds_4kb_yaml`
   > Environment variables total 4105 bytes, which exceeds the 4 KB (4096 bytes) limit
 
-### E3716 - 1 extra - Validate Lambda layer ARN length based on region
+### E3711 - 1 extra - Validate ListenerRule target group protocol is not GENEVE
 
-- **E3716** `ServerlessFunction` (AWS::Serverless::Function) → `Properties.Layers.0` L48 in `bad_E3716_lambda_layer_arn_too_long_yaml`
-  > 'arn:aws:lambda:us-east-1:123456789012:layer:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1' is longe
+- **E3711** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L27 in `bad_E3711_listener_rule_geneve_target_group_yaml`
+  > Listener rules cannot forward to this target group because only Gateway Load Balancers support the GENEVE protocol
 
 ### F3012 - 1 extra - Check resource properties values
 
@@ -2064,7 +1926,7 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W2001** → `Parameters.Environment` L4 in `bad_W4012_template_context_intrinsic_yaml`
   > Parameter 'Environment' is not referenced anywhere in the template
 
-### W3688 - 1 extra - When restoring DBCluster certain properties are ignored
+### W3688 - 1 extra
 
 - **W3688** `Restored` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L17 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
   > MasterUsername is ignored when SnapshotIdentifier is present
@@ -2074,11 +1936,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W4011** `OrderTopic` (AWS::SNS::Topic) → `Metadata.com.aws.cloudformation.Context` L31 in `bad_I4010_cdk_synthesized_missing_context_json`
   > Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.
 
-## Engine Extra - 10351 correct findings across 49 rules
+## Engine Extra - 9482 correct findings across 49 rules
 
 These are correct diagnostics the engine reports that cfn-lint does not cover.
 
-### I9001 - 6667 findings
+### I9001 - 6140 findings
 
 - **I9001** `MyBucket` (AWS::S3::Bucket) → `Properties.BucketName` L7 in `bad_E1050_dynamic_ref_malformed_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -2089,10 +1951,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9001** `Instance` (AWS::EC2::Instance) → `Properties.NetworkInterfaces` L11 in `bad_E1150_network_interfaces_groupset_multi_yaml`
   > Property 'NetworkInterfaces' is create-only; updating it will cause resource replacement
 - **I9001** `RangeKeyFirst` (AWS::DynamoDB::Table) → `Properties.KeySchema` L16 in `bad_E3002_key_schema_hash_range_order_yaml`
-  > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `HashKeyFirst` (AWS::DynamoDB::Table) → `Properties.KeySchema` L33 in `bad_E3008_key_schema_order_yaml`
-  > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `RangeKeyFirst` (AWS::DynamoDB::Table) → `Properties.KeySchema` L17 in `bad_E3008_key_schema_order_yaml`
   > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `A` (AWS::S3::Bucket) → `Properties.BucketName` L9 in `bad_E3019_four_way_group_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -2294,24 +2152,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'DomainValidationOptions' is create-only; updating it will cause resource replacement
 - **I9001** `Certificate` (AWS::CertificateManager::Certificate) → `Properties.SubjectAlternativeNames` L18 in `bad_E3503_acm_validation_domain_not_superdomain_yaml`
   > Property 'SubjectAlternativeNames' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsInBothBranches` (AWS::CertificateManager::Certificate) → `Properties.DomainName` L30 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainName' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsInBothBranches` (AWS::CertificateManager::Certificate) → `Properties.DomainValidationOptions` L34 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainValidationOptions' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsInBothBranches` (AWS::CertificateManager::Certificate) → `Properties.SubjectAlternativeNames` L31 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'SubjectAlternativeNames' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsOrNoValue` (AWS::CertificateManager::Certificate) → `Properties.DomainName` L20 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainName' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsOrNoValue` (AWS::CertificateManager::Certificate) → `Properties.DomainValidationOptions` L22 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainValidationOptions' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsOrParameter` (AWS::CertificateManager::Certificate) → `Properties.DomainName` L45 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainName' is create-only; updating it will cause resource replacement
-- **I9001** `OptionsOrParameter` (AWS::CertificateManager::Certificate) → `Properties.DomainValidationOptions` L47 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainValidationOptions' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionOnlyCertificate` (AWS::CertificateManager::Certificate) → `Properties.DomainName` L56 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainName' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionOnlyCertificate` (AWS::CertificateManager::Certificate) → `Properties.DomainValidationOptions` L58 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Property 'DomainValidationOptions' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalNoValueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L25 in `bad_E3505_conditional_service_defaults_yaml`
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalPropertiesFunctionMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L47 in `bad_E3505_conditional_service_defaults_yaml`
@@ -2330,22 +2170,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalMapping` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L39 in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`
   > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `StreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L35 in `bad_E3633_stream_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `StreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L36 in `bad_E3633_stream_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `StreamWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L30 in `bad_E3633_stream_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `QueueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L11 in `bad_E3634_dynamic_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `QueueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L12 in `bad_E3634_dynamic_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `QueueWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L30 in `bad_E3634_queue_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `QueueWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L31 in `bad_E3634_queue_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L36 in `bad_E3634_queue_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `OnDemandWithThroughput` (AWS::DynamoDB::Table) → `Properties.KeySchema` L14 in `bad_E3638_on_demand_throughput_yaml`
   > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `OnDemandWithoutThroughput` (AWS::DynamoDB::Table) → `Properties.KeySchema` L29 in `bad_E3638_on_demand_throughput_yaml`
@@ -2368,8 +2192,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'PrivateIpAddresses' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `SecondaryAddressOnly` (AWS::EC2::NetworkInterface) → `Properties.SubnetId` L20 in `bad_E3674_primary_private_ip_yaml`
   > Property 'SubnetId' is create-only; updating it will cause resource replacement
-- **I9001** `DynamicFunction` (AWS::Lambda::Function) → `Properties.PackageType` L12 in `bad_E3678_dynamic_zip_file_yaml`
-  > Property 'PackageType' is create-only; updating it will cause resource replacement
 - **I9001** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Subnets` L11 in `bad_E3679_https_listener_beside_referenced_certificate_yaml`
   > Property 'Subnets' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `AlbExplicitTypeOneSubnet` (AWS::ElasticLoadBalancingV2::LoadBalancer) → `Properties.Type` L23 in `bad_E3680_alb_fewer_than_two_subnets_yaml`
@@ -2514,116 +2336,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'ResourceId' is create-only; updating it will cause resource replacement
 - **I9001** `MethodA` (AWS::ApiGateway::Method) → `Properties.RestApiId` L26 in `bad_E3699_method_authorizer_rest_api_mismatch_yaml`
   > Property 'RestApiId' is create-only; updating it will cause resource replacement
-- **I9001** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L21 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L23 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L24 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnConditionalPropertiesCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L88 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnConditionalPropertiesCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L90 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnConditionalPropertiesCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L91 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnElseNoValueCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L60 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnElseNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L62 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnElseNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L63 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnFalseOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L81 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnFalseOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L83 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnFalseOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L84 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnNestedNoValueCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L74 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnNestedNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L76 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnNestedNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L77 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnThenNoValueCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L67 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnThenNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L69 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnThenNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L70 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `FalseOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L42 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `FalseOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L44 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `FalseOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L45 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `NestedNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L35 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `NestedNoValueCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L37 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `NestedNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L38 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ThenNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L28 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ThenNoValueCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L30 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ThenNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L31 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnProductionSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L92 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnProductionSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L94 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnProductionSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L95 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrDefaultCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L77 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrDefaultCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L79 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrDefaultCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L80 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrUnencryptedCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L70 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrUnencryptedCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L72 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrUnencryptedCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L73 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L59 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ProductionSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L61 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ProductionSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L62 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L66 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L43 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L45 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L46 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.SourceDBClusterIdentifier` L50 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'SourceDBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L54 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrDefaultCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L33 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrDefaultCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L35 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrDefaultCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L36 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrUnencryptedCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L22 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrUnencryptedCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L24 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrUnencryptedCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L25 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrUnencryptedCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L29 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `UnencryptedInstanceOnSnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L84 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `UnencryptedInstanceOnSnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L86 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnencryptedInstanceOnSnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L87 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalClusterInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L65 in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
   > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalClusterInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L67 in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
@@ -2670,44 +2382,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `UnencryptedInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L40 in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
   > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ActionsInBothBranchesRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L71 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `ActionsOrNoValueRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L57 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightedTargetGroupsRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L88 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `DevelopmentGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L34 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `DevelopmentGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L33 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `DevelopmentGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L35 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L28 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L27 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L29 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L52 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L51 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L53 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `NestedConditionalListsRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L108 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `NestedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L46 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `NestedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L45 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `NestedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L47 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L40 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L39 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L41 in `bad_E3711_conditional_actions_list_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L40 in `bad_E3711_listener_rule_geneve_target_group_yaml`
   > Property 'Port' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L39 in `bad_E3711_listener_rule_geneve_target_group_yaml`
@@ -2766,84 +2440,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'VPCZoneIdentifier' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `NetworkTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L52 in `bad_E3712_target_tracking_fixed_size_group_yaml`
   > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `AssociatedClusterProviders` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L47 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `AssociationDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L152 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `AssociationDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L102 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `AssociationDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L100 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `AssociationDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L101 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `AssociationDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L99 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalClusterService` (AWS::ECS::Service) → `Properties.Cluster` L141 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalClusterTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L91 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalClusterTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L89 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalClusterTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L90 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalClusterTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L88 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L131 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L80 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L78 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L79 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L77 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `EmptyStrategyService` (AWS::ECS::Service) → `Properties.Cluster` L120 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `EmptyStrategyTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L69 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `EmptyStrategyTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L67 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `EmptyStrategyTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L68 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `EmptyStrategyTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L66 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedPlacementService` (AWS::ECS::Service) → `Properties.Cluster` L110 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedPlacementTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L58 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedPlacementTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L56 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedPlacementTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L57 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedPlacementTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L55 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralNameAssociation` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L44 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterNameAssociation` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L52 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `SharedNameCluster` (AWS::ECS::Cluster) → `Properties.ClusterName` L29 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'ClusterName' is create-only; updating it will cause resource replacement
-- **I9001** `SharedNameService` (AWS::ECS::Service) → `Properties.Cluster` L82 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `SharedNameTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L63 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `SharedNameTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L61 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `SharedNameTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L62 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `SharedNameTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L60 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `UnnamedService` (AWS::ECS::Service) → `Properties.Cluster` L92 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `UnnamedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L74 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `UnnamedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L72 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `UnnamedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L73 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `UnnamedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L71 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
 - **I9001** `ProductionService` (AWS::ECS::Service) → `Properties.Cluster` L55 in `bad_E3713_conditional_association_cluster_reference_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
 - **I9001** `ProductionTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L35 in `bad_E3713_conditional_association_cluster_reference_yaml`
@@ -2865,120 +2461,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9001** `StagingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L45 in `bad_E3713_conditional_association_cluster_reference_yaml`
   > Property 'Memory' is create-only; updating it will cause resource replacement
 - **I9001** `StagingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L43 in `bad_E3713_conditional_association_cluster_reference_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalLaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L95 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalLaunchTypeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L82 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalLaunchTypeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L80 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalLaunchTypeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L81 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalLaunchTypeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L79 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersInBothBranchesService` (AWS::ECS::Service) → `Properties.LaunchType` L69 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L47 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L45 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L46 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L44 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersOrNoValueService` (AWS::ECS::Service) → `Properties.LaunchType` L34 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ContainersOrNoValueTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L24 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersOrNoValueTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L22 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersOrNoValueTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L23 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ContainersOrNoValueTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L21 in `bad_E3713_conditional_container_definitions_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.AutoScalingGroupProvider.AutoScalingGroupArn` L24 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'AutoScalingGroupProvider.AutoScalingGroupArn' is create-only; updating it will cause resource replacement
-- **I9001** `BaseTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L31 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `BaseTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L29 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `BaseTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L30 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `BaseTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L28 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `BaseWithParameterWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L119 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `BaseWithParameterWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L117 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `BaseWithParameterWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L118 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `BaseWithParameterWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L116 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L86 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L84 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L85 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L83 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L75 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L73 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L74 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L72 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `LoneEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L64 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `LoneEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L62 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `LoneEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L63 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `LoneEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L61 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `OnePlacingEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L97 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `OnePlacingEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L95 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `OnePlacingEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L96 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `OnePlacingEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L94 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `RemovedSiblingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L130 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `RemovedSiblingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L128 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `RemovedSiblingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L129 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `RemovedSiblingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L127 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `SharedLaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L240 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SharedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L108 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `SharedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L106 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `SharedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L107 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `SharedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L105 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `StringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L53 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `StringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L51 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `StringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L52 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `StringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L50 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L42 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L40 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L41 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L39 in `bad_E3713_fargate_capacity_provider_placement_yaml`
   > Property 'NetworkMode' is create-only; updating it will cause resource replacement
 - **I9001** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.AutoScalingGroupProvider.AutoScalingGroupArn` L69 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
   > Property 'AutoScalingGroupProvider.AutoScalingGroupArn' is create-only; updating it will cause resource replacement
@@ -3056,78 +2538,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'Memory' is create-only; updating it will cause resource replacement
 - **I9001** `TaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L18 in `bad_E3713_fargate_service_unsupported_log_driver_yaml`
   > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L33 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L31 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L32 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L30 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L22 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L20 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L21 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L19 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L35 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L33 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L34 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L32 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideStringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L46 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideStringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L44 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideStringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L45 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `BaseBesideStringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L43 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `WeightBesideZeroWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L24 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `WeightBesideZeroWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L22 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `WeightBesideZeroWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L23 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `WeightBesideZeroWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L21 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `DevelopmentSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L53 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `DevelopmentSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L54 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `FallbackSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L58 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `FallbackSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L59 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L48 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L49 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroupA` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L38 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroupA` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L39 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L43 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L44 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetA` (AWS::EC2::Subnet) → `Properties.CidrBlock` L29 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetA` (AWS::EC2::Subnet) → `Properties.VpcId` L28 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetB` (AWS::EC2::Subnet) → `Properties.CidrBlock` L34 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetB` (AWS::EC2::Subnet) → `Properties.VpcId` L33 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `VpcA` (AWS::EC2::VPC) → `Properties.CidrBlock` L20 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `VpcB` (AWS::EC2::VPC) → `Properties.CidrBlock` L24 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalInterfaceSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L71 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
   > Property 'GroupDescription' is create-only; updating it will cause resource replacement
 - **I9001** `ConditionalInterfaceSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L72 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
@@ -3175,50 +2585,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9001** `VpcA` (AWS::EC2::VPC) → `Properties.CidrBlock` L18 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
 - **I9001** `VpcB` (AWS::EC2::VPC) → `Properties.CidrBlock` L22 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDeclaredVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L65 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDeclaredVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L66 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L60 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L61 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `GetAttSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L45 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `GetAttSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L46 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L55 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L56 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L36 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L35 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L70 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L71 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecondSubnetSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L50 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `SecondSubnetSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L51 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L40 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L41 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetA` (AWS::EC2::Subnet) → `Properties.CidrBlock` L26 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetA` (AWS::EC2::Subnet) → `Properties.VpcId` L25 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetB` (AWS::EC2::Subnet) → `Properties.CidrBlock` L31 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `SubnetB` (AWS::EC2::Subnet) → `Properties.VpcId` L30 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `VpcA` (AWS::EC2::VPC) → `Properties.CidrBlock` L17 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `VpcB` (AWS::EC2::VPC) → `Properties.CidrBlock` L21 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
 - **I9001** `Deployment` (AWS::ApiGateway::Deployment) → `Properties.RestApiId` L42 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
   > Property 'RestApiId' is create-only; updating it will cause resource replacement
@@ -11614,20 +10980,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'FunctionName' is create-only; updating it will cause resource replacement
 - **I9001** `MyFunc` (AWS::Lambda::Function) → `Properties.FunctionName` L7 in `gh-issues_issue-68_json`
   > Property 'FunctionName' is create-only; updating it will cause resource replacement
-- **I9001** `HashKeyFirst` (AWS::DynamoDB::Table) → `Properties.KeySchema` L15 in `good_E3002_key_schema_hash_range_order_yaml`
-  > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EngineFromDefaultOnly` (AWS::RDS::DBCluster) → `Properties.Engine` L34 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EngineFromDefaultOnly` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L35 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EngineFromMixedAllowedValues` (AWS::RDS::DBCluster) → `Properties.Engine` L25 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EngineFromMixedAllowedValues` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L26 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EngineFromParameterInOneBranch` (AWS::RDS::DBCluster) → `Properties.Engine` L43 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EngineFromParameterInOneBranch` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L44 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `BucketA` (AWS::S3::Bucket) → `Properties.BucketName` L13 in `good_E3019_identity_no_false_positive_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
 - **I9001** `BucketB` (AWS::S3::Bucket) → `Properties.BucketName` L16 in `good_E3019_identity_no_false_positive_yaml`
@@ -11662,36 +11014,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'Domain' is create-only; updating it will cause resource replacement
 - **I9001** `SingleCharacterPrefix` (AWS::Cognito::UserPoolDomain) → `Properties.UserPoolId` L23 in `good_E3031_cognito_user_pool_domain_pattern_yaml`
   > Property 'UserPoolId' is create-only; updating it will cause resource replacement
-- **I9001** `ManagedEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.SecurityGroupIds` L40 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'ComputeResources.SecurityGroupIds' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L39 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L37 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L34 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `ManagedWithoutRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.SecurityGroupIds` L49 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'ComputeResources.SecurityGroupIds' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedWithoutRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L48 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedWithoutRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L46 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedWithoutRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L44 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `TypeFromParameterEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L53 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `TypeFromParameterInOneBranchEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L58 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `UnmanagedRoleFromGetAtt` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L24 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `UnmanagedRoleFromParameter` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L29 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `Certificate` (AWS::CertificateManager::Certificate) → `Properties.DomainName` L20 in `good_E3503_acm_validation_domain_superdomains_yaml`
-  > Property 'DomainName' is create-only; updating it will cause resource replacement
-- **I9001** `Certificate` (AWS::CertificateManager::Certificate) → `Properties.DomainValidationOptions` L31 in `good_E3503_acm_validation_domain_superdomains_yaml`
-  > Property 'DomainValidationOptions' is create-only; updating it will cause resource replacement
-- **I9001** `Certificate` (AWS::CertificateManager::Certificate) → `Properties.SubjectAlternativeNames` L21 in `good_E3503_acm_validation_domain_superdomains_yaml`
-  > Property 'SubjectAlternativeNames' is create-only; updating it will cause resource replacement
 - **I9001** `ESMAtDefaultVisibility` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L28 in `good_E3505_sqs_default_visibility_timeout_covers_function_yaml`
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `ESMWithDefaultTimeout` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L33 in `good_E3505_sqs_default_visibility_timeout_covers_function_yaml`
@@ -11718,32 +11040,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `UnresolvedQueueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L128 in `good_E3505_unresolved_dynamic_and_covering_yaml`
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalSourceWithMatchingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L52 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalSourceWithMatchingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L56 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `DynamoDbStreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L33 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `DynamoDbStreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L34 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `KafkaWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L39 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `KafkaWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L40 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `KinesisWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L27 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
-- **I9001** `KinesisWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L28 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
-- **I9001** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L47 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `OnDemandWithZeroThroughput` (AWS::DynamoDB::Table) → `Properties.KeySchema` L13 in `good_E3638_on_demand_zero_throughput_yaml`
   > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedInstanceType` (AWS::Elasticsearch::Domain) → `Properties.ElasticsearchVersion` L11 in `good_E3652_elasticsearch_instance_type_yaml`
-  > Property 'ElasticsearchVersion' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalInlineCodeWithRuntime` (AWS::Lambda::Function) → `Properties.PackageType` L42 in `good_E3678_zip_file_function_runtime_yaml`
-  > Property 'PackageType' is create-only; updating it will cause resource replacement
-- **I9001** `ImageWithoutRuntime` (AWS::Lambda::Function) → `Properties.PackageType` L26 in `good_E3678_zip_file_function_runtime_yaml`
-  > Property 'PackageType' is create-only; updating it will cause resource replacement
 - **I9001** `AlbSubnetsFromParameter` (AWS::ElasticLoadBalancingV2::LoadBalancer) → `Properties.Type` L44 in `good_E3680_alb_subnet_counts_yaml`
   > Property 'Type' is create-only; updating it will cause resource replacement
 - **I9001** `AlbTwoSubnets` (AWS::ElasticLoadBalancingV2::LoadBalancer) → `Properties.Type` L31 in `good_E3680_alb_subnet_counts_yaml`
@@ -11764,472 +11062,40 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'VpcId' is create-only; updating it will cause resource replacement
 - **I9001** `Vpc` (AWS::EC2::VPC) → `Properties.CidrBlock` L17 in `good_E3680_alb_subnet_counts_yaml`
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `MixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L16 in `good_E3691_rds_instance_engine_mixed_case_yaml`
-  > Property 'BackupRetentionPeriod' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `MixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.Engine` L13 in `good_E3691_rds_instance_engine_mixed_case_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `MixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.MasterUsername` L18 in `good_E3691_rds_instance_engine_mixed_case_yaml`
-  > Property 'MasterUsername' is create-only; updating it will cause resource replacement
-- **I9001** `MixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L17 in `good_E3691_rds_instance_engine_mixed_case_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
 - **I9001** `Table` (AWS::DynamoDB::Table) → `Properties.KeySchema` L30 in `good_E3697_lambda_environment_within_4kb_yaml`
   > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L22 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L24 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L25 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L66 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L68 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L69 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `FollowingInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L51 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `FollowingInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L53 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `FollowingInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L54 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedEncryptionInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L45 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedEncryptionInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L47 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L38 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L40 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L41 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L29 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L30 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L34 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `UnencryptedInstanceOnParameterOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L74 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `UnencryptedInstanceOnParameterOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L76 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnencryptedInstanceOnParameterOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L77 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `UnencryptedOnlyInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L59 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `UnencryptedOnlyInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L61 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnencryptedOnlyInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L62 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalSnapshotChoiceCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L27 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalSnapshotChoiceCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L28 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalSnapshotChoiceCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L32 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnConditionalSnapshotChoiceCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L73 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnConditionalSnapshotChoiceCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L75 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnConditionalSnapshotChoiceCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L76 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnLiteralSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L66 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnLiteralSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L68 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnLiteralSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L69 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnParameterSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L94 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnParameterSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L96 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnParameterSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L97 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrCloneCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L80 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrCloneCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L82 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnSnapshotOrCloneCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L83 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnUnreachablyFreshCluster` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L87 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `EncryptedInstanceOnUnreachablyFreshCluster` (AWS::RDS::DBInstance) → `Properties.Engine` L89 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedInstanceOnUnreachablyFreshCluster` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L90 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L21 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `LiteralSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L22 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L23 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L57 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L58 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L62 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrCloneCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L36 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotOrCloneCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L37 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotOrCloneCluster` (AWS::RDS::DBCluster) → `Properties.SourceDBClusterIdentifier` L41 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'SourceDBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachablyFreshCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L48 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnreachablyFreshCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L49 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachablyFreshCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L53 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L79 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L81 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L82 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalParameterInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L93 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalParameterInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L95 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalParameterInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L96 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `DefaultCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L34 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `DefaultCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L36 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L27 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L29 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `EncryptedCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L30 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `MatchingDefaultInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L59 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `MatchingDefaultInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L61 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `MatchingDefaultInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L62 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `MatchingEncryptedInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L52 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `MatchingEncryptedInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L54 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `MatchingEncryptedInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L55 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedEncryptionInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L66 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `OmittedEncryptionInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L68 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterClusterInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L100 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterClusterInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L102 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterClusterInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L103 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L40 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L42 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L43 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L72 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L74 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L75 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `RestoredCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L47 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `RestoredCluster` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L48 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `RestoredClusterInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L107 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `RestoredClusterInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L109 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `RestoredClusterInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L110 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableMismatchInstance` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L86 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableMismatchInstance` (AWS::RDS::DBInstance) → `Properties.Engine` L88 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnreachableMismatchInstance` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L89 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L35 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L34 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L36 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalTargetGroupRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L104 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `GatewayListener` (AWS::ElasticLoadBalancingV2::Listener) → `Properties.LoadBalancerArn` L56 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'LoadBalancerArn' is create-only; updating it will cause resource replacement
-- **I9001** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L51 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L50 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L52 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `HttpForwardRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L63 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L29 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L28 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L30 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LambdaTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.TargetType` L40 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'TargetType' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralArnRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L80 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterProtocolRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L92 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L45 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Port' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L44 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'Protocol' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.VpcId` L46 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `RedirectRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L128 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableGeneveRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L116 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalGroupTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L126 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalSizedGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.LaunchTemplate` L63 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'LaunchTemplate' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalSizedGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.VPCZoneIdentifier` L66 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'VPCZoneIdentifier' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalSizedTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L108 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `ExistingGroupTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L144 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `FixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.LaunchTemplate` L43 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'LaunchTemplate' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `FixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.VPCZoneIdentifier` L46 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'VPCZoneIdentifier' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `FixedSizeStepScaling` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L90 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterPolicyType` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L135 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterSizedGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.LaunchTemplate` L53 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'LaunchTemplate' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterSizedGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.VPCZoneIdentifier` L56 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'VPCZoneIdentifier' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterSizedTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L99 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `ScalableGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.LaunchTemplate` L33 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'LaunchTemplate' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ScalableGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.VPCZoneIdentifier` L36 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'VPCZoneIdentifier' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ScalableTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L81 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableFixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.LaunchTemplate` L73 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'LaunchTemplate' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnreachableFixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.VPCZoneIdentifier` L76 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'VPCZoneIdentifier' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnreachableFixedSizeTargetTracking` (AWS::AutoScaling::ScalingPolicy) → `Properties.AutoScalingGroupName` L117 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Property 'AutoScalingGroupName' is create-only; updating it will cause resource replacement
-- **I9001** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.AutoScalingGroupProvider.AutoScalingGroupArn` L50 in `good_E3713_capacity_provider_service_log_drivers_yaml`
+- **I9001** `AsgDefaultCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.AutoScalingGroupProvider.AutoScalingGroupArn` L22 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'AutoScalingGroupProvider.AutoScalingGroupArn' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L21 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L19 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L20 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L18 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L32 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L30 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L31 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L29 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.AutoScalingGroupProvider.AutoScalingGroupArn` L22 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
+- **I9001** `AsgDefaultClusterProviders` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L33 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Property 'Cluster' is create-only; updating it will cause resource replacement
+- **I9001** `AsgDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L66 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Property 'Cluster' is create-only; updating it will cause resource replacement
+- **I9001** `AsgStrategyCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.AutoScalingGroupProvider.AutoScalingGroupArn` L27 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'AutoScalingGroupProvider.AutoScalingGroupArn' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L29 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L27 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L28 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L26 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `AllZeroDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L90 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `AsgStrategyService` (AWS::ECS::Service) → `Properties.Cluster` L101 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `AsgDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L100 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `Ec2LaunchTypeService` (AWS::ECS::Service) → `Properties.Cluster` L77 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `AsgStrategyService` (AWS::ECS::Service) → `Properties.Cluster` L132 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `DualSourceClusterProviders` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L61 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `DualSourceService` (AWS::ECS::Service) → `Properties.Cluster` L175 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `Ec2LaunchTypeService` (AWS::ECS::Service) → `Properties.Cluster` L110 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `Ec2LaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L113 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `Ec2LaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L80 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ExternalClusterService` (AWS::ECS::Service) → `Properties.Cluster` L145 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `ExternalClusterService` (AWS::ECS::Service) → `Properties.Cluster` L114 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L72 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L70 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L71 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L69 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralClusterService` (AWS::ECS::Service) → `Properties.Cluster` L155 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `FargateDefaultClusterProviders` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L44 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.Cluster` L121 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L57 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
+- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L55 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Property 'Cpu' is create-only; updating it will cause resource replacement
+- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L56 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Property 'Memory' is create-only; updating it will cause resource replacement
+- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L54 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
+- **I9001** `LiteralClusterService` (AWS::ECS::Service) → `Properties.Cluster` L124 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L124 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ZeroWeightFargateDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L80 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9001** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.Cluster` L89 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `FargateDefaultService` (AWS::ECS::Service) → `Properties.Cluster` L43 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L34 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L32 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L33 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L31 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `UnattributedClusterProviders` (AWS::ECS::ClusterCapacityProviderAssociations) → `Properties.Cluster` L23 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Property 'Cluster' is create-only; updating it will cause resource replacement
-- **I9001** `BridgeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L52 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `BridgeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L51 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDriverService` (AWS::ECS::Service) → `Properties.LaunchType` L113 in `good_E3713_fargate_service_supported_log_drivers_yaml`
+- **I9001** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L92 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L64 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L62 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L63 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L61 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalLaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L133 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `Ec2Service` (AWS::ECS::Service) → `Properties.LaunchType` L101 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ExistingTaskDefinitionService` (AWS::ECS::Service) → `Properties.LaunchType` L143 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `FargateService` (AWS::ECS::Service) → `Properties.LaunchType` L91 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.LaunchType` L107 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L27 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L25 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L26 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L24 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableDriverService` (AWS::ECS::Service) → `Properties.LaunchType` L123 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnreachableDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L79 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L77 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L78 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L76 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L26 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L24 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L25 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L23 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionLogsTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L37 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionLogsTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L35 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionLogsTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L36 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `ProductionLogsTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L34 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L27 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L25 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Property 'Cpu' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Memory` L26 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Property 'Memory' is create-only; updating it will cause resource replacement
-- **I9001** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L24 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
-- **I9001** `GetAttSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L47 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `GetAttSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L48 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L52 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L53 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L38 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L37 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L57 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L58 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecondSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L33 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `SecondSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L32 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L42 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L43 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `Subnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L28 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `Subnet` (AWS::EC2::Subnet) → `Properties.VpcId` L27 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableOtherVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L62 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableOtherVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L63 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `Vpc` (AWS::EC2::VPC) → `Properties.CidrBlock` L23 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L49 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `ConditionalVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L50 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L44 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L45 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L30 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L29 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterVpcSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L35 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `ParameterVpcSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L34 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L39 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L40 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `Subnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L25 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `Subnet` (AWS::EC2::Subnet) → `Properties.VpcId` L24 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableOtherVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L54 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `UnreachableOtherVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L55 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `Vpc` (AWS::EC2::VPC) → `Properties.CidrBlock` L20 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L18 in `good_E9001_aws_cdk_metadata_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
 - **I9001** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L14 in `good_E9002_port_range_exemptions_yaml`
@@ -12324,64 +11190,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
 - **I9001** `Subnet` (AWS::EC2::Subnet) → `Properties.VpcId` L16 in `good_W3010_getazs_not_flagged_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedAuroraMySql` (AWS::RDS::DBCluster) → `Properties.Engine` L21 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedAuroraMySql` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L23 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedAuroraMySql` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L25 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBCluster) → `Properties.Engine` L43 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L45 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L47 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBCluster) → `Properties.Engine` L32 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L34 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L36 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L67 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'BackupRetentionPeriod' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBInstance) → `Properties.Engine` L64 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBInstance) → `Properties.MasterUsername` L69 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'MasterUsername' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedInBothBranches` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L68 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedMixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L41 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'BackupRetentionPeriod' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedMixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.Engine` L38 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedMixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.MasterUsername` L43 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'MasterUsername' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedMixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L42 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedMySql` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L28 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'BackupRetentionPeriod' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedMySql` (AWS::RDS::DBInstance) → `Properties.Engine` L25 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SupportedMySql` (AWS::RDS::DBInstance) → `Properties.MasterUsername` L30 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'MasterUsername' is create-only; updating it will cause resource replacement
-- **I9001** `SupportedMySql` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L29 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L54 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'BackupRetentionPeriod' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBInstance) → `Properties.Engine` L51 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBInstance) → `Properties.MasterUsername` L56 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'MasterUsername' is create-only; updating it will cause resource replacement
-- **I9001** `VersionFromParameter` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L55 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `VersionSelectedFromParameter` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L80 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'BackupRetentionPeriod' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `VersionSelectedFromParameter` (AWS::RDS::DBInstance) → `Properties.Engine` L77 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `VersionSelectedFromParameter` (AWS::RDS::DBInstance) → `Properties.MasterUsername` L82 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'MasterUsername' is create-only; updating it will cause resource replacement
-- **I9001** `VersionSelectedFromParameter` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L81 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
 - **I9001** `Alias` (AWS::Lambda::Alias) → `Properties.FunctionName` L31 in `good_W3694_sns_lambda_alias_endpoint_yaml`
   > Property 'FunctionName' is create-only; updating it will cause resource replacement
 - **I9001** `Alias` (AWS::Lambda::Alias) → `Properties.Name` L33 in `good_W3694_sns_lambda_alias_endpoint_yaml`
@@ -15415,7 +14223,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9001** `VPCGatewayAttachment` (AWS::EC2::VPCGatewayAttachment) → `Properties.VpcId` L558 in `quickstart_vpc_json`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
 
-### I9040 - 3069 findings
+### I9040 - 2763 findings
 
 - **I9040** `Instance` (AWS::EC2::Instance) → `Properties.Tags` L8 in `bad_E1150_network_interfaces_groupset_multi_yaml`
   > Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured
@@ -15430,10 +14238,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9040** `UnsupportedPython` (AWS::Lambda::Function) → `Properties.Tags` L32 in `bad_E2530_I2530_snapstart_sourced_tables_yaml`
   > Resource 'UnsupportedPython' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `RangeKeyFirst` (AWS::DynamoDB::Table) → `Properties.Tags` L9 in `bad_E3002_key_schema_hash_range_order_yaml`
-  > Resource 'RangeKeyFirst' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
-- **I9040** `HashKeyFirst` (AWS::DynamoDB::Table) → `Properties.Tags` L26 in `bad_E3008_key_schema_order_yaml`
-  > Resource 'HashKeyFirst' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
-- **I9040** `RangeKeyFirst` (AWS::DynamoDB::Table) → `Properties.Tags` L10 in `bad_E3008_key_schema_order_yaml`
   > Resource 'RangeKeyFirst' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
 - **I9040** `A` (AWS::S3::Bucket) → `Properties.Tags` L8 in `bad_E3019_four_way_group_yaml`
   > Resource 'A' of type 'AWS::S3::Bucket' supports Tags but none are configured
@@ -15507,12 +14311,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'Fixed' of type 'AWS::EC2::Subnet' supports Tags but none are configured
 - **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L16 in `bad_E3060_subnet_overlap_in_one_branch_yaml`
   > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `ConditionalFeatures` (AWS::GuardDuty::Detector) → `Properties.Tags` L20 in `bad_E3063_guardduty_detector_conditional_features_yaml`
-  > Resource 'ConditionalFeatures' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
-- **I9040** `IndependentlyConditionalConfigurations` (AWS::GuardDuty::Detector) → `Properties.Tags` L32 in `bad_E3063_guardduty_detector_conditional_features_yaml`
-  > Resource 'IndependentlyConditionalConfigurations' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
-- **I9040** `ProductionConditionalFeatures` (AWS::GuardDuty::Detector) → `Properties.Tags` L47 in `bad_E3063_guardduty_detector_conditional_features_yaml`
-  > Resource 'ProductionConditionalFeatures' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
 - **I9040** `BothConfigured` (AWS::GuardDuty::Detector) → `Properties.Tags` L14 in `bad_E3063_guardduty_detector_datasources_and_features_yaml`
   > Resource 'BothConfigured' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
 - **I9040** `ConditionalDataSources` (AWS::GuardDuty::Detector) → `Properties.Tags` L24 in `bad_E3063_guardduty_detector_datasources_and_features_yaml`
@@ -15521,14 +14319,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'ConditionalProperties' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
 - **I9040** `Certificate` (AWS::CertificateManager::Certificate) → `Properties.Tags` L16 in `bad_E3503_acm_validation_domain_not_superdomain_yaml`
   > Resource 'Certificate' of type 'AWS::CertificateManager::Certificate' supports Tags but none are configured
-- **I9040** `OptionsInBothBranches` (AWS::CertificateManager::Certificate) → `Properties.Tags` L29 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Resource 'OptionsInBothBranches' of type 'AWS::CertificateManager::Certificate' supports Tags but none are configured
-- **I9040** `OptionsOrNoValue` (AWS::CertificateManager::Certificate) → `Properties.Tags` L19 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Resource 'OptionsOrNoValue' of type 'AWS::CertificateManager::Certificate' supports Tags but none are configured
-- **I9040** `OptionsOrParameter` (AWS::CertificateManager::Certificate) → `Properties.Tags` L44 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Resource 'OptionsOrParameter' of type 'AWS::CertificateManager::Certificate' supports Tags but none are configured
-- **I9040** `ProductionOnlyCertificate` (AWS::CertificateManager::Certificate) → `Properties.Tags` L55 in `bad_E3503_conditional_domain_validation_options_yaml`
-  > Resource 'ProductionOnlyCertificate' of type 'AWS::CertificateManager::Certificate' supports Tags but none are configured
 - **I9040** `ConditionalNoValueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L23 in `bad_E3505_conditional_service_defaults_yaml`
   > Resource 'ConditionalNoValueMapping' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
 - **I9040** `ConditionalPropertiesFunctionMapping` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L45 in `bad_E3505_conditional_service_defaults_yaml`
@@ -15575,24 +14365,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'ConditionalFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `ConditionalMapping` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L33 in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`
   > Resource 'ConditionalMapping' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `Function` (AWS::Lambda::Function) → `Properties.Tags` L18 in `bad_E3633_stream_starting_position_yaml`
-  > Resource 'Function' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `FunctionRole` (AWS::IAM::Role) → `Properties.Tags` L8 in `bad_E3633_stream_starting_position_yaml`
-  > Resource 'FunctionRole' of type 'AWS::IAM::Role' supports Tags but none are configured
-- **I9040** `StreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L33 in `bad_E3633_stream_starting_position_yaml`
-  > Resource 'StreamWithStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `StreamWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L28 in `bad_E3633_stream_starting_position_yaml`
-  > Resource 'StreamWithoutStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `QueueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L9 in `bad_E3634_dynamic_starting_position_yaml`
-  > Resource 'QueueMapping' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `Function` (AWS::Lambda::Function) → `Properties.Tags` L18 in `bad_E3634_queue_starting_position_yaml`
-  > Resource 'Function' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `FunctionRole` (AWS::IAM::Role) → `Properties.Tags` L8 in `bad_E3634_queue_starting_position_yaml`
-  > Resource 'FunctionRole' of type 'AWS::IAM::Role' supports Tags but none are configured
-- **I9040** `QueueWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L28 in `bad_E3634_queue_starting_position_yaml`
-  > Resource 'QueueWithStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L34 in `bad_E3634_queue_starting_position_yaml`
-  > Resource 'QueueWithoutStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
 - **I9040** `OnDemandWithThroughput` (AWS::DynamoDB::Table) → `Properties.Tags` L9 in `bad_E3638_on_demand_throughput_yaml`
   > Resource 'OnDemandWithThroughput' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
 - **I9040** `OnDemandWithoutThroughput` (AWS::DynamoDB::Table) → `Properties.Tags` L24 in `bad_E3638_on_demand_throughput_yaml`
@@ -15603,10 +14375,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'PrimaryAddressConflict' of type 'AWS::EC2::NetworkInterface' supports Tags but none are configured
 - **I9040** `SecondaryAddressOnly` (AWS::EC2::NetworkInterface) → `Properties.Tags` L19 in `bad_E3674_primary_private_ip_yaml`
   > Resource 'SecondaryAddressOnly' of type 'AWS::EC2::NetworkInterface' supports Tags but none are configured
-- **I9040** `DynamicFunction` (AWS::Lambda::Function) → `Properties.Tags` L11 in `bad_E3678_dynamic_zip_file_yaml`
-  > Resource 'DynamicFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `SourceBucket` (AWS::S3::Bucket) → `Properties.Tags` L7 in `bad_E3678_dynamic_zip_file_yaml`
-  > Resource 'SourceBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Tags` L5 in `bad_E3679_classic_elb_listener_index_yaml`
   > Resource 'LoadBalancer' of type 'AWS::ElasticLoadBalancing::LoadBalancer' supports Tags but none are configured
 - **I9040** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Tags` L10 in `bad_E3679_https_listener_beside_referenced_certificate_yaml`
@@ -15703,42 +14471,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'RestApiB' of type 'AWS::ApiGateway::RestApi' supports Tags but none are configured
 - **I9040** `ConditionalReplicationGroup` (AWS::ElastiCache::ReplicationGroup) → `Properties.Tags` L13 in `bad_E3704_conditional_valkey_transit_encryption_yaml`
   > Resource 'ConditionalReplicationGroup' of type 'AWS::ElastiCache::ReplicationGroup' supports Tags but none are configured
-- **I9040** `ConditionalPropertiesCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L48 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'ConditionalPropertiesCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L20 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'ElseNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnConditionalPropertiesCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L87 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'EncryptedInstanceOnConditionalPropertiesCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnElseNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L59 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'EncryptedInstanceOnElseNoValueCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnFalseOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L80 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'EncryptedInstanceOnFalseOrNoValueCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnNestedNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L73 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'EncryptedInstanceOnNestedNoValueCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnThenNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L66 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'EncryptedInstanceOnThenNoValueCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `FalseOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L41 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'FalseOrNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `NestedNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L34 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'NestedNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `ThenNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L27 in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > Resource 'ThenNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnProductionSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L91 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'EncryptedInstanceOnProductionSnapshotCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnSnapshotOrDefaultCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L76 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'EncryptedInstanceOnSnapshotOrDefaultCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnSnapshotOrUnencryptedCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L69 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'EncryptedInstanceOnSnapshotOrUnencryptedCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ProductionSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L58 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'ProductionSnapshotCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L42 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'SnapshotOrCloneOrEncryptedCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SnapshotOrDefaultCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L32 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'SnapshotOrDefaultCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SnapshotOrUnencryptedCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L21 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'SnapshotOrUnencryptedCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `UnencryptedInstanceOnSnapshotOrCloneOrEncryptedCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L83 in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
-  > Resource 'UnencryptedInstanceOnSnapshotOrCloneOrEncryptedCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
 - **I9040** `ConditionalClusterInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L64 in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
   > Resource 'ConditionalClusterInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
 - **I9040** `ConditionalInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L57 in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
@@ -15755,24 +14487,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'StringUnencryptedInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
 - **I9040** `UnencryptedInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L36 in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
   > Resource 'UnencryptedInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ActionsInBothBranchesRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L70 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'ActionsInBothBranchesRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `ActionsOrNoValueRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L56 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'ActionsOrNoValueRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `ConditionalWeightedTargetGroupsRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L87 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'ConditionalWeightedTargetGroupsRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `DevelopmentGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L32 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'DevelopmentGeneveTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L26 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'GeneveTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L50 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'HttpTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `NestedConditionalListsRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L107 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'NestedConditionalListsRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `NestedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L44 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'NestedGeneveTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `WeightedGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L38 in `bad_E3711_conditional_actions_list_yaml`
-  > Resource 'WeightedGeneveTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
 - **I9040** `ConditionalGeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L38 in `bad_E3711_listener_rule_geneve_target_group_yaml`
   > Resource 'ConditionalGeneveTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
 - **I9040** `ConditionalProtocolRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L103 in `bad_E3711_listener_rule_geneve_target_group_yaml`
@@ -15799,50 +14513,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'FixedSizeGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
 - **I9040** `IntegerFixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.Tags` L32 in `bad_E3712_target_tracking_fixed_size_group_yaml`
   > Resource 'IntegerFixedSizeGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
-- **I9040** `AsgDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L38 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'AsgDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `AssociatedCluster` (AWS::ECS::Cluster) → `Properties.Tags` L42 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'AssociatedCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `AssociationDefaultService` (AWS::ECS::Service) → `Properties.Tags` L151 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'AssociationDefaultService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `AssociationDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L98 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'AssociationDefaultTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalClusterService` (AWS::ECS::Service) → `Properties.Tags` L140 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'ConditionalClusterService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalClusterTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L87 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'ConditionalClusterTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L29 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'ConditionalDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `ConditionalDefaultService` (AWS::ECS::Service) → `Properties.Tags` L130 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'ConditionalDefaultService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalDefaultTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L76 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'ConditionalDefaultTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `EmptyStrategyService` (AWS::ECS::Service) → `Properties.Tags` L119 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'EmptyStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `EmptyStrategyTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L65 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'EmptyStrategyTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `FargateDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L22 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'FargateDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `OmittedPlacementService` (AWS::ECS::Service) → `Properties.Tags` L109 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'OmittedPlacementService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `OmittedPlacementTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L54 in `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml`
-  > Resource 'OmittedPlacementTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ProductionCluster` (AWS::ECS::Cluster) → `Properties.Tags` L22 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'ProductionCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `SharedNameCluster` (AWS::ECS::Cluster) → `Properties.Tags` L28 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'SharedNameCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `SharedNameService` (AWS::ECS::Service) → `Properties.Tags` L81 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'SharedNameService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SharedNameTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L59 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'SharedNameTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `StagingCluster` (AWS::ECS::Cluster) → `Properties.Tags` L24 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'StagingCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `UnnamedCluster` (AWS::ECS::Cluster) → `Properties.Tags` L36 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'UnnamedCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `UnnamedService` (AWS::ECS::Service) → `Properties.Tags` L91 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'UnnamedService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `UnnamedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L70 in `bad_E3713_cluster_default_with_partly_attributed_association_yaml`
-  > Resource 'UnnamedTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
 - **I9040** `ProductionCluster` (AWS::ECS::Cluster) → `Properties.Tags` L17 in `bad_E3713_conditional_association_cluster_reference_yaml`
   > Resource 'ProductionCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
 - **I9040** `ProductionService` (AWS::ECS::Service) → `Properties.Tags` L54 in `bad_E3713_conditional_association_cluster_reference_yaml`
@@ -15855,62 +14525,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'StagingService' of type 'AWS::ECS::Service' supports Tags but none are configured
 - **I9040** `StagingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L42 in `bad_E3713_conditional_association_cluster_reference_yaml`
   > Resource 'StagingTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalLaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L94 in `bad_E3713_conditional_container_definitions_yaml`
-  > Resource 'ConditionalLaunchTypeService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalLaunchTypeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L78 in `bad_E3713_conditional_container_definitions_yaml`
-  > Resource 'ConditionalLaunchTypeTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ContainersInBothBranchesService` (AWS::ECS::Service) → `Properties.Tags` L68 in `bad_E3713_conditional_container_definitions_yaml`
-  > Resource 'ContainersInBothBranchesService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ContainersInBothBranchesTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L43 in `bad_E3713_conditional_container_definitions_yaml`
-  > Resource 'ContainersInBothBranchesTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ContainersOrNoValueService` (AWS::ECS::Service) → `Properties.Tags` L33 in `bad_E3713_conditional_container_definitions_yaml`
-  > Resource 'ContainersOrNoValueService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ContainersOrNoValueTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L20 in `bad_E3713_conditional_container_definitions_yaml`
-  > Resource 'ContainersOrNoValueTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.Tags` L22 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'AutoScalingGroupCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured
-- **I9040** `BaseOnlyService` (AWS::ECS::Service) → `Properties.Tags` L137 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'BaseOnlyService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `BaseTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L27 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'BaseTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `BaseWithParameterWeightService` (AWS::ECS::Service) → `Properties.Tags` L259 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'BaseWithParameterWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `BaseWithParameterWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L115 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'BaseWithParameterWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalEntryService` (AWS::ECS::Service) → `Properties.Tags` L205 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'ConditionalEntryService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L82 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'ConditionalEntryTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalWeightService` (AWS::ECS::Service) → `Properties.Tags` L191 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'ConditionalWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L71 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'ConditionalWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `LoneEntryService` (AWS::ECS::Service) → `Properties.Tags` L180 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'LoneEntryService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `LoneEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L60 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'LoneEntryTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `OnePlacingEntryService` (AWS::ECS::Service) → `Properties.Tags` L222 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'OnePlacingEntryService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `OnePlacingEntryTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L93 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'OnePlacingEntryTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `RemovedSiblingService` (AWS::ECS::Service) → `Properties.Tags` L274 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'RemovedSiblingService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `RemovedSiblingTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L126 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'RemovedSiblingTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `SharedLaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L237 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'SharedLaunchTypeService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SharedStrategyService` (AWS::ECS::Service) → `Properties.Tags` L247 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'SharedStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SharedTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L104 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'SharedTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `StringWeightService` (AWS::ECS::Service) → `Properties.Tags` L166 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'StringWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `StringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L49 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'StringWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `WeightOneService` (AWS::ECS::Service) → `Properties.Tags` L152 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'WeightOneService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L38 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > Resource 'WeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
 - **I9040** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.Tags` L67 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
   > Resource 'AutoScalingGroupCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured
 - **I9040** `ConditionalProviderService` (AWS::ECS::Service) → `Properties.Tags` L102 in `bad_E3713_fargate_capacity_provider_unsupported_log_driver_yaml`
@@ -15945,44 +14559,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'SyslogTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
 - **I9040** `TaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L17 in `bad_E3713_fargate_service_unsupported_log_driver_yaml`
   > Resource 'TaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalWeightService` (AWS::ECS::Service) → `Properties.Tags` L52 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Resource 'ConditionalWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L29 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Resource 'ConditionalWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `WeightService` (AWS::ECS::Service) → `Properties.Tags` L40 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Resource 'WeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `WeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L18 in `bad_E3713_lone_capacity_provider_entry_positive_count_yaml`
-  > Resource 'WeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `BaseBesideConditionalWeightService` (AWS::ECS::Service) → `Properties.Tags` L67 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Resource 'BaseBesideConditionalWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `BaseBesideConditionalWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L31 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Resource 'BaseBesideConditionalWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `BaseBesideStringWeightService` (AWS::ECS::Service) → `Properties.Tags` L82 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Resource 'BaseBesideStringWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `BaseBesideStringWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L42 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Resource 'BaseBesideStringWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `WeightBesideZeroWeightService` (AWS::ECS::Service) → `Properties.Tags` L53 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Resource 'WeightBesideZeroWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `WeightBesideZeroWeightTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L20 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > Resource 'WeightBesideZeroWeightTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `DevelopmentSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L52 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'DevelopmentSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `FallbackSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L57 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'FallbackSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `ProductionSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L47 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'ProductionSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SecurityGroupA` (AWS::EC2::SecurityGroup) → `Properties.Tags` L37 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'SecurityGroupA' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L42 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'SecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SubnetA` (AWS::EC2::Subnet) → `Properties.Tags` L27 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'SubnetA' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `SubnetB` (AWS::EC2::Subnet) → `Properties.Tags` L32 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'SubnetB' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `VpcA` (AWS::EC2::VPC) → `Properties.Tags` L19 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'VpcA' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `VpcB` (AWS::EC2::VPC) → `Properties.Tags` L23 in `bad_E3714_conditional_security_group_ids_yaml`
-  > Resource 'VpcB' of type 'AWS::EC2::VPC' supports Tags but none are configured
 - **I9040** `ConditionalInterfaceSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L70 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
   > Resource 'ConditionalInterfaceSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
 - **I9040** `ConditionalMemberSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L65 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
@@ -16009,30 +14585,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'VpcA' of type 'AWS::EC2::VPC' supports Tags but none are configured
 - **I9040** `VpcB` (AWS::EC2::VPC) → `Properties.Tags` L21 in `bad_E3714_launch_template_interface_groups_other_vpc_yaml`
   > Resource 'VpcB' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `ConditionalDeclaredVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L64 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'ConditionalDeclaredVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `ConditionalVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L59 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'ConditionalVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `GetAttSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L44 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'GetAttSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L54 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'LiteralVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L34 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'LiteralVpcSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `ProductionSecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L69 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'ProductionSecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SecondSubnetSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L49 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'SecondSubnetSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SecurityGroupB` (AWS::EC2::SecurityGroup) → `Properties.Tags` L39 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'SecurityGroupB' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SubnetA` (AWS::EC2::Subnet) → `Properties.Tags` L24 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'SubnetA' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `SubnetB` (AWS::EC2::Subnet) → `Properties.Tags` L29 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'SubnetB' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `VpcA` (AWS::EC2::VPC) → `Properties.Tags` L16 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'VpcA' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `VpcB` (AWS::EC2::VPC) → `Properties.Tags` L20 in `bad_E3714_launch_template_security_group_other_vpc_yaml`
-  > Resource 'VpcB' of type 'AWS::EC2::VPC' supports Tags but none are configured
 - **I9040** `LayersInBothBranches` (AWS::Lambda::Function) → `Properties.Tags` L30 in `bad_E3716_conditional_layers_list_yaml`
   > Resource 'LayersInBothBranches' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `LayersOrNoValue` (AWS::Lambda::Function) → `Properties.Tags` L19 in `bad_E3716_conditional_layers_list_yaml`
@@ -16041,32 +14593,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'LayersOrParameter' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `ProductionOnlyFunction` (AWS::Lambda::Function) → `Properties.Tags` L54 in `bad_E3716_conditional_layers_list_yaml`
   > Resource 'ProductionOnlyFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ConditionalLayer` (AWS::Lambda::Function) → `Properties.Tags` L51 in `bad_E3716_lambda_layer_arn_too_long_yaml`
-  > Resource 'ConditionalLayer' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `SecondLayerTooLong` (AWS::Lambda::Function) → `Properties.Tags` L33 in `bad_E3716_lambda_layer_arn_too_long_yaml`
-  > Resource 'SecondLayerTooLong' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ServerlessFunction` (AWS::Serverless::Function) → `Properties.Tags` L43 in `bad_E3716_lambda_layer_arn_too_long_yaml`
-  > Resource 'ServerlessFunction' of type 'AWS::Serverless::Function' supports Tags but none are configured
-- **I9040** `TooLongInGovCloud` (AWS::Lambda::Function) → `Properties.Tags` L24 in `bad_E3716_lambda_layer_arn_too_long_yaml`
-  > Resource 'TooLongInGovCloud' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `TooLongInUsEast1` (AWS::Lambda::Function) → `Properties.Tags` L15 in `bad_E3716_lambda_layer_arn_too_long_yaml`
-  > Resource 'TooLongInUsEast1' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ChinaAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L47 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'ChinaAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ChinaPastLimit` (AWS::Lambda::Function) → `Properties.Tags` L56 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'ChinaPastLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `CommercialAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L11 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'CommercialAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `CommercialPastLimit` (AWS::Lambda::Function) → `Properties.Tags` L20 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'CommercialPastLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `GovCloudAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L29 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'GovCloudAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `GovCloudPastLimit` (AWS::Lambda::Function) → `Properties.Tags` L38 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'GovCloudPastLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `LongerRegionAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L65 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'LongerRegionAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ShortOtherRegion` (AWS::Lambda::Function) → `Properties.Tags` L74 in `bad_E3716_layer_arn_partition_region_boundaries_yaml`
-  > Resource 'ShortOtherRegion' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `FunctionRole` (AWS::IAM::Role) → `Properties.Tags` L8 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
   > Resource 'FunctionRole' of type 'AWS::IAM::Role' supports Tags but none are configured
 - **I9040** `MysqlBackupRetentionTooLong` (AWS::RDS::DBInstance) → `Properties.Tags` L60 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
@@ -16081,8 +14607,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'ExactReplicaMode' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
 - **I9040** `MixedCaseReplicaMode` (AWS::RDS::DBInstance) → `Properties.Tags` L10 in `bad_E3721_rds_instance_replica_mode_mixed_case_yaml`
   > Resource 'MixedCaseReplicaMode' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `Distribution` (AWS::CloudFront::Distribution) → `Properties.Tags` L13 in `bad_E3722_cloudfront_forward_beside_parameter_yaml`
-  > Resource 'Distribution' of type 'AWS::CloudFront::Distribution' supports Tags but none are configured
+- **I9040** `EdgeDistribution` (AWS::CloudFront::Distribution) → `Properties.Tags` L12 in `bad_E3722_cloudfront_forward_beside_parameter_yaml`
+  > Resource 'EdgeDistribution' of type 'AWS::CloudFront::Distribution' supports Tags but none are configured
 - **I9040** `MyBucket` (AWS::S3::Bucket) → `Properties.Tags` L16 in `bad_E8007_condition_undefined_in_expr_yaml`
   > Resource 'MyBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L13 in `bad_E9002_inverted_port_range_egress_and_standalone_yaml`
@@ -19777,14 +18303,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'FutureNodeFunc' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `MyFunc` (AWS::Lambda::Function) → `Properties.Tags` L6 in `gh-issues_issue-68_json`
   > Resource 'MyFunc' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `HashKeyFirst` (AWS::DynamoDB::Table) → `Properties.Tags` L8 in `good_E3002_key_schema_hash_range_order_yaml`
-  > Resource 'HashKeyFirst' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
-- **I9040** `EngineFromDefaultOnly` (AWS::RDS::DBCluster) → `Properties.Tags` L33 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Resource 'EngineFromDefaultOnly' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EngineFromMixedAllowedValues` (AWS::RDS::DBCluster) → `Properties.Tags` L24 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Resource 'EngineFromMixedAllowedValues' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EngineFromParameterInOneBranch` (AWS::RDS::DBCluster) → `Properties.Tags` L42 in `good_E3002_rds_cluster_engine_from_parameter_yaml`
-  > Resource 'EngineFromParameterInOneBranch' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
 - **I9040** `BucketA` (AWS::S3::Bucket) → `Properties.Tags` L13 in `good_E3019_identity_no_false_positive_yaml`
   > Resource 'BucketA' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `BucketB` (AWS::S3::Bucket) → `Properties.Tags` L16 in `good_E3019_identity_no_false_positive_yaml`
@@ -19795,30 +18313,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'ConditionalLeft' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `ConditionalRight` (AWS::S3::Bucket) → `Properties.Tags` L29 in `good_E3019_identity_no_false_positive_yaml`
   > Resource 'ConditionalRight' of type 'AWS::S3::Bucket' supports Tags but none are configured
-- **I9040** `BatchRole` (AWS::IAM::Role) → `Properties.Tags` L62 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'BatchRole' of type 'AWS::IAM::Role' supports Tags but none are configured
-- **I9040** `ManagedEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L33 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'ManagedEmptyRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
-- **I9040** `ManagedWithoutRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L43 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'ManagedWithoutRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
-- **I9040** `TypeFromParameterEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L52 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'TypeFromParameterEmptyRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
-- **I9040** `TypeFromParameterInOneBranchEmptyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L57 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'TypeFromParameterInOneBranchEmptyRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
-- **I9040** `UnmanagedRoleFromGetAtt` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L23 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'UnmanagedRoleFromGetAtt' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
-- **I9040** `UnmanagedRoleFromParameter` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L28 in `good_E3033_batch_compute_environment_service_role_yaml`
-  > Resource 'UnmanagedRoleFromParameter' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
-- **I9040** `DataSourcesOnly` (AWS::GuardDuty::Detector) → `Properties.Tags` L22 in `good_E3063_guardduty_detector_single_configuration_yaml`
-  > Resource 'DataSourcesOnly' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
-- **I9040** `FeaturesOnly` (AWS::GuardDuty::Detector) → `Properties.Tags` L15 in `good_E3063_guardduty_detector_single_configuration_yaml`
-  > Resource 'FeaturesOnly' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
-- **I9040** `MutuallyExclusiveBranches` (AWS::GuardDuty::Detector) → `Properties.Tags` L29 in `good_E3063_guardduty_detector_single_configuration_yaml`
-  > Resource 'MutuallyExclusiveBranches' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
-- **I9040** `UnreachableDataSources` (AWS::GuardDuty::Detector) → `Properties.Tags` L43 in `good_E3063_guardduty_detector_single_configuration_yaml`
-  > Resource 'UnreachableDataSources' of type 'AWS::GuardDuty::Detector' supports Tags but none are configured
-- **I9040** `Certificate` (AWS::CertificateManager::Certificate) → `Properties.Tags` L19 in `good_E3503_acm_validation_domain_superdomains_yaml`
-  > Resource 'Certificate' of type 'AWS::CertificateManager::Certificate' supports Tags but none are configured
 - **I9040** `ESMAtDefaultVisibility` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L26 in `good_E3505_sqs_default_visibility_timeout_covers_function_yaml`
   > Resource 'ESMAtDefaultVisibility' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
 - **I9040** `ESMWithDefaultTimeout` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L31 in `good_E3505_sqs_default_visibility_timeout_covers_function_yaml`
@@ -19869,40 +18363,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'UnresolvedQueue' of type 'AWS::SQS::Queue' supports Tags but none are configured
 - **I9040** `UnresolvedQueueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L126 in `good_E3505_unresolved_dynamic_and_covering_yaml`
   > Resource 'UnresolvedQueueMapping' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `FiveMinutePeriod` (AWS::CloudWatch::Alarm) → `Properties.Tags` L34 in `good_E3615_alarm_period_valid_values_yaml`
-  > Resource 'FiveMinutePeriod' of type 'AWS::CloudWatch::Alarm' supports Tags but none are configured
-- **I9040** `PeriodChosenPerDeployment` (AWS::CloudWatch::Alarm) → `Properties.Tags` L44 in `good_E3615_alarm_period_valid_values_yaml`
-  > Resource 'PeriodChosenPerDeployment' of type 'AWS::CloudWatch::Alarm' supports Tags but none are configured
-- **I9040** `TenSecondPeriod` (AWS::CloudWatch::Alarm) → `Properties.Tags` L14 in `good_E3615_alarm_period_valid_values_yaml`
-  > Resource 'TenSecondPeriod' of type 'AWS::CloudWatch::Alarm' supports Tags but none are configured
-- **I9040** `ThirtySecondPeriodAsString` (AWS::CloudWatch::Alarm) → `Properties.Tags` L24 in `good_E3615_alarm_period_valid_values_yaml`
-  > Resource 'ThirtySecondPeriodAsString' of type 'AWS::CloudWatch::Alarm' supports Tags but none are configured
-- **I9040** `ConditionalSourceWithMatchingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L50 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Resource 'ConditionalSourceWithMatchingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `DynamoDbStreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L31 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Resource 'DynamoDbStreamWithStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `Function` (AWS::Lambda::Function) → `Properties.Tags` L15 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Resource 'Function' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `KafkaWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L37 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Resource 'KafkaWithStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `KinesisWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L25 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Resource 'KinesisWithStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
-- **I9040** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L45 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Resource 'QueueWithoutStartingPosition' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
 - **I9040** `OnDemandWithZeroThroughput` (AWS::DynamoDB::Table) → `Properties.Tags` L8 in `good_E3638_on_demand_zero_throughput_yaml`
   > Resource 'OnDemandWithZeroThroughput' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
-- **I9040** `SupportedInstanceType` (AWS::Elasticsearch::Domain) → `Properties.Tags` L10 in `good_E3652_elasticsearch_instance_type_yaml`
-  > Resource 'SupportedInstanceType' of type 'AWS::Elasticsearch::Domain' supports Tags but none are configured
-- **I9040** `ConditionalInlineCodeWithRuntime` (AWS::Lambda::Function) → `Properties.Tags` L32 in `good_E3678_zip_file_function_runtime_yaml`
-  > Resource 'ConditionalInlineCodeWithRuntime' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ImageWithoutRuntime` (AWS::Lambda::Function) → `Properties.Tags` L25 in `good_E3678_zip_file_function_runtime_yaml`
-  > Resource 'ImageWithoutRuntime' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ZipFileWithRuntime` (AWS::Lambda::Function) → `Properties.Tags` L15 in `good_E3678_zip_file_function_runtime_yaml`
-  > Resource 'ZipFileWithRuntime' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `FunctionRole` (AWS::IAM::Role) → `Properties.Tags` L7 in `good_E3678_zipfile_runtime_yaml`
-  > Resource 'FunctionRole' of type 'AWS::IAM::Role' supports Tags but none are configured
-- **I9040** `ZipFileWithRuntime` (AWS::Lambda::Function) → `Properties.Tags` L17 in `good_E3678_zipfile_runtime_yaml`
-  > Resource 'ZipFileWithRuntime' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `AlbDefaultTypeTwoSubnetMappings` (AWS::ElasticLoadBalancingV2::LoadBalancer) → `Properties.Tags` L37 in `good_E3680_alb_subnet_counts_yaml`
   > Resource 'AlbDefaultTypeTwoSubnetMappings' of type 'AWS::ElasticLoadBalancingV2::LoadBalancer' supports Tags but none are configured
 - **I9040** `AlbSubnetsFromParameter` (AWS::ElasticLoadBalancingV2::LoadBalancer) → `Properties.Tags` L43 in `good_E3680_alb_subnet_counts_yaml`
@@ -19921,8 +18383,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'SubnetB' of type 'AWS::EC2::Subnet' supports Tags but none are configured
 - **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L16 in `good_E3680_alb_subnet_counts_yaml`
   > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `MixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.Tags` L11 in `good_E3691_rds_instance_engine_mixed_case_yaml`
-  > Resource 'MixedCaseEngine' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
 - **I9040** `DefaultsWithoutLevels` (AWS::Lambda::Function) → `Properties.Tags` L27 in `good_E3696_lambda_log_levels_json_yaml`
   > Resource 'DefaultsWithoutLevels' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `JsonLevels` (AWS::Lambda::Function) → `Properties.Tags` L7 in `good_E3696_lambda_log_levels_json_yaml`
@@ -19947,288 +18407,40 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'UnknownValuesLeftOut' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `UnreachableLargeVariables` (AWS::Lambda::Function) → `Properties.Tags` L99 in `good_E3697_lambda_environment_within_4kb_yaml`
   > Resource 'UnreachableLargeVariables' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ConditionalReplicationGroup` (AWS::ElastiCache::ReplicationGroup) → `Properties.Tags` L13 in `good_E3704_conditional_valkey_transit_encryption_yaml`
-  > Resource 'ConditionalReplicationGroup' of type 'AWS::ElastiCache::ReplicationGroup' supports Tags but none are configured
-- **I9040** `ElseNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L21 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'ElseNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnSnapshotOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L65 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'EncryptedInstanceOnSnapshotOrNoValueCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `FollowingInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L50 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'FollowingInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `OmittedEncryptionInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L44 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'OmittedEncryptionInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ParameterOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L37 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'ParameterOrNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SnapshotOrNoValueCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L28 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'SnapshotOrNoValueCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `UnencryptedInstanceOnParameterOrNoValueCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L73 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'UnencryptedInstanceOnParameterOrNoValueCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `UnencryptedOnlyInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L58 in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > Resource 'UnencryptedOnlyInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ConditionalSnapshotChoiceCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L26 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'ConditionalSnapshotChoiceCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnConditionalSnapshotChoiceCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L72 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'EncryptedInstanceOnConditionalSnapshotChoiceCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnLiteralSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L65 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'EncryptedInstanceOnLiteralSnapshotCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnParameterSnapshotCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L93 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'EncryptedInstanceOnParameterSnapshotCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnSnapshotOrCloneCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L79 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'EncryptedInstanceOnSnapshotOrCloneCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `EncryptedInstanceOnUnreachablyFreshCluster` (AWS::RDS::DBInstance) → `Properties.Tags` L86 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'EncryptedInstanceOnUnreachablyFreshCluster' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `LiteralSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L20 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'LiteralSnapshotCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `ParameterSnapshotCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L56 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'ParameterSnapshotCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SnapshotOrCloneCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L35 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'SnapshotOrCloneCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `UnreachablyFreshCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L47 in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > Resource 'UnreachablyFreshCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `ConditionalInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L78 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'ConditionalInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ConditionalParameterInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L92 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'ConditionalParameterInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `DefaultCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L33 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'DefaultCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `EncryptedCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L26 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'EncryptedCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `MatchingDefaultInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L58 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'MatchingDefaultInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `MatchingEncryptedInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L51 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'MatchingEncryptedInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `OmittedEncryptionInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L65 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'OmittedEncryptionInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ParameterClusterInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L99 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'ParameterClusterInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ParameterEncryptedCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L39 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'ParameterEncryptedCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `ParameterInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L71 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'ParameterInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `RestoredCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L46 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'RestoredCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `RestoredClusterInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L106 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'RestoredClusterInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `UnreachableMismatchInstance` (AWS::RDS::DBInstance) → `Properties.Tags` L85 in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > Resource 'UnreachableMismatchInstance' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `ConditionalProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L33 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'ConditionalProtocolTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `ConditionalTargetGroupRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L103 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'ConditionalTargetGroupRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `GatewayListener` (AWS::ElasticLoadBalancingV2::Listener) → `Properties.Tags` L55 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'GatewayListener' of type 'AWS::ElasticLoadBalancingV2::Listener' supports Tags but none are configured
-- **I9040** `GeneveTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L49 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'GeneveTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `HttpForwardRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L62 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'HttpForwardRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `HttpTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L27 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'HttpTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `LambdaTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L39 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'LambdaTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `LiteralArnRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L79 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'LiteralArnRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `ParameterProtocolRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L91 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'ParameterProtocolRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `ParameterProtocolTargetGroup` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L43 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'ParameterProtocolTargetGroup' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `RedirectRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L127 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'RedirectRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `UnreachableGeneveRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L115 in `good_E3711_listener_rule_target_group_protocols_yaml`
-  > Resource 'UnreachableGeneveRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
-- **I9040** `ConditionalSizedGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.Tags` L60 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Resource 'ConditionalSizedGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
-- **I9040** `FixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.Tags` L40 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Resource 'FixedSizeGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
-- **I9040** `ParameterSizedGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.Tags` L50 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Resource 'ParameterSizedGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
-- **I9040** `ScalableGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.Tags` L30 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Resource 'ScalableGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
-- **I9040** `UnreachableFixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.Tags` L70 in `good_E3712_target_tracking_scalable_group_yaml`
-  > Resource 'UnreachableFixedSizeGroup' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured
-- **I9040** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.Tags` L48 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'AutoScalingGroupCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured
-- **I9040** `AutoScalingGroupService` (AWS::ECS::Service) → `Properties.Tags` L53 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'AutoScalingGroupService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L17 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `NamedProviderService` (AWS::ECS::Service) → `Properties.Tags` L65 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'NamedProviderService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ParameterProviderService` (AWS::ECS::Service) → `Properties.Tags` L77 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'ParameterProviderService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SpotStrategyService` (AWS::ECS::Service) → `Properties.Tags` L101 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'SpotStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L28 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'SupportedDriversTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `UnreachableFargateService` (AWS::ECS::Service) → `Properties.Tags` L89 in `good_E3713_capacity_provider_service_log_drivers_yaml`
-  > Resource 'UnreachableFargateService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `AutoScalingGroupCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.Tags` L20 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'AutoScalingGroupCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured
-- **I9040** `ConditionallyRemovedWeightService` (AWS::ECS::Service) → `Properties.Tags` L108 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'ConditionallyRemovedWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L25 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `OmittedWeightAndBaseService` (AWS::ECS::Service) → `Properties.Tags` L66 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'OmittedWeightAndBaseService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ParameterWeightService` (AWS::ECS::Service) → `Properties.Tags` L94 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'ParameterWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SpotZeroWeightZeroBaseService` (AWS::ECS::Service) → `Properties.Tags` L51 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'SpotZeroWeightZeroBaseService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `StringZeroWeightService` (AWS::ECS::Service) → `Properties.Tags` L79 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'StringZeroWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ZeroWeightZeroBaseService` (AWS::ECS::Service) → `Properties.Tags` L36 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > Resource 'ZeroWeightZeroBaseService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `AllZeroDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L31 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Resource 'AllZeroDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `AllZeroDefaultService` (AWS::ECS::Service) → `Properties.Tags` L89 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Resource 'AllZeroDefaultService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `AsgDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L40 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `AsgDefaultCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.Tags` L20 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Resource 'AsgDefaultCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured
+- **I9040** `AsgDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L28 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'AsgDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `AsgDefaultService` (AWS::ECS::Service) → `Properties.Tags` L99 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `AsgDefaultService` (AWS::ECS::Service) → `Properties.Tags` L65 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'AsgDefaultService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `AsgStrategyService` (AWS::ECS::Service) → `Properties.Tags` L131 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `AsgStrategyCapacityProvider` (AWS::ECS::CapacityProvider) → `Properties.Tags` L25 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
+  > Resource 'AsgStrategyCapacityProvider' of type 'AWS::ECS::CapacityProvider' supports Tags but none are configured
+- **I9040** `AsgStrategyService` (AWS::ECS::Service) → `Properties.Tags` L100 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'AsgStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `DefaultClusterService` (AWS::ECS::Service) → `Properties.Tags` L164 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `DefaultClusterService` (AWS::ECS::Service) → `Properties.Tags` L133 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'DefaultClusterService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `DualSourceCluster` (AWS::ECS::Cluster) → `Properties.Tags` L53 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Resource 'DualSourceCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `DualSourceService` (AWS::ECS::Service) → `Properties.Tags` L174 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Resource 'DualSourceService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `Ec2LaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L109 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `Ec2LaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L76 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'Ec2LaunchTypeService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ExternalClusterService` (AWS::ECS::Service) → `Properties.Tags` L144 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `ExternalClusterService` (AWS::ECS::Service) → `Properties.Tags` L113 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'ExternalClusterService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `FargateDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L46 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `FargateDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L39 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'FargateDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L68 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L53 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `LiteralClusterService` (AWS::ECS::Service) → `Properties.Tags` L154 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `LiteralClusterService` (AWS::ECS::Service) → `Properties.Tags` L123 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'LiteralClusterService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L120 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
+- **I9040** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L88 in `good_E3713_cluster_default_strategy_without_fargate_placement_yaml`
   > Resource 'ParameterLaunchTypeService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ZeroWeightFargateDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L22 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Resource 'ZeroWeightFargateDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `ZeroWeightFargateDefaultService` (AWS::ECS::Service) → `Properties.Tags` L79 in `good_E3713_cluster_default_strategy_places_no_fargate_task_yaml`
-  > Resource 'ZeroWeightFargateDefaultService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `FargateDefaultCluster` (AWS::ECS::Cluster) → `Properties.Tags` L15 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Resource 'FargateDefaultCluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
-- **I9040** `FargateDefaultService` (AWS::ECS::Service) → `Properties.Tags` L42 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Resource 'FargateDefaultService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L30 in `good_E3713_cluster_default_strategy_with_unattributed_association_yaml`
-  > Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `BridgeTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L50 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'BridgeTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalDriverService` (AWS::ECS::Service) → `Properties.Tags` L112 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'ConditionalDriverService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L60 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'ConditionalDriverTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `ConditionalLaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L132 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'ConditionalLaunchTypeService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `Ec2Service` (AWS::ECS::Service) → `Properties.Tags` L100 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'Ec2Service' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ExistingTaskDefinitionService` (AWS::ECS::Service) → `Properties.Tags` L142 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'ExistingTaskDefinitionService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `FargateService` (AWS::ECS::Service) → `Properties.Tags` L90 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'FargateService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ParameterLaunchTypeService` (AWS::ECS::Service) → `Properties.Tags` L106 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'ParameterLaunchTypeService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `SupportedDriversTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L23 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'SupportedDriversTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `UnreachableDriverService` (AWS::ECS::Service) → `Properties.Tags` L122 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'UnreachableDriverService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `UnreachableDriverTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L75 in `good_E3713_fargate_service_supported_log_drivers_yaml`
-  > Resource 'UnreachableDriverTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `AlwaysRemovedSiblingService` (AWS::ECS::Service) → `Properties.Tags` L98 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'AlwaysRemovedSiblingService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionalStrategyService` (AWS::ECS::Service) → `Properties.Tags` L126 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'ConditionalStrategyService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ConditionallyRemovedSiblingService` (AWS::ECS::Service) → `Properties.Tags` L110 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'ConditionallyRemovedSiblingService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `DefaultZeroCountsService` (AWS::ECS::Service) → `Properties.Tags` L85 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'DefaultZeroCountsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L22 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `OmittedCountsService` (AWS::ECS::Service) → `Properties.Tags` L48 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'OmittedCountsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ProductionLogsTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L33 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'ProductionLogsTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `StringZeroCountsService` (AWS::ECS::Service) → `Properties.Tags` L72 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'StringZeroCountsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ZeroCountsService` (AWS::ECS::Service) → `Properties.Tags` L59 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > Resource 'ZeroCountsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `AllZeroWeightsService` (AWS::ECS::Service) → `Properties.Tags` L34 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'AllZeroWeightsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `JsonFileTaskDefinition` (AWS::ECS::TaskDefinition) → `Properties.Tags` L23 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'JsonFileTaskDefinition' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
-- **I9040** `LoneBaseOmittedWeightService` (AWS::ECS::Service) → `Properties.Tags` L118 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'LoneBaseOmittedWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `LoneBaseService` (AWS::ECS::Service) → `Properties.Tags` L105 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'LoneBaseService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `OmittedWeightsService` (AWS::ECS::Service) → `Properties.Tags` L64 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'OmittedWeightsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `ParameterWeightService` (AWS::ECS::Service) → `Properties.Tags` L91 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'ParameterWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `RemovedWeightService` (AWS::ECS::Service) → `Properties.Tags` L77 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'RemovedWeightService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `StringZeroWeightsService` (AWS::ECS::Service) → `Properties.Tags` L49 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > Resource 'StringZeroWeightsService' of type 'AWS::ECS::Service' supports Tags but none are configured
-- **I9040** `GetAttSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L46 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'GetAttSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L51 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'LiteralVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L36 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'LiteralVpcSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `ParameterVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L56 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'ParameterVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `SecondSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L31 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'SecondSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L41 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'SecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `Subnet` (AWS::EC2::Subnet) → `Properties.Tags` L26 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'Subnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `UnreachableOtherVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L61 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'UnreachableOtherVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L22 in `good_E3714_launch_template_interface_groups_same_vpc_yaml`
-  > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `ConditionalVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L48 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'ConditionalVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `LiteralVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L43 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'LiteralVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `LiteralVpcSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L28 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'LiteralVpcSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `ParameterVpcSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L33 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'ParameterVpcSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L38 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'SecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `Subnet` (AWS::EC2::Subnet) → `Properties.Tags` L23 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'Subnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `UnreachableOtherVpcSecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L53 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'UnreachableOtherVpcSecurityGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L19 in `good_E3714_launch_template_security_group_same_vpc_yaml`
-  > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `AtTheLimitInUsEast1` (AWS::Lambda::Function) → `Properties.Tags` L19 in `good_E3716_lambda_layer_arn_within_limit_yaml`
+- **I9040** `AtTheLimitInUsEast1` (AWS::Lambda::Function) → `Properties.Tags` L18 in `good_E3716_layer_arns_within_the_us_east_1_limit_yaml`
   > Resource 'AtTheLimitInUsEast1' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ConditionalLayer` (AWS::Lambda::Function) → `Properties.Tags` L55 in `good_E3716_lambda_layer_arn_within_limit_yaml`
+- **I9040** `ConditionalLayer` (AWS::Lambda::Function) → `Properties.Tags` L45 in `good_E3716_layer_arns_within_the_us_east_1_limit_yaml`
   > Resource 'ConditionalLayer' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ConditionalParameterLayer` (AWS::Lambda::Function) → `Properties.Tags` L73 in `good_E3716_lambda_layer_arn_within_limit_yaml`
+- **I9040** `ConditionalParameterLayer` (AWS::Lambda::Function) → `Properties.Tags` L54 in `good_E3716_layer_arns_within_the_us_east_1_limit_yaml`
   > Resource 'ConditionalParameterLayer' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `LongerRegionAllowsLongerArn` (AWS::Lambda::Function) → `Properties.Tags` L28 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > Resource 'LongerRegionAllowsLongerArn' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ParameterLayer` (AWS::Lambda::Function) → `Properties.Tags` L37 in `good_E3716_lambda_layer_arn_within_limit_yaml`
+- **I9040** `ParameterLayer` (AWS::Lambda::Function) → `Properties.Tags` L27 in `good_E3716_layer_arns_within_the_us_east_1_limit_yaml`
   > Resource 'ParameterLayer' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `SubstitutedLayer` (AWS::Lambda::Function) → `Properties.Tags` L46 in `good_E3716_lambda_layer_arn_within_limit_yaml`
+- **I9040** `SubstitutedLayer` (AWS::Lambda::Function) → `Properties.Tags` L36 in `good_E3716_layer_arns_within_the_us_east_1_limit_yaml`
   > Resource 'SubstitutedLayer' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `UnreachableLongLayer` (AWS::Lambda::Function) → `Properties.Tags` L64 in `good_E3716_lambda_layer_arn_within_limit_yaml`
-  > Resource 'UnreachableLongLayer' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `ChinaAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L18 in `good_E3716_layer_arn_within_its_own_region_limit_yaml`
-  > Resource 'ChinaAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `GovCloudAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L9 in `good_E3716_layer_arn_within_its_own_region_limit_yaml`
-  > Resource 'GovCloudAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `LongerRegionAtLimit` (AWS::Lambda::Function) → `Properties.Tags` L27 in `good_E3716_layer_arn_within_its_own_region_limit_yaml`
-  > Resource 'LongerRegionAtLimit' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `CookiesFromParameter` (AWS::CloudFront::Distribution) → `Properties.Tags` L33 in `good_E3722_cloudfront_forward_from_parameter_yaml`
-  > Resource 'CookiesFromParameter' of type 'AWS::CloudFront::Distribution' supports Tags but none are configured
-- **I9040** `ForwardFromParameter` (AWS::CloudFront::Distribution) → `Properties.Tags` L16 in `good_E3722_cloudfront_forward_from_parameter_yaml`
-  > Resource 'ForwardFromParameter' of type 'AWS::CloudFront::Distribution' supports Tags but none are configured
 - **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L17 in `good_E9001_aws_cdk_metadata_yaml`
   > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L13 in `good_E9002_port_range_exemptions_yaml`
@@ -20329,22 +18541,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'Elb' of type 'AWS::ElasticLoadBalancing::LoadBalancer' supports Tags but none are configured
 - **I9040** `Subnet` (AWS::EC2::Subnet) → `Properties.Tags` L15 in `good_W3010_getazs_not_flagged_yaml`
   > Resource 'Subnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `SupportedAuroraMySql` (AWS::RDS::DBCluster) → `Properties.Tags` L20 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Resource 'SupportedAuroraMySql' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SupportedInBothBranches` (AWS::RDS::DBCluster) → `Properties.Tags` L42 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Resource 'SupportedInBothBranches' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `VersionFromParameter` (AWS::RDS::DBCluster) → `Properties.Tags` L31 in `good_W3690_rds_cluster_engine_version_supported_yaml`
-  > Resource 'VersionFromParameter' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SupportedInBothBranches` (AWS::RDS::DBInstance) → `Properties.Tags` L62 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Resource 'SupportedInBothBranches' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `SupportedMixedCaseEngine` (AWS::RDS::DBInstance) → `Properties.Tags` L36 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Resource 'SupportedMixedCaseEngine' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `SupportedMySql` (AWS::RDS::DBInstance) → `Properties.Tags` L23 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Resource 'SupportedMySql' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `VersionFromParameter` (AWS::RDS::DBInstance) → `Properties.Tags` L49 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Resource 'VersionFromParameter' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `VersionSelectedFromParameter` (AWS::RDS::DBInstance) → `Properties.Tags` L75 in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > Resource 'VersionSelectedFromParameter' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
 - **I9040** `Function` (AWS::Lambda::Function) → `Properties.Tags` L16 in `good_W3694_sns_lambda_alias_endpoint_yaml`
   > Resource 'Function' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `FunctionRole` (AWS::IAM::Role) → `Properties.Tags` L6 in `good_W3694_sns_lambda_alias_endpoint_yaml`
@@ -21556,7 +19752,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9040** `S3VPCEndpoint` (AWS::EC2::VPCEndpoint) → `Properties.Tags` L2116 in `quickstart_vpc_json`
   > Resource 'S3VPCEndpoint' of type 'AWS::EC2::VPCEndpoint' supports Tags but none are configured
 
-### W9003 - 143 findings
+### W9003 - 134 findings
 
 - **W9003** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Listeners.0.InstancePort` L8 in `bad_E3679_classic_elb_listener_index_yaml`
   > 80 is not of type 'string' - automatically coerced (number to string)
@@ -21574,10 +19770,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 2 is not of type 'string' - automatically coerced (number to string)
 - **W9003** `IntegerFixedSizeGroup` (AWS::AutoScaling::AutoScalingGroup) → `Properties.MinSize` L33 in `bad_E3712_target_tracking_fixed_size_group_yaml`
   > 2 is not of type 'string' - automatically coerced (number to string)
-- **W9003** `StringWeightService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.0.Weight` L171 in `bad_E3713_fargate_capacity_provider_placement_yaml`
-  > '1' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `BaseBesideStringWeightService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.1.Weight` L89 in `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml`
-  > '3' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.2.ObjectSizeGreaterThan` L53 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
   > 10485760 is not of type 'string' - automatically coerced (number to string)
 - **W9003** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.2.ObjectSizeLessThan` L54 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
@@ -21684,20 +19876,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 'false' is not of type 'boolean' - automatically coerced (string to boolean)
 - **W9003** `StringTrueEncryption` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L104 in `gh-issues_issue-235_yaml`
   > 'true' is not of type 'boolean' - automatically coerced (string to boolean)
-- **W9003** `ThirtySecondPeriodAsString` (AWS::CloudWatch::Alarm) → `Properties.Period` L29 in `good_E3615_alarm_period_valid_values_yaml`
-  > '30' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `StringZeroWeightService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.0.Base` L85 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > '0' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `StringZeroWeightService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.0.Weight` L84 in `good_E3713_capacity_provider_zero_weight_entries_yaml`
-  > '0' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `StringZeroCountsService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.0.Base` L78 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > '0' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `StringZeroCountsService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.0.Weight` L77 in `good_E3713_lone_capacity_provider_entry_without_positive_count_yaml`
-  > '0' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `StringZeroWeightsService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.0.Weight` L54 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > '0' is not of type 'integer' - automatically coerced (string to integer)
-- **W9003** `StringZeroWeightsService` (AWS::ECS::Service) → `Properties.CapacityProviderStrategy.1.Weight` L57 in `good_E3713_strategy_without_positive_weight_places_no_task_yaml`
-  > '0' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.0.TransitionInDays` L44 in `good_E9016_s3_lifecycle_transition_order_yaml`
   > '90' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Transitions.0.TransitionInDays` L58 in `good_E9016_s3_lifecycle_transition_order_yaml`
@@ -21845,7 +20023,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9003** `VPC` (AWS::EC2::VPC) → `Properties.EnableDnsSupport` L515 in `quickstart_vpc_json`
   > 'true' is not of type 'boolean' - automatically coerced (string to boolean)
 
-### I9003 - 76 findings
+### I9003 - 68 findings
 
 - **I9003** in `bad_E1150_network_interfaces_groupset_multi_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
@@ -21856,10 +20034,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9003** in `bad_E3692_multi_az_storage_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `bad_E3695_cache_engine_version_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `bad_E3709_rds_cluster_conditional_restore_source_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `bad_E3709_rds_instance_cluster_storage_encryption_mismatch_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
@@ -21929,18 +20103,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `gh-issues_issue-49_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `good_E3652_elasticsearch_instance_type_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `good_E3691_rds_instance_engine_mixed_case_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `good_E3709_rds_cluster_conditional_novalue_storage_encrypted_consistent_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
-- **I9003** in `good_W3691_rds_instance_engine_version_supported_yaml`
-  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `good_aurora_dbinstance_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `good_complex_conditions_yaml`
@@ -22000,19 +20162,9 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9003** in `quickstart_vpc_json`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 
-### W9013 - 66 findings
+### W9013 - 57 findings
 
 - **W9013** `CustomResourceControl` (Custom::OpaqueTagPayload) L48 in `bad_E3024_duplicate_tag_keys_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `StreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) L31 in `bad_E3633_stream_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `StreamWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) L26 in `bad_E3633_stream_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `QueueMapping` (AWS::Lambda::EventSourceMapping) L7 in `bad_E3634_dynamic_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `QueueWithStartingPosition` (AWS::Lambda::EventSourceMapping) L26 in `bad_E3634_queue_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) L32 in `bad_E3634_queue_starting_position_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
 - **W9013** `ConditionalChild` (AWS::Lambda::Function) L14 in `bad_F3003_conditional_nested_required_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
@@ -22099,14 +20251,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9013** `FutureNodeFunc` (AWS::Lambda::Function) L16 in `gh-issues_issue-68_json`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
 - **W9013** `MyFunc` (AWS::Lambda::Function) L4 in `gh-issues_issue-68_json`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `DynamoDbStreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) L29 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `KafkaWithStartingPosition` (AWS::Lambda::EventSourceMapping) L35 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `KinesisWithStartingPosition` (AWS::Lambda::EventSourceMapping) L23 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
-- **W9013** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) L43 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
 - **W9013** `TestGoodStateMachine1` (AWS::StepFunctions::StateMachine) L137 in `good_functions_sub_needed_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
@@ -22234,95 +20378,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9008** `Database` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L94 in `lsp_condition-usage_yaml`
   > RDS instance should have StorageEncrypted set to true
 
-### W9002 - 43 findings
-
-- **W9002** `ClusterMonitoringRoleWithoutInterval` (AWS::RDS::DBCluster) → `Properties.MonitoringRoleArn` L61 in `bad_E3032_E3002_E3689_conditional_constraints_yaml`
-  > Property 'MonitoringRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `ConditionalMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L35 in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `StreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L35 in `bad_E3633_stream_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `StreamWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L30 in `bad_E3633_stream_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `QueueMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L11 in `bad_E3634_dynamic_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `QueueWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L30 in `bad_E3634_queue_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L36 in `bad_E3634_queue_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L6 in `bad_codepipeline_bad_artifact_counts_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L6 in `bad_codepipeline_bad_artifacts_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Listener` (AWS::ElasticLoadBalancingV2::Listener) → `Properties.LoadBalancerArn` L6 in `bad_elb_http_443_yaml`
-  > Property 'LoadBalancerArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `TestBadStateMachine1` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L54 in `bad_functions_sub_needed_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `TestBadStateMachine2` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L73 in `bad_functions_sub_needed_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Perm` (AWS::Lambda::Permission) → `Properties.SourceArn` L8 in `bad_lambda_permission_no_source_account_yaml`
-  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L7 in `bad_pipeline_no_source_first_stage_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `TestPipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L12 in `bad_resources_codepipeline_stages_second_stage_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `PermissionSetBadPolicy` (AWS::SSO::PermissionSet) → `Properties.InstanceArn` L89 in `bad_resources_iam_identity_policy_e3510_yaml`
-  > Property 'InstanceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `ReadOnlyProp` (AWS::ACMPCA::Certificate) → `Properties.CertificateAuthorityArn` L11 in `bad_schema_property_constraints_yaml`
-  > Property 'CertificateAuthorityArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `CertAuth` (AWS::ACMPCA::CertificateAuthorityActivation) → `Properties.CertificateAuthorityArn` L7 in `bad_schema_write_only_yaml`
-  > Property 'CertificateAuthorityArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `SM` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L16 in `bad_stepfunctions_bad_start_at_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `StateMachine` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L6 in `bad_stepfunctions_invalid_state_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `DataSyncS3Location0` (AWS::DataSync::LocationS3) → `Properties.S3BucketArn` L11 in `cdk_py-datasync-s3--cdk-datasync-s3-to-s3.template_json`
-  > Property 'S3BucketArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `DataSyncS3Location1` (AWS::DataSync::LocationS3) → `Properties.S3BucketArn` L26 in `cdk_py-datasync-s3--cdk-datasync-s3-to-s3.template_json`
-  > Property 'S3BucketArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `UrlShortenerApiDomain85D0CE65` (AWS::ApiGateway::DomainName) → `Properties.RegionalCertificateArn` L499 in `cdk_py-url-shortener--urlshort-app.template_json`
-  > Property 'RegionalCertificateArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `PermissionInvalidAccountId` (AWS::Lambda::Permission) → `Properties.SourceArn` L35 in `gh-issues_issue-183_yaml`
-  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `PermissionWithAccountId` (AWS::Lambda::Permission) → `Properties.SourceArn` L25 in `gh-issues_issue-183_yaml`
-  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `AutomatedBackupRestore` (AWS::RDS::DBInstance) → `Properties.SourceDBInstanceAutomatedBackupsArn` L191 in `gh-issues_issue-235_yaml`
-  > Property 'SourceDBInstanceAutomatedBackupsArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `TaskDef` (AWS::ECS::TaskDefinition) → `Properties.ExecutionRoleArn` L11 in `gh-issues_issue-36_yaml`
-  > Property 'ExecutionRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `EksCluster` (AWS::EKS::Cluster) → `Properties.RoleArn` L6 in `gh-issues_issue-40_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `ClusterEB0386A7` (AWS::EKS::Cluster) → `Properties.RoleArn` L7 in `gh-issues_issue-46_json`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Canary` (AWS::Synthetics::Canary) → `Properties.ExecutionRoleArn` L8 in `gh-issues_issue-62_json`
-  > Property 'ExecutionRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `ConditionalSourceWithMatchingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L52 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `DynamoDbStreamWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L33 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `KafkaWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L39 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `KinesisWithStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L27 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `QueueWithoutStartingPosition` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L47 in `good_E3633_E3634_event_source_mapping_starting_position_yaml`
-  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L6 in `good_codepipeline_artifact_counts_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `ClusterWithEnhancedMonitoring` (AWS::RDS::DBCluster) → `Properties.MonitoringRoleArn` L103 in `good_conditional_constraints_composite_keys_and_monitoring_yaml`
-  > Property 'MonitoringRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `TestGoodStateMachine1` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L156 in `good_functions_sub_needed_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Perm` (AWS::Lambda::Permission) → `Properties.SourceArn` L8 in `good_lambda_permission_source_account_yaml`
-  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Perm` (AWS::Lambda::Permission) → `Properties.SourceArn` L15 in `good_lambda_permission_sourcearn_ref_no_account_yaml`
-  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `Pool` (AWS::DeviceFarm::DevicePool) → `Properties.ProjectArn` L14 in `good_region_conditional_resource_type_yaml`
-  > Property 'ProjectArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `TestPipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L12 in `good_resources_codepipeline_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-- **W9002** `SM` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L20 in `good_stepfunctions_valid_yaml`
-  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
-
 ### E9014 - 34 findings
 
 - **E9014** `AnythingButMixedValuesRule` (AWS::Events::Rule) → `Properties.EventPattern.detail.state.0.anything-but` L108 in `bad_E9014_invalid_event_patterns_yaml`
@@ -22393,6 +20448,75 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 'startsWith' in 'EventPattern.detail.name[0]' is not an event pattern operator
 - **E9014** `WildcardNumberRule` (AWS::Events::Rule) → `Properties.EventPattern.detail.path.0.wildcard` L115 in `bad_E9014_invalid_event_patterns_yaml`
   > wildcard in 'EventPattern.detail.path[0]' must be a string
+
+### W9002 - 33 findings
+
+- **W9002** `ClusterMonitoringRoleWithoutInterval` (AWS::RDS::DBCluster) → `Properties.MonitoringRoleArn` L61 in `bad_E3032_E3002_E3689_conditional_constraints_yaml`
+  > Property 'MonitoringRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `ConditionalMapping` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L35 in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`
+  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L6 in `bad_codepipeline_bad_artifact_counts_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L6 in `bad_codepipeline_bad_artifacts_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Listener` (AWS::ElasticLoadBalancingV2::Listener) → `Properties.LoadBalancerArn` L6 in `bad_elb_http_443_yaml`
+  > Property 'LoadBalancerArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `TestBadStateMachine1` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L54 in `bad_functions_sub_needed_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `TestBadStateMachine2` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L73 in `bad_functions_sub_needed_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Perm` (AWS::Lambda::Permission) → `Properties.SourceArn` L8 in `bad_lambda_permission_no_source_account_yaml`
+  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L7 in `bad_pipeline_no_source_first_stage_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `TestPipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L12 in `bad_resources_codepipeline_stages_second_stage_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `PermissionSetBadPolicy` (AWS::SSO::PermissionSet) → `Properties.InstanceArn` L89 in `bad_resources_iam_identity_policy_e3510_yaml`
+  > Property 'InstanceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `ReadOnlyProp` (AWS::ACMPCA::Certificate) → `Properties.CertificateAuthorityArn` L11 in `bad_schema_property_constraints_yaml`
+  > Property 'CertificateAuthorityArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `CertAuth` (AWS::ACMPCA::CertificateAuthorityActivation) → `Properties.CertificateAuthorityArn` L7 in `bad_schema_write_only_yaml`
+  > Property 'CertificateAuthorityArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `SM` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L16 in `bad_stepfunctions_bad_start_at_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `StateMachine` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L6 in `bad_stepfunctions_invalid_state_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `DataSyncS3Location0` (AWS::DataSync::LocationS3) → `Properties.S3BucketArn` L11 in `cdk_py-datasync-s3--cdk-datasync-s3-to-s3.template_json`
+  > Property 'S3BucketArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `DataSyncS3Location1` (AWS::DataSync::LocationS3) → `Properties.S3BucketArn` L26 in `cdk_py-datasync-s3--cdk-datasync-s3-to-s3.template_json`
+  > Property 'S3BucketArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `UrlShortenerApiDomain85D0CE65` (AWS::ApiGateway::DomainName) → `Properties.RegionalCertificateArn` L499 in `cdk_py-url-shortener--urlshort-app.template_json`
+  > Property 'RegionalCertificateArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `PermissionInvalidAccountId` (AWS::Lambda::Permission) → `Properties.SourceArn` L35 in `gh-issues_issue-183_yaml`
+  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `PermissionWithAccountId` (AWS::Lambda::Permission) → `Properties.SourceArn` L25 in `gh-issues_issue-183_yaml`
+  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `AutomatedBackupRestore` (AWS::RDS::DBInstance) → `Properties.SourceDBInstanceAutomatedBackupsArn` L191 in `gh-issues_issue-235_yaml`
+  > Property 'SourceDBInstanceAutomatedBackupsArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `TaskDef` (AWS::ECS::TaskDefinition) → `Properties.ExecutionRoleArn` L11 in `gh-issues_issue-36_yaml`
+  > Property 'ExecutionRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `EksCluster` (AWS::EKS::Cluster) → `Properties.RoleArn` L6 in `gh-issues_issue-40_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `ClusterEB0386A7` (AWS::EKS::Cluster) → `Properties.RoleArn` L7 in `gh-issues_issue-46_json`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Canary` (AWS::Synthetics::Canary) → `Properties.ExecutionRoleArn` L8 in `gh-issues_issue-62_json`
+  > Property 'ExecutionRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Pipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L6 in `good_codepipeline_artifact_counts_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `ClusterWithEnhancedMonitoring` (AWS::RDS::DBCluster) → `Properties.MonitoringRoleArn` L103 in `good_conditional_constraints_composite_keys_and_monitoring_yaml`
+  > Property 'MonitoringRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `TestGoodStateMachine1` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L156 in `good_functions_sub_needed_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Perm` (AWS::Lambda::Permission) → `Properties.SourceArn` L8 in `good_lambda_permission_source_account_yaml`
+  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Perm` (AWS::Lambda::Permission) → `Properties.SourceArn` L15 in `good_lambda_permission_sourcearn_ref_no_account_yaml`
+  > Property 'SourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Pool` (AWS::DeviceFarm::DevicePool) → `Properties.ProjectArn` L14 in `good_region_conditional_resource_type_yaml`
+  > Property 'ProjectArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `TestPipeline` (AWS::CodePipeline::Pipeline) → `Properties.RoleArn` L12 in `good_resources_codepipeline_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `SM` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L20 in `good_stepfunctions_valid_yaml`
+  > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
 
 ### W9010 - 28 findings
 
@@ -22935,7 +21059,7 @@ are never coverage: the concern they render stays a false negative until its
 own rule or an explicit alias reports it. Each one counts as a false positive
 in precision, per-template mismatches and perfect-template status.
 
-## Per-Template Breakdown - 324 templates with mismatches
+## Per-Template Breakdown - 300 templates with mismatches
 
 ### `good_lifecycle_intrinsic_scenarios_yaml` - 15 mismatches (2 TP, 0 FP, 0 EE, 0 GX, 15 FN)
 
@@ -22994,11 +21118,6 @@ in precision, per-template mismatches and perfect-template status.
 
 - FN: `F3003` ×6, `E3510` ×2
 
-### `bad_E3713_fargate_capacity_provider_placement_yaml` - 7 mismatches (3 TP, 7 FP, 65 EE, 0 GX, 0 FN)
-
-- FP: `E3713` ×7
-- EE: `I9001` ×42, `I9040` ×22, `W9003`
-
 ### `bad_parameters_configuration_yaml` - 7 mismatches (34 TP, 1 FP, 1 EE, 0 GX, 6 FN)
 
 - FN: `E2001` ×4, `W2001`, `W2002`
@@ -23048,17 +21167,6 @@ in precision, per-template mismatches and perfect-template status.
 - FN: `W1031` ×4, `W1032` ×2
 - EE: `I9001` ×7, `I9040` ×7
 
-### `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml` - 5 mismatches (28 TP, 4 FP, 38 EE, 0 GX, 1 FN)
-
-- FN: `I3013`
-- FP: `E3709` ×4
-- EE: `I9001` ×27, `I9040` ×10, `I9003`
-
-### `bad_E3713_cluster_default_strategy_places_fargate_tasks_yaml` - 5 mismatches (2 TP, 5 FP, 40 EE, 0 GX, 0 FN)
-
-- FP: `E3713` ×5
-- EE: `I9001` ×26, `I9040` ×14
-
 ### `bad_core_E3001_resource_shape_yaml` - 5 mismatches (10 TP, 1 FP, 8 EE, 0 GX, 4 FN)
 
 - FN: `E0002`, `E3001`, `E3005`, `I4010`
@@ -23085,16 +21193,6 @@ in precision, per-template mismatches and perfect-template status.
 - FN: `F3003` ×5
 - EE: `I9040`
 
-### `good_E3709_rds_cluster_restore_source_in_every_deployment_yaml` - 5 mismatches (28 TP, 0 FP, 41 EE, 0 GX, 5 FN)
-
-- FN: `E3709` ×5
-- EE: `I9001` ×30, `I9040` ×10, `I9003`
-
-### `good_E3716_lambda_layer_arn_within_limit_yaml` - 5 mismatches (3 TP, 0 FP, 7 EE, 0 GX, 5 FN)
-
-- FN: `E3716` ×2, `W1030` ×2, `W1031`
-- EE: `I9040` ×7
-
 ### `lsp_parameter_usage_json` - 5 mismatches (7 TP, 0 FP, 10 EE, 0 GX, 5 FN)
 
 - FN: `W1031` ×3, `W1032` ×2
@@ -23109,6 +21207,18 @@ in precision, per-template mismatches and perfect-template status.
 
 - FP: `E3022` ×4
 - EE: `I9001` ×8
+
+### `bad_E3023_record_value_projection_covering_yaml` - 4 mismatches (3 TP, 1 FP, 2 EE, 0 GX, 3 FN)
+
+- FN: `E3023` ×3
+- FP: `E3023`
+- EE: `I9001` ×2
+
+### `bad_E3023_recordsetgroup_projection_covering_yaml` - 4 mismatches (3 TP, 1 FP, 3 EE, 0 GX, 3 FN)
+
+- FN: `E3023` ×3
+- FP: `E3023`
+- EE: `I9001` ×2, `W9052`
 
 ### `bad_E3032_dynamodb_lsi_key_schema_parameter_in_index_yaml` - 4 mismatches (2 TP, 4 FP, 8 EE, 0 GX, 0 FN)
 
@@ -23187,21 +21297,6 @@ in precision, per-template mismatches and perfect-template status.
 
 - FN: `W2530` ×4
 - EE: `I9040` ×10, `I9001` ×6
-
-### `bad_E3713_conditional_container_definitions_yaml` - 3 mismatches (3 TP, 3 FP, 21 EE, 0 GX, 0 FN)
-
-- FP: `E3713` ×3
-- EE: `I9001` ×15, `I9040` ×6
-
-### `bad_E3713_strategy_with_positive_weight_places_fargate_tasks_yaml` - 3 mismatches (2 TP, 3 FP, 19 EE, 0 GX, 0 FN)
-
-- FP: `E3713` ×3
-- EE: `I9001` ×12, `I9040` ×6, `W9003`
-
-### `bad_E3716_layer_arn_partition_region_boundaries_yaml` - 3 mismatches (5 TP, 0 FP, 8 EE, 0 GX, 3 FN)
-
-- FN: `E3716` ×3
-- EE: `I9040` ×8
 
 ### `bad_I4010_cdk_synthesized_missing_context_json` - 3 mismatches (3 TP, 3 FP, 3 EE, 0 GX, 0 FN)
 
@@ -23318,11 +21413,6 @@ in precision, per-template mismatches and perfect-template status.
 - FP: `I4010` ×2, `W3697`
 - EE: `I9001` ×8, `I9040` ×4
 
-### `good_E3716_layer_arn_within_its_own_region_limit_yaml` - 3 mismatches (2 TP, 0 FP, 3 EE, 0 GX, 3 FN)
-
-- FN: `E3716` ×3
-- EE: `I9040` ×3
-
 ### `good_core_conditions_yaml` - 3 mismatches (8 TP, 0 FP, 22 EE, 0 GX, 3 FN)
 
 - FN: `F3014` ×2, `W1001`
@@ -23357,36 +21447,11 @@ in precision, per-template mismatches and perfect-template status.
 - FN: `F3012`, `F3018`
 - EE: `I9001`, `I9040`
 
-### `bad_E3008_key_schema_order_yaml` - 2 mismatches (4 TP, 0 FP, 4 EE, 0 GX, 2 FN)
-
-- FN: `F3012`, `F3018`
-- EE: `I9001` ×2, `I9040` ×2
-
-### `bad_E3023_record_value_projection_covering_yaml` - 2 mismatches (2 TP, 2 FP, 2 EE, 0 GX, 0 FN)
-
-- FP: `E3023` ×2
-- EE: `I9001` ×2
-
-### `bad_E3023_recordsetgroup_projection_covering_yaml` - 2 mismatches (2 TP, 2 FP, 3 EE, 0 GX, 0 FN)
-
-- FP: `E3023` ×2
-- EE: `I9001` ×2, `W9052`
-
 ### `bad_E3024_duplicate_tag_keys_yaml` - 2 mismatches (14 TP, 1 FP, 4 EE, 0 GX, 1 FN)
 
 - FN: `I3037`
 - FP: `E3024`
 - EE: `I9040` ×2, `I9001`, `W9013`
-
-### `bad_E3711_conditional_actions_list_yaml` - 2 mismatches (5 TP, 2 FP, 28 EE, 0 GX, 0 FN)
-
-- FP: `E3711` ×2
-- EE: `I9001` ×19, `I9040` ×9
-
-### `bad_E3713_cluster_default_with_partly_attributed_association_yaml` - 2 mismatches (2 TP, 2 FP, 21 EE, 0 GX, 0 FN)
-
-- FP: `E3713` ×2
-- EE: `I9001` ×13, `I9040` ×8
 
 ### `bad_E3713_conditional_association_cluster_reference_yaml` - 2 mismatches (2 TP, 2 FP, 17 EE, 0 GX, 0 FN)
 
@@ -23397,11 +21462,6 @@ in precision, per-template mismatches and perfect-template status.
 
 - FP: `E3713` ×2
 - EE: `I9001` ×20, `I9040` ×8
-
-### `bad_E3713_lone_capacity_provider_entry_positive_count_yaml` - 2 mismatches (2 TP, 2 FP, 12 EE, 0 GX, 0 FN)
-
-- FP: `E3713` ×2
-- EE: `I9001` ×8, `I9040` ×4
 
 ### `bad_F2002_unsupported_ssm_parameter_type_yaml` - 2 mismatches (2 TP, 1 FP, 0 EE, 0 GX, 1 FN)
 
@@ -24090,25 +22150,10 @@ in precision, per-template mismatches and perfect-template status.
 - FP: `I4010` ×2
 - EE: `I9040` ×8
 
-### `good_E3063_guardduty_detector_single_configuration_yaml` - 2 mismatches (3 TP, 0 FP, 4 EE, 0 GX, 2 FN)
-
-- FN: `E3063` ×2
-- EE: `I9040` ×4
-
 ### `good_E3505_unresolved_dynamic_and_covering_yaml` - 2 mismatches (25 TP, 0 FP, 31 EE, 0 GX, 2 FN)
 
 - FN: `E3505`, `I3013`
 - EE: `I9040` ×20, `I9001` ×11
-
-### `good_E3709_rds_instance_cluster_storage_encryption_consistent_yaml` - 2 mismatches (33 TP, 0 FP, 50 EE, 0 GX, 2 FN)
-
-- FN: `E3709` ×2
-- EE: `I9001` ×36, `I9040` ×13, `I9003`
-
-### `good_E3714_launch_template_security_group_same_vpc_yaml` - 2 mismatches (3 TP, 0 FP, 23 EE, 0 GX, 2 FN)
-
-- FN: `E3714` ×2
-- EE: `I9001` ×15, `I9040` ×8
 
 ### `good_conditional_constraints_within_limits_yaml` - 2 mismatches (2 TP, 0 FP, 20 EE, 0 GX, 2 FN)
 
@@ -24180,11 +22225,6 @@ in precision, per-template mismatches and perfect-template status.
 - FP: `E3048`
 - EE: `I9001` ×6, `I9040`
 
-### `bad_E3503_conditional_domain_validation_options_yaml` - 1 mismatches (8 TP, 0 FP, 13 EE, 0 GX, 1 FN)
-
-- FN: `E3503`
-- EE: `I9001` ×9, `I9040` ×4
-
 ### `bad_E3633_E3634_E3678_conditional_scenarios_yaml` - 1 mismatches (5 TP, 0 FP, 5 EE, 0 GX, 1 FN)
 
 - FN: `W2533`
@@ -24195,40 +22235,20 @@ in precision, per-template mismatches and perfect-template status.
 - FP: `W3030`
 - EE: `I9001`, `I9003`, `I9040`
 
-### `bad_E3678_dynamic_zip_file_yaml` - 1 mismatches (3 TP, 0 FP, 3 EE, 0 GX, 1 FN)
-
-- FN: `W2533`
-- EE: `I9040` ×2, `I9001`
-
 ### `bad_E3697_lambda_environment_exceeds_4kb_yaml` - 1 mismatches (7 TP, 1 FP, 8 EE, 0 GX, 0 FN)
 
 - FP: `E3697`
 - EE: `I9040` ×7, `I9001`
-
-### `bad_E3709_rds_cluster_conditional_restore_source_yaml` - 1 mismatches (31 TP, 1 FP, 37 EE, 0 GX, 0 FN)
-
-- FP: `W3689`
-- EE: `I9001` ×28, `I9040` ×8, `I9003`
 
 ### `bad_E3711_listener_rule_geneve_target_group_yaml` - 1 mismatches (5 TP, 1 FP, 30 EE, 0 GX, 0 FN)
 
 - FP: `E3711`
 - EE: `I9001` ×20, `I9040` ×10
 
-### `bad_E3714_launch_template_security_group_other_vpc_yaml` - 1 mismatches (8 TP, 1 FP, 34 EE, 0 GX, 0 FN)
-
-- FP: `E3714`
-- EE: `I9001` ×22, `I9040` ×12
-
 ### `bad_E3716_conditional_layers_list_yaml` - 1 mismatches (8 TP, 0 FP, 4 EE, 0 GX, 1 FN)
 
 - FN: `E3716`
 - EE: `I9040` ×4
-
-### `bad_E3716_lambda_layer_arn_too_long_yaml` - 1 mismatches (6 TP, 1 FP, 5 EE, 0 GX, 0 FN)
-
-- FP: `E3716`
-- EE: `I9040` ×5
 
 ### `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml` - 1 mismatches (6 TP, 0 FP, 14 EE, 0 GX, 1 FN)
 
@@ -24440,25 +22460,10 @@ in precision, per-template mismatches and perfect-template status.
 - FP: `W3030`
 - EE: `I9001` ×3, `I9040` ×3, `I9003`, `W9010`
 
-### `good_E3503_acm_validation_domain_superdomains_yaml` - 1 mismatches (2 TP, 0 FP, 4 EE, 0 GX, 1 FN)
-
-- FN: `E3503`
-- EE: `I9001` ×3, `I9040`
-
 ### `good_E3697_lambda_environment_within_4kb_yaml` - 1 mismatches (3 TP, 0 FP, 8 EE, 0 GX, 1 FN)
 
 - FN: `E3697`
 - EE: `I9040` ×7, `I9001`
-
-### `good_E3711_listener_rule_target_group_protocols_yaml` - 1 mismatches (3 TP, 0 FP, 32 EE, 0 GX, 1 FN)
-
-- FN: `E3711`
-- EE: `I9001` ×20, `I9040` ×12
-
-### `good_E3712_target_tracking_scalable_group_yaml` - 1 mismatches (3 TP, 0 FP, 23 EE, 0 GX, 1 FN)
-
-- FN: `E3712`
-- EE: `I9001` ×18, `I9040` ×5
 
 ### `good_E9001_aws_cdk_metadata_yaml` - 1 mismatches (0 TP, 1 FP, 2 EE, 0 GX, 0 FN)
 
@@ -24570,23 +22575,23 @@ other tool's output. They are excluded from precision/recall scoring.
 
 | Cause | Count | % of FN | Rules |
 |-------|------:|--------:|-------|
-| Other | 169 | 40.62% | E0002, E2001, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
-| Resource property validation | 105 | 25.24% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3047, E3048, E3055, E3063, E3065, E3066, E3503, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3673, E3685, E3697, E3700, E3701, E3707, E3709, E3711, E3712, E3714, E3716, E3719, E3724 |
-| Warning-level checks | 67 | 16.11% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2530, W2533, W3037, W3705, W4011, W4012, W6001 |
-| Informational checks | 49 | 11.78% | I2530, I3011, I3013, I3037, I3510, I4010 |
-| Intrinsic function validation | 26 | 6.25% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1161, E1701 |
+| Other | 167 | 42.60% | E0002, E2001, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
+| Resource property validation | 88 | 22.45% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3673, E3685, E3697, E3700, E3701, E3707, E3716, E3719, E3724 |
+| Warning-level checks | 63 | 16.07% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2530, W2533, W3037, W3705, W4011, W4012, W6001 |
+| Informational checks | 48 | 12.24% | I2530, I3011, I3013, I3037, I3510, I4010 |
+| Intrinsic function validation | 26 | 6.63% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1161, E1701 |
 
 ### False Positive Root Causes
 
 | Cause | Count | % of FP | Rules |
 |-------|------:|--------:|-------|
-| Extra informational findings | 221 | 56.67% | I3049, I4010 |
-| Over-reporting property/intrinsic errors | 84 | 21.54% | E1165, E3001, E3019, E3022, E3023, E3024, E3029, E3032, E3033, E3048, E3055, E3505, E3510, E3697, E3709, E3711, E3713, E3714, E3716 |
-| Other | 52 | 13.33% | E0001, F0018, F2002, F3012, F3016, F3017, F3020, F3032, F3037 |
-| Stricter than cfn-lint (warnings) | 21 | 5.38% | W1030, W2001, W2530, W3030, W3688, W3689, W3691, W3697, W4011 |
-| Stricter than cfn-lint (informational) | 12 | 3.08% | I3011 |
+| Extra informational findings | 221 | 61.90% | I3049, I4010 |
+| Other | 52 | 14.57% | E0001, F0018, F2002, F3012, F3016, F3017, F3020, F3032, F3037 |
+| Over-reporting property/intrinsic errors | 52 | 14.57% | E1165, E3001, E3019, E3022, E3023, E3024, E3029, E3032, E3033, E3048, E3055, E3505, E3510, E3697, E3711, E3713, E3714 |
+| Stricter than cfn-lint (warnings) | 20 | 5.60% | W1030, W2001, W2530, W3030, W3688, W3689, W3691, W3697, W4011 |
+| Stricter than cfn-lint (informational) | 12 | 3.36% | I3011 |
 
-## Location Mismatches - 11 matched pairs disagree on line
+## Location Mismatches - 10 matched pairs disagree on line
 
 Same rule ID + resource + path, but the engine start line differs from
 the reference. (Messages are not compared - wording may differ freely.)
@@ -24601,14 +22606,13 @@ actual property line - deliberately more precise, not a defect.
 - **E3023** `StandaloneMixedInvalidFalse` → `Properties.ResourceRecords.1` in `bad_route53_conditional_record_arrays_yaml`: reference L53 vs engine L57
 - **E3023** `StandaloneMixedInvalidTrue` → `Properties.ResourceRecords.1` in `bad_route53_conditional_record_arrays_yaml`: reference L41 vs engine L44
 - **E3634** `ConditionalMapping` → `Properties.StartingPosition` in `bad_E3633_E3634_E3678_conditional_scenarios_yaml`: reference L39 vs engine L42
-- **E3713** `ContainersOrNoValueTaskDefinition` → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` in `bad_E3713_conditional_container_definitions_yaml`: reference L24 vs engine L29
 - **F3037** `IamGroupWithConditions` → `Properties.ManagedPolicyArns` in `bad_resources_properties_list_duplicates_yaml`: reference L22 vs engine L25
 - **I3042** `myKms` → `Properties.KeyPolicy.Statement.2.Principal.AWS.0.Fn::Sub` in `bad_resources_circular_dependency_yaml`: reference L191 vs engine L192
 - **I3042** `CognitoAuthorizer` → `Properties.ProviderARNs.0.Fn::Sub` in `integration_cfn-gather_yaml`: reference L60 vs engine L61
 - **W1028** `ProductionBucket` → `Properties.PublicAccessBlockConfiguration.BlockPublicAcls.Fn::If.2` in `lsp_condition-usage_yaml`: reference L66 vs engine L69
 - **W1028** `ProductionBucket` → `Properties.PublicAccessBlockConfiguration.BlockPublicPolicy.Fn::If.2` in `lsp_condition-usage_yaml`: reference L73 vs engine L76
 
-## Path-Divergent Fallback Matches - 589 pairs matched on resource only
+## Path-Divergent Fallback Matches - 582 pairs matched on resource only
 
 Same rule (or alias) and resource, but the engine and the reference name
 different property paths. They count as TP; review each for a finding
@@ -24686,11 +22690,6 @@ that fired on the wrong property.
 - **E3063** `ConditionalProperties` in `bad_E3063_guardduty_detector_datasources_and_features_yaml`: reference `Properties.Fn::If.1` L38 vs engine `Properties` L38
 - **E3502** `MainQueue` in `bad_sqs_fifo_standard_dlq_yaml`: reference `Properties.FifoQueue` L11 vs engine `Properties.RedrivePolicy` L12
 - **E3502** `FifoQueue` in `integration_cfn-gather_yaml`: reference `Properties.FifoQueue` L40 vs engine `Properties.RedrivePolicy` L42
-- **E3503** `OptionsInBothBranches` in `bad_E3503_conditional_domain_validation_options_yaml`: reference `Properties.DomainValidationOptions.Fn::If.1.1.DomainName` L38 vs engine `Properties.DomainValidationOptions.0.DomainName` L40
-- **E3503** `OptionsInBothBranches` in `bad_E3503_conditional_domain_validation_options_yaml`: reference `Properties.DomainValidationOptions.Fn::If.2.0.DomainName` L40 vs engine `Properties.DomainValidationOptions.1.DomainName` L38
-- **E3503** `OptionsOrNoValue` in `bad_E3503_conditional_domain_validation_options_yaml`: reference `Properties.DomainValidationOptions.Fn::If.1.0.DomainName` L24 vs engine `Properties.DomainValidationOptions.0.DomainName` L24
-- **E3503** `OptionsOrParameter` in `bad_E3503_conditional_domain_validation_options_yaml`: reference `Properties.DomainValidationOptions.Fn::If.2.0.DomainName` L50 vs engine `Properties.DomainValidationOptions.0.DomainName` L50
-- **E3503** `ProductionOnlyCertificate` in `bad_E3503_conditional_domain_validation_options_yaml`: reference `Properties.DomainValidationOptions.Fn::If.1.0.DomainName` L60 vs engine `Properties.DomainValidationOptions.0.DomainName` L60
 - **E3510** `RoleConditionalPolicies` in `bad_resources_iam_iam_policy_conditional_policies_yaml`: reference `Properties.Policies.Fn::If.1.0.PolicyDocument.Statement.0.Resource` L34 vs engine `Properties.Policies.0.PolicyDocument.Statement.0.Resource` L34
 - **E3510** `RoleConditionalPolicies` in `bad_resources_iam_iam_policy_conditional_policies_yaml`: reference `Properties.Policies.Fn::If.2.0.PolicyDocument.Statement.0.Resource` L48 vs engine `Properties.Policies.0.PolicyDocument.Statement.0.Resource` L48
 - **E3510** `SomeManagedPolicy` in `bad_resources_iam_identity_policy_conditional_novalue_e3510_yaml`: reference `Properties.PolicyDocument.Statement.1.Fn::If.1.Resource.0` L29 vs engine `Properties.PolicyDocument.Statement.1.Resource.0` L29
@@ -24735,7 +22734,6 @@ that fired on the wrong property.
 - **E3716** `LayersOrNoValue` in `bad_E3716_conditional_layers_list_yaml`: reference `Properties.Layers.Fn::If.1.0` L26 vs engine `Properties.Layers.0` L26
 - **E3716** `LayersOrParameter` in `bad_E3716_conditional_layers_list_yaml`: reference `Properties.Layers.Fn::If.2.0` L50 vs engine `Properties.Layers.0` L50
 - **E3716** `ProductionOnlyFunction` in `bad_E3716_conditional_layers_list_yaml`: reference `Properties.Layers.Fn::If.1.0` L61 vs engine `Properties.Layers.0` L61
-- **E3716** `ConditionalLayer` in `bad_E3716_lambda_layer_arn_too_long_yaml`: reference `Properties.Layers.0.Fn::If.1` L57 vs engine `Properties.Layers.0` L57
 - **E8003** `` in `bad_conditions_equals_yaml`: reference `Conditions.ToManyFunctions.Fn::Equals.1` L19 vs engine `Conditions.ToManyFunctions.Fn::Equals.0` L19
 - **E8003** `` in `bad_functions_import_value_yaml`: reference `Conditions.primaryRegion.Fn::Equals.0` L4 vs engine `Conditions.primaryRegion.Fn::Equals.1` L4
 - **E9004** `Param` in `bad_getatt_object_attribute_member_yaml`: reference `Properties.Value.Fn::GetAtt.1` L15 vs engine `Properties.Value` L15
@@ -24915,7 +22913,6 @@ that fired on the wrong property.
 - **I1022** `S3VPCEndpoint` in `quickstart_vpc_json`: reference `Properties.ServiceName.Fn::Join.0` L2204 vs engine `Properties.ServiceName.Fn::Join` L2203
 - **I3013** `QueueWithConditionalProperties` in `bad_E3505_conditional_service_defaults_yaml`: reference `Properties.Fn::If.1` L72 vs engine `Properties` L70
 - **I3013** `QueueWithConditionalTransform` in `bad_E3505_conditional_service_defaults_yaml`: reference `Properties.Fn::If.2` L88 vs engine `Properties` L82
-- **I3013** `ConditionalPropertiesCluster` in `bad_E3709_rds_cluster_conditional_novalue_storage_encrypted_yaml`: reference `Properties.Fn::If.1` L50 vs engine `Properties` L48
 - **I3013** `ConditionalDynamicQueue` in `good_E3505_unresolved_dynamic_and_covering_yaml`: reference `Properties.Fn::If.2` L30 vs engine `Properties` L24
 - **I3013** `CoveringConditionalQueue` in `good_E3505_unresolved_dynamic_and_covering_yaml`: reference `Properties.Fn::If.1` L51 vs engine `Properties` L49
 - **I3510** `myPolicy` in `bad_functions_sub_needed_yaml`: reference `Properties.PolicyDocument.Statement.1.Resource` L21 vs engine `Properties.PolicyDocument.Statement.1.NotResource` L29

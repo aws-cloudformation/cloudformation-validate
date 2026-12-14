@@ -6273,12 +6273,20 @@ mod tests {
                 finding("UnmanagedInOneBranch", 32, Some(("IsProd", false))),
             ]
         );
-        assert_eq!(
-            empty_service_role_findings(include_str!(
-                "../../resources/templates/good/E3033_batch_compute_environment_service_role.yaml"
-            )),
-            Vec::new()
-        );
+        let valid_controls = r#"
+Resources:
+  ManagedEmptyRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: MANAGED
+      ServiceRole: ""
+  UnmanagedNamedRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+      ServiceRole: arn:aws:iam::123456789012:role/batch-service
+"#;
+        assert_eq!(empty_service_role_findings(valid_controls), Vec::new());
     }
 
     const DB_CLUSTERS_WITH_RESERVED_MASTER_USERNAME: &str = r#"

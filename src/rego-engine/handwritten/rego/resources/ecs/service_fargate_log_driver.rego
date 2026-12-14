@@ -10,13 +10,13 @@ _fargate_capacity_providers := {"FARGATE", "FARGATE_SPOT"}
 # FARGATE launch type, those whose capacity provider strategy places tasks on the
 # FARGATE or FARGATE_SPOT capacity provider, and those that set neither and so
 # place tasks with the default strategy of their cluster.
-_fargate_service_scenarios(name) := (launch_type_scenarios | capacity_provider_scenarios) | cluster_default_scenarios if {
+_fargate_service_scenarios(name, default_fargate_scenarios_by_cluster) := (launch_type_scenarios | capacity_provider_scenarios) | cluster_default_scenarios if {
     launch_type_scenarios := {launch_type.conditions |
         some launch_type in _literal_string_scenarios(name, "Properties.LaunchType")
         launch_type.value == "FARGATE"
     }
     capacity_provider_scenarios := _fargate_strategy_placement_scenarios(name, "Properties.CapacityProviderStrategy")
-    cluster_default_scenarios := _cluster_default_fargate_placement_scenarios(name)
+    cluster_default_scenarios := _cluster_default_fargate_placement_scenarios(name, default_fargate_scenarios_by_cluster)
 }
 
 # The deployments in which the capacity provider strategy at `path` of the
@@ -107,17 +107,31 @@ _strategy_entry_positive_count_scenarios(name, path, conditions) := {merged |
 # default capacity provider strategy places tasks on Fargate. A service in the
 # default cluster or in a cluster from outside the template has a default strategy
 # unknown before deployment and is not judged.
-_cluster_default_fargate_placement_scenarios(name) := scenarios if {
+_cluster_default_fargate_placement_scenarios(name, default_fargate_scenarios_by_cluster) := scenarios if {
     unset_placement_scenarios := _service_unset_placement_scenarios(name)
     scenarios := {conditions |
-        some cluster in _referenced_resource_scenarios(name, "Properties.Cluster", "AWS::ECS::Cluster")
-        some source in _default_strategy_sources(cluster.value)
-        some placement in _fargate_strategy_placement_scenarios(source.value, "Properties.DefaultCapacityProviderStrategy")
-        source_conditions := _scenario_conditions_provably_merged(source.value, placement, source.conditions)
         some unset in unset_placement_scenarios
+        some cluster in _referenced_resource_scenarios(name, "Properties.Cluster", "AWS::ECS::Cluster")
         service_conditions := _scenario_conditions_provably_merged(name, unset, cluster.conditions)
-        conditions := _scenario_conditions_provably_merged(name, service_conditions, source_conditions)
+        default_fargate_scenarios := default_fargate_scenarios_by_cluster[cluster.value]
+        some default_conditions in default_fargate_scenarios
+        conditions := _merge_service_default_conditions(name, service_conditions, default_conditions)
     }
+}
+
+_merge_service_default_conditions(_, service_conditions, default_conditions) := default_conditions if {
+    count(service_conditions) == 0
+}
+
+_merge_service_default_conditions(_, service_conditions, default_conditions) := service_conditions if {
+    count(service_conditions) > 0
+    count(default_conditions) == 0
+}
+
+_merge_service_default_conditions(name, service_conditions, default_conditions) := conditions if {
+    count(service_conditions) > 0
+    count(default_conditions) > 0
+    conditions := _scenario_conditions_provably_merged(name, service_conditions, default_conditions)
 }
 
 # The deployments in which the service sets no launch type and no capacity
@@ -136,6 +150,28 @@ _service_unset_placement_scenarios(name) := scenarios if {
         some launch_type_absence in property_absence_scenarios(name, "LaunchType")
         some strategy_absence in strategy_absences
         conditions := _scenario_conditions_provably_merged(name, launch_type_absence, strategy_absence)
+    }
+}
+
+# The declared clusters that a service can use while its launch type and capacity
+# provider strategy are both unset.
+_default_using_clusters := {cluster |
+    some service in resources_of_type("AWS::ECS::Service")
+    some unset in _service_unset_placement_scenarios(service)
+    some referenced in _referenced_resource_scenarios(service, "Properties.Cluster", "AWS::ECS::Cluster")
+    service_conditions := _scenario_conditions_provably_merged(service, unset, referenced.conditions)
+    cluster := referenced.value
+}
+
+# Compute each usable cluster's default Fargate deployments once for the rule
+# evaluation.
+_default_fargate_scenarios_by_cluster := {cluster: scenarios |
+    some cluster in _default_using_clusters
+    default_sources := _default_strategy_sources(cluster)
+    scenarios := {source_conditions |
+        some source in default_sources
+        some placement in _fargate_strategy_placement_scenarios(source.value, "Properties.DefaultCapacityProviderStrategy")
+        source_conditions := _scenario_conditions_provably_merged(source.value, placement, source.conditions)
     }
 }
 
@@ -176,17 +212,14 @@ _association_always_names_another_cluster(association, cluster) if {
 }
 
 # The deployments of `name` in which no capacity provider association other than
-# `excluded` redefines the default strategy of the cluster.
-_default_kept_scenarios(name, cluster, excluded) := kept_scenarios if {
+# `excluded` redefines the default strategy of the cluster. Undefined when those
+# deployments are too many to combine.
+_default_kept_scenarios(name, cluster, excluded) := provably_reachable_scenario_product(name, choices) if {
     choices := [sparing |
         some association in resources_of_type("AWS::ECS::ClusterCapacityProviderAssociations")
         association != excluded
         sparing := [scenario | some scenario in _association_sparing_scenarios(association, cluster)]
     ]
-    kept_scenarios := {conditions |
-        some combination in consistent_scenario_combinations(choices)
-        conditions := _resource_scenario_provable_conditions(name, combination)
-    }
 }
 
 # The resources whose DefaultCapacityProviderStrategy is the default strategy of
@@ -195,7 +228,9 @@ _default_kept_scenarios(name, cluster, excluded) := kept_scenarios if {
 # deployments where it names the cluster, the cluster sets no default and no other
 # association can redefine it. An association that names a cluster this template
 # cannot attribute may name any cluster, so in those deployments which strategy
-# applies is unknown and there is none.
+# applies is unknown and there is none. When the deployments no association
+# redefines the default are too many to combine, which strategy applies is
+# unknown in all of them and the cluster has no source.
 _default_strategy_sources(cluster) := sources if {
     has_property(cluster, "DefaultCapacityProviderStrategy")
     sources := {source |
@@ -206,11 +241,21 @@ _default_strategy_sources(cluster) := sources if {
 
 _default_strategy_sources(cluster) := sources if {
     not has_property(cluster, "DefaultCapacityProviderStrategy")
-    sources := {source |
+    naming_associations := {association |
         some association in resources_of_type("AWS::ECS::ClusterCapacityProviderAssociations")
         some named in _ecs_cluster_association_clusters(association)
         named.value == cluster
-        some kept in _default_kept_scenarios(association, cluster, association)
+    }
+    kept_by_association := {association: kept_scenarios |
+        some association in naming_associations
+        kept_scenarios := _default_kept_scenarios(association, cluster, association)
+    }
+    count(kept_by_association) == count(naming_associations)
+    sources := {source |
+        some association, kept_scenarios in kept_by_association
+        some named in _ecs_cluster_association_clusters(association)
+        named.value == cluster
+        some kept in kept_scenarios
         conditions := _scenario_conditions_provably_merged(association, named.conditions, kept)
         source := {"value": association, "conditions": conditions}
     }
@@ -227,8 +272,9 @@ violation contains make_diag_at_source_conditional("E3713", "ERROR", task_defini
     conditions,
 ) if {
     cfn_rule_active("E3713")
+    default_fargate_scenarios_by_cluster := _default_fargate_scenarios_by_cluster
     some name in resources_of_type("AWS::ECS::Service")
-    some service_conditions in _fargate_service_scenarios(name)
+    some service_conditions in _fargate_service_scenarios(name, default_fargate_scenarios_by_cluster)
     some task_definition_reference in _referenced_resource_scenarios(name, "Properties.TaskDefinition", "AWS::ECS::TaskDefinition")
     task_definition := task_definition_reference.value
     some container in _list_item_scenarios(task_definition, "Properties.ContainerDefinitions")

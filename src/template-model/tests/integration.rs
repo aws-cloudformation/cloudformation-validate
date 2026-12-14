@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use template_model::resolver::ResolvedValue;
-use template_model::{ParseConfig, SemanticModel, SpanProvider};
+use template_model::{ParseConfig, PseudoParameterOverrides, SemanticModel, SpanProvider};
 
 const TEMPLATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../resources/templates");
 
@@ -24,6 +24,38 @@ fn model_rego_input_valid_json() {
     assert!(json.get("resources").is_some(), "expected 'resources' in diagnostic JSON");
     assert!(json.get("parameters").is_some(), "expected 'parameters' in diagnostic JSON");
     assert!(json.get("edges").is_some(), "expected 'edges' in diagnostic JSON");
+}
+
+#[test]
+fn partition_and_url_suffix_resolve_for_a_configured_isolated_region() {
+    let template = br#"{"Resources":{"Bucket":{"Type":"AWS::S3::Bucket","Properties":{
+        "Partition":{"Ref":"AWS::Partition"},
+        "UrlSuffix":{"Ref":"AWS::URLSuffix"},
+        "Endpoint":{"Fn::Sub":"https://s3.${AWS::Region}.${AWS::URLSuffix}/${AWS::Partition}"}}}}}"#;
+    for (region, partition, url_suffix) in [
+        ("us-iso-east-1", "aws-iso", "c2s.ic.gov"),
+        ("us-isob-east-1", "aws-iso-b", "sc2s.sgov.gov"),
+        ("eu-isoe-west-1", "aws-iso-e", "cloud.adc-e.uk"),
+        ("us-isof-south-1", "aws-iso-f", "csp.hci.ic.gov"),
+        ("eusc-de-east-1", "aws-eusc", "amazonaws.eu"),
+    ] {
+        let config = ParseConfig {
+            parameters: HashMap::new(),
+            pseudo_parameters: PseudoParameterOverrides { region: Some(region.to_string()), ..Default::default() },
+        };
+        let model = SemanticModel::parse(template, config).expect("template parses").model;
+        let concrete_string = |path: &str| match model.resolve("Bucket", path) {
+            Some(ResolvedValue::Concrete { value }) => value.as_str().map(str::to_string),
+            _ => None,
+        };
+        assert_eq!(concrete_string("Properties.Partition").as_deref(), Some(partition), "AWS::Partition in {region}");
+        assert_eq!(concrete_string("Properties.UrlSuffix").as_deref(), Some(url_suffix), "AWS::URLSuffix in {region}");
+        assert_eq!(
+            concrete_string("Properties.Endpoint"),
+            Some(format!("https://s3.{region}.{url_suffix}/{partition}")),
+            "Fn::Sub of the pseudo parameters in {region}"
+        );
+    }
 }
 
 #[test]

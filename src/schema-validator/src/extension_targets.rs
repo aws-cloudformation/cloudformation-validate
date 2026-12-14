@@ -28,7 +28,7 @@ use std::sync::Arc;
 use template_model::coercion::{coerce_to_number, coerce_to_string, scalar_eq, type_compatible};
 use template_model::consts::{
     FN_IF, KEY_PROPERTIES, MARKER_CONDITIONAL, MARKER_DYNAMIC, MARKER_ENUM, MARKER_INTRINSIC, MARKER_REF,
-    MAX_SCENARIO_COMBINATIONS,
+    MAX_SCENARIO_COMBINATIONS, MAX_SCHEMA_SCENARIO_ASSIGNMENTS,
 };
 use template_model::resolver::{MapEntry, ResolvedValue};
 use template_model::{BudgetKind, JsonValue, SemanticModel, compile_pattern, quote, render_value, render_value_list};
@@ -55,8 +55,8 @@ pub struct TargetedApplication {
     target: Vec<PathSegment>,
     schema: FragmentSchema,
     /// What the schema reads of each instance: the instance value itself, or
-    /// only the named members of each independent assertion. Reading members
-    /// one assertion at a time keeps a finding's conditions to the members it
+    /// only the recursive member paths of each independent assertion. Reading
+    /// one assertion at a time keeps a finding's conditions to the leaves it
     /// depends on, so an unrelated conditional property neither multiplies,
     /// tags nor hides it.
     reads: InstanceReads,
@@ -74,12 +74,22 @@ enum InstanceReads {
     Members(Vec<AssertionReads>),
 }
 
-/// One assertion that holds or fails independently of the others, and the
-/// instance members it reads.
+/// One assertion that holds or fails independently of the others.
 #[derive(Debug, PartialEq, Eq)]
 struct AssertionReads {
     schema: FragmentSchema,
-    members: Vec<String>,
+}
+
+struct ReadExpansion {
+    assignment: HashMap<String, bool>,
+    paths: BTreeSet<Vec<String>>,
+}
+
+struct ConditionalRead<'a> {
+    prefix: Vec<String>,
+    condition: &'a Condition,
+    then: Option<&'a Branch>,
+    otherwise: Option<&'a Branch>,
 }
 
 impl TargetedExtensionStore {
@@ -248,9 +258,9 @@ impl TargetedApplication {
     }
 
     /// The instance as an object, assembled for each independent assertion per
-    /// reachable assignment of the conditions that assertion's members depend
-    /// on. The instance must itself be a present object in that world; a `null`
-    /// or unknown instance has no members to judge. An assertion whose
+    /// reachable assignment of the conditions that assertion's read paths
+    /// depend on. The instance must itself be a present object in that world; a
+    /// `null` or unknown instance has no members to judge. An assertion whose
     /// assignments exceed the budget is not judged, and the others still are.
     fn evaluate_members(
         &self,
@@ -262,40 +272,36 @@ impl TargetedApplication {
     ) -> Vec<(Violation, HashMap<String, bool>)> {
         let mut findings = Vec::new();
         for (instance, existence) in instance_scenarios(model, rid, seed, instance_path) {
-            let container = Node::Resolved(&instance);
-            if !container.is_object() {
+            if !Node::Resolved(&instance).is_object() {
                 continue;
             }
             for assertion in assertions {
-                // A member the selected branch of the container does not hold is
-                // absent there, whatever a path read through the other branch returns.
-                let present: Vec<(&String, String)> = assertion
-                    .members
-                    .iter()
-                    .filter(|member| container.member(member).is_some())
-                    .map(|member| (member, format!("{instance_path}.{member}")))
-                    .collect();
-                let member_path_refs: Vec<&str> = present.iter().map(|(_, member_path)| member_path.as_str()).collect();
-                let assignments = {
-                    let _existence_scope = ScenarioFilterScope::enter(existence.clone());
-                    property_scenario_assignments(model, rid, &member_path_refs)
-                };
-                let Some(assignments) = assignments else {
+                let Some(expansions) = expand_schema_read_paths(
+                    model,
+                    rid,
+                    instance_path,
+                    &instance,
+                    &assertion.schema,
+                    &self.instance_scope(),
+                    &[],
+                    vec![ReadExpansion { assignment: existence.clone(), paths: BTreeSet::new() }],
+                ) else {
                     continue;
                 };
-                for assignment in assignments {
-                    let entries: Vec<MapEntry> = present
-                        .iter()
-                        .filter_map(|(member, member_path)| {
-                            member_value(model, rid, member_path, &assignment)
-                                .map(|value| MapEntry { key: (*member).clone(), value })
-                        })
-                        .collect();
-                    let projected = ResolvedValue::Map { entries };
+                for expansion in expansions {
+                    let paths: Vec<Vec<String>> = expansion.paths.into_iter().collect();
+                    let projected = project_read_paths(&instance, &paths, &expansion.assignment);
+                    let projected = with_deployment_decided_values_unknown(
+                        model,
+                        rid,
+                        instance_path,
+                        &projected,
+                        &expansion.assignment,
+                    );
                     findings.extend(
                         evaluate_schema(&assertion.schema, Node::Resolved(&projected), &self.instance_scope(), &[])
                             .into_iter()
-                            .map(|violation| (violation, assignment.clone())),
+                            .map(|violation| (violation, expansion.assignment.clone())),
                     );
                 }
             }
@@ -351,6 +357,16 @@ impl MemberScope<'_> {
     fn member(&self, name: &str) -> Self {
         let mut path = self.path.clone();
         path.push(name.to_string());
+        MemberScope {
+            case_insensitive_members: self.case_insensitive_members,
+            owner_description: self.owner_description,
+            path,
+        }
+    }
+
+    fn within(&self, segments: &[String]) -> Self {
+        let mut path = self.path.clone();
+        path.extend(segments.iter().cloned());
         MemberScope {
             case_insensitive_members: self.case_insensitive_members,
             owner_description: self.owner_description,
@@ -472,62 +488,313 @@ fn instance_scenarios(
         .collect()
 }
 
-/// The member's value in the world `assignment` describes: absent when no
-/// scenario of it is reachable there, otherwise the value with every
-/// deployment-decided part unknown. Several scenarios the assignment does not
-/// tell apart (a parameter with several `AllowedValues` expands to one scenario
-/// per candidate under the same conditions) are merged: the parts they agree on
-/// stay, the parts they differ on are unknown.
-fn member_value(
+fn expand_schema_read_paths(
     model: &Arc<SemanticModel>,
     rid: &str,
-    member_path: &str,
-    assignment: &HashMap<String, bool>,
-) -> Option<ResolvedValue> {
-    let scenarios = expanded_scenarios(model, rid, member_path)?;
-    scenarios
-        .iter()
-        .filter(|(_, conditions)| {
-            is_satisfiable(model, conditions)
-                && try_merge_assignments(assignment, conditions).is_some_and(|merged| is_satisfiable(model, &merged))
-        })
-        .map(|(value, conditions)| with_deployment_decided_values_unknown(model, rid, member_path, value, conditions))
-        .reduce(with_disagreements_unknown)
+    instance_path: &str,
+    instance: &ResolvedValue,
+    schema: &FragmentSchema,
+    scope: &MemberScope<'_>,
+    prefix: &[String],
+    expansions: Vec<ReadExpansion>,
+) -> Option<Vec<ReadExpansion>> {
+    let mut frontier_paths = BTreeSet::new();
+    let mut conditionals = Vec::new();
+    collect_schema_read_frontier(schema, prefix, &mut frontier_paths, &mut conditionals);
+    let mut current = expand_read_paths(model, rid, instance_path, expansions, &frontier_paths)?;
+
+    for conditional in conditionals {
+        let mut next = Vec::new();
+        for expansion in current {
+            let paths: Vec<Vec<String>> = expansion.paths.iter().cloned().collect();
+            let projected = project_read_paths(instance, &paths, &expansion.assignment);
+            let projected =
+                with_deployment_decided_values_unknown(model, rid, instance_path, &projected, &expansion.assignment);
+            let Some(node) = node_at_path(Node::Resolved(&projected), &conditional.prefix) else {
+                next.push(expansion);
+                continue;
+            };
+            let conditional_scope = scope.within(&conditional.prefix);
+            let selected = match evaluate_condition(conditional.condition, node, &conditional_scope) {
+                Verdict::Holds => conditional.then,
+                Verdict::Fails => conditional.otherwise,
+                Verdict::Unknown => None,
+            };
+            let Some(Branch::Schema(selected_schema)) = selected else {
+                next.push(expansion);
+                continue;
+            };
+            if let Some(selected_expansions) = expand_schema_read_paths(
+                model,
+                rid,
+                instance_path,
+                instance,
+                selected_schema,
+                scope,
+                &conditional.prefix,
+                vec![expansion],
+            ) {
+                next.extend(selected_expansions);
+            }
+        }
+        current = deduplicate_read_expansions(model, next)?;
+    }
+
+    Some(current)
 }
 
-/// Two values of one member under conditions that do not tell them apart, with
-/// every part on which they differ unknown.
-fn with_disagreements_unknown(left: ResolvedValue, right: ResolvedValue) -> ResolvedValue {
-    if left == right {
-        return left;
+fn expand_read_paths(
+    model: &Arc<SemanticModel>,
+    rid: &str,
+    instance_path: &str,
+    expansions: Vec<ReadExpansion>,
+    read_paths: &BTreeSet<Vec<String>>,
+) -> Option<Vec<ReadExpansion>> {
+    if read_paths.is_empty() {
+        return Some(expansions);
     }
-    match (left, right) {
-        (ResolvedValue::Map { entries: left_entries }, ResolvedValue::Map { entries: right_entries })
-            if left_entries.iter().map(|entry| &entry.key).eq(right_entries.iter().map(|entry| &entry.key)) =>
-        {
-            ResolvedValue::Map {
-                entries: left_entries
-                    .into_iter()
-                    .zip(right_entries)
-                    .map(|(left_entry, right_entry)| MapEntry {
-                        key: left_entry.key,
-                        value: with_disagreements_unknown(left_entry.value, right_entry.value),
+    let qualified_paths: Vec<String> = read_paths
+        .iter()
+        .map(|segments| {
+            if segments.is_empty() {
+                instance_path.to_string()
+            } else {
+                format!("{instance_path}.{}", segments.join("."))
+            }
+        })
+        .collect();
+    let qualified_path_refs: Vec<&str> = qualified_paths.iter().map(String::as_str).collect();
+    let mut expanded = Vec::new();
+    for expansion in expansions {
+        let assignments = {
+            let _assignment_scope = ScenarioFilterScope::enter(expansion.assignment.clone());
+            property_scenario_assignments(model, rid, &qualified_path_refs)
+        }?;
+        for assignment in assignments {
+            let mut paths = expansion.paths.clone();
+            paths.extend(read_paths.iter().cloned());
+            expanded.push(ReadExpansion { assignment, paths });
+        }
+    }
+    deduplicate_read_expansions(model, expanded)
+}
+
+fn deduplicate_read_expansions(
+    model: &Arc<SemanticModel>,
+    expansions: Vec<ReadExpansion>,
+) -> Option<Vec<ReadExpansion>> {
+    let mut distinct = Vec::new();
+    let mut seen = BTreeSet::new();
+    for expansion in expansions {
+        let mut assignment: Vec<(String, bool)> =
+            expansion.assignment.iter().map(|(name, value)| (name.clone(), *value)).collect();
+        assignment.sort_unstable();
+        let paths: Vec<Vec<String>> = expansion.paths.iter().cloned().collect();
+        if seen.insert((assignment, paths)) {
+            if distinct.len() == MAX_SCHEMA_SCENARIO_ASSIGNMENTS {
+                model.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
+                return None;
+            }
+            distinct.push(expansion);
+        }
+    }
+    Some(distinct)
+}
+
+fn collect_schema_read_frontier<'a>(
+    schema: &'a FragmentSchema,
+    prefix: &[String],
+    paths: &mut BTreeSet<Vec<String>>,
+    conditionals: &mut Vec<ConditionalRead<'a>>,
+) {
+    for assertion in &schema.assertions {
+        match assertion {
+            Assertion::Properties(members) => {
+                for (name, member) in members {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    match member {
+                        PropertyAssertion::Forbidden => {
+                            paths.insert(member_path);
+                        }
+                        PropertyAssertion::Schema(member_schema) => {
+                            collect_schema_read_frontier(member_schema, &member_path, paths, conditionals);
+                        }
+                    }
+                }
+            }
+            Assertion::Required(names) => {
+                for name in names {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    paths.insert(member_path);
+                }
+            }
+            Assertion::NoneOfRequired(sets) => {
+                for name in sets.iter().flatten() {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    paths.insert(member_path);
+                }
+            }
+            Assertion::Value(_) => {
+                paths.insert(prefix.to_vec());
+            }
+            Assertion::AllOf(schemas) => {
+                for nested_schema in schemas {
+                    collect_schema_read_frontier(nested_schema, prefix, paths, conditionals);
+                }
+            }
+            Assertion::Conditional { condition, then, otherwise } => {
+                collect_condition_read_paths(condition, prefix, paths);
+                conditionals.push(ConditionalRead {
+                    prefix: prefix.to_vec(),
+                    condition,
+                    then: then.as_ref(),
+                    otherwise: otherwise.as_ref(),
+                });
+            }
+        }
+    }
+}
+
+fn node_at_path<'a>(mut node: Node<'a>, path: &[String]) -> Option<Node<'a>> {
+    for segment in path {
+        node = node.member(segment)?;
+    }
+    Some(node)
+}
+
+fn project_read_paths(
+    value: &ResolvedValue,
+    paths: &[Vec<String>],
+    assignment: &HashMap<String, bool>,
+) -> ResolvedValue {
+    let path_refs: Vec<&[String]> = paths.iter().map(Vec::as_slice).collect();
+    project_value_for_paths(value, &path_refs, assignment)
+}
+
+fn project_value_for_paths(
+    value: &ResolvedValue,
+    paths: &[&[String]],
+    assignment: &HashMap<String, bool>,
+) -> ResolvedValue {
+    if paths.iter().any(|path| path.is_empty()) {
+        return select_scenario_value(value, assignment);
+    }
+    match value {
+        ResolvedValue::Conditional { condition, if_true, if_false } => match assignment.get(condition) {
+            Some(true) => project_value_for_paths(if_true, paths, assignment),
+            Some(false) => project_value_for_paths(if_false, paths, assignment),
+            None => {
+                let if_true = project_value_for_paths(if_true, paths, assignment);
+                let if_false = project_value_for_paths(if_false, paths, assignment);
+                if if_true == if_false {
+                    if_true
+                } else {
+                    ResolvedValue::Conditional {
+                        condition: condition.clone(),
+                        if_true: Box::new(if_true),
+                        if_false: Box::new(if_false),
+                    }
+                }
+            }
+        },
+        ResolvedValue::Enum { variants } => collapse_resolved_variants(
+            variants.iter().map(|variant| project_value_for_paths(variant, paths, assignment)).collect(),
+        ),
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .filter_map(|entry| {
+                    let child_paths: Vec<&[String]> = paths
+                        .iter()
+                        .filter_map(|path| {
+                            let (member, remaining) = path.split_first()?;
+                            (member == &entry.key).then_some(remaining)
+                        })
+                        .collect();
+                    (!child_paths.is_empty()).then(|| MapEntry {
+                        key: entry.key.clone(),
+                        value: project_value_for_paths(&entry.value, &child_paths, assignment),
                     })
-                    .collect(),
+                })
+                .collect(),
+        },
+        ResolvedValue::Concrete { value: JsonValue(Value::Object(members)) } => ResolvedValue::Map {
+            entries: members
+                .iter()
+                .filter_map(|(member, member_json)| {
+                    let child_paths: Vec<&[String]> = paths
+                        .iter()
+                        .filter_map(|path| {
+                            let (read_member, remaining) = path.split_first()?;
+                            (read_member == member).then_some(remaining)
+                        })
+                        .collect();
+                    (!child_paths.is_empty()).then(|| MapEntry {
+                        key: member.clone(),
+                        value: project_value_for_paths(
+                            &ResolvedValue::Concrete { value: JsonValue(member_json.clone()) },
+                            &child_paths,
+                            assignment,
+                        ),
+                    })
+                })
+                .collect(),
+        },
+        other => select_scenario_value(other, assignment),
+    }
+}
+
+fn select_scenario_value(value: &ResolvedValue, assignment: &HashMap<String, bool>) -> ResolvedValue {
+    match value {
+        ResolvedValue::Conditional { condition, if_true, if_false } => match assignment.get(condition) {
+            Some(true) => select_scenario_value(if_true, assignment),
+            Some(false) => select_scenario_value(if_false, assignment),
+            None => {
+                let if_true = select_scenario_value(if_true, assignment);
+                let if_false = select_scenario_value(if_false, assignment);
+                if if_true == if_false {
+                    if_true
+                } else {
+                    ResolvedValue::Conditional {
+                        condition: condition.clone(),
+                        if_true: Box::new(if_true),
+                        if_false: Box::new(if_false),
+                    }
+                }
             }
+        },
+        ResolvedValue::Enum { variants } => collapse_resolved_variants(
+            variants.iter().map(|variant| select_scenario_value(variant, assignment)).collect(),
+        ),
+        ResolvedValue::List { items } => {
+            ResolvedValue::List { items: items.iter().map(|item| select_scenario_value(item, assignment)).collect() }
         }
-        (ResolvedValue::List { items: left_items }, ResolvedValue::List { items: right_items })
-            if left_items.len() == right_items.len() =>
-        {
-            ResolvedValue::List {
-                items: left_items
-                    .into_iter()
-                    .zip(right_items)
-                    .map(|(left_item, right_item)| with_disagreements_unknown(left_item, right_item))
-                    .collect(),
-            }
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .map(|entry| MapEntry {
+                    key: entry.key.clone(),
+                    value: select_scenario_value(&entry.value, assignment),
+                })
+                .collect(),
+        },
+        other => other.clone(),
+    }
+}
+
+fn collapse_resolved_variants(variants: Vec<ResolvedValue>) -> ResolvedValue {
+    let mut distinct = Vec::new();
+    for variant in variants {
+        if !distinct.contains(&variant) {
+            distinct.push(variant);
         }
-        _ => ResolvedValue::Dynamic { reason: "the value is not decided by the evaluated conditions".to_string() },
+    }
+    match distinct.as_slice() {
+        [only] => only.clone(),
+        _ => ResolvedValue::Enum { variants: distinct },
     }
 }
 
@@ -605,21 +872,19 @@ fn with_deployment_decided_values_unknown(
     }
 }
 
-/// What a schema reads of each instance. Only the instance level is inspected:
-/// a member's own sub-schema reads that member, which is already named.
+/// What a schema reads of each instance. A schema that judges the instance
+/// itself needs every scenario; otherwise each independent assertion keeps only
+/// the recursive member paths it consumes.
 fn instance_reads(schema: &FragmentSchema) -> InstanceReads {
-    if schema_reads_value(schema, &mut BTreeSet::new()) {
+    let mut schema_paths = BTreeSet::new();
+    collect_schema_read_paths(schema, &[], &mut schema_paths);
+    if schema_paths.contains(&Vec::new()) {
         return InstanceReads::Value;
     }
     InstanceReads::Members(
         independent_assertions(schema)
             .into_iter()
-            .map(|assertion| {
-                let schema = FragmentSchema { assertions: vec![assertion] };
-                let mut members = BTreeSet::new();
-                schema_reads_value(&schema, &mut members);
-                AssertionReads { schema, members: members.into_iter().collect() }
-            })
+            .map(|assertion| AssertionReads { schema: FragmentSchema { assertions: vec![assertion] } })
             .collect(),
     )
 }
@@ -647,60 +912,93 @@ fn independent_assertions(schema: &FragmentSchema) -> Vec<Assertion> {
         .collect()
 }
 
-fn schema_reads_value(schema: &FragmentSchema, members: &mut BTreeSet<String>) -> bool {
-    let mut reads_value = false;
+fn collect_schema_read_paths(schema: &FragmentSchema, prefix: &[String], paths: &mut BTreeSet<Vec<String>>) {
     for assertion in &schema.assertions {
-        reads_value |= match assertion {
-            Assertion::Properties(named) => {
-                members.extend(named.keys().cloned());
-                false
+        match assertion {
+            Assertion::Properties(members) => {
+                for (name, member) in members {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    match member {
+                        PropertyAssertion::Forbidden => {
+                            paths.insert(member_path);
+                        }
+                        PropertyAssertion::Schema(schema) => {
+                            collect_schema_read_paths(schema, &member_path, paths);
+                        }
+                    }
+                }
             }
             Assertion::Required(names) => {
-                members.extend(names.iter().cloned());
-                false
+                for name in names {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    paths.insert(member_path);
+                }
             }
             Assertion::NoneOfRequired(sets) => {
-                members.extend(sets.iter().flatten().cloned());
-                false
+                for name in sets.iter().flatten() {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    paths.insert(member_path);
+                }
             }
-            Assertion::Value(_) => true,
+            Assertion::Value(_) => {
+                paths.insert(prefix.to_vec());
+            }
             Assertion::AllOf(schemas) => {
-                schemas.iter().fold(false, |reads, schema| schema_reads_value(schema, members) | reads)
+                for schema in schemas {
+                    collect_schema_read_paths(schema, prefix, paths);
+                }
             }
             Assertion::Conditional { condition, then, otherwise } => {
-                let condition_reads = condition_reads_value(condition, members);
-                let branches_read = [then, otherwise].into_iter().flatten().fold(false, |reads, branch| match branch {
-                    Branch::Invalid => reads,
-                    Branch::Schema(schema) => schema_reads_value(schema, members) | reads,
-                });
-                condition_reads | branches_read
+                collect_condition_read_paths(condition, prefix, paths);
+                for branch in [then, otherwise].into_iter().flatten() {
+                    if let Branch::Schema(schema) = branch {
+                        collect_schema_read_paths(schema, prefix, paths);
+                    }
+                }
             }
-        };
+        }
     }
-    reads_value
 }
 
-fn condition_reads_value(condition: &Condition, members: &mut BTreeSet<String>) -> bool {
-    let mut reads_value = false;
+fn collect_condition_read_paths(condition: &Condition, prefix: &[String], paths: &mut BTreeSet<Vec<String>>) {
     for predicate in &condition.predicates {
-        reads_value |= match predicate {
-            Predicate::Properties(named) => {
-                members.extend(named.keys().cloned());
-                false
+        match predicate {
+            Predicate::Properties(members) => {
+                for (name, member) in members {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    match member {
+                        PropertyCondition::Absent => {
+                            paths.insert(member_path);
+                        }
+                        PropertyCondition::Schema(condition) => {
+                            collect_condition_read_paths(condition, &member_path, paths);
+                        }
+                    }
+                }
             }
             Predicate::Required(names) => {
-                members.extend(names.iter().cloned());
-                false
+                for name in names {
+                    let mut member_path = prefix.to_vec();
+                    member_path.push(name.clone());
+                    paths.insert(member_path);
+                }
             }
-            Predicate::Type(_) => false,
-            Predicate::Value(_) => true,
+            Predicate::Type(_) if prefix.is_empty() => {}
+            Predicate::Type(_) | Predicate::Value(_) => {
+                paths.insert(prefix.to_vec());
+            }
             Predicate::AllOf(conditions) | Predicate::AnyOf(conditions) => {
-                conditions.iter().fold(false, |reads, condition| condition_reads_value(condition, members) | reads)
+                for condition in conditions {
+                    collect_condition_read_paths(condition, prefix, paths);
+                }
             }
-            Predicate::Not(condition) => condition_reads_value(condition, members),
-        };
+            Predicate::Not(condition) => collect_condition_read_paths(condition, prefix, paths),
+        }
     }
-    reads_value
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -1496,6 +1794,20 @@ mod tests {
         template: &str,
         parameters: &[(&str, &str)],
     ) -> Vec<Finding> {
+        findings_and_budget_state(store, template, parameters).0
+    }
+
+    #[derive(Debug, Default, PartialEq, Eq)]
+    struct BudgetState {
+        schema_scenario_assignments_exhausted: bool,
+        analysis_incomplete: bool,
+    }
+
+    fn findings_and_budget_state(
+        store: &TargetedExtensionStore,
+        template: &str,
+        parameters: &[(&str, &str)],
+    ) -> (Vec<Finding>, BudgetState) {
         let config = ParseConfig {
             parameters: parameters.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect(),
             pseudo_parameters: PseudoParameterOverrides::default(),
@@ -1527,7 +1839,13 @@ mod tests {
             })
             .collect();
         findings.sort();
-        findings
+        let budget_state = BudgetState {
+            schema_scenario_assignments_exhausted: model
+                .exhausted_budget_kinds()
+                .contains(&BudgetKind::SchemaScenarioAssignments),
+            analysis_incomplete: model.budget_analysis_incomplete(),
+        };
+        (findings, budget_state)
     }
 
     fn finding(rule_id: &str, path: &str, message: &str, line: u32, conditions: &[(&str, bool)]) -> Finding {
@@ -1717,6 +2035,10 @@ mod tests {
     }
 
     const ENGINE_VERSION_FINDING: &str = "'1.2.3' is not one of ['8.0']";
+    const CLOUDFRONT_FORWARD_PATH: &str =
+        "Properties.DistributionConfig.DefaultCacheBehavior.ForwardedValues.Cookies.Forward";
+    const CLOUDFRONT_FORWARD_FINDING: &str =
+        "'bogus' is not one of ['all', 'none', 'whitelist'] when 'CachePolicyId' is not specified";
 
     #[test]
     fn a_literal_violation_beside_an_unrelated_conditional_assertion_is_reported_once_without_a_witness() {
@@ -1777,6 +2099,199 @@ mod tests {
             findings(&store, &template),
             vec![finding("E3691", "Properties.EngineVersion", ENGINE_VERSION_FINDING, engine_version_line, &[])],
             "only the assertion whose worlds cannot all be enumerated goes unjudged"
+        );
+    }
+
+    #[test]
+    fn an_unselected_branch_cannot_exhaust_the_selected_branch_budget() {
+        let store = store(vec![record(
+            "E3691",
+            DB_INSTANCE,
+            PROPERTIES,
+            json!({
+                "if": { "required": ["Selector"] },
+                "then": { "properties": { "Checked": { "enum": ["ok"] } } },
+                "else": { "properties": { "Unused": { "properties": { "Nested": { "minItems": 1 } } } } }
+            }),
+        )]);
+        let independent_conditions = MAX_SCHEMA_SCENARIO_ASSIGNMENTS.ilog2() as usize + 1;
+        let parameters: String =
+            (0..independent_conditions).map(|index| format!("  Choice{index}:\n    Type: String\n")).collect();
+        let conditions: String = (0..independent_conditions)
+            .map(|index| format!("  Use{index}: !Equals [!Ref Choice{index}, enabled]\n"))
+            .collect();
+        let nested: String = (0..independent_conditions)
+            .map(|index| format!("          - !If [Use{index}, value{index}, !Ref AWS::NoValue]\n"))
+            .collect();
+        let template = format!(
+            "Parameters:\n{parameters}Conditions:\n{conditions}Resources:\n  Db:\n    Type: AWS::RDS::DBInstance\n    \
+             Properties:\n      Selector: selected\n      Checked: bad\n      Unused:\n        Nested:\n{nested}"
+        );
+        let checked_line = 3 * independent_conditions as u32 + 8;
+
+        let (found, budget_state) = findings_and_budget_state(&store, &template, &[]);
+
+        assert_eq!(
+            found,
+            vec![finding(
+                "E3691",
+                "Properties.Checked",
+                "'bad' is not one of ['ok'] when 'Selector' is specified",
+                checked_line,
+                &[],
+            )]
+        );
+        assert_eq!(
+            budget_state,
+            BudgetState::default(),
+            "an unselected branch must not spend the assertion's scenario budget"
+        );
+    }
+
+    #[test]
+    fn a_deployment_decided_predicate_does_not_select_or_budget_a_branch() {
+        let store = store(vec![record(
+            "E3691",
+            DB_INSTANCE,
+            PROPERTIES,
+            json!({
+                "if": {
+                    "properties": {
+                        "Selection": {
+                            "properties": { "Selector": { "const": "selected" } },
+                            "required": ["Selector"]
+                        }
+                    },
+                    "required": ["Selection"]
+                },
+                "then": { "properties": { "Noisy": { "minItems": 10 } } },
+                "else": { "properties": { "Checked": { "enum": ["ok"] } } }
+            }),
+        )]);
+        let at_limit_condition_count = MAX_SCHEMA_SCENARIO_ASSIGNMENTS.ilog2() as usize;
+        let over_limit_condition_count = at_limit_condition_count + 1;
+        let template = |parameter_constraint: &str, condition_count: usize| {
+            let choice_parameters: String =
+                (0..condition_count).map(|index| format!("  Choice{index}:\n    Type: String\n")).collect();
+            let conditions: String = (0..condition_count)
+                .map(|index| format!("  Use{index}: !Equals [!Ref Choice{index}, enabled]\n"))
+                .collect();
+            let noisy_items: String = (0..condition_count)
+                .map(|index| format!("        - !If [Use{index}, value{index}, !Ref AWS::NoValue]\n"))
+                .collect();
+            format!(
+                "Parameters:\n  SelectorValue:\n    Type: String\n    {parameter_constraint}\n{choice_parameters}Conditions:\n{conditions}Resources:\n  Db:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Selection:\n        Selector: !Ref SelectorValue\n      Checked: bad\n      Noisy:\n{noisy_items}"
+            )
+        };
+
+        for parameter_constraint in ["Default: selected", "AllowedValues: [selected]"] {
+            let template = template(parameter_constraint, over_limit_condition_count);
+            let (found, budget_state) = findings_and_budget_state(&store, &template, &[]);
+
+            assert!(found.is_empty(), "{parameter_constraint} is not the deployment value: {found:?}");
+            assert_eq!(
+                budget_state,
+                BudgetState::default(),
+                "an unknown predicate must not expand either branch for {parameter_constraint}"
+            );
+        }
+
+        let over_limit_template = template("Default: selected", over_limit_condition_count);
+        let (found, budget_state) =
+            findings_and_budget_state(&store, &over_limit_template, &[("SelectorValue", "fallback")]);
+        assert_eq!(found.len(), 1, "the explicit fallback override selects the checked branch: {found:?}");
+        assert_eq!(found[0].path, "Properties.Checked");
+        assert!(found[0].conditions.is_empty());
+        assert_eq!(budget_state, BudgetState::default());
+
+        let at_limit_template = template("Default: selected", at_limit_condition_count);
+        let (found, budget_state) =
+            findings_and_budget_state(&store, &at_limit_template, &[("SelectorValue", "selected")]);
+        assert_eq!(
+            found.len(),
+            MAX_SCHEMA_SCENARIO_ASSIGNMENTS,
+            "every selected-branch assignment at the limit must be evaluated"
+        );
+        assert!(found.iter().all(|finding| finding.path == "Properties.Noisy"));
+        assert_eq!(budget_state, BudgetState::default());
+
+        let (found, budget_state) =
+            findings_and_budget_state(&store, &over_limit_template, &[("SelectorValue", "selected")]);
+        assert!(found.is_empty(), "the selected branch is left unjudged after its budget is exhausted: {found:?}");
+        assert_eq!(
+            budget_state,
+            BudgetState { schema_scenario_assignments_exhausted: true, analysis_incomplete: true },
+            "the 257th selected-branch assignment must record incomplete analysis"
+        );
+    }
+
+    #[test]
+    fn a_nested_conditional_sibling_does_not_tag_a_literal_leaf_violation() {
+        let template = "Parameters:\n  Env:\n    Type: String\nConditions:\n  IncludeHeader: !Equals [!Ref Env, prod]\nResources:\n  Distribution:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n      DistributionConfig:\n        DefaultCacheBehavior:\n          ForwardedValues:\n            Headers:\n              - !If [IncludeHeader, Authorization, !Ref AWS::NoValue]\n            Cookies:\n              Forward: bogus\n";
+
+        assert_eq!(
+            findings(&embedded_store(), template),
+            vec![finding("E3722", CLOUDFRONT_FORWARD_PATH, CLOUDFRONT_FORWARD_FINDING, 16, &[])],
+            "a condition below an unread sibling must not become the violation's witness"
+        );
+    }
+
+    #[test]
+    fn nested_conditional_siblings_cannot_replace_a_literal_leaf_violation_with_budget_exhaustion() {
+        let independent_conditions = MAX_SCHEMA_SCENARIO_ASSIGNMENTS.ilog2() as usize + 1;
+        let parameters: String =
+            (0..independent_conditions).map(|index| format!("  Choice{index}:\n    Type: String\n")).collect();
+        let conditions: String = (0..independent_conditions)
+            .map(|index| format!("  IncludeHeader{index}: !Equals [!Ref Choice{index}, enabled]\n"))
+            .collect();
+        let headers: String = (0..independent_conditions)
+            .map(|index| format!("              - !If [IncludeHeader{index}, Header{index}, !Ref AWS::NoValue]\n"))
+            .collect();
+        let template = format!(
+            "Parameters:\n{parameters}Conditions:\n{conditions}Resources:\n  Distribution:\n    Type: \
+             AWS::CloudFront::Distribution\n    Properties:\n      DistributionConfig:\n        DefaultCacheBehavior:\n          \
+             ForwardedValues:\n            Headers:\n{headers}            Cookies:\n              Forward: bogus\n"
+        );
+        let forward_line = 3 * independent_conditions as u32 + 21;
+
+        let (found, budget_state) = findings_and_budget_state(&embedded_store(), &template, &[]);
+
+        assert_eq!(
+            found,
+            vec![finding("E3722", CLOUDFRONT_FORWARD_PATH, CLOUDFRONT_FORWARD_FINDING, forward_line, &[])]
+        );
+        assert_eq!(
+            budget_state,
+            BudgetState::default(),
+            "unread nested siblings must not spend the assertion's scenario budget"
+        );
+    }
+
+    #[test]
+    fn a_schema_condition_and_its_selected_branch_keep_their_leaf_witnesses() {
+        let template = "Parameters:\n  Env:\n    Type: String\nConditions:\n  UsePolicy: !Equals [!Ref Env, policy]\n  UseInvalidForward: !Equals [!Ref Env, invalid]\nResources:\n  Distribution:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n      DistributionConfig:\n        DefaultCacheBehavior:\n          CachePolicyId: !If [UsePolicy, policy-id, !Ref AWS::NoValue]\n          ForwardedValues:\n            Cookies:\n              Forward: !If [UseInvalidForward, bogus, none]\n";
+
+        assert_eq!(
+            findings(&embedded_store(), template),
+            vec![finding(
+                "E3722",
+                CLOUDFRONT_FORWARD_PATH,
+                CLOUDFRONT_FORWARD_FINDING,
+                16,
+                &[("UseInvalidForward", true), ("UsePolicy", false)],
+            )]
+        );
+    }
+
+    #[test]
+    fn a_nested_leaf_decided_by_the_deployment_remains_unknown() {
+        let template = "Parameters:\n  ForwardMode:\n    Type: String\nResources:\n  Distribution:\n    Type: AWS::CloudFront::Distribution\n    Properties:\n      DistributionConfig:\n        DefaultCacheBehavior:\n          ForwardedValues:\n            Cookies:\n              Forward: !Ref ForwardMode\n";
+        let store = embedded_store();
+
+        assert_eq!(findings(&store, template), Vec::new());
+        assert_eq!(
+            findings_with_parameters(&store, template, &[("ForwardMode", "bogus")]),
+            vec![finding("E3722", CLOUDFRONT_FORWARD_PATH, CLOUDFRONT_FORWARD_FINDING, 12, &[])]
         );
     }
 
@@ -2948,24 +3463,10 @@ mod tests {
                 ),
             ]
         );
-        assert_eq!(
-            findings(
-                &store,
-                include_str!("../../resources/templates/good/W3691_rds_instance_engine_version_supported.yaml")
-            ),
-            Vec::new()
-        );
-        assert_eq!(
-            findings(
-                &store,
-                include_str!("../../resources/templates/good/W3690_rds_cluster_engine_version_supported.yaml")
-            ),
-            Vec::new()
-        );
-        assert_eq!(
-            findings(&store, include_str!("../../resources/templates/good/E3691_rds_instance_engine_mixed_case.yaml")),
-            Vec::new()
-        );
+        let supported_instance_versions = "Resources:\n  MixedCaseMySql:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: MySQL\n      EngineVersion: '8.0'\n  PostgreSql:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: postgres\n      EngineVersion: '17.6'\n";
+        let supported_cluster_versions = "Resources:\n  AuroraMySql:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: aurora-mysql\n      EngineVersion: '8.0.mysql_aurora.3.08.2'\n  AuroraPostgreSql:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: aurora-postgresql\n      EngineVersion: '17.6'\n";
+        assert_eq!(findings(&store, supported_instance_versions), Vec::new());
+        assert_eq!(findings(&store, supported_cluster_versions), Vec::new());
 
         let never_created = "Parameters:\n  Env:\n    Type: String\nConditions:\n  IsProd: !Equals [!Ref Env, prod]\n  \
                              Never: !And [!Condition IsProd, !Not [!Condition IsProd]]\nResources:\n  Created:\n    \
@@ -3066,6 +3567,37 @@ mod tests {
         assert!(
             malformed.starts_with("the embedded extension applications are not the expected document"),
             "{malformed}"
+        );
+    }
+
+    fn embedded_store() -> TargetedExtensionStore {
+        TargetedExtensionStore::load(&EXTENSION_APPLICATIONS_BYTES)
+            .expect("the full embedded document compiles, parses, and is unique")
+    }
+
+    #[test]
+    fn fsx_storage_capacity_range_reports_only_the_invalid_literal() {
+        let template = "Resources:\n  TooSmallWindows:\n    Type: AWS::FSx::FileSystem\n    Properties:\n      FileSystemType: WINDOWS\n      StorageCapacity: 31\n  MinimumWindows:\n    Type: AWS::FSx::FileSystem\n    Properties:\n      FileSystemType: WINDOWS\n      StorageCapacity: 32\n";
+
+        assert_eq!(
+            findings(&embedded_store(), template),
+            vec![finding(
+                "E3725",
+                "Properties.StorageCapacity",
+                "31 is less than the minimum of 32 when 'FileSystemType' is one of ['WINDOWS']",
+                6,
+                &[],
+            )]
+        );
+    }
+
+    #[test]
+    fn vpn_gateway_type_reports_only_the_unsupported_literal() {
+        let template = "Resources:\n  Unsupported:\n    Type: AWS::EC2::VPNGateway\n    Properties:\n      Type: bogus\n  Supported:\n    Type: AWS::EC2::VPNGateway\n    Properties:\n      Type: ipsec.1\n";
+
+        assert_eq!(
+            findings(&embedded_store(), template),
+            vec![finding("W3703", "Properties.Type", "'bogus' is not one of ['ipsec.1']", 5, &[])]
         );
     }
 
