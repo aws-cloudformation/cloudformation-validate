@@ -8570,7 +8570,7 @@
       "resourcesScanned": 4,
       "counts": {
         "fatal": 4,
-        "errors": 17,
+        "errors": 18,
         "warnings": 1,
         "informational": 2,
         "debug": 0
@@ -8744,6 +8744,29 @@
         "endColumn": 12,
         "ruleDescription": "Fn::If condition must exist in Conditions section",
         "phase": "PARSE"
+      },
+      {
+        "ruleId": "E1165",
+        "severity": "ERROR",
+        "message": "'jeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYBadRoleName' does not match format 'AWS::IAM::Role.Name'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "rIamRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::Role"
+        },
+        "propertyPath": "Properties.RoleName",
+        "category": "Intrinsic Function",
+        "startLine": 9,
+        "startColumn": 7,
+        "endLine": 9,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-iam.git",
+        "ruleDescription": "Validate IAM role name format",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "jeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYBadRoleName"
+        }
       },
       {
         "ruleId": "E3510",
@@ -12644,7 +12667,7 @@
       {
         "ruleId": "E3025",
         "severity": "ERROR",
-        "message": "'db.m4.xlarge' is not one of ['db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.8xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.16xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.8xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r6g.12xlarge', 'db.r6g.16xlarge', 'db.r6g.2xlarge', 'db.r6g.4xlarge', 'db.r6g.8xlarge', 'db.r6g.large', 'db.r6g.xlarge', 'db.r6i.12xlarge', 'db.r6i.16xlarge', 'db.r6i.24xlarge', 'db.r6i.2xlarge', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.8xlarge', 'db.r6i.large', 'db.r6i.xlarge', 'db.r7g.12xlarge', 'db.r7g.16xlarge', 'db.r7g.2xlarge', 'db.r7g.4xlarge', 'db.r7g.8xlarge', 'db.r7g.large', 'db.r7g.xlarge', 'db.r7i.12xlarge', 'db.r7i.16xlarge', 'db.r7i.24xlarge', 'db.r7i.2xlarge', 'db.r7i.48xlarge', 'db.r7i.4xlarge', 'db.r7i.8xlarge', 'db.r7i.large', 'db.r7i.xlarge', 'db.r8a.12xlarge', 'db.r8a.16xlarge', 'db.r8a.24xlarge', 'db.r8a.2xlarge', 'db.r8a.48xlarge', 'db.r8a.4xlarge', 'db.r8a.8xlarge', 'db.r8a.large', 'db.r8a.xlarge', 'db.r8g.12xlarge', 'db.r8g.16xlarge', 'db.r8g.24xlarge', 'db.r8g.2xlarge', 'db.r8g.48xlarge', 'db.r8g.4xlarge', 'db.r8g.8xlarge', 'db.r8g.large', 'db.r8g.xlarge', 'db.serverless', 'db.t2.medium', 'db.t2.small', 'db.t3.large', 'db.t3.medium', 'db.t3.small', 'db.t4g.large', 'db.t4g.medium', 'db.x2g.12xlarge', 'db.x2g.16xlarge', 'db.x2g.2xlarge', 'db.x2g.4xlarge', 'db.x2g.8xlarge', 'db.x2g.large', 'db.x2g.xlarge'] when Engine is 'aurora-mysql' in any region",
+        "message": "'db.m4.xlarge' is not one of ['db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.8xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.16xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.8xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r6g.12xlarge', 'db.r6g.16xlarge', 'db.r6g.2xlarge', 'db.r6g.4xlarge', 'db.r6g.8xlarge', 'db.r6g.large', 'db.r6g.xlarge', 'db.r6i.12xlarge', 'db.r6i.16xlarge', 'db.r6i.24xlarge', 'db.r6i.2xlarge', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.8xlarge', 'db.r6i.large', 'db.r6i.xlarge', 'db.r7g.12xlarge', 'db.r7g.16xlarge', 'db.r7g.2xlarge', 'db.r7g.4xlarge', 'db.r7g.8xlarge', 'db.r7g.large', 'db.r7g.xlarge', 'db.r7i.12xlarge', 'db.r7i.16xlarge', 'db.r7i.24xlarge', 'db.r7i.2xlarge', 'db.r7i.48xlarge', 'db.r7i.4xlarge', 'db.r7i.8xlarge', 'db.r7i.large', 'db.r7i.xlarge', 'db.r8a.12xlarge', 'db.r8a.16xlarge', 'db.r8a.24xlarge', 'db.r8a.2xlarge', 'db.r8a.48xlarge', 'db.r8a.4xlarge', 'db.r8a.8xlarge', 'db.r8a.large', 'db.r8a.xlarge', 'db.r8g.12xlarge', 'db.r8g.16xlarge', 'db.r8g.24xlarge', 'db.r8g.2xlarge', 'db.r8g.48xlarge', 'db.r8g.4xlarge', 'db.r8g.8xlarge', 'db.r8g.large', 'db.r8g.xlarge', 'db.r9g.12xlarge', 'db.r9g.16xlarge', 'db.r9g.24xlarge', 'db.r9g.2xlarge', 'db.r9g.48xlarge', 'db.r9g.4xlarge', 'db.r9g.8xlarge', 'db.r9g.large', 'db.r9g.xlarge', 'db.serverless', 'db.t2.medium', 'db.t2.small', 'db.t3.large', 'db.t3.medium', 'db.t3.small', 'db.t4g.large', 'db.t4g.medium', 'db.x2g.12xlarge', 'db.x2g.16xlarge', 'db.x2g.2xlarge', 'db.x2g.4xlarge', 'db.x2g.8xlarge', 'db.x2g.large', 'db.x2g.xlarge'] when Engine is 'aurora-mysql' in any region",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "DBInstance1",
@@ -21425,6 +21448,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -21481,6 +21505,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -21558,7 +21583,7 @@
         "fatal": 2,
         "errors": 0,
         "warnings": 0,
-        "informational": 5,
+        "informational": 6,
         "debug": 0
       },
       "suppressed": 0,
@@ -21770,6 +21795,28 @@
         "endColumn": 7,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'InstanceType' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NoImage",
+          "entityType": "Resource",
+          "resourceType": "AWS::AppStream::ImageBuilder"
+        },
+        "propertyPath": "Properties.InstanceType",
+        "category": "Best Practice",
+        "startLine": 7,
+        "startColumn": 7,
+        "endLine": 7,
+        "endColumn": 19,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
       },
       {
         "ruleId": "I9001",
@@ -22740,7 +22787,7 @@
       {
         "ruleId": "F3031",
         "severity": "FATAL",
-        "message": "'INVALID_UPPERCASE_BUCKET' does not match pattern '^([a-z0-9][a-z0-9.-]*[a-z0-9])?$'",
+        "message": "'INVALID_UPPERCASE_BUCKET' does not match pattern '^(?!xn--|sthree-|amzn-s3-demo-)(?!.*(-s3alias|--ol-s3|\\.mrap|--x-s3|--table-s3)$)(?![0-9]{1,3}(\\.[0-9]{1,3}){3}$)([a-z0-9][a-z0-9.-]*[a-z0-9])?$'",
         "source": "SCHEMA",
         "entity": {
           "logicalId": "PatternBucket",
@@ -22757,7 +22804,7 @@
         "phase": "SCHEMA",
         "context": {
           "actualValue": "INVALID_UPPERCASE_BUCKET",
-          "expectedConstraint": "^([a-z0-9][a-z0-9.-]*[a-z0-9])?$"
+          "expectedConstraint": "^(?!xn--|sthree-|amzn-s3-demo-)(?!.*(-s3alias|--ol-s3|\\.mrap|--x-s3|--table-s3)$)(?![0-9]{1,3}(\\.[0-9]{1,3}){3}$)([a-z0-9][a-z0-9.-]*[a-z0-9])?$"
         }
       },
       {

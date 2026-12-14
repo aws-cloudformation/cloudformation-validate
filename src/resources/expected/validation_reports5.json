@@ -11952,8 +11952,8 @@
       "counts": {
         "fatal": 0,
         "errors": 0,
-        "warnings": 0,
-        "informational": 33,
+        "warnings": 1,
+        "informational": 34,
         "debug": 0
       },
       "suppressed": 0,
@@ -11961,6 +11961,29 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "W9009",
+        "severity": "WARN",
+        "message": "Property 'VisibleToAllUsers' is deprecated",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "emrcluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::EMR::Cluster"
+        },
+        "propertyPath": "Properties.VisibleToAllUsers",
+        "category": "Deprecation",
+        "startLine": 398,
+        "startColumn": 5,
+        "endLine": 398,
+        "endColumn": 23,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
+        "ruleDescription": "Resource type sunset or shutdown",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "deprecated"
+        }
+      },
       {
         "ruleId": "I3011",
         "severity": "INFO",
@@ -12490,6 +12513,7 @@
         "startColumn": 5,
         "endLine": 317,
         "endColumn": 18,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12512,10 +12536,34 @@
         "startColumn": 5,
         "endLine": 322,
         "endColumn": 20,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
           "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Instances' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "emrcluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::EMR::Cluster"
+        },
+        "propertyPath": "Properties.Instances",
+        "category": "Best Practice",
+        "startLine": 348,
+        "startColumn": 5,
+        "endLine": 348,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
         }
       },
       {
@@ -12534,6 +12582,7 @@
         "startColumn": 5,
         "endLine": 365,
         "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12556,6 +12605,7 @@
         "startColumn": 5,
         "endLine": 366,
         "endColumn": 12,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12578,6 +12628,7 @@
         "startColumn": 5,
         "endLine": 378,
         "endColumn": 10,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12600,6 +12651,7 @@
         "startColumn": 5,
         "endLine": 379,
         "endColumn": 18,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12622,6 +12674,7 @@
         "startColumn": 5,
         "endLine": 380,
         "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12645,6 +12698,7 @@
         "startColumn": 5,
         "endLine": 383,
         "endColumn": 11,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-emr.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -21217,7 +21271,7 @@
       {
         "ruleId": "E3025",
         "severity": "ERROR",
-        "message": "'db.m5.large' is not one of ['db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.8xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.16xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.8xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r6g.12xlarge', 'db.r6g.16xlarge', 'db.r6g.2xlarge', 'db.r6g.4xlarge', 'db.r6g.8xlarge', 'db.r6g.large', 'db.r6g.xlarge', 'db.r6i.12xlarge', 'db.r6i.16xlarge', 'db.r6i.24xlarge', 'db.r6i.2xlarge', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.8xlarge', 'db.r6i.large', 'db.r6i.xlarge', 'db.r7g.12xlarge', 'db.r7g.16xlarge', 'db.r7g.2xlarge', 'db.r7g.4xlarge', 'db.r7g.8xlarge', 'db.r7g.large', 'db.r7g.xlarge', 'db.r7i.12xlarge', 'db.r7i.16xlarge', 'db.r7i.24xlarge', 'db.r7i.2xlarge', 'db.r7i.48xlarge', 'db.r7i.4xlarge', 'db.r7i.8xlarge', 'db.r7i.large', 'db.r7i.xlarge', 'db.r8a.12xlarge', 'db.r8a.16xlarge', 'db.r8a.24xlarge', 'db.r8a.2xlarge', 'db.r8a.48xlarge', 'db.r8a.4xlarge', 'db.r8a.8xlarge', 'db.r8a.large', 'db.r8a.xlarge', 'db.r8g.12xlarge', 'db.r8g.16xlarge', 'db.r8g.24xlarge', 'db.r8g.2xlarge', 'db.r8g.48xlarge', 'db.r8g.4xlarge', 'db.r8g.8xlarge', 'db.r8g.large', 'db.r8g.xlarge', 'db.serverless', 'db.t2.medium', 'db.t2.small', 'db.t3.large', 'db.t3.medium', 'db.t3.small', 'db.t4g.large', 'db.t4g.medium', 'db.x2g.12xlarge', 'db.x2g.16xlarge', 'db.x2g.2xlarge', 'db.x2g.4xlarge', 'db.x2g.8xlarge', 'db.x2g.large', 'db.x2g.xlarge'] when Engine is 'aurora-mysql' in any region",
+        "message": "'db.m5.large' is not one of ['db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.8xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.16xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.8xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r6g.12xlarge', 'db.r6g.16xlarge', 'db.r6g.2xlarge', 'db.r6g.4xlarge', 'db.r6g.8xlarge', 'db.r6g.large', 'db.r6g.xlarge', 'db.r6i.12xlarge', 'db.r6i.16xlarge', 'db.r6i.24xlarge', 'db.r6i.2xlarge', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.8xlarge', 'db.r6i.large', 'db.r6i.xlarge', 'db.r7g.12xlarge', 'db.r7g.16xlarge', 'db.r7g.2xlarge', 'db.r7g.4xlarge', 'db.r7g.8xlarge', 'db.r7g.large', 'db.r7g.xlarge', 'db.r7i.12xlarge', 'db.r7i.16xlarge', 'db.r7i.24xlarge', 'db.r7i.2xlarge', 'db.r7i.48xlarge', 'db.r7i.4xlarge', 'db.r7i.8xlarge', 'db.r7i.large', 'db.r7i.xlarge', 'db.r8a.12xlarge', 'db.r8a.16xlarge', 'db.r8a.24xlarge', 'db.r8a.2xlarge', 'db.r8a.48xlarge', 'db.r8a.4xlarge', 'db.r8a.8xlarge', 'db.r8a.large', 'db.r8a.xlarge', 'db.r8g.12xlarge', 'db.r8g.16xlarge', 'db.r8g.24xlarge', 'db.r8g.2xlarge', 'db.r8g.48xlarge', 'db.r8g.4xlarge', 'db.r8g.8xlarge', 'db.r8g.large', 'db.r8g.xlarge', 'db.r9g.12xlarge', 'db.r9g.16xlarge', 'db.r9g.24xlarge', 'db.r9g.2xlarge', 'db.r9g.48xlarge', 'db.r9g.4xlarge', 'db.r9g.8xlarge', 'db.r9g.large', 'db.r9g.xlarge', 'db.serverless', 'db.t2.medium', 'db.t2.small', 'db.t3.large', 'db.t3.medium', 'db.t3.small', 'db.t4g.large', 'db.t4g.medium', 'db.x2g.12xlarge', 'db.x2g.16xlarge', 'db.x2g.2xlarge', 'db.x2g.4xlarge', 'db.x2g.8xlarge', 'db.x2g.large', 'db.x2g.xlarge'] when Engine is 'aurora-mysql' in any region",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "AuroraInstance",
@@ -29113,7 +29167,7 @@
       {
         "ruleId": "W3030",
         "severity": "WARN",
-        "message": "'node99.x' is not one of ['dotnet10', 'dotnet6', 'dotnet8', 'dotnetcore1.0', 'dotnetcore2.0', 'dotnetcore2.1', 'dotnetcore3.1', 'go1.x', 'java11', 'java11.al2023', 'java17', 'java17.al2023', 'java21', 'java25', 'java8', 'java8.al2', 'java8.al2023', 'nodejs', 'nodejs10.x', 'nodejs12.x', 'nodejs14.x', 'nodejs16.x', 'nodejs18.x', 'nodejs20.x', 'nodejs22.x', 'nodejs24.x', 'nodejs26.x', 'nodejs4.3', 'nodejs4.3-edge', 'nodejs6.10', 'nodejs8.10', 'provided', 'provided.al2', 'provided.al2023', 'python2.7', 'python3.10', 'python3.11', 'python3.12', 'python3.13', 'python3.14', 'python3.15', 'python3.6', 'python3.7', 'python3.8', 'python3.9', 'ruby2.5', 'ruby2.7', 'ruby3.2', 'ruby3.3', 'ruby3.4', 'ruby4.0']",
+        "message": "'node99.x' is not one of ['custom', 'dotnet10', 'dotnet6', 'dotnet8', 'dotnetcore1.0', 'dotnetcore2.0', 'dotnetcore2.1', 'dotnetcore3.1', 'go1.x', 'java11', 'java11.al2023', 'java17', 'java17.al2023', 'java21', 'java25', 'java8', 'java8.al2', 'java8.al2023', 'nodejs', 'nodejs10.x', 'nodejs12.x', 'nodejs14.x', 'nodejs16.x', 'nodejs18.x', 'nodejs20.x', 'nodejs22.x', 'nodejs24.x', 'nodejs26.x', 'nodejs4.3', 'nodejs4.3-edge', 'nodejs6.10', 'nodejs8.10', 'provided', 'provided.al2', 'provided.al2023', 'python2.7', 'python3.10', 'python3.11', 'python3.12', 'python3.13', 'python3.14', 'python3.15', 'python3.6', 'python3.7', 'python3.8', 'python3.9', 'ruby2.5', 'ruby2.7', 'ruby3.2', 'ruby3.3', 'ruby3.4', 'ruby4.0']",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyFunction",
@@ -29132,6 +29186,7 @@
           "actualValue": "node99.x",
           "extra": {
             "allowed_values": [
+              "custom",
               "dotnet10",
               "dotnet6",
               "dotnet8",
@@ -29257,7 +29312,7 @@
       "counts": {
         "fatal": 0,
         "errors": 2,
-        "warnings": 1,
+        "warnings": 2,
         "informational": 11,
         "debug": 0
       },
@@ -29303,6 +29358,90 @@
         "endColumn": 21,
         "ruleDescription": "Validate Elasticsearch domain cluster instance",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "W3030",
+        "severity": "WARN",
+        "message": "'t2.nano.elasticsearch' is not one of ['c4.2xlarge.elasticsearch', 'c4.4xlarge.elasticsearch', 'c4.8xlarge.elasticsearch', 'c4.large.elasticsearch', 'c4.xlarge.elasticsearch', 'c5.18xlarge.elasticsearch', 'c5.2xlarge.elasticsearch', 'c5.4xlarge.elasticsearch', 'c5.9xlarge.elasticsearch', 'c5.large.elasticsearch', 'c5.xlarge.elasticsearch', 'd2.2xlarge.elasticsearch', 'd2.4xlarge.elasticsearch', 'd2.8xlarge.elasticsearch', 'd2.xlarge.elasticsearch', 'i2.2xlarge.elasticsearch', 'i2.xlarge.elasticsearch', 'i3.16xlarge.elasticsearch', 'i3.2xlarge.elasticsearch', 'i3.4xlarge.elasticsearch', 'i3.8xlarge.elasticsearch', 'i3.large.elasticsearch', 'i3.xlarge.elasticsearch', 'm3.2xlarge.elasticsearch', 'm3.large.elasticsearch', 'm3.medium.elasticsearch', 'm3.xlarge.elasticsearch', 'm4.10xlarge.elasticsearch', 'm4.2xlarge.elasticsearch', 'm4.4xlarge.elasticsearch', 'm4.large.elasticsearch', 'm4.xlarge.elasticsearch', 'm5.12xlarge.elasticsearch', 'm5.2xlarge.elasticsearch', 'm5.4xlarge.elasticsearch', 'm5.large.elasticsearch', 'm5.xlarge.elasticsearch', 'r3.2xlarge.elasticsearch', 'r3.4xlarge.elasticsearch', 'r3.8xlarge.elasticsearch', 'r3.large.elasticsearch', 'r3.xlarge.elasticsearch', 'r4.16xlarge.elasticsearch', 'r4.2xlarge.elasticsearch', 'r4.4xlarge.elasticsearch', 'r4.8xlarge.elasticsearch', 'r4.large.elasticsearch', 'r4.xlarge.elasticsearch', 'r5.12xlarge.elasticsearch', 'r5.2xlarge.elasticsearch', 'r5.4xlarge.elasticsearch', 'r5.large.elasticsearch', 'r5.xlarge.elasticsearch', 't2.medium.elasticsearch', 't2.micro.elasticsearch', 't2.small.elasticsearch', 'ultrawarm1.large.elasticsearch', 'ultrawarm1.medium.elasticsearch']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "EsDomain",
+          "entityType": "Resource",
+          "resourceType": "AWS::Elasticsearch::Domain"
+        },
+        "propertyPath": "Properties.ElasticsearchClusterConfig.InstanceType",
+        "category": "Schema",
+        "startLine": 6,
+        "startColumn": 9,
+        "endLine": 6,
+        "endColumn": 21,
+        "ruleDescription": "Value not in allowed enum",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "t2.nano.elasticsearch",
+          "extra": {
+            "allowed_values": [
+              "c4.2xlarge.elasticsearch",
+              "c4.4xlarge.elasticsearch",
+              "c4.8xlarge.elasticsearch",
+              "c4.large.elasticsearch",
+              "c4.xlarge.elasticsearch",
+              "c5.18xlarge.elasticsearch",
+              "c5.2xlarge.elasticsearch",
+              "c5.4xlarge.elasticsearch",
+              "c5.9xlarge.elasticsearch",
+              "c5.large.elasticsearch",
+              "c5.xlarge.elasticsearch",
+              "d2.2xlarge.elasticsearch",
+              "d2.4xlarge.elasticsearch",
+              "d2.8xlarge.elasticsearch",
+              "d2.xlarge.elasticsearch",
+              "i2.2xlarge.elasticsearch",
+              "i2.xlarge.elasticsearch",
+              "i3.16xlarge.elasticsearch",
+              "i3.2xlarge.elasticsearch",
+              "i3.4xlarge.elasticsearch",
+              "i3.8xlarge.elasticsearch",
+              "i3.large.elasticsearch",
+              "i3.xlarge.elasticsearch",
+              "m3.2xlarge.elasticsearch",
+              "m3.large.elasticsearch",
+              "m3.medium.elasticsearch",
+              "m3.xlarge.elasticsearch",
+              "m4.10xlarge.elasticsearch",
+              "m4.2xlarge.elasticsearch",
+              "m4.4xlarge.elasticsearch",
+              "m4.large.elasticsearch",
+              "m4.xlarge.elasticsearch",
+              "m5.12xlarge.elasticsearch",
+              "m5.2xlarge.elasticsearch",
+              "m5.4xlarge.elasticsearch",
+              "m5.large.elasticsearch",
+              "m5.xlarge.elasticsearch",
+              "r3.2xlarge.elasticsearch",
+              "r3.4xlarge.elasticsearch",
+              "r3.8xlarge.elasticsearch",
+              "r3.large.elasticsearch",
+              "r3.xlarge.elasticsearch",
+              "r4.16xlarge.elasticsearch",
+              "r4.2xlarge.elasticsearch",
+              "r4.4xlarge.elasticsearch",
+              "r4.8xlarge.elasticsearch",
+              "r4.large.elasticsearch",
+              "r4.xlarge.elasticsearch",
+              "r5.12xlarge.elasticsearch",
+              "r5.2xlarge.elasticsearch",
+              "r5.4xlarge.elasticsearch",
+              "r5.large.elasticsearch",
+              "r5.xlarge.elasticsearch",
+              "t2.medium.elasticsearch",
+              "t2.micro.elasticsearch",
+              "t2.small.elasticsearch",
+              "ultrawarm1.large.elasticsearch",
+              "ultrawarm1.medium.elasticsearch"
+            ]
+          }
+        }
       },
       {
         "ruleId": "W9010",
@@ -32413,7 +32552,7 @@
       {
         "ruleId": "W3030",
         "severity": "WARN",
-        "message": "'nodejs99.x' is not one of ['dotnet10', 'dotnet6', 'dotnet8', 'dotnetcore1.0', 'dotnetcore2.0', 'dotnetcore2.1', 'dotnetcore3.1', 'go1.x', 'java11', 'java11.al2023', 'java17', 'java17.al2023', 'java21', 'java25', 'java8', 'java8.al2', 'java8.al2023', 'nodejs', 'nodejs10.x', 'nodejs12.x', 'nodejs14.x', 'nodejs16.x', 'nodejs18.x', 'nodejs20.x', 'nodejs22.x', 'nodejs24.x', 'nodejs26.x', 'nodejs4.3', 'nodejs4.3-edge', 'nodejs6.10', 'nodejs8.10', 'provided', 'provided.al2', 'provided.al2023', 'python2.7', 'python3.10', 'python3.11', 'python3.12', 'python3.13', 'python3.14', 'python3.15', 'python3.6', 'python3.7', 'python3.8', 'python3.9', 'ruby2.5', 'ruby2.7', 'ruby3.2', 'ruby3.3', 'ruby3.4', 'ruby4.0']",
+        "message": "'nodejs99.x' is not one of ['custom', 'dotnet10', 'dotnet6', 'dotnet8', 'dotnetcore1.0', 'dotnetcore2.0', 'dotnetcore2.1', 'dotnetcore3.1', 'go1.x', 'java11', 'java11.al2023', 'java17', 'java17.al2023', 'java21', 'java25', 'java8', 'java8.al2', 'java8.al2023', 'nodejs', 'nodejs10.x', 'nodejs12.x', 'nodejs14.x', 'nodejs16.x', 'nodejs18.x', 'nodejs20.x', 'nodejs22.x', 'nodejs24.x', 'nodejs26.x', 'nodejs4.3', 'nodejs4.3-edge', 'nodejs6.10', 'nodejs8.10', 'provided', 'provided.al2', 'provided.al2023', 'python2.7', 'python3.10', 'python3.11', 'python3.12', 'python3.13', 'python3.14', 'python3.15', 'python3.6', 'python3.7', 'python3.8', 'python3.9', 'ruby2.5', 'ruby2.7', 'ruby3.2', 'ruby3.3', 'ruby3.4', 'ruby4.0']",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyFunc",
@@ -32432,6 +32571,7 @@
           "actualValue": "nodejs99.x",
           "extra": {
             "allowed_values": [
+              "custom",
               "dotnet10",
               "dotnet6",
               "dotnet8",
@@ -32490,7 +32630,7 @@
       {
         "ruleId": "W3030",
         "severity": "WARN",
-        "message": "'node99.x' is not one of ['dotnet10', 'dotnet6', 'dotnet8', 'dotnetcore1.0', 'dotnetcore2.0', 'dotnetcore2.1', 'dotnetcore3.1', 'go1.x', 'java11', 'java11.al2023', 'java17', 'java17.al2023', 'java21', 'java25', 'java8', 'java8.al2', 'java8.al2023', 'nodejs', 'nodejs10.x', 'nodejs12.x', 'nodejs14.x', 'nodejs16.x', 'nodejs18.x', 'nodejs20.x', 'nodejs22.x', 'nodejs24.x', 'nodejs26.x', 'nodejs4.3', 'nodejs4.3-edge', 'nodejs6.10', 'nodejs8.10', 'provided', 'provided.al2', 'provided.al2023', 'python2.7', 'python3.10', 'python3.11', 'python3.12', 'python3.13', 'python3.14', 'python3.15', 'python3.6', 'python3.7', 'python3.8', 'python3.9', 'ruby2.5', 'ruby2.7', 'ruby3.2', 'ruby3.3', 'ruby3.4', 'ruby4.0']",
+        "message": "'node99.x' is not one of ['custom', 'dotnet10', 'dotnet6', 'dotnet8', 'dotnetcore1.0', 'dotnetcore2.0', 'dotnetcore2.1', 'dotnetcore3.1', 'go1.x', 'java11', 'java11.al2023', 'java17', 'java17.al2023', 'java21', 'java25', 'java8', 'java8.al2', 'java8.al2023', 'nodejs', 'nodejs10.x', 'nodejs12.x', 'nodejs14.x', 'nodejs16.x', 'nodejs18.x', 'nodejs20.x', 'nodejs22.x', 'nodejs24.x', 'nodejs26.x', 'nodejs4.3', 'nodejs4.3-edge', 'nodejs6.10', 'nodejs8.10', 'provided', 'provided.al2', 'provided.al2023', 'python2.7', 'python3.10', 'python3.11', 'python3.12', 'python3.13', 'python3.14', 'python3.15', 'python3.6', 'python3.7', 'python3.8', 'python3.9', 'ruby2.5', 'ruby2.7', 'ruby3.2', 'ruby3.3', 'ruby3.4', 'ruby4.0']",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "FutureNodeFunc",
@@ -32509,6 +32649,7 @@
           "actualValue": "node99.x",
           "extra": {
             "allowed_values": [
+              "custom",
               "dotnet10",
               "dotnet6",
               "dotnet8",

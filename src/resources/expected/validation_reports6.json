@@ -3068,13 +3068,13 @@
     "metadata": {
       "resourcesScanned": 8,
       "counts": {
-        "fatal": 2,
+        "fatal": 1,
         "errors": 0,
         "warnings": 9,
         "informational": 18,
         "debug": 0
       },
-      "suppressed": 2,
+      "suppressed": 0,
       "strict": false,
       "severityLevel": "DEBUG"
     },
@@ -3101,33 +3101,6 @@
         },
         "ruleDescription": "Required property missing",
         "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3014",
-        "severity": "FATAL",
-        "message": "Exactly one of ['VirtualName', 'Ebs', 'NoDevice'] must be specified",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myInstance2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.BlockDeviceMappings.{}",
-        "category": "Schema",
-        "startLine": 36,
-        "startColumn": 7,
-        "endLine": 36,
-        "endColumn": 26,
-        "conditionScenario": {
-          "isDevelopment": false,
-          "isPrimaryAndProduction": false
-        },
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Exactly one of properties required (requiredXor)",
-        "phase": "SCHEMA",
-        "context": {
-          "resolutionSource": "Fn::If on condition 'isPrimaryAndProduction'"
-        }
       },
       {
         "ruleId": "W1028",
@@ -13066,7 +13039,7 @@
       "resourcesScanned": 1,
       "counts": {
         "fatal": 1,
-        "errors": 1,
+        "errors": 2,
         "warnings": 1,
         "informational": 2,
         "debug": 0
@@ -13119,6 +13092,29 @@
         "endColumn": 15,
         "ruleDescription": "Substitution variable ${X} requires Fn::Sub",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "E1165",
+        "severity": "ERROR",
+        "message": "'TestRole-${Stage}' does not match format 'AWS::IAM::Role.Name'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "TestRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::Role"
+        },
+        "propertyPath": "Properties.RoleName",
+        "category": "Intrinsic Function",
+        "startLine": 10,
+        "startColumn": 7,
+        "endLine": 10,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-iam.git",
+        "ruleDescription": "Validate IAM role name format",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "TestRole-${Stage}"
+        }
       },
       {
         "ruleId": "W2001",
