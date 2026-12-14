@@ -1,0 +1,94 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  S3 rejects repeated transition storage classes, tag filter keys, and rule
+  ids. Cases cover disabled rules, the Glacier alias, current and noncurrent
+  transitions, repeated references, conditional values, and directory buckets.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: trio
+            Status: Disabled
+            Transitions:
+              - StorageClass: Glacier
+                TransitionInDays: 90
+              - StorageClass: GLACIER
+                TransitionInDays: 180
+              - StorageClass: GLACIER
+                TransitionInDays: 270
+            TagFilters:
+              - Key: env
+                Value: dev
+              - Key: team
+                Value: core
+              - Key: env
+                Value: prod
+          - Id: trio
+            Status: Enabled
+            NoncurrentVersionTransitions:
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 30
+              - StorageClass: GLACIER_IR
+                TransitionInDays: 120
+          - Id: trio
+            Status: Enabled
+            ExpirationInDays: 90
+          - Id: !Ref IdParam
+            Status: Enabled
+            ExpirationInDays: 120
+            TagFilters:
+              - Key: !Ref KeyParam
+                Value: dev
+              - Key: !Ref KeyParam
+                Value: prod
+          - Id: !Ref IdParam
+            Status: Enabled
+            Transitions:
+              - StorageClass: !Ref ClassParam
+                TransitionInDays: 30
+              - StorageClass: !Ref ClassParam
+                TransitionInDays: 60
+          - Id: conditional-shared
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionInDays: 90
+              - StorageClass: !If [UseSharedValues, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 180
+          - Id: !If [UseSharedValues, conditional-shared, conditional-other]
+            Status: Enabled
+            ExpirationInDays: 210
+          - Id: !If [UseSharedValues, branch-shared, branch-alternate]
+            Status: Enabled
+            Transitions:
+              - StorageClass: !If [UseSharedValues, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 90
+              - StorageClass: !If [UseSharedValues, GLACIER, DEEP_ARCHIVE]
+                TransitionInDays: 180
+          - Id: !If [UseSharedValues, branch-shared, branch-alternate]
+            Status: Enabled
+            ExpirationInDays: 270
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az1
+      LifecycleConfiguration:
+        Rules:
+          - Id: directory-duplicate
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: directory-duplicate
+            Status: Disabled
+            ExpirationInDays: 60
+Parameters:
+  ClassParam:
+    Type: String
+  IdParam:
+    Type: String
+  KeyParam:
+    Type: String
+Conditions:
+  UseSharedValues: !Equals [!Ref AWS::Region, us-east-1]

@@ -3,6 +3,7 @@ use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
 use rules::{FilterConfig, RuleFilterConfig};
 use schema_validator::SchemaValidator;
+use std::collections::HashMap;
 use template_model::PseudoParameterOverrides;
 use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
@@ -3165,8 +3166,7 @@ fn valid_s3_replication_destination_versioning_are_not_reported() {
 
 #[test]
 fn duplicate_s3_lifecycle_transition_storage_classes_are_reported_at_the_later_transition() {
-    let template =
-        include_str!("../../resources/templates/bad/E9021_s3_lifecycle_duplicate_transition_storage_class.yaml");
+    let template = include_str!("../../resources/templates/bad/E9021_E9023_s3_lifecycle_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings_with_spans(&rego, template, &["E9021"]);
     let cel_findings = selected_findings_with_spans(&cel, template, &["E9021"]);
@@ -3174,20 +3174,20 @@ fn duplicate_s3_lifecycle_transition_storage_classes_are_reported_at_the_later_t
 
     let fix = "Keep only one transition per storage class in each lifecycle rule";
     let mut expected_findings: Vec<String> = [
-        (0, "Transitions", 1, "GLACIER"),
-        (1, "NoncurrentVersionTransitions", 1, "GLACIER_IR"),
-        (2, "Transitions", 1, "GLACIER"),
-        (3, "Transitions", 2, "GLACIER"),
-        (3, "Transitions", 3, "GLACIER"),
-        (4, "Transitions", 1, "DEEP_ARCHIVE"),
+        (0, "Transitions", 1),
+        (0, "Transitions", 2),
+        (1, "NoncurrentVersionTransitions", 1),
+        (4, "Transitions", 1),
+        (5, "Transitions", 1),
+        (7, "Transitions", 1),
+        (7, "Transitions", 1),
     ]
     .iter()
-    .map(|(rule_index, transitions_property, transition_index, storage_class)| {
+    .map(|(rule_index, transitions_property, transition_index)| {
         format!(
             "E9021|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.{transitions_property}.\
              {transition_index}.StorageClass|\
-             StorageClass {storage_class} appears more than once in the {transitions_property} of lifecycle rule \
-             {rule_index}|{fix}"
+             StorageClass appears more than once in the {transitions_property} of lifecycle rule {rule_index}|{fix}"
         )
     })
     .collect();
@@ -3195,21 +3195,34 @@ fn duplicate_s3_lifecycle_transition_storage_classes_are_reported_at_the_later_t
     assert_eq!(selected_findings(&rego, template, &["E9021"]), expected_findings);
 
     let mut expected_anchors = vec![
-        "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass|18:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass|25:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.2.Transitions.1.StorageClass|32:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.2.StorageClass|41:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.3.Transitions.3.StorageClass|43:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass|50:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass|17:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.0.Transitions.2.StorageClass|19:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass|33:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass|51:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.5.Transitions.1.StorageClass|58:53",
+        "Bucket|Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass|68:53",
+        "Bucket|Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass|68:62",
     ];
     expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9021"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9021"]), expected_anchors);
+
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let mut conditional_values: Vec<bool> =
+            selected_diagnostics_with_config(engine, template, &["E9021"], ValidateConfig::default())
+                .iter()
+                .filter_map(|diagnostic| {
+                    diagnostic.condition_scenario.as_ref().and_then(|scenario| scenario.get("UseSharedValues")).copied()
+                })
+                .collect();
+        conditional_values.sort_unstable();
+        assert_eq!(conditional_values, vec![false, true, true]);
+    }
 }
 
 #[test]
-fn distinct_and_unresolved_s3_lifecycle_transition_storage_classes_are_not_reported() {
-    let template = include_str!("../../resources/templates/good/E9021_s3_lifecycle_transition_storage_classes.yaml");
+fn distinct_and_independent_s3_lifecycle_transition_storage_classes_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9021_E9023_s3_lifecycle_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings(&rego, template, &["E9021"]);
     let cel_findings = selected_findings(&cel, template, &["E9021"]);
@@ -3219,19 +3232,19 @@ fn distinct_and_unresolved_s3_lifecycle_transition_storage_classes_are_not_repor
 
 #[test]
 fn duplicate_s3_lifecycle_tag_filter_keys_are_reported_at_the_later_filter() {
-    let template = include_str!("../../resources/templates/bad/E9022_s3_lifecycle_duplicate_tag_filter_key.yaml");
+    let template = include_str!("../../resources/templates/bad/E9021_E9023_s3_lifecycle_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings_with_spans(&rego, template, &["E9022"]);
     let cel_findings = selected_findings_with_spans(&cel, template, &["E9022"]);
     assert_eq!(rego_findings, cel_findings, "duplicate tag filter key diagnostics must be identical across engines");
 
     let fix = "Use each tag key at most once per lifecycle rule";
-    let mut expected_findings: Vec<String> = [(0, 1, "env"), (1, 2, "team"), (2, 1, "env")]
+    let mut expected_findings: Vec<String> = [(0, 2), (3, 1)]
         .iter()
-        .map(|(rule_index, filter_index, key)| {
+        .map(|(rule_index, filter_index)| {
             format!(
                 "E9022|Error|Bucket|Properties.LifecycleConfiguration.Rules.{rule_index}.TagFilters.{filter_index}.Key|\
-                 Tag filter key {key} appears more than once in lifecycle rule {rule_index}|{fix}"
+                 Tag filter key appears more than once in lifecycle rule {rule_index}|{fix}"
             )
         })
         .collect();
@@ -3239,9 +3252,8 @@ fn duplicate_s3_lifecycle_tag_filter_keys_are_reported_at_the_later_filter() {
     assert_eq!(selected_findings(&rego, template, &["E9022"]), expected_findings);
 
     let mut expected_anchors = vec![
-        "Bucket|Properties.LifecycleConfiguration.Rules.0.TagFilters.1.Key|18:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.1.TagFilters.2.Key|28:17",
-        "Bucket|Properties.LifecycleConfiguration.Rules.2.TagFilters.1.Key|36:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.0.TagFilters.2.Key|26:17",
+        "Bucket|Properties.LifecycleConfiguration.Rules.3.TagFilters.1.Key|44:17",
     ];
     expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9022"]), expected_anchors);
@@ -3249,8 +3261,8 @@ fn duplicate_s3_lifecycle_tag_filter_keys_are_reported_at_the_later_filter() {
 }
 
 #[test]
-fn distinct_and_unresolved_s3_lifecycle_tag_filter_keys_are_not_reported() {
-    let template = include_str!("../../resources/templates/good/E9022_s3_lifecycle_tag_filter_keys.yaml");
+fn distinct_and_independent_s3_lifecycle_tag_filter_keys_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9021_E9023_s3_lifecycle_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings(&rego, template, &["E9022"]);
     let cel_findings = selected_findings(&cel, template, &["E9022"]);
@@ -3259,46 +3271,373 @@ fn distinct_and_unresolved_s3_lifecycle_tag_filter_keys_are_not_reported() {
 }
 
 #[test]
-fn duplicate_s3_lifecycle_rule_ids_are_reported_once_per_pair() {
-    let template = include_str!("../../resources/templates/bad/E9023_s3_lifecycle_duplicate_rule_id.yaml");
+fn duplicate_s3_lifecycle_rule_ids_are_reported_once_per_later_rule_scenario() {
+    let template = include_str!("../../resources/templates/bad/E9021_E9023_s3_lifecycle_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings_with_spans(&rego, template, &["E9023"]);
     let cel_findings = selected_findings_with_spans(&cel, template, &["E9023"]);
     assert_eq!(rego_findings, cel_findings, "duplicate rule id diagnostics must be identical across engines");
 
     let fix = "Give every lifecycle rule its own Id";
-    let mut expected_findings: Vec<String> =
-        [(1, "same", 0, 1), (3, "trio", 2, 3), (4, "trio", 2, 4), (4, "trio", 3, 4)]
-            .iter()
-            .map(|(later_index, id, earlier_index, later)| {
-                format!(
-                    "E9023|Error|Bucket|Properties.LifecycleConfiguration.Rules.{later_index}.Id|\
-             Lifecycle rule id {id} is used by both rule {earlier_index} and rule {later}|{fix}"
-                )
-            })
-            .collect();
+    let mut expected_findings: Vec<String> = [
+        ("Bucket", 1),
+        ("Bucket", 2),
+        ("Bucket", 4),
+        ("Bucket", 6),
+        ("Bucket", 8),
+        ("Bucket", 8),
+        ("DirectoryBucket", 1),
+    ]
+    .iter()
+    .map(|(resource_id, later_index)| {
+        format!(
+            "E9023|Error|{resource_id}|Properties.LifecycleConfiguration.Rules.{later_index}.Id|\
+             Lifecycle rule Id appears more than once in this lifecycle configuration|{fix}"
+        )
+    })
+    .collect();
     expected_findings.sort();
     assert_eq!(selected_findings(&rego, template, &["E9023"]), expected_findings);
 
     let mut expected_anchors = vec![
-        "Bucket|Properties.LifecycleConfiguration.Rules.1.Id|15:13",
-        "Bucket|Properties.LifecycleConfiguration.Rules.3.Id|21:13",
-        "Bucket|Properties.LifecycleConfiguration.Rules.4.Id|24:13",
-        "Bucket|Properties.LifecycleConfiguration.Rules.4.Id|24:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.1.Id|28:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.2.Id|35:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.4.Id|46:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.6.Id|60:39",
+        "Bucket|Properties.LifecycleConfiguration.Rules.8.Id|70:39",
+        "Bucket|Properties.LifecycleConfiguration.Rules.8.Id|70:54",
+        "DirectoryBucket|Properties.LifecycleConfiguration.Rules.1.Id|83:13",
     ];
     expected_anchors.sort();
     assert_eq!(selected_finding_anchors(&rego, template, &["E9023"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9023"]), expected_anchors);
+
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let mut conditional_values: Vec<bool> =
+            selected_diagnostics_with_config(engine, template, &["E9023"], ValidateConfig::default())
+                .iter()
+                .filter_map(|diagnostic| {
+                    diagnostic.condition_scenario.as_ref().and_then(|scenario| scenario.get("UseSharedValues")).copied()
+                })
+                .collect();
+        conditional_values.sort_unstable();
+        assert_eq!(conditional_values, vec![false, true, true]);
+    }
 }
 
 #[test]
-fn unique_and_unresolved_s3_lifecycle_rule_ids_are_not_reported() {
-    let template = include_str!("../../resources/templates/good/E9023_s3_lifecycle_rule_ids.yaml");
+fn unique_and_independent_s3_lifecycle_rule_ids_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9021_E9023_s3_lifecycle_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings(&rego, template, &["E9023"]);
     let cel_findings = selected_findings(&cel, template, &["E9023"]);
     assert_eq!(rego_findings, cel_findings);
     assert!(rego_findings.is_empty(), "no rule id here is provably repeated: {rego_findings:?}");
+}
+
+#[test]
+fn s3_lifecycle_duplicate_identity_distinguishes_dynamic_and_fixed_values() {
+    let template = r#"
+Parameters:
+  SingletonClass:
+    Type: String
+    AllowedValues: [GLACIER]
+  SingletonId:
+    Type: String
+    AllowedValues: [shared]
+  SingletonKey:
+    Type: String
+    AllowedValues: [env]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: shared
+            Status: Enabled
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionInDays: 90
+              - StorageClass: !Sub "${SingletonClass}"
+                TransitionInDays: 180
+            TagFilters:
+              - Key: env
+                Value: dev
+              - Key: !Sub "${SingletonKey}"
+                Value: prod
+          - Id: !Sub "${SingletonId}"
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: us-east-1
+            Status: Enabled
+            ExpirationInDays: 60
+            TagFilters:
+              - Key: us-east-1
+                Value: dev
+              - Key: !Sub "${AWS::Region}"
+                Value: prod
+          - Id: !Sub "${AWS::Region}"
+            Status: Enabled
+            ExpirationInDays: 90
+          - Id: aws
+            Status: Enabled
+            ExpirationInDays: 120
+          - Id: !Sub "${AWS::Partition}"
+            Status: Enabled
+            ExpirationInDays: 150
+"#;
+    let (rego, cel) = engines();
+    let rule_ids = ["E9021", "E9022", "E9023"];
+    let rego_default = selected_findings(&rego, template, &rule_ids);
+    let cel_default = selected_findings(&cel, template, &rule_ids);
+    assert_eq!(rego_default, cel_default);
+    assert_eq!(rego_default.iter().filter(|finding| finding.starts_with("E9021|")).count(), 1);
+    assert_eq!(rego_default.iter().filter(|finding| finding.starts_with("E9022|")).count(), 1);
+    assert_eq!(rego_default.iter().filter(|finding| finding.starts_with("E9023|")).count(), 1);
+
+    let config = ValidateConfig {
+        pseudo_parameter_overrides: PseudoParameterOverrides {
+            region: Some("us-east-1".to_string()),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let rego_fixed = selected_findings_with_config(&rego, template, &rule_ids, config.clone());
+    let cel_fixed = selected_findings_with_config(&cel, template, &rule_ids, config);
+    assert_eq!(rego_fixed, cel_fixed);
+    assert_eq!(rego_fixed.iter().filter(|finding| finding.starts_with("E9021|")).count(), 1);
+    assert_eq!(rego_fixed.iter().filter(|finding| finding.starts_with("E9022|")).count(), 2);
+    assert_eq!(rego_fixed.iter().filter(|finding| finding.starts_with("E9023|")).count(), 3);
+}
+
+#[test]
+fn mutually_exclusive_s3_lifecycle_rule_ids_are_not_reported() {
+    let template = r#"
+Conditions:
+  UseFirst: !Equals [!Ref AWS::Region, us-east-1]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - !If
+            - UseFirst
+            - Id: shared
+              Status: Enabled
+              ExpirationInDays: 30
+            - !Ref AWS::NoValue
+          - !If
+            - UseFirst
+            - !Ref AWS::NoValue
+            - Id: shared
+              Status: Enabled
+              ExpirationInDays: 60
+"#;
+    let (rego, cel) = engines();
+    assert!(selected_findings(&rego, template, &["E9023"]).is_empty());
+    assert!(selected_findings(&cel, template, &["E9023"]).is_empty());
+}
+
+#[test]
+fn duplicate_s3_lifecycle_rule_id_witness_precedence_matches_across_engines() {
+    let template = r#"
+Parameters:
+  First:
+    Type: String
+  Second:
+    Type: String
+Conditions:
+  UseFirst: !Equals [!Ref First, "yes"]
+  UseSecond: !Equals [!Ref Second, "yes"]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: !If [UseFirst, shared, first-only]
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: shared
+            Status: Enabled
+            ExpirationInDays: 60
+          - Id: !If [UseSecond, shared, second-only]
+            Status: Enabled
+            ExpirationInDays: 90
+"#;
+    let (rego, cel) = engines();
+    let scenarios = |engine: &dyn ValidationEngine| {
+        let mut scenarios: Vec<Vec<(String, bool)>> =
+            selected_diagnostics_with_config(engine, template, &["E9023"], ValidateConfig::default())
+                .into_iter()
+                .map(|diagnostic| {
+                    let mut scenario: Vec<(String, bool)> =
+                        diagnostic.condition_scenario.unwrap_or_default().into_iter().collect();
+                    scenario.sort_unstable();
+                    scenario
+                })
+                .collect();
+        scenarios.sort();
+        scenarios
+    };
+    let expected = vec![vec![("UseFirst".to_string(), true)], vec![("UseSecond".to_string(), true)]];
+    assert_eq!(scenarios(&rego), expected);
+    assert_eq!(scenarios(&cel), expected);
+}
+
+#[test]
+fn duplicate_s3_lifecycle_rule_id_keeps_resource_condition_witness() {
+    let template = r#"
+Conditions:
+  CreateBucket: !Equals [!Ref AWS::Region, us-east-1]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Condition: CreateBucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: shared
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: shared
+            Status: Enabled
+            ExpirationInDays: 60
+"#;
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["E9023"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].condition_scenario, Some(HashMap::from([("CreateBucket".to_string(), true)])));
+    }
+}
+
+#[test]
+fn duplicate_s3_lifecycle_subset_witnesses_bypass_pair_budget() {
+    let mut template = String::from("Parameters:\n  Selector:\n    Type: String\n    AllowedValues:\n      - create\n");
+    for index in 0..24 {
+        template.push_str(&format!("      - value-{index}\n"));
+    }
+    template.push_str("Conditions:\n  CreateBucket: !Not [!Equals [!Ref Selector, never]]\n");
+    for index in 0..24 {
+        template.push_str(&format!("  C{index}: !Equals [!Ref Selector, value-{index}]\n"));
+    }
+    template.push_str(
+        "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Condition: CreateBucket\n    Properties:\n      LifecycleConfiguration:\n        Rules:\n          - Id: shared\n            Status: Enabled\n            ExpirationInDays: 30\n",
+    );
+    for index in 0..24 {
+        template.push_str(&format!(
+            "          - Id: !If [C{index}, shared, unique-{index}]\n            Status: Enabled\n            ExpirationInDays: 60\n"
+        ));
+    }
+
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        assert_eq!(report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9023").count(), 24);
+        assert!(!report.diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "W9052"));
+    }
+}
+
+#[test]
+fn duplicate_s3_lifecycle_reverse_subset_witness_bypasses_pair_budget() {
+    let mut template = String::from("Parameters:\n  Selector:\n    Type: String\n    AllowedValues:\n      - create\n");
+    for index in 0..24 {
+        template.push_str(&format!("      - value-{index}\n"));
+    }
+    template.push_str("Conditions:\n  CreateBucket: !Not [!Equals [!Ref Selector, never]]\n");
+    for index in 0..24 {
+        template.push_str(&format!("  C{index}: !Equals [!Ref Selector, value-{index}]\n"));
+    }
+    template.push_str(
+        "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Condition: CreateBucket\n    Properties:\n      LifecycleConfiguration:\n        Rules:\n",
+    );
+    for index in 0..24 {
+        template.push_str(&format!(
+            "          - Id: !If [C{index}, shared, unique-{index}]\n            Status: Enabled\n            ExpirationInDays: 30\n"
+        ));
+    }
+    template.push_str("          - Id: shared\n            Status: Enabled\n            ExpirationInDays: 60\n");
+
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+    let diagnostics = |engine: &dyn ValidationEngine| {
+        validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default())
+            .unwrap()
+            .diagnostics
+            .into_iter()
+            .filter(|diagnostic| {
+                diagnostic.rule_id == "E9023"
+                    && diagnostic.property_path.as_deref() == Some("Properties.LifecycleConfiguration.Rules.24.Id")
+            })
+            .collect::<Vec<_>>()
+    };
+    let rego_diagnostics = diagnostics(&rego);
+    let cel_diagnostics = diagnostics(&cel);
+    assert_eq!(rego_diagnostics.len(), 1);
+    assert_eq!(cel_diagnostics.len(), 1);
+    assert_eq!(rego_diagnostics[0].condition_scenario, cel_diagnostics[0].condition_scenario);
+    assert_eq!(
+        rego_diagnostics[0].condition_scenario,
+        Some(HashMap::from([("C0".to_string(), true), ("CreateBucket".to_string(), true),]))
+    );
+}
+
+#[test]
+fn duplicate_s3_lifecycle_cross_condition_work_is_bounded_and_suppressible() {
+    let mut template = String::from("Parameters:\n  Selector:\n    Type: String\n    AllowedValues:\n");
+    for index in 0..24 {
+        template.push_str(&format!("      - value-{index}\n"));
+    }
+    template.push_str("Conditions:\n");
+    for index in 0..24 {
+        template.push_str(&format!("  C{index}: !Equals [!Ref Selector, value-{index}]\n"));
+    }
+    template.push_str(
+        "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      LifecycleConfiguration:\n        Rules:\n",
+    );
+    for index in 0..24 {
+        template.push_str(&format!(
+            "          - Id: !If [C{index}, shared, unique-{index}]\n            Status: Enabled\n            ExpirationInDays: 30\n"
+        ));
+    }
+
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        assert!(report.diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "W9052"));
+        assert!(!report.diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "E9023"));
+
+        let config = ValidateConfig {
+            filters: FilterConfig::new(
+                RuleFilterConfig::default(),
+                RuleFilterConfig { ids: vec!["E9023".to_string()], ..Default::default() },
+            ),
+            ..Default::default()
+        };
+        let report = validate_bytes(engine, &validator, template.as_bytes(), config).unwrap();
+        assert!(!report.diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "W9052"));
+    }
+}
+
+#[test]
+fn duplicate_s3_lifecycle_rule_id_output_is_linear_in_rule_count() {
+    let mut template = String::from(
+        "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      LifecycleConfiguration:\n        Rules:\n",
+    );
+    for _ in 0..1_000 {
+        template.push_str("          - Id: duplicate\n            Status: Enabled\n            ExpirationInDays: 30\n");
+    }
+
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, &template, &["E9023"]);
+    let cel_findings = selected_findings(&cel, &template, &["E9023"]);
+    assert_eq!(rego_findings, cel_findings, "the engines must bound duplicate-id output identically");
+    assert_eq!(rego_findings.len(), 999, "each later rule needs exactly one finding");
 }
 
 #[test]

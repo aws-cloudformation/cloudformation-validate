@@ -20,11 +20,12 @@ use template_model::fargate::{CPU_UNIT_LABELS, VCPU_SIZES, cpu_is_offered};
 use template_model::iam_policy::{inline_identity_policy_document_paths, validate_identity_policy_scenarios};
 use template_model::lambda_sqs::sqs_event_source_timeout_violations;
 use template_model::message::{primary_identifier_conflict_message, render_str_list, render_value};
+use template_model::resolved_value::resolved_value_at_path;
 use template_model::resolver::{RefKind, ResolvedValue};
 use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
 use template_model::{CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, SourceSpan};
-use template_model::{ListMemberScenario, SemanticModel};
+use template_model::{ListMemberScenario, ScenarioStringIdentity, SemanticModel};
 use template_model::{hardcoded_az, region_enums, schedule_expression_errors};
 use validation_engine::{make_resource_diagnostic, make_resource_diagnostic_at_source};
 
@@ -936,18 +937,202 @@ const S3_LIFECYCLE_DUPLICATE_TAG_KEY_FIX: &str = "Use each tag key at most once 
 
 const S3_LIFECYCLE_DUPLICATE_RULE_ID_FIX: &str = "Give every lifecycle rule its own Id";
 
-/// S3 accepts the legacy "Glacier" spelling alongside "GLACIER"; both name
-/// the same storage class.
-fn s3_lifecycle_canonical_storage_class(value: &serde_json::Value) -> Option<&str> {
-    match value.as_str()? {
-        "Glacier" => Some("GLACIER"),
-        storage_class => Some(storage_class),
-    }
-}
-
 const S3_LIFECYCLE_RULES_PATH: &str = "Properties.LifecycleConfiguration.Rules";
 const S3_CURRENT_TRANSITIONS: &str = "Transitions";
 const S3_NONCURRENT_TRANSITIONS: &str = "NoncurrentVersionTransitions";
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum S3LifecycleDuplicateIdentity {
+    Concrete(String),
+    Expression(String),
+}
+
+#[derive(Clone)]
+struct S3LifecycleDuplicateCandidate {
+    container_scenario: usize,
+    member_index: usize,
+    effective_path: String,
+    source_path: String,
+    identity: S3LifecycleDuplicateIdentity,
+    conditions: HashMap<String, bool>,
+    condition_key: Vec<(String, bool)>,
+}
+
+fn s3_lifecycle_canonical_storage_class(storage_class: &str) -> String {
+    match storage_class {
+        "Glacier" => "GLACIER".to_string(),
+        storage_class => storage_class.to_string(),
+    }
+}
+
+fn s3_lifecycle_exact_value(value: &str) -> String {
+    value.to_string()
+}
+
+fn s3_lifecycle_duplicate_identity(
+    identity: &ScenarioStringIdentity,
+    normalize: fn(&str) -> String,
+) -> Option<S3LifecycleDuplicateIdentity> {
+    match identity {
+        ScenarioStringIdentity::Concrete(value) => {
+            (!value.is_empty()).then(|| S3LifecycleDuplicateIdentity::Concrete(normalize(value)))
+        }
+        ScenarioStringIdentity::Expression(fingerprint) => {
+            Some(S3LifecycleDuplicateIdentity::Expression(fingerprint.clone()))
+        }
+    }
+}
+
+fn s3_lifecycle_duplicate_candidates(
+    model: &SemanticModel,
+    resource_id: &str,
+    list_path: &str,
+    field_name: &str,
+    base_conditions: &HashMap<String, bool>,
+    normalize: fn(&str) -> String,
+) -> Vec<S3LifecycleDuplicateCandidate> {
+    let mut candidates = Vec::new();
+    let mut seen = HashSet::new();
+    for scenario in model.resolve_list_member_field_scenarios(resource_id, list_path, field_name, base_conditions) {
+        let Some(identity) = s3_lifecycle_duplicate_identity(&scenario.identity, normalize) else {
+            continue;
+        };
+        let condition_key = sorted_scenario_conditions(&scenario.conditions);
+        if seen.insert((
+            scenario.container_scenario,
+            scenario.index,
+            identity.clone(),
+            condition_key.clone(),
+            scenario.source_path.clone(),
+        )) {
+            candidates.push(S3LifecycleDuplicateCandidate {
+                container_scenario: scenario.container_scenario,
+                member_index: scenario.index,
+                effective_path: scenario.effective_path,
+                source_path: scenario.source_path,
+                identity,
+                conditions: scenario.conditions,
+                condition_key,
+            });
+        }
+    }
+    candidates
+}
+
+fn s3_lifecycle_conditions_are_subset(subset: &HashMap<String, bool>, superset: &HashMap<String, bool>) -> bool {
+    subset.iter().all(|(condition, value)| superset.get(condition) == Some(value))
+}
+
+fn push_s3_lifecycle_duplicate_diagnostics(
+    diagnostics: &mut Vec<Diagnostic>,
+    model: &SemanticModel,
+    resource_id: &str,
+    candidates: Vec<S3LifecycleDuplicateCandidate>,
+    rule_id: &str,
+    message: &str,
+    suggested_fix: &str,
+) {
+    let mut groups: BTreeMap<(usize, S3LifecycleDuplicateIdentity), Vec<S3LifecycleDuplicateCandidate>> =
+        BTreeMap::new();
+    for candidate in candidates {
+        groups.entry((candidate.container_scenario, candidate.identity.clone())).or_default().push(candidate);
+    }
+
+    let mut reported = BTreeSet::new();
+    for group in groups.values_mut() {
+        group.sort_unstable_by(|left, right| {
+            left.member_index
+                .cmp(&right.member_index)
+                .then_with(|| left.condition_key.cmp(&right.condition_key))
+                .then_with(|| left.source_path.cmp(&right.source_path))
+        });
+        let distinct_condition_count =
+            group.iter().map(|candidate| &candidate.condition_key).collect::<BTreeSet<_>>().len();
+        // Exact assignments and subset witnesses require no satisfiability
+        // search. The fallback keeps one earliest representative per distinct
+        // assignment, so its pair budget bounds the comparisons it performs.
+        let mut earlier_candidates: Vec<S3LifecycleDuplicateCandidate> = Vec::new();
+        let mut first_by_conditions: HashMap<Vec<(String, bool)>, usize> = HashMap::new();
+        let mut condition_representatives: Vec<usize> = Vec::new();
+        let mut cross_condition_search_allowed = None;
+
+        for candidate in group.drain(..) {
+            let condition_key = candidate.condition_key.clone();
+            let exact_match = first_by_conditions
+                .get(&condition_key)
+                .and_then(|position| earlier_candidates.get(*position))
+                .filter(|earlier| earlier.member_index < candidate.member_index);
+            let subset_witness = condition_representatives
+                .iter()
+                .filter_map(|position| earlier_candidates.get(*position))
+                .filter(|earlier| earlier.member_index < candidate.member_index)
+                .find_map(|earlier| {
+                    if s3_lifecycle_conditions_are_subset(&earlier.conditions, &candidate.conditions) {
+                        Some(candidate.conditions.clone())
+                    } else if s3_lifecycle_conditions_are_subset(&candidate.conditions, &earlier.conditions) {
+                        Some(earlier.conditions.clone())
+                    } else {
+                        None
+                    }
+                });
+            let witness = if exact_match.is_some() {
+                Some(candidate.conditions.clone())
+            } else if let Some(conditions) = subset_witness {
+                Some(conditions)
+            } else if condition_representatives.is_empty() {
+                None
+            } else {
+                let search_allowed = *cross_condition_search_allowed.get_or_insert_with(|| {
+                    distinct_condition_count <= 1
+                        || model.duplicate_scenario_pair_comparisons_within_budget(distinct_condition_count)
+                });
+                if search_allowed {
+                    condition_representatives
+                        .iter()
+                        .filter_map(|position| earlier_candidates.get(*position))
+                        .filter(|earlier| earlier.member_index < candidate.member_index)
+                        .find_map(|earlier| {
+                            model.merge_provably_reachable_conditions(
+                                resource_id,
+                                &earlier.conditions,
+                                &candidate.conditions,
+                            )
+                        })
+                } else {
+                    None
+                }
+            };
+
+            if let Some(conditions) = witness {
+                let report_key = (
+                    candidate.effective_path.clone(),
+                    candidate.source_path.clone(),
+                    sorted_scenario_conditions(&conditions),
+                );
+                if reported.insert(report_key) {
+                    let mut diagnostic = make_resource_diagnostic_at_source(
+                        rule_id,
+                        message,
+                        model,
+                        resource_id,
+                        &candidate.effective_path,
+                        &candidate.source_path,
+                        Some(suggested_fix),
+                    );
+                    diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                    diagnostics.push(diagnostic);
+                }
+            }
+
+            let position = earlier_candidates.len();
+            if let std::collections::hash_map::Entry::Vacant(entry) = first_by_conditions.entry(condition_key) {
+                entry.insert(position);
+                condition_representatives.push(position);
+            }
+            earlier_candidates.push(candidate);
+        }
+    }
+}
 
 /// S3 moves objects down a fixed storage-class waterfall and never back up, so
 /// a lifecycle rule must reach each class later than the classes above it.
@@ -1625,173 +1810,93 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     let s3_lifecycle_duplicate_storage_class_active = ctx.builtin_rule_active("E9021");
     let s3_lifecycle_duplicate_tag_key_active = ctx.builtin_rule_active("E9022");
     let s3_lifecycle_duplicate_rule_id_active = ctx.builtin_rule_active("E9023");
-    if s3_lifecycle_duplicate_storage_class_active
-        || s3_lifecycle_duplicate_tag_key_active
-        || s3_lifecycle_duplicate_rule_id_active
-    {
-        for name in m.resources_of_type("AWS::S3::Bucket") {
-            let Some(lifecycle_rules) = input
-                .get(FIELD_RESOURCES)
-                .and_then(|resources| resources.get(name.as_str()))
-                .and_then(|r| r.get(FIELD_PROPERTIES))
-                .and_then(|properties| properties.get("LifecycleConfiguration"))
-                .and_then(|configuration| configuration.get("Rules"))
-                .and_then(|rules| rules.as_array())
-            else {
-                continue;
-            };
 
-            // S3 rejects a lifecycle configuration that reuses a rule id:
-            // "Rule ID must be unique. Found same ID for more than one rule".
-            if s3_lifecycle_duplicate_rule_id_active {
-                for (later_idx, later_rule) in lifecycle_rules.iter().enumerate() {
-                    if !later_rule.is_object() {
-                        continue;
-                    }
-                    let later_path = format!("{}.{}.Id", S3_LIFECYCLE_RULES_PATH, later_idx);
-                    if !s3_property_is_literal(m, name, &later_path) {
-                        continue;
-                    }
-                    let Some(id) = later_rule.get("Id").and_then(|value| value.as_str()) else {
-                        continue;
-                    };
-                    if id.is_empty() {
-                        continue;
-                    }
-                    for (earlier_idx, earlier_rule) in lifecycle_rules[..later_idx].iter().enumerate() {
-                        if !earlier_rule.is_object() {
-                            continue;
-                        }
-                        let earlier_path = format!("{}.{}.Id", S3_LIFECYCLE_RULES_PATH, earlier_idx);
-                        if !s3_property_is_literal(m, name, &earlier_path) {
-                            continue;
-                        }
-                        if earlier_rule.get("Id").and_then(|value| value.as_str()) == Some(id) {
-                            out.push(make_resource_diagnostic(
-                                "E9023",
-                                &format!(
-                                    "Lifecycle rule id {} is used by both rule {} and rule {}",
-                                    id, earlier_idx, later_idx
-                                ),
-                                m,
-                                name,
-                                &later_path,
-                                Some(S3_LIFECYCLE_DUPLICATE_RULE_ID_FIX),
-                            ));
-                        }
-                    }
-                }
+    // Both general-purpose and directory buckets reject lifecycle configurations
+    // that reuse a rule Id, including disabled rules.
+    if s3_lifecycle_duplicate_rule_id_active {
+        let no_conditions = HashMap::new();
+        for resource_type in ["AWS::S3::Bucket", "AWS::S3Express::DirectoryBucket"] {
+            for name in m.resources_of_type(resource_type) {
+                let candidates = s3_lifecycle_duplicate_candidates(
+                    m,
+                    name,
+                    S3_LIFECYCLE_RULES_PATH,
+                    "Id",
+                    &no_conditions,
+                    s3_lifecycle_exact_value,
+                );
+                push_s3_lifecycle_duplicate_diagnostics(
+                    &mut out,
+                    m,
+                    name,
+                    candidates,
+                    "E9023",
+                    "Lifecycle rule Id appears more than once in this lifecycle configuration",
+                    S3_LIFECYCLE_DUPLICATE_RULE_ID_FIX,
+                );
             }
+        }
+    }
 
-            for (rule_idx, lifecycle_rule) in lifecycle_rules.iter().enumerate() {
-                if !lifecycle_rule.is_object() {
-                    continue;
-                }
-                let rule_path = format!("{}.{}", S3_LIFECYCLE_RULES_PATH, rule_idx);
+    // Transition classes and tag filters apply only to general-purpose buckets;
+    // S3 validates their duplicate constraints even on disabled rules.
+    if s3_lifecycle_duplicate_storage_class_active || s3_lifecycle_duplicate_tag_key_active {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            let rule_members = m.resolve_list_member_scenarios_shared(name, S3_LIFECYCLE_RULES_PATH);
+            for rule_member in rule_members.iter() {
+                let rule_path = format!("{S3_LIFECYCLE_RULES_PATH}.{}", rule_member.index);
 
-                // S3 rejects a lifecycle rule that transitions to the same
-                // storage class twice: "'StorageClass' must be different for
-                // 'Transition' actions in same 'Rule'". The constraint
-                // applies to current and noncurrent transitions alike, and
-                // to disabled rules as well.
                 if s3_lifecycle_duplicate_storage_class_active {
                     for transitions_property in [S3_CURRENT_TRANSITIONS, S3_NONCURRENT_TRANSITIONS] {
-                        let Some(transitions) =
-                            lifecycle_rule.get(transitions_property).and_then(|value| value.as_array())
-                        else {
+                        if resolved_value_at_path(&rule_member.value, transitions_property).is_none() {
                             continue;
-                        };
-                        for (later_idx, later) in transitions.iter().enumerate() {
-                            if !later.is_object() {
-                                continue;
-                            }
-                            let later_path =
-                                format!("{}.{}.{}.StorageClass", rule_path, transitions_property, later_idx);
-                            if !s3_property_is_literal(m, name, &later_path) {
-                                continue;
-                            }
-                            let Some(storage_class) =
-                                later.get("StorageClass").and_then(s3_lifecycle_canonical_storage_class)
-                            else {
-                                continue;
-                            };
-                            if storage_class.is_empty() {
-                                continue;
-                            }
-                            let has_earlier_duplicate =
-                                transitions[..later_idx].iter().enumerate().any(|(earlier_idx, earlier)| {
-                                    earlier.is_object()
-                                        && s3_property_is_literal(
-                                            m,
-                                            name,
-                                            &format!(
-                                                "{}.{}.{}.StorageClass",
-                                                rule_path, transitions_property, earlier_idx
-                                            ),
-                                        )
-                                        && earlier.get("StorageClass").and_then(s3_lifecycle_canonical_storage_class)
-                                            == Some(storage_class)
-                                });
-                            if has_earlier_duplicate {
-                                out.push(make_resource_diagnostic(
-                                    "E9021",
-                                    &format!(
-                                        "StorageClass {} appears more than once in the {} of lifecycle rule {}",
-                                        storage_class, transitions_property, rule_idx
-                                    ),
-                                    m,
-                                    name,
-                                    &later_path,
-                                    Some(S3_LIFECYCLE_DUPLICATE_STORAGE_CLASS_FIX),
-                                ));
-                            }
                         }
+                        let transitions_path = format!("{rule_path}.{transitions_property}");
+                        let candidates = s3_lifecycle_duplicate_candidates(
+                            m,
+                            name,
+                            &transitions_path,
+                            "StorageClass",
+                            &rule_member.conditions,
+                            s3_lifecycle_canonical_storage_class,
+                        );
+                        push_s3_lifecycle_duplicate_diagnostics(
+                            &mut out,
+                            m,
+                            name,
+                            candidates,
+                            "E9021",
+                            &format!(
+                                "StorageClass appears more than once in the {transitions_property} of lifecycle rule {}",
+                                rule_member.index
+                            ),
+                            S3_LIFECYCLE_DUPLICATE_STORAGE_CLASS_FIX,
+                        );
                     }
                 }
 
-                // S3 ANDs a rule's tag filters and rejects a repeated key:
-                // "Duplicate Tag Keys are not allowed."
-                if s3_lifecycle_duplicate_tag_key_active
-                    && let Some(tag_filters) = lifecycle_rule.get("TagFilters").and_then(|value| value.as_array())
-                {
-                    for (later_idx, later) in tag_filters.iter().enumerate() {
-                        if !later.is_object() {
-                            continue;
-                        }
-                        let later_path = format!("{}.TagFilters.{}.Key", rule_path, later_idx);
-                        if !s3_property_is_literal(m, name, &later_path) {
-                            continue;
-                        }
-                        let Some(key) = later.get("Key").and_then(|value| value.as_str()) else {
-                            continue;
-                        };
-                        if key.is_empty() {
-                            continue;
-                        }
-                        let has_earlier_duplicate =
-                            tag_filters[..later_idx].iter().enumerate().any(|(earlier_idx, earlier)| {
-                                earlier.is_object()
-                                    && s3_property_is_literal(
-                                        m,
-                                        name,
-                                        &format!("{}.TagFilters.{}.Key", rule_path, earlier_idx),
-                                    )
-                                    && earlier.get("Key").and_then(|value| value.as_str()) == Some(key)
-                            });
-                        if has_earlier_duplicate {
-                            out.push(make_resource_diagnostic(
-                                "E9022",
-                                &format!(
-                                    "Tag filter key {} appears more than once in lifecycle rule {}",
-                                    key, rule_idx
-                                ),
-                                m,
-                                name,
-                                &later_path,
-                                Some(S3_LIFECYCLE_DUPLICATE_TAG_KEY_FIX),
-                            ));
-                        }
+                if s3_lifecycle_duplicate_tag_key_active {
+                    if resolved_value_at_path(&rule_member.value, "TagFilters").is_none() {
+                        continue;
                     }
+                    let tag_filters_path = format!("{rule_path}.TagFilters");
+                    let candidates = s3_lifecycle_duplicate_candidates(
+                        m,
+                        name,
+                        &tag_filters_path,
+                        "Key",
+                        &rule_member.conditions,
+                        s3_lifecycle_exact_value,
+                    );
+                    push_s3_lifecycle_duplicate_diagnostics(
+                        &mut out,
+                        m,
+                        name,
+                        candidates,
+                        "E9022",
+                        &format!("Tag filter key appears more than once in lifecycle rule {}", rule_member.index),
+                        S3_LIFECYCLE_DUPLICATE_TAG_KEY_FIX,
+                    );
                 }
             }
         }

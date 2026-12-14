@@ -18,6 +18,7 @@ use log::{debug, info, warn};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap, HashSet};
+use std::ops::Bound;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::OnceLock;
@@ -47,6 +48,35 @@ pub struct ListMemberScenario {
     pub value: ResolvedValue,
     /// Conditions selecting both the outer list alternative and this member value.
     pub conditions: HashMap<String, bool>,
+}
+
+/// A string identity that is either fixed for this validation or tied to one
+/// deployment-time expression.
+#[doc(hidden)]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ScenarioStringIdentity {
+    Concrete(String),
+    Expression(String),
+}
+
+/// One concrete scenario for a field of an authored list member.
+#[doc(hidden)]
+#[derive(Debug, Clone)]
+pub struct ListMemberFieldScenario {
+    /// Identity shared by members from the same outer list alternative.
+    pub container_scenario: usize,
+    /// Authored zero-based position of the member in that list alternative.
+    pub index: usize,
+    /// Concrete or deployment-dependent field value for this scenario.
+    pub value: ResolvedValue,
+    /// Identity shared only by values proven equal in this scenario.
+    pub identity: ScenarioStringIdentity,
+    /// Proven reachable conditions selecting the member and field value.
+    pub conditions: HashMap<String, bool>,
+    /// Effective field path through the resolved list.
+    pub effective_path: String,
+    /// Authored branch-qualified field path used for source locations.
+    pub source_path: String,
 }
 
 /// A property that is dropped (resolves to AWS::NoValue) in one branch of an Fn::If condition.
@@ -321,13 +351,17 @@ pub struct SemanticModel {
     pub has_dynamic_findinmap_name: bool,
     pub resolution_sources: HashMap<(String, String), String>,
     parameter_overrides: HashSet<String>,
+    pseudo_parameter_overrides: PseudoParameterOverrides,
     /// Per-resource set of property paths whose value is produced by an intrinsic
     /// function - either recorded with an `Intrinsic/*` resolution source or
     /// anchoring a reference edge. Built once at construction so `is_from_intrinsic`
     /// answers ancestor queries with borrowed lookups instead of rescanning the
     /// resolution sources and outgoing edges on every call.
     intrinsic_source_paths: HashMap<String, HashSet<String>>,
-    pseudo_parameter_source_paths: HashMap<String, HashSet<String>>,
+    /// Per-resource authored source paths whose value is a pseudo parameter.
+    /// Ordered so a descendant query is one range probe instead of a scan over
+    /// every pseudo-parameter path in the resource.
+    pseudo_parameter_source_paths: HashMap<String, BTreeSet<String>>,
     /// (resource_id, property_path) → authored expression retained for opaque
     /// value identity or concrete intrinsic structure inspection.
     value_nodes: HashMap<(String, String), NodeRef>,
@@ -371,6 +405,10 @@ pub struct SemanticModel {
     /// whether because a per-value product or the remaining model-wide budget
     /// was exhausted. The flag is monotonic and produces one advisory later.
     scenario_expansion_curtailed: AtomicBool,
+    /// Test-only count of whole-`Properties` materializations, so tests can
+    /// prove per-path lookups never pay for an owned copy of the resource.
+    #[cfg(test)]
+    whole_properties_materializations: AtomicU64,
 }
 
 /// Values used for AWS pseudo parameters (Ref AWS::Region, AWS::AccountId, ...) when
@@ -486,6 +524,20 @@ impl PseudoParameterOverrides {
             PSEUDO_STACK_NAME => self.stack_name.clone(),
             PSEUDO_URL_SUFFIX => self.url_suffix.clone(),
             _ => None,
+        }
+    }
+
+    fn fixed_or_derived_value(&self, name: &str) -> Option<String> {
+        match name {
+            PSEUDO_PARTITION => self
+                .partition
+                .clone()
+                .or_else(|| self.region.as_deref().map(|region| partition_for_region(region).to_string())),
+            PSEUDO_URL_SUFFIX => self
+                .url_suffix
+                .clone()
+                .or_else(|| self.region.as_deref().map(|region| url_suffix_for_region(region).to_string())),
+            _ => self.fixed_value(name),
         }
     }
 }
@@ -1156,6 +1208,7 @@ impl SemanticModel {
                 has_dynamic_findinmap_name,
                 resolution_sources,
                 parameter_overrides: config.parameters.keys().cloned().collect(),
+                pseudo_parameter_overrides: config.pseudo_parameters.clone(),
                 intrinsic_source_paths,
                 pseudo_parameter_source_paths,
                 value_nodes,
@@ -1174,6 +1227,8 @@ impl SemanticModel {
                 budget_tracker,
                 scenario_expansion_lock: Mutex::new(()),
                 scenario_expansion_curtailed: AtomicBool::new(false),
+                #[cfg(test)]
+                whole_properties_materializations: AtomicU64::new(0),
             },
             model_build_ms,
         })
@@ -1589,6 +1644,64 @@ impl SemanticModel {
         shared
     }
 
+    /// Returns reachable scenarios for one field of each member in a resolved
+    /// list without multiplying conditions from unrelated sibling fields.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn resolve_list_member_field_scenarios(
+        &self,
+        resource_id: &str,
+        list_path: &str,
+        field_name: &str,
+        base_conditions: &HashMap<String, bool>,
+    ) -> Vec<ListMemberFieldScenario> {
+        let mut scenarios = Vec::new();
+        for member in self.resolve_list_member_scenarios_shared(resource_id, list_path).iter() {
+            let Some(member_conditions) =
+                self.merge_provably_reachable_conditions(resource_id, base_conditions, &member.conditions)
+            else {
+                continue;
+            };
+            let Some(field_value) = resolved_value_at_path(&member.value, field_name) else {
+                continue;
+            };
+            let (field_scenarios, _) = self.collect_scenarios_with_budget_from(
+                &field_value,
+                &member_conditions,
+                MAX_SCENARIO_COMBINATIONS,
+                MAX_TOTAL_SCENARIO_COMBINATIONS,
+            );
+            let effective_path = format!("{list_path}.{}.{field_name}", member.index);
+            for (value, value_conditions) in field_scenarios {
+                if is_resolved_null(&value) {
+                    continue;
+                }
+                let Some(conditions) =
+                    self.merge_provably_reachable_conditions(resource_id, &member_conditions, &value_conditions)
+                else {
+                    continue;
+                };
+                let Some(identity) = self.scenario_string_identity(resource_id, &effective_path, &conditions, &value)
+                else {
+                    continue;
+                };
+                let source_path = self
+                    .scenario_source_path(resource_id, &effective_path, &conditions)
+                    .unwrap_or_else(|| effective_path.clone());
+                scenarios.push(ListMemberFieldScenario {
+                    container_scenario: member.container_scenario,
+                    index: member.index,
+                    value,
+                    identity,
+                    conditions,
+                    effective_path: effective_path.clone(),
+                    source_path,
+                });
+            }
+        }
+        scenarios
+    }
+
     /// Whether two distinct members of one reachable list alternative have the
     /// same concrete string value for `field_name`.
     #[must_use]
@@ -1785,6 +1898,18 @@ impl SemanticModel {
         let within_budget = transition_pair_comparison_count <= MAX_TRANSITION_PAIR_COMPARISONS;
         if !within_budget {
             self.budget_tracker.record(BudgetKind::TransitionPairComparisons);
+        }
+        within_budget
+    }
+
+    /// Whether cross-condition comparisons for one duplicate-value owner stay
+    /// within the supported pair bound.
+    #[must_use]
+    pub fn duplicate_scenario_pair_comparisons_within_budget(&self, candidate_count: usize) -> bool {
+        let pair_count = candidate_count.saturating_mul(candidate_count.saturating_sub(1)) / 2;
+        let within_budget = pair_count <= MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS;
+        if !within_budget {
+            self.budget_tracker.record(BudgetKind::DuplicateScenarioPairComparisons);
         }
         within_budget
     }
@@ -2057,6 +2182,88 @@ impl SemanticModel {
     pub fn parameter_name_at(&self, resource_id: &str, path: &str) -> Option<&str> {
         let source = self.resolution_sources.get(&(resource_id.to_string(), path.to_string()))?;
         parameter_name_from_source(source)
+    }
+
+    /// A deployment-aware identity for a scalar string in one reachable scenario.
+    /// Unpinned parameters, pseudo parameters, and resource references retain an
+    /// expression identity; concrete overrides and singleton parameter domains
+    /// retain the only value they can deploy.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn scenario_string_identity(
+        &self,
+        resource_id: &str,
+        effective_path: &str,
+        conditions: &HashMap<String, bool>,
+        resolved: &ResolvedValue,
+    ) -> Option<ScenarioStringIdentity> {
+        if is_resolved_null(resolved) {
+            return None;
+        }
+        let source_path = self
+            .scenario_source_path(resource_id, effective_path, conditions)
+            .unwrap_or_else(|| effective_path.to_string());
+        let source_node = self.value_nodes.get(&(resource_id.to_string(), source_path.clone())).copied();
+        let canonical_ref_target =
+            source_node.and_then(|node| crate::value_identity::canonical_ref_target(&self.arena, node));
+        if let Some(target) = canonical_ref_target.as_deref() {
+            if let Some(parameter) = self.parameters.get(target) {
+                if !parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX)
+                    && !self.parameter_overrides.contains(target)
+                    && let Some(allowed_values) = parameter.allowed_values.as_deref()
+                    && let [only_value] = allowed_values
+                {
+                    return Some(ScenarioStringIdentity::Concrete(only_value.clone()));
+                }
+                if !parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX)
+                    && self.parameter_overrides.contains(target)
+                    && let Some(value) = resolved_value_to_json(resolved).as_str()
+                {
+                    return Some(ScenarioStringIdentity::Concrete(value.to_string()));
+                }
+            }
+            if PSEUDO_PARAMETERS.contains(&target)
+                && let Some(value) = self.pseudo_parameter_overrides.fixed_or_derived_value(target)
+            {
+                return Some(ScenarioStringIdentity::Concrete(value));
+            }
+            return self
+                .resolved_value_identity(resource_id, &source_path, resolved)
+                .map(ScenarioStringIdentity::Expression);
+        }
+
+        let reference_prefix = format!("{source_path}.");
+        let relevant_edges: Vec<&Edge> = self
+            .graph
+            .outgoing_edges(resource_id)
+            .filter(|edge| {
+                (edge.source_path == source_path || edge.source_path.starts_with(&reference_prefix))
+                    && Self::edge_applies_to_scenario(edge.condition_context.as_deref(), conditions)
+            })
+            .collect();
+        let has_unfixed_reference = if relevant_edges.is_empty() {
+            self.scenario_uses_unresolved_parameter(resource_id, effective_path, conditions)
+                || self.scenario_uses_pseudo_parameter(resource_id, effective_path, conditions)
+        } else {
+            relevant_edges.iter().any(|edge| !self.reference_target_is_fixed(&edge.target))
+        };
+        let as_json = resolved_value_to_json(resolved);
+        if !has_unfixed_reference
+            && !json_contains_markers(&as_json)
+            && let Some(value) = as_json.as_str()
+        {
+            return Some(ScenarioStringIdentity::Concrete(value.to_string()));
+        }
+        self.resolved_value_identity(resource_id, &source_path, resolved).map(ScenarioStringIdentity::Expression)
+    }
+
+    fn reference_target_is_fixed(&self, target: &str) -> bool {
+        if let Some(parameter) = self.parameters.get(target) {
+            return !parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX)
+                && (self.parameter_overrides.contains(target)
+                    || parameter.allowed_values.as_ref().is_some_and(|values| values.len() == 1));
+        }
+        PSEUDO_PARAMETERS.contains(&target) && self.pseudo_parameter_overrides.fixed_or_derived_value(target).is_some()
     }
 
     /// A key that two values share only when they are provably the same value, or
@@ -2333,14 +2540,22 @@ impl SemanticModel {
         self.scenario_expansion_curtailed.store(true, Ordering::Relaxed);
     }
 
+    #[cfg(test)]
+    fn whole_properties_materializations(&self) -> u64 {
+        self.whole_properties_materializations.load(Ordering::Relaxed)
+    }
+
+    /// Owned copy of a resource's whole `Properties`, for callers that expand or
+    /// project the entire object. Per-path lookups must not use it: the copy is
+    /// proportional to the resource, so paying it per leaf is quadratic.
     fn resolved_properties_value(&self, resource_id: &str) -> Option<ResolvedValue> {
+        #[cfg(test)]
+        self.whole_properties_materializations.fetch_add(1, Ordering::Relaxed);
         let resource = self.resources.get(resource_id)?;
         if resource.properties_dynamic {
             return None;
         }
-        if resource.properties.len() == 1
-            && let Some(conditional) = resource.properties.get(FN_IF)
-        {
+        if let Some(conditional) = whole_properties_conditional(resource) {
             return Some(conditional.clone());
         }
         let mut entries: Vec<MapEntry> = resource
@@ -2489,12 +2704,18 @@ impl SemanticModel {
         effective_path: &str,
         conditions: &HashMap<String, bool>,
     ) -> Option<String> {
-        let properties = self.resolved_properties_value(resource_id)?;
+        let resource = self.resources.get(resource_id)?;
+        if resource.properties_dynamic {
+            return None;
+        }
         let relative_path = effective_path
             .strip_prefix("Properties.")
             .or_else(|| (effective_path == KEY_PROPERTIES).then_some(""))
             .unwrap_or(effective_path);
-        scenario_source_path_at(&properties, relative_path, conditions, KEY_PROPERTIES)
+        match whole_properties_conditional(resource) {
+            Some(conditional) => scenario_source_path_at(conditional, relative_path, conditions, KEY_PROPERTIES),
+            None => scenario_source_path_in_properties(&resource.properties, relative_path, conditions, KEY_PROPERTIES),
+        }
     }
 
     /// Whether the selected value is authored from an AWS pseudo parameter.
@@ -2505,16 +2726,20 @@ impl SemanticModel {
         effective_path: &str,
         conditions: &HashMap<String, bool>,
     ) -> bool {
-        let source_path = self
-            .scenario_source_path(resource_id, effective_path, conditions)
-            .unwrap_or_else(|| effective_path.to_string());
-        let descendant_prefix = format!("{source_path}.");
         let Some(source_paths) = self.pseudo_parameter_source_paths.get(resource_id) else {
             return false;
         };
+        let source_path = self
+            .scenario_source_path(resource_id, effective_path, conditions)
+            .unwrap_or_else(|| effective_path.to_string());
+        if source_paths.contains(&source_path) {
+            return true;
+        }
+        let descendant_prefix = format!("{source_path}.");
         source_paths
-            .iter()
-            .any(|candidate_path| candidate_path == &source_path || candidate_path.starts_with(&descendant_prefix))
+            .range::<str, _>((Bound::Included(descendant_prefix.as_str()), Bound::Unbounded))
+            .next()
+            .is_some_and(|candidate_path| candidate_path.starts_with(&descendant_prefix))
     }
 
     /// Whether a scenario depends on a parameter whose final deployment value is
@@ -3154,11 +3379,17 @@ fn build_conditional_branch_first_descendant_spans(span_index: &SourceSpanIndex)
     first_by_branch
 }
 
+/// The `Fn::If` that stands in for a resource's whole `Properties` object when
+/// the template authors `Properties: !If [...]`; `None` for an ordinary map.
+fn whole_properties_conditional(resource: &ResolvedResource) -> Option<&ResolvedValue> {
+    if resource.properties.len() == 1 { resource.properties.get(FN_IF) } else { None }
+}
+
 fn build_pseudo_parameter_source_paths(
     arena: &Arena,
     value_nodes: &HashMap<(String, String), NodeRef>,
-) -> HashMap<String, HashSet<String>> {
-    let mut paths_by_resource: HashMap<String, HashSet<String>> = HashMap::new();
+) -> HashMap<String, BTreeSet<String>> {
+    let mut paths_by_resource: HashMap<String, BTreeSet<String>> = HashMap::new();
     for ((resource_id, path), node_ref) in value_nodes {
         if node_uses_pseudo_parameter(arena, *node_ref) {
             paths_by_resource.entry(resource_id.clone()).or_default().insert(path.clone());
@@ -4375,6 +4606,18 @@ Resources:
     }
 
     #[test]
+    fn duplicate_scenario_pairs_over_the_budget_are_recorded() {
+        let model = SemanticModel::from_bytes(b"Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n").unwrap();
+        assert!(model.duplicate_scenario_pair_comparisons_within_budget(23));
+        assert!(model.exhausted_budget_kinds().is_empty());
+        assert!(!model.duplicate_scenario_pair_comparisons_within_budget(24));
+        assert_eq!(
+            model.exhausted_budget_kinds().into_iter().collect::<Vec<_>>(),
+            [BudgetKind::DuplicateScenarioPairComparisons]
+        );
+    }
+
+    #[test]
     fn resolve_deep_into_reference() {
         let input = r#"{"Resources":{"Svc":{"Type":"T","Properties":{"TaskDef":{"Ref":"TD"}}},"TD":{"Type":"T2"}}}"#;
         let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
@@ -4407,6 +4650,198 @@ Resources:
         assert_eq!(
             model.scenario_source_path("R", "Properties.Values.0", &false_conditions),
             Some("Properties.Values.Fn::If.2.0".to_string())
+        );
+    }
+
+    #[test]
+    fn scenario_source_path_resolves_the_properties_root_and_rejects_unknown_properties() {
+        let input = br#"{"Resources": {"R": {"Type": "T", "Properties": {"Name": "plain", "Items": [{"Key": "a"}]}}}}"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let no_conditions = HashMap::new();
+        assert_eq!(model.scenario_source_path("R", "Properties", &no_conditions), Some("Properties".to_string()));
+        assert_eq!(model.scenario_source_path("R", "", &no_conditions), Some("Properties".to_string()));
+        assert_eq!(
+            model.scenario_source_path("R", "Properties.Items.0.Key", &no_conditions),
+            Some("Properties.Items.0.Key".to_string())
+        );
+        assert_eq!(model.scenario_source_path("R", "Properties.Missing", &no_conditions), None);
+        assert_eq!(model.scenario_source_path("R", "Properties.Items.7", &no_conditions), None);
+        assert_eq!(model.scenario_source_path("Unknown", "Properties", &no_conditions), None);
+    }
+
+    #[test]
+    fn scenario_source_path_qualifies_a_whole_properties_conditional_by_branch() {
+        let input = br#"{
+            "Parameters": {"Mode": {"Type": "String"}},
+            "Conditions": {"ChooseFirst": {"Fn::Equals": [{"Ref": "Mode"}, "first"]}},
+            "Resources": {"R": {"Type": "T", "Properties": {"Fn::If": [
+                "ChooseFirst", {"Name": "first-name"}, {"Name": "second-name"}
+            ]}}}
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let true_conditions = HashMap::from([("ChooseFirst".to_string(), true)]);
+        let false_conditions = HashMap::from([("ChooseFirst".to_string(), false)]);
+        assert_eq!(
+            model.scenario_source_path("R", "Properties.Name", &true_conditions),
+            Some("Properties.Fn::If.1.Name".to_string())
+        );
+        assert_eq!(
+            model.scenario_source_path("R", "Properties.Name", &false_conditions),
+            Some("Properties.Fn::If.2.Name".to_string())
+        );
+        assert_eq!(
+            model.scenario_source_path("R", "Properties", &true_conditions),
+            Some("Properties.Fn::If.1".to_string())
+        );
+    }
+
+    #[test]
+    fn scenario_source_path_addresses_a_for_each_synthetic_key_as_an_ordinary_property() {
+        let input = br#"{
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {"R": {"Type": "T", "Properties": {"Fn::ForEach": [
+                "Tag", "Key", ["a", "b"], {"Tag${Key}": "value"}
+            ]}}}
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let no_conditions = HashMap::new();
+        assert_eq!(
+            model.scenario_source_path("R", "Properties.Fn::ForEach::Tag", &no_conditions),
+            Some("Properties.Fn::ForEach::Tag".to_string())
+        );
+        assert_eq!(
+            model.scenario_source_path("R", "Properties.Fn::ForEach::Tag.Taga", &no_conditions),
+            Some("Properties.Fn::ForEach::Tag.Taga".to_string())
+        );
+        assert_eq!(model.scenario_source_path("R", "Properties.Taga", &no_conditions), None);
+    }
+
+    #[test]
+    fn scenario_source_path_is_unknown_for_dynamic_properties() {
+        let input = br#"{"Resources": {"R": {"Type": "T", "Properties": {"Fn::Transform": {"Name": "M"}}}}}"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        assert_eq!(model.scenario_source_path("R", "Properties.Name", &HashMap::new()), None);
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Name", &HashMap::new()));
+    }
+
+    #[test]
+    fn pseudo_parameter_use_is_false_everywhere_in_a_resource_without_pseudo_parameters() {
+        let input = br#"{"Resources": {"R": {"Type": "T", "Properties": {"Name": "plain", "Items": [{"Key": "a"}]}}}}"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let no_conditions = HashMap::new();
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties", &no_conditions));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Name", &no_conditions));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Items.0.Key", &no_conditions));
+    }
+
+    #[test]
+    fn pseudo_parameter_use_matches_the_authored_path_and_its_descendants_only() {
+        let input = br#"{"Resources": {"R": {"Type": "T", "Properties": {
+            "Region": {"Ref": "AWS::Region"},
+            "Name": "plain",
+            "Config": {"Account": {"Fn::Sub": "${AWS::AccountId}-suffix"}, "Mode": "fixed"}
+        }}}}"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let no_conditions = HashMap::new();
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Region", &no_conditions));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Name", &no_conditions));
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Config", &no_conditions));
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Config.Account", &no_conditions));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Config.Mode", &no_conditions));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Missing.Child", &no_conditions));
+    }
+
+    #[test]
+    fn pseudo_parameter_use_follows_the_selected_conditional_branch() {
+        let input = br#"{
+            "Parameters": {"Mode": {"Type": "String"}},
+            "Conditions": {"UseRegion": {"Fn::Equals": [{"Ref": "Mode"}, "region"]}},
+            "Resources": {"R": {"Type": "T", "Properties": {
+                "Name": {"Fn::If": ["UseRegion", {"Ref": "AWS::Region"}, "fixed"]}
+            }}}
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let region_branch = HashMap::from([("UseRegion".to_string(), true)]);
+        let fixed_branch = HashMap::from([("UseRegion".to_string(), false)]);
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Name", &region_branch));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Name", &fixed_branch));
+        assert!(
+            model.scenario_uses_pseudo_parameter("R", "Properties.Name", &HashMap::new()),
+            "an unselected branch falls back to the effective path, whose descendants include the pseudo parameter"
+        );
+    }
+
+    #[test]
+    fn pseudo_parameter_use_is_branch_correct_under_a_whole_properties_conditional() {
+        let input = br#"{
+            "Parameters": {"Mode": {"Type": "String"}},
+            "Conditions": {"UseRegion": {"Fn::Equals": [{"Ref": "Mode"}, "region"]}},
+            "Resources": {"R": {"Type": "T", "Properties": {"Fn::If": [
+                "UseRegion",
+                {"Name": {"Fn::If": ["UseRegion", {"Ref": "AWS::Region"}, "unreachable"]}},
+                {"Name": "fixed"}
+            ]}}}
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let region_branch = HashMap::from([("UseRegion".to_string(), true)]);
+        let fixed_branch = HashMap::from([("UseRegion".to_string(), false)]);
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Name", &region_branch));
+        assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Name", &fixed_branch));
+    }
+
+    #[test]
+    fn pseudo_parameter_descendant_match_requires_the_path_separator() {
+        let with_descendant = br#"{"Resources": {"R": {"Type": "T", "Properties": {
+            "A": {"B": {"Ref": "AWS::Region"}},
+            "AB": {"Ref": "AWS::AccountId"}
+        }}}}"#;
+        let model = SemanticModel::from_bytes(with_descendant).unwrap();
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.A", &HashMap::new()));
+
+        let lexicographic_neighbour_only = br#"{"Resources": {"R": {"Type": "T", "Properties": {
+            "A": {"B": "plain"},
+            "AB": {"Ref": "AWS::AccountId"}
+        }}}}"#;
+        let model = SemanticModel::from_bytes(lexicographic_neighbour_only).unwrap();
+        assert!(
+            !model.scenario_uses_pseudo_parameter("R", "Properties.A", &HashMap::new()),
+            "`Properties.AB` sorts after `Properties.A.` but is not a descendant of `Properties.A`"
+        );
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.AB", &HashMap::new()));
+    }
+
+    #[test]
+    fn per_leaf_source_path_queries_never_materialize_the_whole_properties() {
+        const LEAF_COUNT: usize = 200;
+        let items: Vec<String> =
+            (0..LEAF_COUNT).map(|index| format!(r#"{{"Name": "column_{index:04}", "Type": "string"}}"#)).collect();
+        let input = format!(
+            r#"{{"Resources": {{"R": {{"Type": "T", "Properties": {{
+                "Account": {{"Ref": "AWS::AccountId"}},
+                "Columns": [{}]
+            }}}}}}}}"#,
+            items.join(",")
+        );
+        let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+        let no_conditions = HashMap::new();
+
+        assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Account", &no_conditions));
+        for index in 0..LEAF_COUNT {
+            let leaf_path = format!("Properties.Columns.{index}.Name");
+            assert_eq!(model.scenario_source_path("R", &leaf_path, &no_conditions), Some(leaf_path.clone()));
+            assert!(!model.scenario_uses_pseudo_parameter("R", &leaf_path, &no_conditions));
+        }
+
+        assert_eq!(
+            model.whole_properties_materializations(),
+            0,
+            "per-path lookups must borrow the resource's properties, never copy them"
+        );
+        assert!(model.property_absence_scenarios("R", "Columns").is_empty());
+        assert_eq!(
+            model.whole_properties_materializations(),
+            1,
+            "whole-object consumers still materialize, which is what the counter observes"
         );
     }
 
@@ -5014,6 +5449,152 @@ Resources:
         let input = r#"{"Resources":{"R":{"Type":"T","Properties":{"V":"hello"}}}}"#;
         let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
         assert_eq!(model.follow_ref("R", "Properties.V"), None, "non-reference value should return None");
+    }
+
+    #[test]
+    fn list_member_field_scenarios_preserve_dynamic_values_and_branch_paths() {
+        let input = r#"
+Parameters:
+  IdParam:
+    Type: String
+  Env:
+    Type: String
+Conditions:
+  UseFirst: !Equals [!Ref Env, prod]
+Resources:
+  R:
+    Type: T
+    Properties:
+      Rules:
+        - Id: !Ref IdParam
+        - Id: !If [UseFirst, first, second]
+"#;
+        let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+        let scenarios = model.resolve_list_member_field_scenarios("R", "Properties.Rules", "Id", &HashMap::new());
+        assert_eq!(scenarios.len(), 3, "field scenarios: {scenarios:#?}");
+        assert!(matches!(scenarios[0].value, ResolvedValue::Dynamic { .. } | ResolvedValue::TypedDynamic { .. }));
+        assert!(matches!(scenarios[0].identity, ScenarioStringIdentity::Expression(_)));
+        assert_eq!(scenarios[0].source_path, "Properties.Rules.0.Id");
+        assert_eq!(scenarios[1].conditions.get("UseFirst"), Some(&true));
+        assert_eq!(scenarios[1].identity, ScenarioStringIdentity::Concrete("first".to_string()));
+        assert_eq!(scenarios[1].source_path, "Properties.Rules.1.Id.Fn::If.1");
+        assert_eq!(scenarios[2].conditions.get("UseFirst"), Some(&false));
+        assert_eq!(scenarios[2].source_path, "Properties.Rules.1.Id.Fn::If.2");
+    }
+
+    #[test]
+    fn list_member_field_identity_handles_pseudo_overrides_and_singleton_parameters() {
+        let input = r#"
+Parameters:
+  Singleton:
+    Type: String
+    AllowedValues: [fixed]
+Resources:
+  R:
+    Type: T
+    Properties:
+      Rules:
+        - Id: us-east-1
+        - Id: !Ref AWS::Region
+        - Id: !Ref Singleton
+        - Id: !Sub "${Singleton}"
+        - Id: !Sub "${AWS::Region}"
+        - Id: !Ref AWS::Partition
+        - Id: !Sub "${AWS::Partition}"
+        - Id: !Ref AWS::NotificationARNs
+        - Id: !Ref AWS::StackId
+"#;
+        let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+        let scenarios = model.resolve_list_member_field_scenarios("R", "Properties.Rules", "Id", &HashMap::new());
+        assert_eq!(scenarios[0].identity, ScenarioStringIdentity::Concrete("us-east-1".to_string()));
+        assert!(matches!(scenarios[1].identity, ScenarioStringIdentity::Expression(_)));
+        assert_eq!(scenarios[2].identity, ScenarioStringIdentity::Concrete("fixed".to_string()));
+        assert_eq!(scenarios[3].identity, ScenarioStringIdentity::Concrete("fixed".to_string()));
+        assert!(matches!(scenarios[4].identity, ScenarioStringIdentity::Expression(_)));
+        assert!(matches!(scenarios[5].identity, ScenarioStringIdentity::Expression(_)));
+        assert!(matches!(scenarios[6].identity, ScenarioStringIdentity::Expression(_)));
+        assert!(matches!(scenarios[7].identity, ScenarioStringIdentity::Expression(_)));
+        assert!(matches!(scenarios[8].identity, ScenarioStringIdentity::Expression(_)));
+
+        let overridden = SemanticModel::parse(
+            input.as_bytes(),
+            ParseConfig {
+                pseudo_parameters: PseudoParameterOverrides {
+                    account_id: Some("123456789012".to_string()),
+                    region: Some("us-east-1".to_string()),
+                    stack_name: Some("fixed-stack".to_string()),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .model;
+        let region_node =
+            overridden.value_nodes.get(&("R".to_string(), "Properties.Rules.1.Id".to_string())).copied().unwrap();
+        assert_eq!(
+            crate::value_identity::canonical_ref_target(&overridden.arena, region_node).as_deref(),
+            Some("AWS::Region"),
+            "authored node: {:?}",
+            overridden.arena.node(region_node)
+        );
+        let scenarios = overridden.resolve_list_member_field_scenarios("R", "Properties.Rules", "Id", &HashMap::new());
+        assert_eq!(
+            scenarios[1].identity,
+            ScenarioStringIdentity::Concrete("us-east-1".to_string()),
+            "region scenario: {:#?}",
+            scenarios[1]
+        );
+        assert_eq!(scenarios[4].identity, ScenarioStringIdentity::Concrete("us-east-1".to_string()));
+        assert_eq!(scenarios[5].identity, ScenarioStringIdentity::Concrete("aws".to_string()));
+        assert_eq!(scenarios[6].identity, ScenarioStringIdentity::Concrete("aws".to_string()));
+        assert!(matches!(scenarios[7].identity, ScenarioStringIdentity::Expression(_)));
+        assert!(matches!(scenarios[8].identity, ScenarioStringIdentity::Expression(_)));
+    }
+
+    #[test]
+    fn list_member_field_scenarios_drop_no_value_branches() {
+        let input = r#"
+Parameters:
+  Env:
+    Type: String
+Conditions:
+  UseIds: !Equals [!Ref Env, prod]
+Resources:
+  R:
+    Type: T
+    Properties:
+      Rules:
+        - Id: !If [UseIds, first, !Ref AWS::NoValue]
+        - Id: !If [UseIds, second, !Ref AWS::NoValue]
+"#;
+        let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+        let scenarios = model.resolve_list_member_field_scenarios("R", "Properties.Rules", "Id", &HashMap::new());
+        assert_eq!(scenarios.len(), 2);
+        assert!(scenarios.iter().all(|scenario| scenario.conditions.get("UseIds") == Some(&true)));
+    }
+
+    #[test]
+    fn list_member_field_scenarios_charge_the_cumulative_budget() {
+        let input = r#"
+Parameters:
+  Env:
+    Type: String
+Conditions:
+  UseFirst: !Equals [!Ref Env, prod]
+Resources:
+  R:
+    Type: T
+    Properties:
+      Rules:
+        - Id: !If [UseFirst, first, second]
+"#;
+        let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+        model.scenario_combinations_used.store(MAX_TOTAL_SCENARIO_COMBINATIONS - 1, Ordering::Relaxed);
+
+        let scenarios = model.resolve_list_member_field_scenarios("R", "Properties.Rules", "Id", &HashMap::new());
+        assert_eq!(scenarios.len(), 1);
+        assert!(model.exhausted_budget_kinds().contains(&BudgetKind::ScenarioCombinationsTotal));
     }
 
     #[test]

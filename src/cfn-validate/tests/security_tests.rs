@@ -12,6 +12,7 @@
 
 mod common;
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use cel_engine::CelEngine;
@@ -779,4 +780,52 @@ fn independent_policy_statement_covering_reports_incomplete_analysis() {
         let exhaustions = report.metadata.budget_exhaustions.expect("covering metadata must be present");
         assert!(exhaustions.iter().any(|record| record.kind == "scenarioProductCovering"));
     }
+}
+
+#[test]
+fn many_schema_constrained_leaves_validate_cleanly_and_identically_on_all_engines() {
+    const LEAVES_PER_LIST: usize = 600;
+    let bytes = common::load_security("many_property_leaves.yaml");
+
+    let model = SemanticModel::from_bytes(&bytes).expect("the many-leaves fixture must parse to a semantic model");
+    for (resource_id, list_path) in [
+        ("WideTable", "Properties.TableInput.StorageDescriptor.Columns"),
+        ("WideProvisionedProduct", "Properties.ProvisioningParameters"),
+    ] {
+        let scenarios = model.resolve_scenarios_json(resource_id, list_path);
+        let leaf_count = scenarios.first().and_then(|(value, _)| value.as_array()).map_or(0, Vec::len);
+        assert_eq!(leaf_count, LEAVES_PER_LIST, "{resource_id}: the fixture must hold exactly {LEAVES_PER_LIST} items");
+    }
+    assert!(
+        model.scenario_uses_pseudo_parameter("WideTable", "Properties.CatalogId", &HashMap::new()),
+        "the table must anchor a pseudo-parameter leaf so per-leaf provenance lookups cannot be skipped"
+    );
+
+    let mut engine_findings = Vec::new();
+    for engine_name in ["rego", "cel", "composite"] {
+        let report = validate_report_within(COMPLETION_BUDGET, engine_name, bytes.clone())
+            .unwrap_or_else(|| {
+                panic!("{engine_name}: {LEAVES_PER_LIST} leaves per list must validate within {COMPLETION_BUDGET:?}")
+            })
+            .expect("validation must return a structured report");
+        let findings: Vec<(String, Severity, Option<String>, String)> = report
+            .diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.rule_id.clone(),
+                    diagnostic.severity,
+                    diagnostic.property_path.clone(),
+                    diagnostic.message.clone(),
+                )
+            })
+            .collect();
+        let problems: Vec<_> = findings.iter().filter(|(_, severity, _, _)| *severity >= Severity::Warn).collect();
+        assert!(problems.is_empty(), "{engine_name}: the deployable fixture must produce no findings: {problems:?}");
+        assert_eq!(report.status, ReportStatus::Ok, "{engine_name}: analysis must be complete");
+        assert!(report.metadata.budget_exhaustions.is_none(), "{engine_name}: no budget may be exhausted");
+        engine_findings.push(findings);
+    }
+    assert_eq!(engine_findings[0], engine_findings[1], "rego and cel must agree on every advisory");
+    assert_eq!(engine_findings[1], engine_findings[2], "cel and composite must agree on every advisory");
 }

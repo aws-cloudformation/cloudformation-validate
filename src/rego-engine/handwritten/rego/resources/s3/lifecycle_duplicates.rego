@@ -4,117 +4,272 @@ import rego.v1
 
 _s3_lifecycle_duplicates_rules_path := "Properties.LifecycleConfiguration.Rules"
 
-# A value sourced from a parameter or intrinsic can vary at deployment, so a
-# parameter default or one branch of a condition is not folded into the
-# comparison.
-_s3_lifecycle_duplicates_is_literal(name, path) if {
-	not is_from_parameter(name, path)
-	not is_from_intrinsic(name, path)
-}
+_s3_lifecycle_duplicates_normalize("StorageClass", "Glacier") := "GLACIER"
 
-# S3 accepts the legacy "Glacier" spelling alongside "GLACIER"; both name the
-# same storage class.
-_s3_lifecycle_duplicates_canonical_class(value) := "GLACIER" if {
-	value == "Glacier"
-}
-
-_s3_lifecycle_duplicates_canonical_class(value) := value if {
-	is_string(value)
+_s3_lifecycle_duplicates_normalize("StorageClass", value) := value if {
 	value != "Glacier"
 }
 
-# S3 rejects a lifecycle rule that transitions to the same storage class
-# twice: "'StorageClass' must be different for 'Transition' actions in same
-# 'Rule'". The constraint applies to current and noncurrent transitions
-# alike, and to disabled rules as well.
-violation contains make_diag_full("E9021", "ERROR", name,
-	later_path,
-	sprintf("StorageClass %s appears more than once in the %s of lifecycle rule %d", [storage_class, transitions_property, rule_idx]),
-	"Keep only one transition per storage class in each lifecycle rule",
-	"") if {
+_s3_lifecycle_duplicates_normalize(field, value) := value if {
+	field != "StorageClass"
+}
+
+_s3_lifecycle_duplicates_identity(field, ["concrete", value]) := ["concrete", normalized] if {
+	value != ""
+	normalized := _s3_lifecycle_duplicates_normalize(field, value)
+}
+
+_s3_lifecycle_duplicates_identity(_, ["expression", fingerprint]) := ["expression", fingerprint]
+
+_s3_lifecycle_duplicates_list_candidates(name, list_path, field, base_conditions) := candidates if {
+	candidates := {candidate |
+		some field_scenario in list_member_field_scenarios(name, list_path, field, base_conditions)
+		identity := _s3_lifecycle_duplicates_identity(field, field_scenario.identity)
+		candidate := {
+			"name": name,
+			"container_scenario": field_scenario.container_scenario,
+			"index": field_scenario.index,
+			"path": field_scenario.path,
+			"source_path": field_scenario.source_path,
+			"identity": identity,
+			"conditions": field_scenario.conditions,
+		}
+	}
+}
+
+# General-purpose and directory buckets both reject lifecycle configurations
+# that reuse a rule Id, including disabled rules.
+_s3_lifecycle_duplicate_candidates contains candidate if {
+	cfn_rule_active("E9023")
+	some resource_type in {"AWS::S3::Bucket", "AWS::S3Express::DirectoryBucket"}
+	some name in resources_of_type(resource_type)
+	some value_candidate in _s3_lifecycle_duplicates_list_candidates(
+		name,
+		_s3_lifecycle_duplicates_rules_path,
+		"Id",
+		{},
+	)
+	candidate := object.union(value_candidate, {
+		"rule_id": "E9023",
+		"group": [name, value_candidate.container_scenario, value_candidate.identity],
+		"message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+		"fix": "Give every lifecycle rule its own Id",
+	})
+}
+
+# S3 validates repeated transition storage classes even when the lifecycle rule
+# is disabled, and treats the legacy Glacier spelling as GLACIER.
+_s3_lifecycle_duplicate_candidates contains candidate if {
 	cfn_rule_active("E9021")
 	some name in resources_of_type("AWS::S3::Bucket")
-	rules := input.resources[name].properties.LifecycleConfiguration.Rules
-	is_array(rules)
-	some rule_idx, rule in rules
-	is_object(rule)
+	some rule_member in list_member_scenarios(name, _s3_lifecycle_duplicates_rules_path)
+	rule_idx := rule_member.index
 	some transitions_property in {"Transitions", "NoncurrentVersionTransitions"}
-	transitions := object.get(rule, transitions_property, null)
-	is_array(transitions)
-	some earlier_idx, later_idx
-	earlier_idx < later_idx
-	earlier := transitions[earlier_idx]
-	later := transitions[later_idx]
-	is_object(earlier)
-	is_object(later)
-	earlier_path := sprintf("%s.%d.%s.%d.StorageClass", [_s3_lifecycle_duplicates_rules_path, rule_idx, transitions_property, earlier_idx])
-	later_path := sprintf("%s.%d.%s.%d.StorageClass", [_s3_lifecycle_duplicates_rules_path, rule_idx, transitions_property, later_idx])
-	_s3_lifecycle_duplicates_is_literal(name, earlier_path)
-	_s3_lifecycle_duplicates_is_literal(name, later_path)
-	earlier_class := _s3_lifecycle_duplicates_canonical_class(object.get(earlier, "StorageClass", null))
-	storage_class := _s3_lifecycle_duplicates_canonical_class(object.get(later, "StorageClass", null))
-	storage_class != ""
-	earlier_class == storage_class
+	object.get(rule_member.value, transitions_property, null) != null
+	transitions_path := sprintf("%s.%d.%s", [_s3_lifecycle_duplicates_rules_path, rule_idx, transitions_property])
+	some value_candidate in _s3_lifecycle_duplicates_list_candidates(
+		name,
+		transitions_path,
+		"StorageClass",
+		rule_member.conditions,
+	)
+	candidate := object.union(value_candidate, {
+		"rule_id": "E9021",
+		"group": [
+			name,
+			rule_idx,
+			rule_member.container_scenario,
+			transitions_property,
+			value_candidate.container_scenario,
+			value_candidate.identity,
+		],
+		"message": sprintf(
+			"StorageClass appears more than once in the %s of lifecycle rule %d",
+			[transitions_property, rule_idx],
+		),
+		"fix": "Keep only one transition per storage class in each lifecycle rule",
+	})
 }
 
-# S3 ANDs a rule's tag filters and rejects a repeated key: "Duplicate Tag
-# Keys are not allowed."
-violation contains make_diag_full("E9022", "ERROR", name,
-	later_path,
-	sprintf("Tag filter key %s appears more than once in lifecycle rule %d", [key, rule_idx]),
-	"Use each tag key at most once per lifecycle rule",
-	"") if {
+# S3 ANDs tag filters and rejects repeated keys even when the lifecycle rule is
+# disabled.
+_s3_lifecycle_duplicate_candidates contains candidate if {
 	cfn_rule_active("E9022")
 	some name in resources_of_type("AWS::S3::Bucket")
-	rules := input.resources[name].properties.LifecycleConfiguration.Rules
-	is_array(rules)
-	some rule_idx, rule in rules
-	is_object(rule)
-	tag_filters := object.get(rule, "TagFilters", null)
-	is_array(tag_filters)
-	some earlier_idx, later_idx
-	earlier_idx < later_idx
-	earlier := tag_filters[earlier_idx]
-	later := tag_filters[later_idx]
-	is_object(earlier)
-	is_object(later)
-	earlier_path := sprintf("%s.%d.TagFilters.%d.Key", [_s3_lifecycle_duplicates_rules_path, rule_idx, earlier_idx])
-	later_path := sprintf("%s.%d.TagFilters.%d.Key", [_s3_lifecycle_duplicates_rules_path, rule_idx, later_idx])
-	_s3_lifecycle_duplicates_is_literal(name, earlier_path)
-	_s3_lifecycle_duplicates_is_literal(name, later_path)
-	earlier_key := object.get(earlier, "Key", null)
-	is_string(earlier_key)
-	key := object.get(later, "Key", null)
-	is_string(key)
-	key != ""
-	earlier_key == key
+	some rule_member in list_member_scenarios(name, _s3_lifecycle_duplicates_rules_path)
+	rule_idx := rule_member.index
+	object.get(rule_member.value, "TagFilters", null) != null
+	tag_filters_path := sprintf("%s.%d.TagFilters", [_s3_lifecycle_duplicates_rules_path, rule_idx])
+	some value_candidate in _s3_lifecycle_duplicates_list_candidates(
+		name,
+		tag_filters_path,
+		"Key",
+		rule_member.conditions,
+	)
+	candidate := object.union(value_candidate, {
+		"rule_id": "E9022",
+		"group": [
+			name,
+			rule_idx,
+			rule_member.container_scenario,
+			value_candidate.container_scenario,
+			value_candidate.identity,
+		],
+		"message": sprintf("Tag filter key appears more than once in lifecycle rule %d", [rule_idx]),
+		"fix": "Use each tag key at most once per lifecycle rule",
+	})
 }
 
-# S3 rejects a lifecycle configuration that reuses a rule id: "Rule ID must
-# be unique. Found same ID for more than one rule".
-violation contains make_diag_full("E9023", "ERROR", name,
-	later_path,
-	sprintf("Lifecycle rule id %s is used by both rule %d and rule %d", [id, earlier_idx, later_idx]),
-	"Give every lifecycle rule its own Id",
-	"") if {
+# Exact and subset condition witnesses require no satisfiability search. The
+# bounded fallback keeps one earliest representative per distinct assignment.
+_s3_lifecycle_duplicate_exact_groups[exact_group] contains candidate if {
+	some candidate in _s3_lifecycle_duplicate_candidates
+	exact_group := array.concat(candidate.group, [candidate.conditions])
+}
+
+_s3_lifecycle_duplicate_exact_first_index[exact_group] := first_index if {
+	some candidate in _s3_lifecycle_duplicate_exact_groups[exact_group]
+	first_index := min({entry.index | some entry in _s3_lifecycle_duplicate_exact_groups[exact_group]})
+	candidate.index >= first_index
+}
+
+_s3_lifecycle_duplicate_group_candidates[group] contains candidate if {
+	some candidate in _s3_lifecycle_duplicate_candidates
+	group := candidate.group
+}
+
+_s3_lifecycle_duplicate_group_conditions[group] contains conditions if {
+	some candidate in _s3_lifecycle_duplicate_group_candidates[group]
+	conditions := candidate.conditions
+}
+
+_s3_lifecycle_duplicate_condition_representatives[group] contains representative if {
+	some candidate in _s3_lifecycle_duplicate_group_candidates[group]
+	exact_group := array.concat(candidate.group, [candidate.conditions])
+	first_index := _s3_lifecycle_duplicate_exact_first_index[exact_group]
+	first_key := min({json.marshal(entry) |
+		some entry in _s3_lifecycle_duplicate_exact_groups[exact_group]
+		entry.index == first_index
+	})
+	some representative in _s3_lifecycle_duplicate_exact_groups[exact_group]
+	representative.index == first_index
+	json.marshal(representative) == first_key
+}
+
+_s3_lifecycle_duplicate_conditions_subset(subset, superset) if {
+	every condition, value in subset {
+		object.get(superset, condition, null) == value
+	}
+}
+
+_s3_lifecycle_duplicate_cross_condition_group(group) if {
+	count(_s3_lifecycle_duplicate_group_conditions[group]) > 1
+}
+
+_s3_lifecycle_duplicate_has_earlier_exact(candidate) if {
+	exact_group := array.concat(candidate.group, [candidate.conditions])
+	_s3_lifecycle_duplicate_exact_first_index[exact_group] < candidate.index
+}
+
+_s3_lifecycle_duplicate_subset_conditions(earlier, candidate) := candidate.conditions if {
+	_s3_lifecycle_duplicate_conditions_subset(earlier.conditions, candidate.conditions)
+}
+
+_s3_lifecycle_duplicate_subset_conditions(earlier, candidate) := earlier.conditions if {
+	_s3_lifecycle_duplicate_conditions_subset(candidate.conditions, earlier.conditions)
+}
+
+_s3_lifecycle_duplicate_subset_witness(candidate) := witness.conditions if {
+	witnesses := {witness |
+		some earlier in _s3_lifecycle_duplicate_condition_representatives[candidate.group]
+		earlier.index < candidate.index
+		conditions := _s3_lifecycle_duplicate_subset_conditions(earlier, candidate)
+		witness := {"index": earlier.index, "conditions": conditions}
+	}
+	count(witnesses) > 0
+	first_key := min({[entry.index, json.marshal(entry.conditions)] | some entry in witnesses})
+	some witness in witnesses
+	[witness.index, json.marshal(witness.conditions)] == first_key
+}
+
+_s3_lifecycle_duplicate_has_earlier_subset(candidate) if {
+	conditions := _s3_lifecycle_duplicate_subset_witness(candidate)
+	is_object(conditions)
+}
+
+_s3_lifecycle_duplicate_cross_condition_witness(candidate) := conditions if {
+	_s3_lifecycle_duplicate_cross_condition_group(candidate.group)
+	not _s3_lifecycle_duplicate_has_earlier_exact(candidate)
+	conditions := _s3_lifecycle_duplicate_subset_witness(candidate)
+}
+
+_s3_lifecycle_duplicate_cross_condition_witness(candidate) := witness.conditions if {
+	_s3_lifecycle_duplicate_cross_condition_group(candidate.group)
+	not _s3_lifecycle_duplicate_has_earlier_exact(candidate)
+	not _s3_lifecycle_duplicate_has_earlier_subset(candidate)
+	some earlier in _s3_lifecycle_duplicate_condition_representatives[candidate.group]
+	earlier.index < candidate.index
+	duplicate_scenario_group_within_budget(count(_s3_lifecycle_duplicate_group_conditions[candidate.group]))
+	witnesses := {witness |
+		some representative in _s3_lifecycle_duplicate_condition_representatives[candidate.group]
+		representative.index < candidate.index
+		conditions := _scenario_conditions_provably_merged(
+			candidate.name,
+			representative.conditions,
+			candidate.conditions,
+		)
+		witness := {"index": representative.index, "conditions": conditions}
+	}
+	count(witnesses) > 0
+	first_key := min({[entry.index, json.marshal(entry.conditions)] | some entry in witnesses})
+	some witness in witnesses
+	[witness.index, json.marshal(witness.conditions)] == first_key
+}
+
+_s3_lifecycle_duplicate_diagnostic_conditions(candidate) := conditions if {
+	exact := {candidate.conditions |
+		exact_group := array.concat(candidate.group, [candidate.conditions])
+		_s3_lifecycle_duplicate_exact_first_index[exact_group] < candidate.index
+	}
+	cross := {witness | witness := _s3_lifecycle_duplicate_cross_condition_witness(candidate)}
+	conditions := exact | cross
+}
+
+violation contains make_diag_at_source_conditional("E9021", "ERROR", candidate.name,
+	candidate.path,
+	candidate.source_path,
+	candidate.message,
+	candidate.fix,
+	conditions,
+) if {
+	cfn_rule_active("E9021")
+	some candidate in _s3_lifecycle_duplicate_candidates
+	candidate.rule_id == "E9021"
+	some conditions in _s3_lifecycle_duplicate_diagnostic_conditions(candidate)
+}
+
+violation contains make_diag_at_source_conditional("E9022", "ERROR", candidate.name,
+	candidate.path,
+	candidate.source_path,
+	candidate.message,
+	candidate.fix,
+	conditions,
+) if {
+	cfn_rule_active("E9022")
+	some candidate in _s3_lifecycle_duplicate_candidates
+	candidate.rule_id == "E9022"
+	some conditions in _s3_lifecycle_duplicate_diagnostic_conditions(candidate)
+}
+
+violation contains make_diag_at_source_conditional("E9023", "ERROR", candidate.name,
+	candidate.path,
+	candidate.source_path,
+	candidate.message,
+	candidate.fix,
+	conditions,
+) if {
 	cfn_rule_active("E9023")
-	some name in resources_of_type("AWS::S3::Bucket")
-	rules := input.resources[name].properties.LifecycleConfiguration.Rules
-	is_array(rules)
-	some earlier_idx, later_idx
-	earlier_idx < later_idx
-	earlier := rules[earlier_idx]
-	later := rules[later_idx]
-	is_object(earlier)
-	is_object(later)
-	earlier_path := sprintf("%s.%d.Id", [_s3_lifecycle_duplicates_rules_path, earlier_idx])
-	later_path := sprintf("%s.%d.Id", [_s3_lifecycle_duplicates_rules_path, later_idx])
-	_s3_lifecycle_duplicates_is_literal(name, earlier_path)
-	_s3_lifecycle_duplicates_is_literal(name, later_path)
-	earlier_id := object.get(earlier, "Id", null)
-	is_string(earlier_id)
-	id := object.get(later, "Id", null)
-	is_string(id)
-	id != ""
-	earlier_id == id
+	some candidate in _s3_lifecycle_duplicate_candidates
+	candidate.rule_id == "E9023"
+	some conditions in _s3_lifecycle_duplicate_diagnostic_conditions(candidate)
 }
