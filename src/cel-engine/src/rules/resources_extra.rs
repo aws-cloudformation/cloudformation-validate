@@ -1908,7 +1908,8 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     }
 
     // S3 rejects an Intelligent-Tiering configuration that lists one access
-    // tier more than once, whether or not the configuration is enabled.
+    // tier more than once. Status is not read, as for the lifecycle checks
+    // above.
     if ctx.builtin_rule_active("E9024") {
         for name in m.resources_of_type("AWS::S3::Bucket") {
             let configuration_members =
@@ -1944,7 +1945,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     }
 
     // S3 rejects a replication configuration in which two rules share a
-    // Priority, including disabled rules.
+    // Priority. Status is not read, as for the lifecycle checks above.
     if ctx.builtin_rule_active("E9025") {
         let no_conditions = HashMap::new();
         for name in m.resources_of_type("AWS::S3::Bucket") {

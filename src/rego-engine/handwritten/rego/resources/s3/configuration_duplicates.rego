@@ -125,7 +125,7 @@ _s3_duplicate_candidates contains candidate if {
 }
 
 # S3 rejects an Intelligent-Tiering configuration that lists one access tier
-# more than once, whether or not the configuration is enabled.
+# more than once. Status is not read, as for the lifecycle checks above.
 _s3_duplicate_candidates contains candidate if {
 	cfn_rule_active("E9024")
 	some name in resources_of_type("AWS::S3::Bucket")
@@ -156,8 +156,8 @@ _s3_duplicate_candidates contains candidate if {
 	})
 }
 
-# S3 rejects a replication configuration in which two rules share a Priority,
-# including disabled rules.
+# S3 rejects a replication configuration in which two rules share a Priority.
+# Status is not read, as for the lifecycle checks above.
 _s3_duplicate_candidates contains candidate if {
 	cfn_rule_active("E9025")
 	some name in resources_of_type("AWS::S3::Bucket")
