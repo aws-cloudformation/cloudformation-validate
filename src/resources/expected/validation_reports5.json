@@ -1,4 +1,114 @@
 {
+  "cdk/pat-the-waf-apigateway--TheWafStack.template.json": {
+    "filePath": "cdk/pat-the-waf-apigateway--TheWafStack.template.json",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 3,
+      "counts": {
+        "fatal": 0,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 4,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Scope' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WebACL",
+          "entityType": "Resource",
+          "resourceType": "AWS::WAFv2::WebACL"
+        },
+        "propertyPath": "Properties.Scope",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 9,
+        "endLine": 9,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-wafv2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ResourceArn' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WebACLAssociation",
+          "entityType": "Resource",
+          "resourceType": "AWS::WAFv2::WebACLAssociation"
+        },
+        "propertyPath": "Properties.ResourceArn",
+        "category": "Best Practice",
+        "startLine": 105,
+        "startColumn": 9,
+        "endLine": 105,
+        "endColumn": 21,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-wafv2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "dynamic (Join:arn:aws:apigateway:us-east-1::/restapis/{dynamic}/stages/{dynamic})"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'WebACLArn' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WebACLAssociation",
+          "entityType": "Resource",
+          "resourceType": "AWS::WAFv2::WebACLAssociation"
+        },
+        "propertyPath": "Properties.WebACLArn",
+        "category": "Best Practice",
+        "startLine": 124,
+        "startColumn": 9,
+        "endLine": 124,
+        "endColumn": 19,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-wafv2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "GetAtt WebACL.Arn"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'WebACL' of type 'AWS::WAFv2::WebACL' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WebACL",
+          "entityType": "Resource",
+          "resourceType": "AWS::WAFv2::WebACL"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 5,
+        "startColumn": 7,
+        "endLine": 5,
+        "endColumn": 18,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "cdk/pat-the-xray-tracer--TheXrayDynamoFlow.template.json": {
     "filePath": "cdk/pat-the-xray-tracer--TheXrayDynamoFlow.template.json",
     "status": "OK",
@@ -36785,102 +36895,6 @@
         "startLine": 47,
         "startColumn": 5,
         "endLine": 47,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "good/E9016_s3_lifecycle_transition_order.yaml": {
-    "filePath": "good/E9016_s3_lifecycle_transition_order.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 3,
-        "informational": 1,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "'90' is not of type 'integer' - automatically coerced (string to integer)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.LifecycleConfiguration.Rules.2.Transitions.0.TransitionInDays",
-        "category": "Best Practice",
-        "startLine": 44,
-        "startColumn": 17,
-        "endLine": 44,
-        "endColumn": 33,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "'90' is not of type 'integer' - automatically coerced (string to integer)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Transitions.0.TransitionInDays",
-        "category": "Best Practice",
-        "startLine": 58,
-        "startColumn": 17,
-        "endLine": 58,
-        "endColumn": 33,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "'180' is not of type 'integer' - automatically coerced (string to integer)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays",
-        "category": "Best Practice",
-        "startLine": 60,
-        "startColumn": 17,
-        "endLine": 60,
-        "endColumn": 33,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

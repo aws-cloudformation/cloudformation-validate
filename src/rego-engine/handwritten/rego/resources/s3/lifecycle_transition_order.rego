@@ -217,3 +217,85 @@ violation contains make_diag_at_source_conditional("E9017", "ERROR", later.name,
     conditions := _scenario_conditions_provably_merged(later.name, earlier.conditions, later.conditions)
     source_path := scenario_source_path(later.name, later.days_path, conditions)
 }
+
+# S3 rejects a lifecycle rule that expires objects on or before the day it
+# transitions them, whether the date transition is authored in Transitions or
+# in the legacy singular Transition, and whether or not the rule is enabled.
+_s3_lifecycle_expiration_dates contains expiration if {
+    some name in resources_of_type("AWS::S3::Bucket")
+    some rule_member in list_member_scenarios(name, _s3_lifecycle_rules_path)
+    expiration_path := sprintf("%s.%d.ExpirationDate", [_s3_lifecycle_rules_path, rule_member.index])
+    some value_scenario in resolve_scenarios(name, expiration_path)
+    _scenario_conditions_compatible(name, rule_member.conditions, value_scenario.conditions)
+    conditions := object.union(rule_member.conditions, value_scenario.conditions)
+    not scenario_uses_unresolved_parameter(name, expiration_path, conditions)
+    date := _s3_lifecycle_date(value_scenario.value)
+    expiration := {
+        "name": name,
+        "rule": rule_member.index,
+        "rule_container_scenario": rule_member.container_scenario,
+        "date": date,
+        "date_path": expiration_path,
+        "conditions": conditions,
+    }
+}
+
+_s3_lifecycle_date(timestamp) := substring(timestamp, 0, 10) if {
+    is_string(timestamp)
+    regex.match(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T`, timestamp)
+}
+
+_s3_lifecycle_expiration_transition_dates contains transition if {
+    some date_transition in _s3_lifecycle_date_transitions
+    transition := {
+        "name": date_transition.name,
+        "rule": date_transition.rule,
+        "rule_container_scenario": date_transition.rule_container_scenario,
+        "storage_class": date_transition.storage_class,
+        "date": date_transition.date,
+        "conditions": date_transition.conditions,
+    }
+}
+
+_s3_lifecycle_expiration_transition_dates contains transition if {
+    some name in resources_of_type("AWS::S3::Bucket")
+    some rule_member in list_member_scenarios(name, _s3_lifecycle_rules_path)
+    transition_path := sprintf("%s.%d.Transition", [_s3_lifecycle_rules_path, rule_member.index])
+    some value_scenario in resolve_scenarios(name, transition_path)
+    _scenario_conditions_compatible(name, rule_member.conditions, value_scenario.conditions)
+    conditions := object.union(rule_member.conditions, value_scenario.conditions)
+    is_object(value_scenario.value)
+    storage_class_path := concat(".", [transition_path, "StorageClass"])
+    date_path := concat(".", [transition_path, "TransitionDate"])
+    not scenario_uses_unresolved_parameter(name, storage_class_path, conditions)
+    not scenario_uses_unresolved_parameter(name, date_path, conditions)
+    storage_class := object.get(value_scenario.value, "StorageClass", null)
+    is_string(storage_class)
+    date := _s3_lifecycle_date(object.get(value_scenario.value, "TransitionDate", null))
+    transition := {
+        "name": name,
+        "rule": rule_member.index,
+        "rule_container_scenario": rule_member.container_scenario,
+        "storage_class": storage_class,
+        "date": date,
+        "conditions": conditions,
+    }
+}
+
+violation contains make_diag_at_source_conditional("E9026", "ERROR", expiration.name,
+    expiration.date_path,
+    source_path,
+    sprintf("ExpirationDate %s must be later than the TransitionDate %s of the transition to %s", [expiration.date, transition.date, transition.storage_class]),
+    sprintf("Set ExpirationDate after %s", [transition.date]),
+    conditions,
+) if {
+    cfn_rule_active("E9026")
+    some expiration in _s3_lifecycle_expiration_dates
+    some transition in _s3_lifecycle_expiration_transition_dates
+    transition.name == expiration.name
+    transition.rule == expiration.rule
+    transition.rule_container_scenario == expiration.rule_container_scenario
+    expiration.date <= transition.date
+    conditions := _scenario_conditions_provably_merged(expiration.name, transition.conditions, expiration.conditions)
+    source_path := scenario_source_path(expiration.name, expiration.date_path, conditions)
+}

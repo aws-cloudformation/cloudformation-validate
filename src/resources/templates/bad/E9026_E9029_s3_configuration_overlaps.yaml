@@ -1,0 +1,111 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  S3 rejects a lifecycle rule that expires objects on or before a transition
+  date, replication rules without a Filter whose prefixes overlap,
+  notification configurations whose events, prefixes and suffixes all
+  overlap, and a directory bucket whose name names another zone than
+  LocationName. Cases cover disabled rules, the singular Transition, the empty
+  prefix, event wildcards, configurations of different kinds, and conditional
+  values.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: same-day
+            Status: Disabled
+            ExpirationDate: "2030-01-01T00:00:00Z"
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionDate: "2030-01-01T00:00:00Z"
+          - Id: before-singular
+            Status: Enabled
+            ExpirationDate: "2030-01-01T00:00:00.000Z"
+            Transition:
+              StorageClass: STANDARD_IA
+              TransitionDate: "2030-06-01T00:00:00Z"
+          - Id: conditional-expiration
+            Status: Enabled
+            ExpirationDate: !If [UseSharedValues, "2030-01-01T00:00:00Z", "2031-01-01T00:00:00Z"]
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionDate: "2030-06-01T00:00:00Z"
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Status: Enabled
+            Prefix: logs/
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Disabled
+            Prefix: logs/a
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Prefix: !If [UseSharedValues, logs/b, other/]
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt Queue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: images/
+          - Event: s3:ObjectCreated:Put
+            Queue: !GetAtt Queue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: images/raw/
+                  - Name: suffix
+                    Value: .jpg
+        TopicConfigurations:
+          - Event: s3:ObjectRemoved:*
+            Topic: !Ref Topic
+          - Event: s3:ObjectRemoved:Delete
+            Topic: !Ref Topic
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: Suffix
+                    Value: !If [UseSharedValues, .log, .txt]
+  DestinationBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+  ReplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sts:AssumeRole
+  Queue:
+    Type: AWS::SQS::Queue
+  Topic:
+    Type: AWS::SNS::Topic
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: logs--use1-az4--x-s3
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az5
+  ConditionalDirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: !If [UseSharedValues, data--use1-az4--x-s3, data--use1-az6--x-s3]
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az6
+Conditions:
+  UseSharedValues: !Equals [!Ref AWS::Region, us-east-1]

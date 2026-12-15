@@ -22,7 +22,7 @@ use template_model::fargate::{CPU_UNIT_LABELS, VCPU_SIZES, cpu_is_offered};
 use template_model::iam_policy::{inline_identity_policy_document_paths, validate_identity_policy_scenarios};
 use template_model::lambda_sqs::sqs_event_source_timeout_violations;
 use template_model::message::{primary_identifier_conflict_message, render_str_list, render_value};
-use template_model::resolved_value::resolved_value_at_path;
+use template_model::resolved_value::{is_resolved_null, resolved_value_at_path};
 use template_model::resolver::{RefKind, ResolvedValue};
 use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
@@ -1489,6 +1489,485 @@ fn push_s3_lifecycle_date_transition_diagnostics(
     }
 }
 
+/// A finding keyed by everything a diagnostic carries, so scenarios that
+/// resolve to the same finding report it once.
+type S3ScenarioFindingKey = (String, String, String, Vec<(String, bool)>);
+
+#[allow(clippy::too_many_arguments)]
+fn push_s3_scenario_finding(
+    out: &mut Vec<Diagnostic>,
+    reported: &mut BTreeSet<S3ScenarioFindingKey>,
+    m: &SemanticModel,
+    name: &str,
+    rule_id: &str,
+    effective_path: &str,
+    message: String,
+    suggested_fix: &str,
+    conditions: HashMap<String, bool>,
+) {
+    let source_path = scenario_source_path_or_effective(m, name, effective_path, &conditions);
+    let key =
+        (effective_path.to_string(), source_path.clone(), message.clone(), sorted_scenario_conditions(&conditions));
+    if !reported.insert(key) {
+        return;
+    }
+    let mut diagnostic = make_resource_diagnostic_at_source(
+        rule_id,
+        &message,
+        m,
+        name,
+        effective_path,
+        &source_path,
+        Some(suggested_fix),
+    );
+    diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+    out.push(diagnostic);
+}
+
+/// Concrete alternatives of one authored value, each with the conditions that
+/// select it within the given base scenario.
+fn s3_value_scenarios(
+    m: &SemanticModel,
+    name: &str,
+    path: &str,
+    base_conditions: &HashMap<String, bool>,
+) -> Vec<(serde_json::Value, HashMap<String, bool>)> {
+    m.resolve_scenarios_json_shared(name, path)
+        .iter()
+        .filter_map(|(value, value_conditions)| {
+            merge_reachable_scenario_conditions(m, name, base_conditions, value_conditions)
+                .map(|conditions| (value.clone(), conditions))
+        })
+        .collect()
+}
+
+struct S3LifecycleExpirationDate {
+    rule: usize,
+    rule_container_scenario: usize,
+    date: String,
+    date_path: String,
+    conditions: HashMap<String, bool>,
+}
+
+struct S3LifecycleDatedTransition {
+    rule: usize,
+    rule_container_scenario: usize,
+    storage_class: String,
+    date: String,
+    conditions: HashMap<String, bool>,
+}
+
+/// S3 rejects a lifecycle rule that expires objects on or before the day it
+/// transitions them, whether the date transition is authored in Transitions or
+/// in the legacy singular Transition, and whether or not the rule is enabled.
+fn push_s3_lifecycle_expiration_date_diagnostics(out: &mut Vec<Diagnostic>, m: &SemanticModel, name: &str) {
+    let mut expirations = Vec::new();
+    let mut transitions = Vec::new();
+    for rule_member in m.resolve_list_member_scenarios_shared(name, S3_LIFECYCLE_RULES_PATH).iter() {
+        let rule_path = format!("{S3_LIFECYCLE_RULES_PATH}.{}", rule_member.index);
+        let expiration_path = format!("{rule_path}.ExpirationDate");
+        for (value, conditions) in s3_value_scenarios(m, name, &expiration_path, &rule_member.conditions) {
+            if m.scenario_uses_unresolved_parameter(name, &expiration_path, &conditions) {
+                continue;
+            }
+            let Some(date) = s3_lifecycle_transition_date(&value) else {
+                continue;
+            };
+            expirations.push(S3LifecycleExpirationDate {
+                rule: rule_member.index,
+                rule_container_scenario: rule_member.container_scenario,
+                date,
+                date_path: expiration_path.clone(),
+                conditions,
+            });
+        }
+
+        let transition_scenarios = s3_lifecycle_transition_scenarios(
+            m,
+            name,
+            rule_member.index,
+            &rule_member.conditions,
+            S3_CURRENT_TRANSITIONS,
+        );
+        for transition in s3_lifecycle_date_transitions(m, name, &transition_scenarios) {
+            transitions.push(S3LifecycleDatedTransition {
+                rule: rule_member.index,
+                rule_container_scenario: rule_member.container_scenario,
+                storage_class: transition.storage_class,
+                date: transition.date,
+                conditions: transition.conditions,
+            });
+        }
+
+        let transition_path = format!("{rule_path}.Transition");
+        let storage_class_path = format!("{transition_path}.StorageClass");
+        let date_path = format!("{transition_path}.TransitionDate");
+        for (value, conditions) in s3_value_scenarios(m, name, &transition_path, &rule_member.conditions) {
+            if m.scenario_uses_unresolved_parameter(name, &storage_class_path, &conditions)
+                || m.scenario_uses_unresolved_parameter(name, &date_path, &conditions)
+            {
+                continue;
+            }
+            let Some(storage_class) = value.get("StorageClass").and_then(serde_json::Value::as_str) else {
+                continue;
+            };
+            let Some(date) = value.get("TransitionDate").and_then(s3_lifecycle_transition_date) else {
+                continue;
+            };
+            transitions.push(S3LifecycleDatedTransition {
+                rule: rule_member.index,
+                rule_container_scenario: rule_member.container_scenario,
+                storage_class: storage_class.to_string(),
+                date,
+                conditions,
+            });
+        }
+    }
+
+    let mut reported = BTreeSet::new();
+    for expiration in &expirations {
+        for transition in &transitions {
+            if transition.rule != expiration.rule
+                || transition.rule_container_scenario != expiration.rule_container_scenario
+                || expiration.date > transition.date
+            {
+                continue;
+            }
+            let Some(conditions) =
+                m.merge_provably_reachable_conditions(name, &transition.conditions, &expiration.conditions)
+            else {
+                continue;
+            };
+            push_s3_scenario_finding(
+                out,
+                &mut reported,
+                m,
+                name,
+                "E9026",
+                &expiration.date_path,
+                format!(
+                    "ExpirationDate {} must be later than the TransitionDate {} of the transition to {}",
+                    expiration.date, transition.date, transition.storage_class
+                ),
+                &format!("Set ExpirationDate after {}", transition.date),
+                conditions,
+            );
+        }
+    }
+}
+
+fn s3_prefixes_overlap(left: &str, right: &str) -> bool {
+    left.starts_with(right) || right.starts_with(left)
+}
+
+fn s3_suffixes_overlap(left: &str, right: &str) -> bool {
+    left.ends_with(right) || right.ends_with(left)
+}
+
+struct S3V1ReplicationRule {
+    index: usize,
+    container_scenario: usize,
+    prefix: String,
+    prefix_path: String,
+    conditions: HashMap<String, bool>,
+}
+
+const S3_REPLICATION_V1_PREFIX_OVERLAP_FIX: &str = "Give replication rules without a Filter disjoint prefixes, or add a \
+     Filter, Priority and DeleteMarkerReplication to each rule";
+
+/// A replication rule without Filter and Priority follows the first schema
+/// version, which selects objects by Prefix alone and has nothing to order two
+/// matching rules, so S3 rejects two such rules whose prefixes overlap. Rules
+/// of the current schema version may overlap because Priority orders them.
+fn push_s3_replication_v1_prefix_overlap_diagnostics(out: &mut Vec<Diagnostic>, m: &SemanticModel, name: &str) {
+    let mut groups: BTreeMap<usize, Vec<S3V1ReplicationRule>> = BTreeMap::new();
+    let mut distinct_rules = BTreeSet::new();
+    for rule_member in m.resolve_list_member_scenarios_shared(name, S3_REPLICATION_RULES_PATH).iter() {
+        let is_v1_rule = ["Filter", "Priority"].iter().all(|field| {
+            resolved_value_at_path(&rule_member.value, field).is_none_or(|value| is_resolved_null(&value))
+        });
+        if !is_v1_rule {
+            continue;
+        }
+        let prefix_path = format!("{S3_REPLICATION_RULES_PATH}.{}.Prefix", rule_member.index);
+        for (prefix, conditions) in s3_value_scenarios(m, name, &prefix_path, &rule_member.conditions) {
+            if m.scenario_uses_unresolved_parameter(name, &prefix_path, &conditions) {
+                continue;
+            }
+            let Some(prefix) = prefix.as_str() else {
+                continue;
+            };
+            let rule_key = (rule_member.index, prefix.to_string(), sorted_scenario_conditions(&conditions));
+            if !distinct_rules.insert((rule_member.container_scenario, rule_key)) {
+                continue;
+            }
+            groups.entry(rule_member.container_scenario).or_default().push(S3V1ReplicationRule {
+                index: rule_member.index,
+                container_scenario: rule_member.container_scenario,
+                prefix: prefix.to_string(),
+                prefix_path: prefix_path.clone(),
+                conditions,
+            });
+        }
+    }
+
+    let mut reported = BTreeSet::new();
+    for group in groups.values() {
+        if !m.duplicate_scenario_pair_comparisons_within_budget(group.len()) {
+            continue;
+        }
+        for earlier in group {
+            for later in group {
+                if earlier.index >= later.index
+                    || earlier.container_scenario != later.container_scenario
+                    || !s3_prefixes_overlap(&earlier.prefix, &later.prefix)
+                {
+                    continue;
+                }
+                let Some(conditions) =
+                    m.merge_provably_reachable_conditions(name, &earlier.conditions, &later.conditions)
+                else {
+                    continue;
+                };
+                push_s3_scenario_finding(
+                    out,
+                    &mut reported,
+                    m,
+                    name,
+                    "E9027",
+                    &later.prefix_path,
+                    format!(
+                        "Prefix '{}' of replication rule {} overlaps Prefix '{}' of replication rule {}",
+                        later.prefix, later.index, earlier.prefix, earlier.index
+                    ),
+                    S3_REPLICATION_V1_PREFIX_OVERLAP_FIX,
+                    conditions,
+                );
+            }
+        }
+    }
+}
+
+const S3_NOTIFICATION_CONFIGURATION_LISTS: [&str; 3] =
+    ["QueueConfigurations", "TopicConfigurations", "LambdaConfigurations"];
+
+const S3_NOTIFICATION_OVERLAP_FIX: &str =
+    "Give notification configurations for overlapping event types disjoint prefixes or disjoint suffixes";
+
+struct S3NotificationConfiguration {
+    list_position: usize,
+    index: usize,
+    container_scenario: usize,
+    event: String,
+    prefix: String,
+    suffix: String,
+    path: String,
+    conditions: HashMap<String, bool>,
+}
+
+/// A notification event type ending in * covers every event type that shares
+/// the part before it.
+fn s3_notification_events_overlap(left: &str, right: &str) -> bool {
+    let covers = |wildcard: &str, event: &str| {
+        wildcard.ends_with(":*") && wildcard.strip_suffix('*').is_some_and(|stem| event.starts_with(stem))
+    };
+    left == right || covers(left, right) || covers(right, left)
+}
+
+/// The prefix or suffix a configuration filters on. A configuration without a
+/// rule of that kind matches every key on that side. A configuration with two
+/// rules of one kind is rejected on its own, so it is left out rather than
+/// compared on one of its values.
+fn s3_notification_filter_value(filter_rules: &[(String, String)], kind: &str) -> Option<String> {
+    let mut values = filter_rules.iter().filter(|(rule_name, _)| rule_name.to_lowercase() == kind);
+    match (values.next(), values.next()) {
+        (None, _) => Some(String::new()),
+        (Some((_, value)), None) => Some(value.clone()),
+        (Some(_), Some(_)) => None,
+    }
+}
+
+fn s3_notification_filter_rules(filter: &serde_json::Value) -> Option<Vec<(String, String)>> {
+    if filter.is_null() {
+        return Some(Vec::new());
+    }
+    let rules = filter.get("S3Key")?.get("Rules")?.as_array()?;
+    rules
+        .iter()
+        .map(|rule| {
+            let rule_name = rule.get("Name")?.as_str()?;
+            let value = rule.get("Value")?.as_str()?;
+            Some((rule_name.to_string(), value.to_string()))
+        })
+        .collect()
+}
+
+fn push_s3_notification_overlap_diagnostics(out: &mut Vec<Diagnostic>, m: &SemanticModel, name: &str) {
+    let mut configurations = Vec::new();
+    let mut distinct_configurations = BTreeSet::new();
+    for (list_position, list_name) in S3_NOTIFICATION_CONFIGURATION_LISTS.iter().enumerate() {
+        let list_path = format!("Properties.NotificationConfiguration.{list_name}");
+        for configuration_member in m.resolve_list_member_scenarios_shared(name, &list_path).iter() {
+            let path = format!("{list_path}.{}", configuration_member.index);
+            let event_path = format!("{path}.Event");
+            let filter_path = format!("{path}.Filter");
+            // A configuration without a Filter matches every key.
+            let filter_scenarios = if resolved_value_at_path(&configuration_member.value, "Filter")
+                .is_none_or(|filter| is_resolved_null(&filter))
+            {
+                vec![(serde_json::Value::Null, HashMap::new())]
+            } else {
+                m.resolve_scenarios_json_shared(name, &filter_path).to_vec()
+            };
+            for (event, event_conditions) in s3_value_scenarios(m, name, &event_path, &configuration_member.conditions)
+            {
+                for (filter, filter_conditions) in &filter_scenarios {
+                    let Some(conditions) =
+                        merge_reachable_scenario_conditions(m, name, &event_conditions, filter_conditions)
+                    else {
+                        continue;
+                    };
+                    if m.scenario_uses_unresolved_parameter(name, &event_path, &conditions)
+                        || m.scenario_uses_unresolved_parameter(name, &filter_path, &conditions)
+                    {
+                        continue;
+                    }
+                    let Some(event) = event.as_str() else {
+                        continue;
+                    };
+                    let Some(filter_rules) = s3_notification_filter_rules(filter) else {
+                        continue;
+                    };
+                    let (Some(prefix), Some(suffix)) = (
+                        s3_notification_filter_value(&filter_rules, "prefix"),
+                        s3_notification_filter_value(&filter_rules, "suffix"),
+                    ) else {
+                        continue;
+                    };
+                    let configuration_key = (
+                        list_position,
+                        configuration_member.index,
+                        configuration_member.container_scenario,
+                        event.to_string(),
+                        prefix.clone(),
+                        suffix.clone(),
+                        sorted_scenario_conditions(&conditions),
+                    );
+                    if !distinct_configurations.insert(configuration_key) {
+                        continue;
+                    }
+                    configurations.push(S3NotificationConfiguration {
+                        list_position,
+                        index: configuration_member.index,
+                        container_scenario: configuration_member.container_scenario,
+                        event: event.to_string(),
+                        prefix,
+                        suffix,
+                        path: path.clone(),
+                        conditions,
+                    });
+                }
+            }
+        }
+    }
+
+    if !m.duplicate_scenario_pair_comparisons_within_budget(configurations.len()) {
+        return;
+    }
+    let mut reported = BTreeSet::new();
+    for earlier in &configurations {
+        for later in &configurations {
+            // Members of one list pair only within one alternative of that
+            // list; members of different lists are independent.
+            let comparable =
+                earlier.list_position != later.list_position || earlier.container_scenario == later.container_scenario;
+            if (earlier.list_position, earlier.index) >= (later.list_position, later.index)
+                || !comparable
+                || !s3_notification_events_overlap(&earlier.event, &later.event)
+                || !s3_prefixes_overlap(&earlier.prefix, &later.prefix)
+                || !s3_suffixes_overlap(&earlier.suffix, &later.suffix)
+            {
+                continue;
+            }
+            let Some(conditions) = m.merge_provably_reachable_conditions(name, &earlier.conditions, &later.conditions)
+            else {
+                continue;
+            };
+            push_s3_scenario_finding(
+                out,
+                &mut reported,
+                m,
+                name,
+                "E9028",
+                &later.path,
+                format!(
+                    "{} {} (event {}, prefix '{}', suffix '{}') overlaps {} {} (event {}, prefix '{}', suffix '{}')",
+                    S3_NOTIFICATION_CONFIGURATION_LISTS[later.list_position],
+                    later.index,
+                    later.event,
+                    later.prefix,
+                    later.suffix,
+                    S3_NOTIFICATION_CONFIGURATION_LISTS[earlier.list_position],
+                    earlier.index,
+                    earlier.event,
+                    earlier.prefix,
+                    earlier.suffix
+                ),
+                S3_NOTIFICATION_OVERLAP_FIX,
+                conditions,
+            );
+        }
+    }
+}
+
+/// A directory bucket name ends in --<zone id>--x-s3, and S3 rejects a bucket
+/// whose name names a different zone than LocationName.
+fn s3express_bucket_name_zone(bucket_name: &str) -> Option<&str> {
+    let base = bucket_name.strip_suffix("--x-s3")?;
+    let (_, zone) = base.rsplit_once("--")?;
+    (!zone.is_empty()).then_some(zone)
+}
+
+fn s3express_string_scenarios(m: &SemanticModel, name: &str, path: &str) -> Vec<(String, HashMap<String, bool>)> {
+    m.resolve_scenarios_json_shared(name, path)
+        .iter()
+        .filter(|(_, conditions)| !m.scenario_uses_unresolved_parameter(name, path, conditions))
+        .filter_map(|(value, conditions)| value.as_str().map(|value| (value.to_string(), conditions.clone())))
+        .collect()
+}
+
+fn push_s3express_bucket_zone_diagnostics(out: &mut Vec<Diagnostic>, m: &SemanticModel, name: &str) {
+    const LOCATION_NAME_PATH: &str = "Properties.LocationName";
+    let locations = s3express_string_scenarios(m, name, LOCATION_NAME_PATH);
+    let mut reported = BTreeSet::new();
+    for (bucket_name, bucket_name_conditions) in s3express_string_scenarios(m, name, "Properties.BucketName") {
+        let Some(zone) = s3express_bucket_name_zone(&bucket_name) else {
+            continue;
+        };
+        for (location, location_conditions) in &locations {
+            if location == zone {
+                continue;
+            }
+            let Some(conditions) =
+                m.merge_provably_reachable_conditions(name, &bucket_name_conditions, location_conditions)
+            else {
+                continue;
+            };
+            push_s3_scenario_finding(
+                out,
+                &mut reported,
+                m,
+                name,
+                "E9029",
+                LOCATION_NAME_PATH,
+                format!("BucketName names zone {zone} but LocationName is {location}"),
+                &format!("Set LocationName to {zone} or change the zone in BucketName to {location}"),
+                conditions,
+            );
+        }
+    }
+}
+
 /// A Storage Lens group matches objects strictly inside each
 /// greater-than/less-than pair: (filter, greater-than bound, less-than bound).
 const S3_STORAGE_LENS_GROUP_RANGES: [(&str, &str, &str); 2] =
@@ -1974,6 +2453,30 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 "Replication rule Priority appears more than once in this replication configuration",
                 S3_REPLICATION_DUPLICATE_PRIORITY_FIX,
             );
+        }
+    }
+
+    if ctx.builtin_rule_active("E9026") {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            push_s3_lifecycle_expiration_date_diagnostics(&mut out, m, name);
+        }
+    }
+
+    if ctx.builtin_rule_active("E9027") {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            push_s3_replication_v1_prefix_overlap_diagnostics(&mut out, m, name);
+        }
+    }
+
+    if ctx.builtin_rule_active("E9028") {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            push_s3_notification_overlap_diagnostics(&mut out, m, name);
+        }
+    }
+
+    if ctx.builtin_rule_active("E9029") {
+        for name in m.resources_of_type("AWS::S3Express::DirectoryBucket") {
+            push_s3express_bucket_zone_diagnostics(&mut out, m, name);
         }
     }
 

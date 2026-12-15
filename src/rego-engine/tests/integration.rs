@@ -1002,6 +1002,66 @@ fn e2e_e9025_duplicate_s3_replication_rule_priorities() {
 }
 
 #[test]
+fn e2e_e9026_s3_lifecycle_expiration_dates_on_or_before_a_transition_date() {
+    let report = validate_fixture("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9026").count();
+    assert_eq!(
+        findings, 3,
+        "Expected one E9026 per expiration date scenario before a transition, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn e2e_e9026_s3_lifecycle_expiration_dates_after_every_transition_date() {
+    let report = validate_fixture("good/E9026_E9029_s3_configuration_overlaps.yaml");
+    assert!(!has_rule(&report, "E9026"), "Expected no E9026, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9027_overlapping_s3_v1_replication_prefixes() {
+    let report = validate_fixture("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9027").count();
+    assert_eq!(findings, 2, "Expected one E9027 per later overlapping prefix scenario, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9027_disjoint_or_prioritized_s3_replication_prefixes() {
+    let report = validate_fixture("good/E9026_E9029_s3_configuration_overlaps.yaml");
+    assert!(!has_rule(&report, "E9027"), "Expected no E9027, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9028_overlapping_s3_notification_filters() {
+    let report = validate_fixture("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9028").count();
+    assert_eq!(
+        findings, 3,
+        "Expected one E9028 per later overlapping configuration scenario, got: {:?}",
+        report.diagnostics
+    );
+}
+
+#[test]
+fn e2e_e9028_separated_s3_notification_filters() {
+    let report = validate_fixture("good/E9026_E9029_s3_configuration_overlaps.yaml");
+    assert!(!has_rule(&report, "E9028"), "Expected no E9028, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9029_s3express_bucket_name_zones_that_differ_from_location_name() {
+    let report = validate_fixture("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9029").count();
+    assert_eq!(findings, 2, "Expected one E9029 per mismatched zone scenario, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9029_s3express_bucket_name_zones_that_match_location_name() {
+    let report = validate_fixture("good/E9026_E9029_s3_configuration_overlaps.yaml");
+    assert!(!has_rule(&report, "E9029"), "Expected no E9029, got: {:?}", report.diagnostics);
+}
+
+#[test]
 fn e2e_e9025_unique_s3_replication_rule_priorities() {
     let report = validate_fixture("good/E9024_E9025_s3_configuration_duplicates.yaml");
     assert!(!has_rule(&report, "E9025"), "Expected no E9025, got: {:?}", report.diagnostics);

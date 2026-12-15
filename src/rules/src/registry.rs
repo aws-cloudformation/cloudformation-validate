@@ -987,6 +987,30 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::Engine,
     },
     RuleDefinition {
+        id: "E9026",
+        category: Category::Resource,
+        description: "S3 lifecycle rule ExpirationDate must be later than every TransitionDate in the rule",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9027",
+        category: Category::Resource,
+        description: "S3 replication rules without a Filter must not have overlapping prefixes",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9028",
+        category: Category::Resource,
+        description: "S3 notification configurations for overlapping event types must not have overlapping prefix and suffix filters",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9029",
+        category: Category::Resource,
+        description: "S3 directory bucket name must name the same zone as LocationName",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
         id: "E3047",
         category: Category::Resource,
         description: "Validate ECS Fargate tasks have the right combination of CPU and memory",

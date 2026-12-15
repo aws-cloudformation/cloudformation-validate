@@ -5474,3 +5474,58 @@ Resources:
         "capacity-provider conditions do not affect text log-format validation: {rego_findings:?}"
     );
 }
+
+#[test]
+fn s3_configuration_overlap_findings_are_identical_across_engines_and_anchored_at_the_later_value() {
+    let template = include_str!("../../resources/templates/bad/E9026_E9029_s3_configuration_overlaps.yaml");
+    let (rego, cel) = engines();
+    let rule_ids = ["E9026", "E9027", "E9028", "E9029"];
+    let rego_findings = selected_findings_with_spans(&rego, template, &rule_ids);
+    let cel_findings = selected_findings_with_spans(&cel, template, &rule_ids);
+    assert_eq!(rego_findings, cel_findings, "overlap diagnostics must be identical across engines");
+
+    let mut expected_anchors = vec![
+        "Bucket|Properties.LifecycleConfiguration.Rules.0.ExpirationDate|20:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.1.ExpirationDate|26:13",
+        "Bucket|Properties.LifecycleConfiguration.Rules.2.ExpirationDate|32:51",
+        "Bucket|Properties.ReplicationConfiguration.Rules.1.Prefix|44:13",
+        "Bucket|Properties.ReplicationConfiguration.Rules.2.Prefix|48:43",
+        "Bucket|Properties.NotificationConfiguration.QueueConfigurations.1|60:18",
+        "Bucket|Properties.NotificationConfiguration.TopicConfigurations.1|72:18",
+        "Bucket|Properties.NotificationConfiguration.TopicConfigurations.1|72:18",
+        "DirectoryBucket|Properties.LocationName|103:7",
+        "ConditionalDirectoryBucket|Properties.LocationName|109:7",
+    ];
+    expected_anchors.sort();
+    assert_eq!(selected_finding_anchors(&rego, template, &rule_ids), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &rule_ids), expected_anchors);
+
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let mut conditional_values: Vec<(String, bool)> =
+            selected_diagnostics_with_config(engine, template, &rule_ids, ValidateConfig::default())
+                .iter()
+                .filter_map(|diagnostic| {
+                    let value = diagnostic.condition_scenario.as_ref()?.get("UseSharedValues").copied()?;
+                    Some((diagnostic.rule_id.clone(), value))
+                })
+                .collect();
+        conditional_values.sort();
+        let expected: Vec<(String, bool)> =
+            [("E9026", true), ("E9027", true), ("E9028", false), ("E9028", true), ("E9029", true)]
+                .iter()
+                .map(|(rule_id, value)| (rule_id.to_string(), *value))
+                .collect();
+        assert_eq!(conditional_values, expected);
+    }
+}
+
+#[test]
+fn s3_configurations_without_provable_overlaps_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9026_E9029_s3_configuration_overlaps.yaml");
+    let (rego, cel) = engines();
+    let rule_ids = ["E9026", "E9027", "E9028", "E9029"];
+    let rego_findings = selected_findings(&rego, template, &rule_ids);
+    let cel_findings = selected_findings(&cel, template, &rule_ids);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "nothing here provably overlaps: {rego_findings:?}");
+}
