@@ -982,6 +982,32 @@ fn e2e_e9023_unique_s3_lifecycle_rule_ids() {
 }
 
 #[test]
+fn e2e_e9024_duplicate_s3_intelligent_tiering_access_tiers() {
+    let report = validate_fixture("bad/E9024_E9025_s3_configuration_duplicates.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9024").count();
+    assert_eq!(findings, 3, "Expected one E9024 per repeated access tier scenario, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9024_distinct_s3_intelligent_tiering_access_tiers() {
+    let report = validate_fixture("good/E9024_E9025_s3_configuration_duplicates.yaml");
+    assert!(!has_rule(&report, "E9024"), "Expected no E9024, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9025_duplicate_s3_replication_rule_priorities() {
+    let report = validate_fixture("bad/E9024_E9025_s3_configuration_duplicates.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9025").count();
+    assert_eq!(findings, 3, "Expected one E9025 per later duplicate priority scenario, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9025_unique_s3_replication_rule_priorities() {
+    let report = validate_fixture("good/E9024_E9025_s3_configuration_duplicates.yaml");
+    assert!(!has_rule(&report, "E9025"), "Expected no E9025, got: {:?}", report.diagnostics);
+}
+
+#[test]
 fn e2e_e9014_invalid_event_patterns() {
     let report = validate_fixture("bad/E9014_invalid_event_patterns.yaml");
     let event_pattern_findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9014").count();

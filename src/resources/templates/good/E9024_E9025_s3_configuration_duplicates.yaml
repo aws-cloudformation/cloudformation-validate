@@ -1,0 +1,118 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Distinct Intelligent-Tiering access tiers and replication rule priorities.
+  The same tier in two configurations, different parameters, and conditional
+  values that never coincide are all accepted.
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      IntelligentTieringConfigurations:
+        - Id: both-tiers
+          Status: Enabled
+          Tierings:
+            - AccessTier: ARCHIVE_ACCESS
+              Days: 90
+            - AccessTier: DEEP_ARCHIVE_ACCESS
+              Days: 180
+        - Id: archive-only
+          Status: Enabled
+          Prefix: logs/
+          Tierings:
+            - AccessTier: ARCHIVE_ACCESS
+              Days: 120
+        - Id: parameters
+          Status: Enabled
+          Prefix: data/
+          Tierings:
+            - AccessTier: !Ref FirstTierParam
+              Days: 90
+            - AccessTier: !Ref SecondTierParam
+              Days: 365
+        - Id: conditional
+          Status: Enabled
+          Prefix: media/
+          Tierings:
+            - AccessTier: !If [UseSharedValues, ARCHIVE_ACCESS, DEEP_ARCHIVE_ACCESS]
+              Days: 180
+            - AccessTier: !If [UseSharedValues, DEEP_ARCHIVE_ACCESS, ARCHIVE_ACCESS]
+              Days: 365
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Status: Enabled
+            Priority: 1
+            Filter:
+              Prefix: a/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: 2
+            Filter:
+              Prefix: b/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: !Ref FirstPriorityParam
+            Filter:
+              Prefix: c/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: !Ref SecondPriorityParam
+            Filter:
+              Prefix: d/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: !If [UseSharedValues, 3, 4]
+            Filter:
+              Prefix: e/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: !If [UseSharedValues, 4, 3]
+            Filter:
+              Prefix: f/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+  DestinationBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+  ReplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sts:AssumeRole
+Parameters:
+  FirstPriorityParam:
+    Type: Number
+  SecondPriorityParam:
+    Type: Number
+  FirstTierParam:
+    Type: String
+  SecondTierParam:
+    Type: String
+Conditions:
+  UseSharedValues: !Equals [!Ref AWS::Region, us-east-1]

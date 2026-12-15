@@ -3515,6 +3515,83 @@ Resources:
 }
 
 #[test]
+fn duplicate_s3_intelligent_tiering_access_tiers_are_reported_at_the_later_tiering() {
+    let template = include_str!("../../resources/templates/bad/E9024_E9025_s3_configuration_duplicates.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9024"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9024"]);
+    assert_eq!(rego_findings, cel_findings, "duplicate access tier diagnostics must be identical across engines");
+
+    let fix = "List each access tier at most once per Intelligent-Tiering configuration";
+    let expected_findings: Vec<String> = (0..3)
+        .map(|configuration_index| {
+            format!(
+                "E9024|Error|Bucket|Properties.IntelligentTieringConfigurations.{configuration_index}.Tierings.1.\
+                 AccessTier|AccessTier appears more than once in Intelligent-Tiering configuration \
+                 {configuration_index}|{fix}"
+            )
+        })
+        .collect();
+    assert_eq!(selected_findings(&rego, template, &["E9024"]), expected_findings);
+
+    let expected_anchors = vec![
+        "Bucket|Properties.IntelligentTieringConfigurations.0.Tierings.1.AccessTier|19:15",
+        "Bucket|Properties.IntelligentTieringConfigurations.1.Tierings.1.AccessTier|26:15",
+        "Bucket|Properties.IntelligentTieringConfigurations.2.Tierings.1.AccessTier|33:49",
+    ];
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9024"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9024"]), expected_anchors);
+}
+
+#[test]
+fn distinct_s3_intelligent_tiering_access_tiers_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9024_E9025_s3_configuration_duplicates.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9024"]);
+    let cel_findings = selected_findings(&cel, template, &["E9024"]);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "no access tier here is provably repeated: {rego_findings:?}");
+}
+
+#[test]
+fn duplicate_s3_replication_rule_priorities_are_reported_at_the_later_rule() {
+    let template = include_str!("../../resources/templates/bad/E9024_E9025_s3_configuration_duplicates.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9025"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9025"]);
+    assert_eq!(rego_findings, cel_findings, "duplicate priority diagnostics must be identical across engines");
+
+    let expected_anchors = vec![
+        "Bucket|Properties.ReplicationConfiguration.Rules.1.Priority|47:13",
+        "Bucket|Properties.ReplicationConfiguration.Rules.3.Priority|63:13",
+        "Bucket|Properties.ReplicationConfiguration.Rules.4.Priority|71:45",
+    ];
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9025"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9025"]), expected_anchors);
+
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let conditional_values: Vec<bool> =
+            selected_diagnostics_with_config(engine, template, &["E9025"], ValidateConfig::default())
+                .iter()
+                .filter_map(|diagnostic| {
+                    diagnostic.condition_scenario.as_ref().and_then(|scenario| scenario.get("UseSharedValues")).copied()
+                })
+                .collect();
+        assert_eq!(conditional_values, vec![true], "only the us-east-1 branch reuses priority 1");
+    }
+}
+
+#[test]
+fn unique_s3_replication_rule_priorities_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E9024_E9025_s3_configuration_duplicates.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9025"]);
+    let cel_findings = selected_findings(&cel, template, &["E9025"]);
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "no priority here is provably repeated: {rego_findings:?}");
+}
+
+#[test]
 fn duplicate_s3_lifecycle_subset_witnesses_bypass_pair_budget() {
     let mut template = String::from("Parameters:\n  Selector:\n    Type: String\n    AllowedValues:\n      - create\n");
     for index in 0..24 {

@@ -937,23 +937,31 @@ const S3_LIFECYCLE_DUPLICATE_TAG_KEY_FIX: &str = "Use each tag key at most once 
 
 const S3_LIFECYCLE_DUPLICATE_RULE_ID_FIX: &str = "Give every lifecycle rule its own Id";
 
+const S3_INTELLIGENT_TIERING_DUPLICATE_ACCESS_TIER_FIX: &str =
+    "List each access tier at most once per Intelligent-Tiering configuration";
+
+const S3_REPLICATION_DUPLICATE_PRIORITY_FIX: &str = "Give every replication rule its own Priority";
+
+const S3_INTELLIGENT_TIERING_CONFIGURATIONS_PATH: &str = "Properties.IntelligentTieringConfigurations";
+const S3_REPLICATION_RULES_PATH: &str = "Properties.ReplicationConfiguration.Rules";
+
 const S3_LIFECYCLE_RULES_PATH: &str = "Properties.LifecycleConfiguration.Rules";
 const S3_CURRENT_TRANSITIONS: &str = "Transitions";
 const S3_NONCURRENT_TRANSITIONS: &str = "NoncurrentVersionTransitions";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-enum S3LifecycleDuplicateIdentity {
+enum S3DuplicateIdentity {
     Concrete(String),
     Expression(String),
 }
 
 #[derive(Clone)]
-struct S3LifecycleDuplicateCandidate {
+struct S3DuplicateCandidate {
     container_scenario: usize,
     member_index: usize,
     effective_path: String,
     source_path: String,
-    identity: S3LifecycleDuplicateIdentity,
+    identity: S3DuplicateIdentity,
     conditions: HashMap<String, bool>,
     condition_key: Vec<(String, bool)>,
 }
@@ -965,36 +973,34 @@ fn s3_lifecycle_canonical_storage_class(storage_class: &str) -> String {
     }
 }
 
-fn s3_lifecycle_exact_value(value: &str) -> String {
+fn s3_duplicate_exact_value(value: &str) -> String {
     value.to_string()
 }
 
-fn s3_lifecycle_duplicate_identity(
+fn s3_duplicate_identity(
     identity: &ScenarioStringIdentity,
     normalize: fn(&str) -> String,
-) -> Option<S3LifecycleDuplicateIdentity> {
+) -> Option<S3DuplicateIdentity> {
     match identity {
         ScenarioStringIdentity::Concrete(value) => {
-            (!value.is_empty()).then(|| S3LifecycleDuplicateIdentity::Concrete(normalize(value)))
+            (!value.is_empty()).then(|| S3DuplicateIdentity::Concrete(normalize(value)))
         }
-        ScenarioStringIdentity::Expression(fingerprint) => {
-            Some(S3LifecycleDuplicateIdentity::Expression(fingerprint.clone()))
-        }
+        ScenarioStringIdentity::Expression(fingerprint) => Some(S3DuplicateIdentity::Expression(fingerprint.clone())),
     }
 }
 
-fn s3_lifecycle_duplicate_candidates(
+fn s3_duplicate_candidates(
     model: &SemanticModel,
     resource_id: &str,
     list_path: &str,
     field_name: &str,
     base_conditions: &HashMap<String, bool>,
     normalize: fn(&str) -> String,
-) -> Vec<S3LifecycleDuplicateCandidate> {
+) -> Vec<S3DuplicateCandidate> {
     let mut candidates = Vec::new();
     let mut seen = HashSet::new();
     for scenario in model.resolve_list_member_field_scenarios(resource_id, list_path, field_name, base_conditions) {
-        let Some(identity) = s3_lifecycle_duplicate_identity(&scenario.identity, normalize) else {
+        let Some(identity) = s3_duplicate_identity(&scenario.identity, normalize) else {
             continue;
         };
         let condition_key = sorted_scenario_conditions(&scenario.conditions);
@@ -1005,7 +1011,7 @@ fn s3_lifecycle_duplicate_candidates(
             condition_key.clone(),
             scenario.source_path.clone(),
         )) {
-            candidates.push(S3LifecycleDuplicateCandidate {
+            candidates.push(S3DuplicateCandidate {
                 container_scenario: scenario.container_scenario,
                 member_index: scenario.index,
                 effective_path: scenario.effective_path,
@@ -1019,21 +1025,20 @@ fn s3_lifecycle_duplicate_candidates(
     candidates
 }
 
-fn s3_lifecycle_conditions_are_subset(subset: &HashMap<String, bool>, superset: &HashMap<String, bool>) -> bool {
+fn s3_duplicate_conditions_are_subset(subset: &HashMap<String, bool>, superset: &HashMap<String, bool>) -> bool {
     subset.iter().all(|(condition, value)| superset.get(condition) == Some(value))
 }
 
-fn push_s3_lifecycle_duplicate_diagnostics(
+fn push_s3_duplicate_diagnostics(
     diagnostics: &mut Vec<Diagnostic>,
     model: &SemanticModel,
     resource_id: &str,
-    candidates: Vec<S3LifecycleDuplicateCandidate>,
+    candidates: Vec<S3DuplicateCandidate>,
     rule_id: &str,
     message: &str,
     suggested_fix: &str,
 ) {
-    let mut groups: BTreeMap<(usize, S3LifecycleDuplicateIdentity), Vec<S3LifecycleDuplicateCandidate>> =
-        BTreeMap::new();
+    let mut groups: BTreeMap<(usize, S3DuplicateIdentity), Vec<S3DuplicateCandidate>> = BTreeMap::new();
     for candidate in candidates {
         groups.entry((candidate.container_scenario, candidate.identity.clone())).or_default().push(candidate);
     }
@@ -1051,7 +1056,7 @@ fn push_s3_lifecycle_duplicate_diagnostics(
         // Exact assignments and subset witnesses require no satisfiability
         // search. The fallback keeps one earliest representative per distinct
         // assignment, so its pair budget bounds the comparisons it performs.
-        let mut earlier_candidates: Vec<S3LifecycleDuplicateCandidate> = Vec::new();
+        let mut earlier_candidates: Vec<S3DuplicateCandidate> = Vec::new();
         let mut first_by_conditions: HashMap<Vec<(String, bool)>, usize> = HashMap::new();
         let mut condition_representatives: Vec<usize> = Vec::new();
         let mut cross_condition_search_allowed = None;
@@ -1067,9 +1072,9 @@ fn push_s3_lifecycle_duplicate_diagnostics(
                 .filter_map(|position| earlier_candidates.get(*position))
                 .filter(|earlier| earlier.member_index < candidate.member_index)
                 .find_map(|earlier| {
-                    if s3_lifecycle_conditions_are_subset(&earlier.conditions, &candidate.conditions) {
+                    if s3_duplicate_conditions_are_subset(&earlier.conditions, &candidate.conditions) {
                         Some(candidate.conditions.clone())
-                    } else if s3_lifecycle_conditions_are_subset(&candidate.conditions, &earlier.conditions) {
+                    } else if s3_duplicate_conditions_are_subset(&candidate.conditions, &earlier.conditions) {
                         Some(earlier.conditions.clone())
                     } else {
                         None
@@ -1817,15 +1822,15 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         let no_conditions = HashMap::new();
         for resource_type in ["AWS::S3::Bucket", "AWS::S3Express::DirectoryBucket"] {
             for name in m.resources_of_type(resource_type) {
-                let candidates = s3_lifecycle_duplicate_candidates(
+                let candidates = s3_duplicate_candidates(
                     m,
                     name,
                     S3_LIFECYCLE_RULES_PATH,
                     "Id",
                     &no_conditions,
-                    s3_lifecycle_exact_value,
+                    s3_duplicate_exact_value,
                 );
-                push_s3_lifecycle_duplicate_diagnostics(
+                push_s3_duplicate_diagnostics(
                     &mut out,
                     m,
                     name,
@@ -1852,7 +1857,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                             continue;
                         }
                         let transitions_path = format!("{rule_path}.{transitions_property}");
-                        let candidates = s3_lifecycle_duplicate_candidates(
+                        let candidates = s3_duplicate_candidates(
                             m,
                             name,
                             &transitions_path,
@@ -1860,7 +1865,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                             &rule_member.conditions,
                             s3_lifecycle_canonical_storage_class,
                         );
-                        push_s3_lifecycle_duplicate_diagnostics(
+                        push_s3_duplicate_diagnostics(
                             &mut out,
                             m,
                             name,
@@ -1880,15 +1885,15 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                         continue;
                     }
                     let tag_filters_path = format!("{rule_path}.TagFilters");
-                    let candidates = s3_lifecycle_duplicate_candidates(
+                    let candidates = s3_duplicate_candidates(
                         m,
                         name,
                         &tag_filters_path,
                         "Key",
                         &rule_member.conditions,
-                        s3_lifecycle_exact_value,
+                        s3_duplicate_exact_value,
                     );
-                    push_s3_lifecycle_duplicate_diagnostics(
+                    push_s3_duplicate_diagnostics(
                         &mut out,
                         m,
                         name,
@@ -1899,6 +1904,67 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     );
                 }
             }
+        }
+    }
+
+    // S3 rejects an Intelligent-Tiering configuration that lists one access
+    // tier more than once, whether or not the configuration is enabled.
+    if ctx.builtin_rule_active("E9024") {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            let configuration_members =
+                m.resolve_list_member_scenarios_shared(name, S3_INTELLIGENT_TIERING_CONFIGURATIONS_PATH);
+            for configuration_member in configuration_members.iter() {
+                if resolved_value_at_path(&configuration_member.value, "Tierings").is_none() {
+                    continue;
+                }
+                let tierings_path =
+                    format!("{S3_INTELLIGENT_TIERING_CONFIGURATIONS_PATH}.{}.Tierings", configuration_member.index);
+                let candidates = s3_duplicate_candidates(
+                    m,
+                    name,
+                    &tierings_path,
+                    "AccessTier",
+                    &configuration_member.conditions,
+                    s3_duplicate_exact_value,
+                );
+                push_s3_duplicate_diagnostics(
+                    &mut out,
+                    m,
+                    name,
+                    candidates,
+                    "E9024",
+                    &format!(
+                        "AccessTier appears more than once in Intelligent-Tiering configuration {}",
+                        configuration_member.index
+                    ),
+                    S3_INTELLIGENT_TIERING_DUPLICATE_ACCESS_TIER_FIX,
+                );
+            }
+        }
+    }
+
+    // S3 rejects a replication configuration in which two rules share a
+    // Priority, including disabled rules.
+    if ctx.builtin_rule_active("E9025") {
+        let no_conditions = HashMap::new();
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            let candidates = s3_duplicate_candidates(
+                m,
+                name,
+                S3_REPLICATION_RULES_PATH,
+                "Priority",
+                &no_conditions,
+                s3_duplicate_exact_value,
+            );
+            push_s3_duplicate_diagnostics(
+                &mut out,
+                m,
+                name,
+                candidates,
+                "E9025",
+                "Replication rule Priority appears more than once in this replication configuration",
+                S3_REPLICATION_DUPLICATE_PRIORITY_FIX,
+            );
         }
     }
 
