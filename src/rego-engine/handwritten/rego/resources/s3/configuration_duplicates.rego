@@ -14,8 +14,18 @@ _s3_duplicates_normalize("StorageClass", value) := value if {
 	value != "Glacier"
 }
 
+# CloudFormation converts a replication rule Priority to an integer before S3
+# sees it, so 1, "1" and "01" are one priority.
+_s3_duplicates_normalize("Priority", value) := sprintf("%d", [priority]) if {
+	priority := coerce_to_integer(value)
+}
+
+_s3_duplicates_normalize("Priority", value) := value if {
+	not coerce_to_integer(value)
+}
+
 _s3_duplicates_normalize(field, value) := value if {
-	field != "StorageClass"
+	not field in {"StorageClass", "Priority"}
 }
 
 _s3_duplicates_identity(field, ["concrete", value]) := ["concrete", normalized] if {

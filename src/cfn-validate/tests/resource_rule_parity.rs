@@ -3515,6 +3515,28 @@ Resources:
 }
 
 #[test]
+fn duplicate_s3_lifecycle_rule_ids_match_numbers_and_their_string_form() {
+    let template = r#"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: 1
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: "1"
+            Status: Enabled
+            ExpirationInDays: 60
+"#;
+    let (rego, cel) = engines();
+    let expected_anchors = vec!["Bucket|Properties.LifecycleConfiguration.Rules.1.Id|11:13"];
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9023"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9023"]), expected_anchors);
+}
+
+#[test]
 fn duplicate_s3_intelligent_tiering_access_tiers_are_reported_at_the_later_tiering() {
     let template = include_str!("../../resources/templates/bad/E9024_E9025_s3_configuration_duplicates.yaml");
     let (rego, cel) = engines();
@@ -3523,7 +3545,7 @@ fn duplicate_s3_intelligent_tiering_access_tiers_are_reported_at_the_later_tieri
     assert_eq!(rego_findings, cel_findings, "duplicate access tier diagnostics must be identical across engines");
 
     let fix = "List each access tier at most once per Intelligent-Tiering configuration";
-    let expected_findings: Vec<String> = (0..3)
+    let expected_findings: Vec<String> = (0..4)
         .map(|configuration_index| {
             format!(
                 "E9024|Error|Bucket|Properties.IntelligentTieringConfigurations.{configuration_index}.Tierings.1.\
@@ -3535,9 +3557,10 @@ fn duplicate_s3_intelligent_tiering_access_tiers_are_reported_at_the_later_tieri
     assert_eq!(selected_findings(&rego, template, &["E9024"]), expected_findings);
 
     let expected_anchors = vec![
-        "Bucket|Properties.IntelligentTieringConfigurations.0.Tierings.1.AccessTier|19:15",
-        "Bucket|Properties.IntelligentTieringConfigurations.1.Tierings.1.AccessTier|26:15",
-        "Bucket|Properties.IntelligentTieringConfigurations.2.Tierings.1.AccessTier|33:49",
+        "Bucket|Properties.IntelligentTieringConfigurations.0.Tierings.1.AccessTier|20:15",
+        "Bucket|Properties.IntelligentTieringConfigurations.1.Tierings.1.AccessTier|27:15",
+        "Bucket|Properties.IntelligentTieringConfigurations.2.Tierings.1.AccessTier|34:49",
+        "Bucket|Properties.IntelligentTieringConfigurations.3.Tierings.1.AccessTier|41:15",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9024"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9024"]), expected_anchors);
@@ -3562,9 +3585,10 @@ fn duplicate_s3_replication_rule_priorities_are_reported_at_the_later_rule() {
     assert_eq!(rego_findings, cel_findings, "duplicate priority diagnostics must be identical across engines");
 
     let expected_anchors = vec![
-        "Bucket|Properties.ReplicationConfiguration.Rules.1.Priority|47:13",
-        "Bucket|Properties.ReplicationConfiguration.Rules.3.Priority|63:13",
-        "Bucket|Properties.ReplicationConfiguration.Rules.4.Priority|71:45",
+        "Bucket|Properties.ReplicationConfiguration.Rules.1.Priority|55:13",
+        "Bucket|Properties.ReplicationConfiguration.Rules.3.Priority|71:13",
+        "Bucket|Properties.ReplicationConfiguration.Rules.4.Priority|79:45",
+        "Bucket|Properties.ReplicationConfiguration.Rules.6.Priority|95:13",
     ];
     assert_eq!(selected_finding_anchors(&rego, template, &["E9025"]), expected_anchors);
     assert_eq!(selected_finding_anchors(&cel, template, &["E9025"]), expected_anchors);

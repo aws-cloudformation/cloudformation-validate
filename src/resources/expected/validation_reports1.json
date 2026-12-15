@@ -12076,8 +12076,8 @@
       "resourcesScanned": 3,
       "counts": {
         "fatal": 0,
-        "errors": 6,
-        "warnings": 0,
+        "errors": 8,
+        "warnings": 2,
         "informational": 3,
         "debug": 0
       },
@@ -12099,9 +12099,9 @@
         "propertyPath": "Properties.IntelligentTieringConfigurations.0.Tierings.1.AccessTier",
         "suggestedFix": "List each access tier at most once per Intelligent-Tiering configuration",
         "category": "Resource",
-        "startLine": 19,
+        "startLine": 20,
         "startColumn": 15,
-        "endLine": 19,
+        "endLine": 20,
         "endColumn": 25,
         "ruleDescription": "S3 Intelligent-Tiering configuration access tiers must be unique within the configuration",
         "phase": "LINT"
@@ -12119,9 +12119,9 @@
         "propertyPath": "Properties.IntelligentTieringConfigurations.1.Tierings.1.AccessTier",
         "suggestedFix": "List each access tier at most once per Intelligent-Tiering configuration",
         "category": "Resource",
-        "startLine": 26,
+        "startLine": 27,
         "startColumn": 15,
-        "endLine": 26,
+        "endLine": 27,
         "endColumn": 25,
         "ruleDescription": "S3 Intelligent-Tiering configuration access tiers must be unique within the configuration",
         "phase": "LINT"
@@ -12139,13 +12139,33 @@
         "propertyPath": "Properties.IntelligentTieringConfigurations.2.Tierings.1.AccessTier",
         "suggestedFix": "List each access tier at most once per Intelligent-Tiering configuration",
         "category": "Resource",
-        "startLine": 33,
+        "startLine": 34,
         "startColumn": 49,
-        "endLine": 33,
+        "endLine": 34,
         "endColumn": 50,
         "conditionScenario": {
           "UseSharedValues": true
         },
+        "ruleDescription": "S3 Intelligent-Tiering configuration access tiers must be unique within the configuration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "AccessTier appears more than once in Intelligent-Tiering configuration 3",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.IntelligentTieringConfigurations.3.Tierings.1.AccessTier",
+        "suggestedFix": "List each access tier at most once per Intelligent-Tiering configuration",
+        "category": "Resource",
+        "startLine": 41,
+        "startColumn": 15,
+        "endLine": 41,
+        "endColumn": 25,
         "ruleDescription": "S3 Intelligent-Tiering configuration access tiers must be unique within the configuration",
         "phase": "LINT"
       },
@@ -12162,9 +12182,9 @@
         "propertyPath": "Properties.ReplicationConfiguration.Rules.1.Priority",
         "suggestedFix": "Give every replication rule its own Priority",
         "category": "Resource",
-        "startLine": 47,
+        "startLine": 55,
         "startColumn": 13,
-        "endLine": 47,
+        "endLine": 55,
         "endColumn": 21,
         "ruleDescription": "S3 replication rule priorities must be unique within the bucket",
         "phase": "LINT"
@@ -12182,9 +12202,9 @@
         "propertyPath": "Properties.ReplicationConfiguration.Rules.3.Priority",
         "suggestedFix": "Give every replication rule its own Priority",
         "category": "Resource",
-        "startLine": 63,
+        "startLine": 71,
         "startColumn": 13,
-        "endLine": 63,
+        "endLine": 71,
         "endColumn": 21,
         "ruleDescription": "S3 replication rule priorities must be unique within the bucket",
         "phase": "LINT"
@@ -12202,15 +12222,73 @@
         "propertyPath": "Properties.ReplicationConfiguration.Rules.4.Priority",
         "suggestedFix": "Give every replication rule its own Priority",
         "category": "Resource",
-        "startLine": 71,
+        "startLine": 79,
         "startColumn": 45,
-        "endLine": 71,
+        "endLine": 79,
         "endColumn": 46,
         "conditionScenario": {
           "UseSharedValues": true
         },
         "ruleDescription": "S3 replication rule priorities must be unique within the bucket",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "E9025",
+        "severity": "ERROR",
+        "message": "Replication rule Priority appears more than once in this replication configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.6.Priority",
+        "suggestedFix": "Give every replication rule its own Priority",
+        "category": "Resource",
+        "startLine": 95,
+        "startColumn": 13,
+        "endLine": 95,
+        "endColumn": 21,
+        "ruleDescription": "S3 replication rule priorities must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W1020",
+        "severity": "WARN",
+        "message": "Fn::Sub isn't needed because there are no variables",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.IntelligentTieringConfigurations.3.Tierings.1.AccessTier.Fn::Sub",
+        "category": "Best Practice",
+        "startLine": 41,
+        "startColumn": 15,
+        "endLine": 41,
+        "endColumn": 22,
+        "ruleDescription": "Sub isn't needed if it doesn't have a variable defined",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W9003",
+        "severity": "WARN",
+        "message": "'09' is not of type 'integer' - automatically coerced (string to integer)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.ReplicationConfiguration.Rules.6.Priority",
+        "category": "Best Practice",
+        "startLine": 95,
+        "startColumn": 13,
+        "endLine": 95,
+        "endColumn": 21,
+        "ruleDescription": "Property type coercion warning",
+        "phase": "SCHEMA"
       },
       {
         "ruleId": "I9040",
@@ -12225,9 +12303,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 10,
+        "startLine": 11,
         "startColumn": 5,
-        "endLine": 10,
+        "endLine": 11,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -12245,9 +12323,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 80,
+        "startLine": 104,
         "startColumn": 5,
-        "endLine": 80,
+        "endLine": 104,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -12265,9 +12343,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 85,
+        "startLine": 109,
         "startColumn": 5,
-        "endLine": 85,
+        "endLine": 109,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

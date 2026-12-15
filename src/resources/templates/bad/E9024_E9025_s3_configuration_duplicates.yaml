@@ -2,7 +2,8 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >-
   S3 rejects an Intelligent-Tiering configuration that repeats an access tier
   and a replication configuration whose rules share a Priority. Cases cover
-  disabled configurations and rules, repeated references, and conditional
+  disabled configurations and rules, repeated references, substituted
+  strings, priorities written as numbers and as strings, and conditional
   values.
 Resources:
   Bucket:
@@ -32,6 +33,13 @@ Resources:
               Days: 180
             - AccessTier: !If [UseSharedValues, DEEP_ARCHIVE_ACCESS, ARCHIVE_ACCESS]
               Days: 365
+        - Id: substituted-repeat
+          Status: Enabled
+          Tierings:
+            - AccessTier: ARCHIVE_ACCESS
+              Days: 90
+            - AccessTier: !Sub ARCHIVE_ACCESS
+              Days: 180
       ReplicationConfiguration:
         Role: !GetAtt ReplicationRole.Arn
         Rules:
@@ -71,6 +79,22 @@ Resources:
             Priority: !If [UseSharedValues, 1, 5]
             Filter:
               Prefix: e/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: 9
+            Filter:
+              Prefix: f/
+            DeleteMarkerReplication:
+              Status: Disabled
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: "09"
+            Filter:
+              Prefix: g/
             DeleteMarkerReplication:
               Status: Disabled
             Destination:

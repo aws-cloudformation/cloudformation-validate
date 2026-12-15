@@ -7,7 +7,9 @@ use diagnostics::ResourceRef;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::{Arc, LazyLock};
-use template_model::coercion::{coerce_port_to_string, coerce_to_integer, coerce_to_string, scalar_eq};
+use template_model::coercion::{
+    coerce_port_to_string, coerce_str_to_integer, coerce_to_integer, coerce_to_string, scalar_eq,
+};
 use template_model::consts::{
     EDGE_KIND_GET_ATT, EDGE_KIND_REF, EDGE_KIND_SELECT, FIELD_ATTR, FIELD_KIND, FIELD_MAPPINGS, FIELD_OUTGOING_REFS,
     FIELD_PROPERTIES, FIELD_RESOURCE_TYPE, FIELD_RESOURCES, FIELD_SOURCE_PATH, FIELD_TARGET, FN_IF, FN_JOIN, FN_REF,
@@ -971,6 +973,12 @@ fn s3_lifecycle_canonical_storage_class(storage_class: &str) -> String {
         "Glacier" => "GLACIER".to_string(),
         storage_class => storage_class.to_string(),
     }
+}
+
+/// CloudFormation converts a replication rule Priority to an integer before
+/// S3 sees it, so `1`, `"1"` and `"01"` are one priority.
+fn s3_replication_canonical_priority(priority: &str) -> String {
+    coerce_str_to_integer(priority).map_or_else(|| priority.to_string(), |priority| priority.to_string())
 }
 
 fn s3_duplicate_exact_value(value: &str) -> String {
@@ -1955,7 +1963,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 S3_REPLICATION_RULES_PATH,
                 "Priority",
                 &no_conditions,
-                s3_duplicate_exact_value,
+                s3_replication_canonical_priority,
             );
             push_s3_duplicate_diagnostics(
                 &mut out,
