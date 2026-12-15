@@ -12435,7 +12435,7 @@
       {
         "ruleId": "E9027",
         "severity": "ERROR",
-        "message": "Prefix 'logs/a' of replication rule 1 overlaps Prefix 'logs/' of replication rule 0",
+        "message": "Prefix 'logs/a' of replication rule 1 overlaps the Prefix of an earlier replication rule without a Filter",
         "source": "ENGINE",
         "entity": {
           "logicalId": "Bucket",
@@ -12455,7 +12455,7 @@
       {
         "ruleId": "E9027",
         "severity": "ERROR",
-        "message": "Prefix 'logs/b' of replication rule 2 overlaps Prefix 'logs/' of replication rule 0",
+        "message": "Prefix 'logs/b' of replication rule 2 overlaps the Prefix of an earlier replication rule without a Filter",
         "source": "ENGINE",
         "entity": {
           "logicalId": "Bucket",
@@ -12478,7 +12478,7 @@
       {
         "ruleId": "E9028",
         "severity": "ERROR",
-        "message": "QueueConfigurations 1 (event s3:ObjectCreated:Put, prefix 'images/raw/', suffix '.jpg') overlaps QueueConfigurations 0 (event s3:ObjectCreated:*, prefix 'images/', suffix '')",
+        "message": "QueueConfigurations 1 (event s3:ObjectCreated:Put, prefix 'images/raw/', suffix '.jpg') overlaps an earlier notification configuration in event type, prefix and suffix",
         "source": "ENGINE",
         "entity": {
           "logicalId": "Bucket",
@@ -12498,7 +12498,7 @@
       {
         "ruleId": "E9028",
         "severity": "ERROR",
-        "message": "TopicConfigurations 1 (event s3:ObjectRemoved:Delete, prefix '', suffix '.log') overlaps TopicConfigurations 0 (event s3:ObjectRemoved:*, prefix '', suffix '')",
+        "message": "TopicConfigurations 1 (event s3:ObjectRemoved:Delete, prefix '', suffix '.log') overlaps an earlier notification configuration in event type, prefix and suffix",
         "source": "ENGINE",
         "entity": {
           "logicalId": "Bucket",
@@ -12521,7 +12521,7 @@
       {
         "ruleId": "E9028",
         "severity": "ERROR",
-        "message": "TopicConfigurations 1 (event s3:ObjectRemoved:Delete, prefix '', suffix '.txt') overlaps TopicConfigurations 0 (event s3:ObjectRemoved:*, prefix '', suffix '')",
+        "message": "TopicConfigurations 1 (event s3:ObjectRemoved:Delete, prefix '', suffix '.txt') overlaps an earlier notification configuration in event type, prefix and suffix",
         "source": "ENGINE",
         "entity": {
           "logicalId": "Bucket",

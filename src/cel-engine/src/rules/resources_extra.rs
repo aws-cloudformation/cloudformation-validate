@@ -1737,8 +1737,9 @@ fn push_s3_replication_v1_prefix_overlap_diagnostics(out: &mut Vec<Diagnostic>, 
                     "E9027",
                     &later.prefix_path,
                     format!(
-                        "Prefix '{}' of replication rule {} overlaps Prefix '{}' of replication rule {}",
-                        later.prefix, later.index, earlier.prefix, earlier.index
+                        "Prefix '{}' of replication rule {} overlaps the Prefix of an earlier replication rule \
+                         without a Filter",
+                        later.prefix, later.index
                     ),
                     S3_REPLICATION_V1_PREFIX_OVERLAP_FIX,
                     conditions,
@@ -1871,12 +1872,35 @@ fn push_s3_notification_overlap_diagnostics(out: &mut Vec<Diagnostic>, m: &Seman
         }
     }
 
-    if !m.duplicate_scenario_pair_comparisons_within_budget(configurations.len()) {
-        return;
+    // Event types overlap only within one family, such as s3:ObjectCreated, so
+    // configurations are grouped, and budgeted, per family: a bucket with many
+    // configurations for unrelated events is compared in full.
+    let mut families: BTreeMap<String, Vec<&S3NotificationConfiguration>> = BTreeMap::new();
+    for configuration in &configurations {
+        families.entry(s3_notification_event_family(&configuration.event)).or_default().push(configuration);
     }
     let mut reported = BTreeSet::new();
-    for earlier in &configurations {
-        for later in &configurations {
+    for family in families.values() {
+        if !m.duplicate_scenario_pair_comparisons_within_budget(family.len()) {
+            continue;
+        }
+        push_s3_notification_family_overlaps(out, &mut reported, m, name, family);
+    }
+}
+
+fn s3_notification_event_family(event: &str) -> String {
+    event.split(':').take(2).collect::<Vec<_>>().join(":")
+}
+
+fn push_s3_notification_family_overlaps(
+    out: &mut Vec<Diagnostic>,
+    reported: &mut BTreeSet<S3ScenarioFindingKey>,
+    m: &SemanticModel,
+    name: &str,
+    family: &[&S3NotificationConfiguration],
+) {
+    for earlier in family {
+        for later in family {
             // Members of one list pair only within one alternative of that
             // list; members of different lists are independent.
             let comparable =
@@ -1895,23 +1919,19 @@ fn push_s3_notification_overlap_diagnostics(out: &mut Vec<Diagnostic>, m: &Seman
             };
             push_s3_scenario_finding(
                 out,
-                &mut reported,
+                reported,
                 m,
                 name,
                 "E9028",
                 &later.path,
                 format!(
-                    "{} {} (event {}, prefix '{}', suffix '{}') overlaps {} {} (event {}, prefix '{}', suffix '{}')",
+                    "{} {} (event {}, prefix '{}', suffix '{}') overlaps an earlier notification configuration in \
+                     event type, prefix and suffix",
                     S3_NOTIFICATION_CONFIGURATION_LISTS[later.list_position],
                     later.index,
                     later.event,
                     later.prefix,
-                    later.suffix,
-                    S3_NOTIFICATION_CONFIGURATION_LISTS[earlier.list_position],
-                    earlier.index,
-                    earlier.event,
-                    earlier.prefix,
-                    earlier.suffix
+                    later.suffix
                 ),
                 S3_NOTIFICATION_OVERLAP_FIX,
                 conditions,

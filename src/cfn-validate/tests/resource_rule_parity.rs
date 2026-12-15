@@ -5529,3 +5529,173 @@ fn s3_configurations_without_provable_overlaps_are_not_reported() {
     assert_eq!(rego_findings, cel_findings);
     assert!(rego_findings.is_empty(), "nothing here provably overlaps: {rego_findings:?}");
 }
+
+#[test]
+fn s3_configuration_overlap_parameter_overrides_are_validated_as_deployment_values() {
+    let template = r#"
+Parameters:
+  SecondPrefix:
+    Type: String
+    Default: logs/a
+  Zone:
+    Type: String
+    Default: use1-az5
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: arn:aws:iam::123456789012:role/replication
+        Rules:
+          - Status: Enabled
+            Prefix: logs/
+            Destination:
+              Bucket: arn:aws:s3:::destination
+          - Status: Enabled
+            Prefix: !Ref SecondPrefix
+            Destination:
+              Bucket: arn:aws:s3:::destination
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: logs--use1-az4--x-s3
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: !Ref Zone
+"#;
+    let rule_ids = ["E9027", "E9029"];
+    let config = |prefix: &str, zone: &str| ValidateConfig {
+        parameter_overrides: [("SecondPrefix".into(), prefix.into()), ("Zone".into(), zone.into())]
+            .into_iter()
+            .collect(),
+        ..Default::default()
+    };
+    let (rego, cel) = engines();
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let unresolved = selected_findings(engine, template, &rule_ids);
+        assert!(unresolved.is_empty(), "{engine_name}: parameter defaults are not deployment values: {unresolved:?}");
+        let invalid = selected_findings_with_config(engine, template, &rule_ids, config("logs/a", "use1-az5"));
+        let invalid_rule_ids: Vec<&str> = invalid.iter().filter_map(|finding| finding.split('|').next()).collect();
+        assert_eq!(invalid_rule_ids, ["E9027", "E9029"], "{engine_name}: supplied overrides are compared");
+        let valid = selected_findings_with_config(engine, template, &rule_ids, config("other/", "use1-az4"));
+        assert!(valid.is_empty(), "{engine_name}: valid overrides are accepted: {valid:?}");
+    }
+    assert_eq!(
+        selected_findings_with_config(&rego, template, &rule_ids, config("logs/a", "use1-az5")),
+        selected_findings_with_config(&cel, template, &rule_ids, config("logs/a", "use1-az5")),
+    );
+}
+
+#[test]
+fn s3_configuration_overlap_resource_condition_is_part_of_each_engine_scenario_witness() {
+    let template = r#"
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [prod, dev]
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Condition: IsProd
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      IntelligentTieringConfigurations:
+        - Id: repeat
+          Status: Enabled
+          Tierings:
+            - AccessTier: ARCHIVE_ACCESS
+              Days: 90
+            - AccessTier: ARCHIVE_ACCESS
+              Days: 180
+      LifecycleConfiguration:
+        Rules:
+          - Id: same-day
+            Status: Enabled
+            ExpirationDate: "2030-01-01T00:00:00Z"
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionDate: "2030-01-01T00:00:00Z"
+      ReplicationConfiguration:
+        Role: arn:aws:iam::123456789012:role/replication
+        Rules:
+          - Status: Enabled
+            Prefix: logs/
+            Destination:
+              Bucket: arn:aws:s3:::destination
+          - Status: Enabled
+            Prefix: logs/a
+            Destination:
+              Bucket: arn:aws:s3:::destination
+      NotificationConfiguration:
+        TopicConfigurations:
+          - Event: s3:ObjectCreated:*
+            Topic: arn:aws:sns:us-east-1:123456789012:one
+          - Event: s3:ObjectCreated:Put
+            Topic: arn:aws:sns:us-east-1:123456789012:two
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Condition: IsProd
+    Properties:
+      BucketName: logs--use1-az4--x-s3
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az5
+"#;
+    let rule_ids = ["E9024", "E9026", "E9027", "E9028", "E9029"];
+    let expected_scenario = Some(HashMap::from([("IsProd".to_string(), true)]));
+    let (rego, cel) = engines();
+    assert_eq!(selected_findings(&rego, template, &rule_ids), selected_findings(&cel, template, &rule_ids));
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &rule_ids, ValidateConfig::default());
+        let mut reported: Vec<&str> = diagnostics.iter().map(|diagnostic| diagnostic.rule_id.as_str()).collect();
+        reported.sort_unstable();
+        assert_eq!(reported, rule_ids, "{engine_name}: each reachable invalid deployment is reported once");
+        for diagnostic in &diagnostics {
+            assert_eq!(diagnostic.condition_scenario, expected_scenario, "{engine_name}: {}", diagnostic.rule_id);
+        }
+    }
+}
+
+fn s3_notification_configuration_list(families: &[(&str, usize)]) -> String {
+    let mut template = String::from(
+        "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n    Properties:\n      NotificationConfiguration:\n        \
+         TopicConfigurations:\n",
+    );
+    for (event, count) in families {
+        for index in 0..*count {
+            template.push_str(&format!(
+                "          - Event: {event}\n            Topic: arn:aws:sns:us-east-1:123456789012:topic\n            \
+                 Filter:\n              S3Key:\n                Rules:\n                  - Name: prefix\n                    \
+                 Value: p{index}/\n"
+            ));
+        }
+    }
+    template
+}
+
+#[test]
+fn s3_notification_configurations_are_budgeted_per_event_family() {
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+    let within_budget = s3_notification_configuration_list(&[("s3:ObjectCreated:*", 20), ("s3:ObjectRemoved:*", 20)]);
+    let over_budget = s3_notification_configuration_list(&[("s3:ObjectCreated:*", 24)]);
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let report = validate_bytes(engine, &validator, within_budget.as_bytes(), ValidateConfig::default()).unwrap();
+        assert_eq!(report.status, ReportStatus::Ok, "{engine_name}: unrelated event families are budgeted apart");
+
+        let report = validate_bytes(engine, &validator, over_budget.as_bytes(), ValidateConfig::default()).unwrap();
+        assert_eq!(report.status, ReportStatus::AnalysisIncomplete, "{engine_name}");
+        assert!(
+            report.diagnostics.iter().all(|diagnostic| diagnostic.rule_id != "E9028"),
+            "{engine_name}: an over-budget family skips pairing"
+        );
+        let exhaustions = report.metadata.budget_exhaustions.expect("budget metadata must be present");
+        assert!(
+            exhaustions.iter().any(|record| record.kind == "duplicateScenarioPairComparisons"),
+            "{engine_name}: {exhaustions:?}"
+        );
+    }
+}

@@ -51,7 +51,7 @@ _s3_overlaps_v1_replication_groups[group_key] contains replication_rule if {
 violation contains make_diag_at_source_conditional("E9027", "ERROR", later.name,
     later.prefix_path,
     source_path,
-    sprintf("Prefix '%s' of replication rule %d overlaps Prefix '%s' of replication rule %d", [later.prefix, later.index, earlier.prefix, earlier.index]),
+    sprintf("Prefix '%s' of replication rule %d overlaps the Prefix of an earlier replication rule without a Filter", [later.prefix, later.index]),
     "Give replication rules without a Filter disjoint prefixes, or add a Filter, Priority and DeleteMarkerReplication to each rule",
     conditions,
 ) if {
@@ -151,8 +151,14 @@ _s3_overlaps_notification_configurations contains configuration if {
     }
 }
 
-_s3_overlaps_notification_groups[configuration.name] contains configuration if {
+# Event types overlap only within one family, such as s3:ObjectCreated, so
+# configurations are grouped, and budgeted, per family: a bucket with many
+# configurations for unrelated events is compared in full.
+_s3_overlaps_event_family(event) := concat(":", array.slice(split(event, ":"), 0, 2))
+
+_s3_overlaps_notification_groups[group_key] contains configuration if {
     some configuration in _s3_overlaps_notification_configurations
+    group_key := [configuration.name, _s3_overlaps_event_family(configuration.event)]
 }
 
 _s3_overlaps_notification_order(configuration) := [list_position, configuration.index] if {
@@ -175,11 +181,8 @@ violation contains make_diag_at_source_conditional("E9028", "ERROR", later.name,
     later.path,
     source_path,
     sprintf(
-        "%s %d (event %s, prefix '%s', suffix '%s') overlaps %s %d (event %s, prefix '%s', suffix '%s')",
-        [
-            later.list, later.index, later.event, later.prefix, later.suffix,
-            earlier.list, earlier.index, earlier.event, earlier.prefix, earlier.suffix,
-        ],
+        "%s %d (event %s, prefix '%s', suffix '%s') overlaps an earlier notification configuration in event type, prefix and suffix",
+        [later.list, later.index, later.event, later.prefix, later.suffix],
     ),
     "Give notification configurations for overlapping event types disjoint prefixes or disjoint suffixes",
     conditions,
