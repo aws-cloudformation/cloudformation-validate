@@ -976,6 +976,45 @@ fn e2e_e9023_duplicate_s3_lifecycle_rule_ids() {
 }
 
 #[test]
+fn e2e_e9031_in_template_notification_destinations_without_a_resource_policy() {
+    let report = validate_fixture("bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9031").count();
+    assert_eq!(findings, 3, "Expected one E9031 per destination without a policy, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9031_in_template_notification_destinations_with_a_resource_policy() {
+    let report = validate_fixture("good/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    assert!(!has_rule(&report, "E9031"), "Expected no E9031, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9032_public_s3_bucket_policies_on_buckets_that_block_public_policies() {
+    let report = validate_fixture("bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9032").count();
+    assert_eq!(findings, 2, "Expected one E9032 per public statement scenario, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9032_scoped_or_unblocked_s3_bucket_policies() {
+    let report = validate_fixture("good/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    assert!(!has_rule(&report, "E9032"), "Expected no E9032, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_w9014_s3_replication_roles_that_do_not_trust_s3() {
+    let report = validate_fixture("bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "W9014").count();
+    assert_eq!(findings, 1, "Expected one W9014 per replicating bucket, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_w9014_s3_replication_roles_that_trust_s3_or_do_not_run() {
+    let report = validate_fixture("good/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    assert!(!has_rule(&report, "W9014"), "Expected no W9014, got: {:?}", report.diagnostics);
+}
+
+#[test]
 fn e2e_e9023_unique_s3_lifecycle_rule_ids() {
     let report = validate_fixture("good/E9021_E9023_s3_lifecycle_duplicates.yaml");
     assert!(!has_rule(&report, "E9023"), "Expected no E9023, got: {:?}", report.diagnostics);

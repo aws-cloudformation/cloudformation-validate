@@ -1,0 +1,90 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: S3 settings that another resource of the template makes S3 reject or break
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+Resources:
+  NotifiedBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt Queue.Arn
+        TopicConfigurations:
+          - Event: s3:ObjectRemoved:*
+            Topic: !Ref Topic
+        LambdaConfigurations:
+          - Event: s3:ObjectRestore:*
+            Function: !GetAtt Function.Arn
+  Queue:
+    Type: AWS::SQS::Queue
+  OtherQueue:
+    Type: AWS::SQS::Queue
+  OtherQueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref OtherQueue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt OtherQueue.Arn
+  Topic:
+    Type: AWS::SNS::Topic
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !GetAtt FunctionRole.Arn
+      Code:
+        ZipFile: "def handler(event, context): return None"
+  FunctionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+  PublicBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: !If [IsProd, true, false]
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  PublicBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PublicBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${PublicBucket.Arn}/*"
+          - Effect: Allow
+            Principal:
+              AWS: ["*"]
+            Action: s3:ListBucket
+            Resource: !GetAtt PublicBucket.Arn
+  ReplicatedBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: !GetAtt FunctionRole.Arn
+        Rules:
+          - Status: Enabled
+            Destination:
+              Bucket: arn:aws:s3:::replica-destination
