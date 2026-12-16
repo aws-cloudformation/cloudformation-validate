@@ -67,7 +67,6 @@ EOF
 
 # ── Prerequisites ─────────────────────────────────────────────────────────────
 command -v "$PYTHON" &>/dev/null || { echo "Error: $PYTHON not found on PATH" >&2; exit 1; }
-command -v unzip &>/dev/null || { echo "Error: unzip not found on PATH" >&2; exit 1; }
 "$PYTHON" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' \
     || { echo "Error: Python 3.9+ required, found $("$PYTHON" --version)" >&2; exit 1; }
 "$PYTHON" -m pip --version &>/dev/null \
@@ -254,7 +253,14 @@ EOF
 WHEEL_FILE=$(ls "$WHEEL_DIR"/cloudformation_validate-*.whl)
 
 # ── Verify the wheel carries host code and publication metadata ──────────────
-WHEEL_ENTRIES=$(unzip -Z1 "$WHEEL_FILE")
+WHEEL_ENTRIES=$("$PYTHON" - "$WHEEL_FILE" <<'EOF'
+import sys
+import zipfile
+
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    print("\n".join(archive.namelist()))
+EOF
+)
 PY_COUNT=$(grep -cE '^cloudformation_validate/.*\.py$' <<<"$WHEEL_ENTRIES" || true)
 LIB_COUNT=$(grep -cE '^cloudformation_validate/natives/[^/]+/[^/]+\.(dylib|so|dll)$' <<<"$WHEEL_ENTRIES" || true)
 HOST_NATIVE="cloudformation_validate/natives/${OS}-${ARCH}/${LIB_NAME}"
@@ -284,4 +290,4 @@ echo "  Python modules:   $PY_COUNT .py files bundled"
 echo "  Host native:      $LIB_SIZE ($LIB_NAME)"
 echo "  Wheel:            $WHEEL_SIZE ($(basename "$WHEEL_FILE"))"
 echo "  Bundled platforms:"
-unzip -l "$WHEEL_FILE" | grep -oE 'cloudformation_validate/natives/[^/]+/[^ ]+' | sed 's/^/    /'
+grep -E '^cloudformation_validate/natives/[^/]+/[^/]+\.(dylib|so|dll)$' <<<"$WHEEL_ENTRIES" | sed 's/^/    /'
