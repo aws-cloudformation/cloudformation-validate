@@ -11628,16 +11628,16 @@
       }
     ]
   },
-  "bad/E9021_omni_dashboard_body_shape.yaml": {
-    "filePath": "bad/E9021_omni_dashboard_body_shape.yaml",
+  "bad/E9021_E9023_s3_lifecycle_duplicates.yaml": {
+    "filePath": "bad/E9021_E9023_s3_lifecycle_duplicates.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 11,
+      "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 6,
+        "errors": 16,
         "warnings": 0,
-        "informational": 22,
+        "informational": 4,
         "debug": 0
       },
       "suppressed": 0,
@@ -11648,356 +11648,379 @@
       {
         "ruleId": "E9021",
         "severity": "ERROR",
-        "message": "Body is not valid JSON",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 0",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "MalformedJsonDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.Body",
-        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
         "category": "Resource",
-        "startLine": 21,
-        "startColumn": 7,
-        "endLine": 21,
-        "endColumn": 11,
-        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "startLine": 17,
+        "startColumn": 17,
+        "endLine": 17,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
         "phase": "LINT"
       },
       {
         "ruleId": "E9021",
         "severity": "ERROR",
-        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 0",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "WidgetsOnlyDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.Body",
-        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.Transitions.2.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
         "category": "Resource",
-        "startLine": 27,
-        "startColumn": 7,
-        "endLine": 27,
-        "endColumn": 11,
-        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "startLine": 19,
+        "startColumn": 17,
+        "endLine": 19,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
         "phase": "LINT"
       },
       {
         "ruleId": "E9021",
         "severity": "ERROR",
-        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "message": "StorageClass appears more than once in the NoncurrentVersionTransitions of lifecycle rule 1",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "ExtraMemberDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.Body",
-        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
         "category": "Resource",
         "startLine": 33,
-        "startColumn": 7,
+        "startColumn": 17,
         "endLine": 33,
-        "endColumn": 11,
-        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
         "phase": "LINT"
       },
       {
         "ruleId": "E9021",
         "severity": "ERROR",
-        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 4",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "TopLevelArrayDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.Body",
-        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
-        "category": "Resource",
-        "startLine": 39,
-        "startColumn": 7,
-        "endLine": 39,
-        "endColumn": 11,
-        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E9021",
-        "severity": "ERROR",
-        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "PanelsObjectDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Body",
-        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
-        "category": "Resource",
-        "startLine": 45,
-        "startColumn": 7,
-        "endLine": 45,
-        "endColumn": 11,
-        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E9021",
-        "severity": "ERROR",
-        "message": "Body is not valid JSON",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "BlockScalarDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Body",
-        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
         "category": "Resource",
         "startLine": 51,
-        "startColumn": 7,
+        "startColumn": 17,
         "endLine": 51,
-        "endColumn": 11,
-        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
         "phase": "LINT"
       },
       {
-        "ruleId": "I1022",
-        "severity": "INFO",
-        "message": "Prefer using Fn::Sub over Fn::Join with an empty delimiter",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "JoinBodyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Body.Fn::Join",
-        "category": "Intrinsic Function",
-        "startLine": 78,
-        "startColumn": 7,
-        "endLine": 78,
-        "endColumn": 15,
-        "ruleDescription": "Use Sub instead of Join",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 5",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "MalformedJsonDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 19,
-        "startColumn": 7,
-        "endLine": 19,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "WidgetsOnlyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 25,
-        "startColumn": 7,
-        "endLine": 25,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ExtraMemberDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 31,
-        "startColumn": 7,
-        "endLine": 31,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "TopLevelArrayDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 37,
-        "startColumn": 7,
-        "endLine": 37,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "PanelsObjectDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 7,
-        "endLine": 43,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "BlockScalarDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 49,
-        "startColumn": 7,
-        "endLine": 49,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ParameterBodyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.5.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
         "startLine": 58,
-        "startColumn": 7,
+        "startColumn": 53,
         "endLine": 58,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
+        "endColumn": 54,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
       },
       {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 7",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "ConditionalBodyDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 64,
-        "startColumn": 7,
-        "endLine": 64,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 53,
+        "endLine": 68,
+        "endColumn": 54,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
       },
       {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 7",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "SubBodyDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 62,
+        "endLine": 68,
+        "endColumn": 63,
+        "conditionScenario": {
+          "UseSharedValues": false
+        },
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key appears more than once in lifecycle rule 0",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.TagFilters.2.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 26,
+        "startColumn": 17,
+        "endLine": 26,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key appears more than once in lifecycle rule 3",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.3.TagFilters.1.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 44,
+        "startColumn": 17,
+        "endLine": 44,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 28,
+        "startColumn": 13,
+        "endLine": 28,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.2.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 35,
+        "startColumn": 13,
+        "endLine": 35,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 46,
+        "startColumn": 13,
+        "endLine": 46,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.6.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 60,
+        "startColumn": 39,
+        "endLine": 60,
+        "endColumn": 40,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.8.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
         "startLine": 70,
-        "startColumn": 7,
+        "startColumn": 39,
         "endLine": 70,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
+        "endColumn": 40,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.8.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 70,
+        "startColumn": 54,
+        "endLine": 70,
+        "endColumn": 55,
+        "conditionScenario": {
+          "UseSharedValues": false
+        },
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 83,
+        "startColumn": 13,
+        "endLine": 83,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
       },
       {
         "ruleId": "I9001",
         "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "message": "Property 'DataRedundancy' is create-only; updating it will cause resource replacement",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "JoinBodyDashboard",
+          "logicalId": "DirectoryBucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3Express::DirectoryBucket"
         },
-        "propertyPath": "Properties.SpaceId",
+        "propertyPath": "Properties.DataRedundancy",
         "category": "Best Practice",
         "startLine": 76,
         "startColumn": 7,
         "endLine": 76,
-        "endColumn": 14,
+        "endColumn": 21,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'LocationName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.LocationName",
+        "category": "Best Practice",
+        "startLine": 77,
+        "startColumn": 7,
+        "endLine": 77,
+        "endColumn": 19,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -12007,19 +12030,19 @@
       {
         "ruleId": "I9040",
         "severity": "INFO",
-        "message": "Resource 'MalformedJsonDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "MalformedJsonDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 9,
         "startColumn": 5,
-        "endLine": 18,
+        "endLine": 9,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -12027,172 +12050,12 @@
       {
         "ruleId": "I9040",
         "severity": "INFO",
-        "message": "Resource 'WidgetsOnlyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "message": "Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "WidgetsOnlyDashboard",
+          "logicalId": "DirectoryBucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 24,
-        "startColumn": 5,
-        "endLine": 24,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ExtraMemberDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ExtraMemberDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 30,
-        "startColumn": 5,
-        "endLine": 30,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'TopLevelArrayDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "TopLevelArrayDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 36,
-        "startColumn": 5,
-        "endLine": 36,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'PanelsObjectDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "PanelsObjectDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 42,
-        "startColumn": 5,
-        "endLine": 42,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'BlockScalarDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "BlockScalarDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 48,
-        "startColumn": 5,
-        "endLine": 48,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ParameterBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ParameterBodyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 57,
-        "startColumn": 5,
-        "endLine": 57,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ConditionalBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalBodyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 63,
-        "startColumn": 5,
-        "endLine": 63,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'SubBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SubBodyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 69,
-        "startColumn": 5,
-        "endLine": 69,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'JoinBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "JoinBodyDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3Express::DirectoryBucket"
         },
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
@@ -12200,26 +12063,6 @@
         "startLine": 75,
         "startColumn": 5,
         "endLine": 75,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ConditionalPropertiesDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalPropertiesDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 81,
-        "startColumn": 5,
-        "endLine": 81,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

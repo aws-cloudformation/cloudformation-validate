@@ -49,6 +49,23 @@ pub(crate) fn expression_fingerprint_signaled(arena: &Arena, node: NodeRef) -> (
     }
 }
 
+pub(crate) fn canonical_ref_target(arena: &Arena, node: NodeRef) -> Option<String> {
+    if node == NULL_REF {
+        return None;
+    }
+    let Node::Intrinsic(intrinsic) = arena.node(node) else {
+        return None;
+    };
+    if let IntrinsicFn::Ref(target) = intrinsic {
+        return Some(target.clone());
+    }
+    match canonicalize(arena, intrinsic) {
+        Canonical::Ref(target) => Some(target),
+        Canonical::Unwrap(inner) => canonical_ref_target(arena, inner),
+        Canonical::GetAtt(_, _) | Canonical::None => None,
+    }
+}
+
 /// A canonical fingerprint of a resolved JSON value. Object keys are sorted so
 /// identity follows JSON object equality rather than source insertion order.
 pub(crate) fn concrete_value_fingerprint(value: &serde_json::Value) -> String {

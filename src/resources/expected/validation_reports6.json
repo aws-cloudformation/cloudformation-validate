@@ -254,16 +254,16 @@
       }
     ]
   },
-  "good/E9021_omni_dashboard_body_shape.yaml": {
-    "filePath": "good/E9021_omni_dashboard_body_shape.yaml",
+  "good/E9021_E9023_s3_lifecycle_duplicates.yaml": {
+    "filePath": "good/E9021_E9023_s3_lifecycle_duplicates.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 6,
+      "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 12,
+        "informational": 4,
         "debug": 0
       },
       "suppressed": 0,
@@ -274,19 +274,19 @@
       {
         "ruleId": "I9001",
         "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "message": "Property 'DataRedundancy' is create-only; updating it will cause resource replacement",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "EmptyPanelsDashboard",
+          "logicalId": "DirectoryBucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3Express::DirectoryBucket"
         },
-        "propertyPath": "Properties.SpaceId",
+        "propertyPath": "Properties.DataRedundancy",
         "category": "Best Practice",
-        "startLine": 12,
+        "startLine": 78,
         "startColumn": 7,
-        "endLine": 12,
-        "endColumn": 14,
+        "endLine": 78,
+        "endColumn": 21,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -296,107 +296,19 @@
       {
         "ruleId": "I9001",
         "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "message": "Property 'LocationName' is create-only; updating it will cause resource replacement",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "PanelsDashboard",
+          "logicalId": "DirectoryBucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3Express::DirectoryBucket"
         },
-        "propertyPath": "Properties.SpaceId",
+        "propertyPath": "Properties.LocationName",
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 79,
         "startColumn": 7,
-        "endLine": 18,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "WhitespaceDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 27,
-        "startColumn": 7,
-        "endLine": 27,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "BlockScalarDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 33,
-        "startColumn": 7,
-        "endLine": 33,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SubDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 44,
-        "startColumn": 7,
-        "endLine": 44,
-        "endColumn": 14,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.SpaceId",
-        "category": "Best Practice",
-        "startLine": 50,
-        "startColumn": 7,
-        "endLine": 50,
-        "endColumn": 14,
+        "endLine": 79,
+        "endColumn": 19,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -406,19 +318,19 @@
       {
         "ruleId": "I9040",
         "severity": "INFO",
-        "message": "Resource 'EmptyPanelsDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "EmptyPanelsDashboard",
+          "logicalId": "Bucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3::Bucket"
         },
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 11,
+        "startLine": 24,
         "startColumn": 5,
-        "endLine": 11,
+        "endLine": 24,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -426,99 +338,19 @@
       {
         "ruleId": "I9040",
         "severity": "INFO",
-        "message": "Resource 'PanelsDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "message": "Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "PanelsDashboard",
+          "logicalId": "DirectoryBucket",
           "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
+          "resourceType": "AWS::S3Express::DirectoryBucket"
         },
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 17,
+        "startLine": 77,
         "startColumn": 5,
-        "endLine": 17,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'WhitespaceDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "WhitespaceDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 5,
-        "endLine": 26,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'BlockScalarDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "BlockScalarDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 5,
-        "endLine": 32,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'SubDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SubDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 5,
-        "endLine": 43,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'ConditionalDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ConditionalDashboard",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudWatch::OmniDashboard"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 49,
-        "startColumn": 5,
-        "endLine": 49,
+        "endLine": 77,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

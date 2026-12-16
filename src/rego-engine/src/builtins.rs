@@ -7,7 +7,6 @@ use regorus::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
-use template_model::SemanticModel;
 use template_model::coercion::{
     coerce_port_to_string, coerce_to_bool, coerce_to_integer, coerce_to_number, coerce_to_string, type_compatible,
 };
@@ -27,6 +26,7 @@ use template_model::region_enums;
 use template_model::resolved_value::json_contains_markers;
 use template_model::resolver::{MapEntry, RefKind, ResolvedValue};
 use template_model::{MARKER_DYNAMIC, MARKER_PARAM_TYPE, MARKER_REF};
+use template_model::{ScenarioStringIdentity, SemanticModel};
 use template_model::{
     SourceSpan, UNKNOWN_SPAN, primary_identifier_conflict_message, render_value, render_value_list,
     resolved_value_to_json,
@@ -93,6 +93,7 @@ pub(crate) fn register_all(
     register_scenario_uses_unresolved_parameter(rego);
     register_properties_scenarios(rego);
     register_list_member_scenarios(rego);
+    register_list_member_field_scenarios(rego);
     register_list_member_pair_source_paths(rego);
     register_duplicate_object_field_value_scenario(rego);
     register_list_object_missing_required_field_scenarios(rego);
@@ -101,6 +102,7 @@ pub(crate) fn register_all(
     register_is_satisfiable(rego);
     register_is_provably_satisfiable(rego);
     register_transition_rank_groups_within_budget(rego);
+    register_duplicate_scenario_group_within_budget(rego);
     register_get_resource(rego);
     register_resolve_ref_target(rego);
     register_matching_property_paths(rego);
@@ -847,6 +849,49 @@ fn register_list_member_scenarios(rego: &mut regorus::Engine) {
     );
 }
 
+fn register_list_member_field_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "list_member_field_scenarios".into(),
+        4,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let list_path = params[1].as_string()?;
+            let field_name = params[2].as_string()?;
+            let base_conditions: HashMap<String, bool> = condition_assumptions(&params[3]).into_iter().collect();
+            let scenarios = model.resolve_list_member_field_scenarios(
+                resource_id.as_ref(),
+                list_path.as_ref(),
+                field_name.as_ref(),
+                &base_conditions,
+            );
+            let results: Vec<Value> = scenarios
+                .iter()
+                .map(|scenario| {
+                    let identity = match &scenario.identity {
+                        ScenarioStringIdentity::Concrete(value) => serde_json::json!(["concrete", value]),
+                        ScenarioStringIdentity::Expression(fingerprint) => {
+                            serde_json::json!(["expression", fingerprint])
+                        }
+                    };
+                    json_to_value(&serde_json::json!({
+                        "container_scenario": scenario.container_scenario,
+                        "index": scenario.index,
+                        "value": resolved_value_to_json(&scenario.value),
+                        "identity": identity,
+                        "conditions": &scenario.conditions,
+                        "path": scenario.effective_path,
+                        "source_path": scenario.source_path,
+                    }))
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
 fn register_list_member_pair_source_paths(rego: &mut regorus::Engine) {
     let _ = rego.add_extension(
         "list_member_pair_source_paths".into(),
@@ -1009,6 +1054,23 @@ fn register_transition_rank_groups_within_budget(rego: &mut regorus::Engine) {
                 }
             }
             Ok(Value::from(model.transition_pair_comparisons_within_budget(transition_pair_comparison_count)))
+        }),
+    );
+}
+
+fn register_duplicate_scenario_group_within_budget(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "duplicate_scenario_group_within_budget".into(),
+        1,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let candidate_count = params[0].as_i64()?;
+            if candidate_count < 0 {
+                return Ok(Value::from(false));
+            }
+            Ok(Value::from(model.duplicate_scenario_pair_comparisons_within_budget(candidate_count as usize)))
         }),
     );
 }
