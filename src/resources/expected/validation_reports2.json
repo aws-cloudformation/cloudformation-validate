@@ -1,6 +1,6 @@
 {
-  "bad/core/mandatory_checks.yaml": {
-    "filePath": "bad/core/mandatory_checks.yaml",
+  "bad/core/directives.yaml": {
+    "filePath": "bad/core/directives.yaml",
     "status": "OK",
     "metadata": {
       "resourcesScanned": 4,
@@ -48,6 +48,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -104,6 +105,426 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
+              "DomainName",
+              "DualStackDomainName",
+              "IntelligentTieringConfigurations",
+              "InventoryConfigurations",
+              "LifecycleConfiguration",
+              "LoggingConfiguration",
+              "MetadataConfiguration",
+              "MetadataTableConfiguration",
+              "MetricsConfigurations",
+              "NotificationConfiguration",
+              "ObjectLockConfiguration",
+              "ObjectLockEnabled",
+              "OwnershipControls",
+              "PublicAccessBlockConfiguration",
+              "RegionalDomainName",
+              "ReplicationConfiguration",
+              "Tags",
+              "VersioningConfiguration",
+              "WebsiteConfiguration",
+              "WebsiteURL"
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "F3002",
+        "severity": "FATAL",
+        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastPass",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.BadKey",
+        "category": "Schema",
+        "startLine": 28,
+        "startColumn": 7,
+        "endLine": 28,
+        "endColumn": 13,
+        "ruleDescription": "Additional properties are not allowed",
+        "phase": "SCHEMA",
+        "context": {
+          "property": "BadKey",
+          "extra": {
+            "allowed_properties": [
+              "AbacStatus",
+              "AccelerateConfiguration",
+              "AccessControl",
+              "AnalyticsConfigurations",
+              "Arn",
+              "BucketEncryption",
+              "BucketName",
+              "BucketNamePrefix",
+              "BucketNamespace",
+              "CorsConfiguration",
+              "DefaultStorageClass",
+              "DomainName",
+              "DualStackDomainName",
+              "IntelligentTieringConfigurations",
+              "InventoryConfigurations",
+              "LifecycleConfiguration",
+              "LoggingConfiguration",
+              "MetadataConfiguration",
+              "MetadataTableConfiguration",
+              "MetricsConfigurations",
+              "NotificationConfiguration",
+              "ObjectLockConfiguration",
+              "ObjectLockEnabled",
+              "OwnershipControls",
+              "PublicAccessBlockConfiguration",
+              "RegionalDomainName",
+              "ReplicationConfiguration",
+              "Tags",
+              "VersioningConfiguration",
+              "WebsiteConfiguration",
+              "WebsiteURL"
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "F3002",
+        "severity": "FATAL",
+        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastFail",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.BadKey",
+        "category": "Schema",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 13,
+        "ruleDescription": "Additional properties are not allowed",
+        "phase": "SCHEMA",
+        "context": {
+          "property": "BadKey",
+          "extra": {
+            "allowed_properties": [
+              "AbacStatus",
+              "AccelerateConfiguration",
+              "AccessControl",
+              "AnalyticsConfigurations",
+              "Arn",
+              "BucketEncryption",
+              "BucketName",
+              "BucketNamePrefix",
+              "BucketNamespace",
+              "CorsConfiguration",
+              "DefaultStorageClass",
+              "DomainName",
+              "DualStackDomainName",
+              "IntelligentTieringConfigurations",
+              "InventoryConfigurations",
+              "LifecycleConfiguration",
+              "LoggingConfiguration",
+              "MetadataConfiguration",
+              "MetadataTableConfiguration",
+              "MetricsConfigurations",
+              "NotificationConfiguration",
+              "ObjectLockConfiguration",
+              "ObjectLockEnabled",
+              "OwnershipControls",
+              "PublicAccessBlockConfiguration",
+              "RegionalDomainName",
+              "ReplicationConfiguration",
+              "Tags",
+              "VersioningConfiguration",
+              "WebsiteConfiguration",
+              "WebsiteURL"
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "E3001",
+        "severity": "ERROR",
+        "message": "Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastPass",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "category": "Resource",
+        "startLine": 19,
+        "startColumn": 5,
+        "endLine": 19,
+        "endColumn": 16,
+        "ruleDescription": "Basic CloudFormation Resource Check",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "E3001",
+        "severity": "ERROR",
+        "message": "Resource 'myBucketFirstAndLastFail' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastFail",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "category": "Resource",
+        "startLine": 32,
+        "startColumn": 5,
+        "endLine": 32,
+        "endColumn": 16,
+        "ruleDescription": "Basic CloudFormation Resource Check",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "W3030",
+        "severity": "WARN",
+        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastPass",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.VersioningConfiguration.Status",
+        "category": "Schema",
+        "startLine": 30,
+        "startColumn": 9,
+        "endLine": 30,
+        "endColumn": 15,
+        "ruleDescription": "Value not in allowed enum",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "Enabled1",
+          "extra": {
+            "allowed_values": [
+              "Enabled",
+              "Suspended"
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "W3030",
+        "severity": "WARN",
+        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastFail",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.VersioningConfiguration.Status",
+        "category": "Schema",
+        "startLine": 37,
+        "startColumn": 9,
+        "endLine": 37,
+        "endColumn": 15,
+        "ruleDescription": "Value not in allowed enum",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "Enabled1",
+          "extra": {
+            "allowed_values": [
+              "Enabled",
+              "Suspended"
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'myBucketPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "myBucketPass",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 12,
+        "startColumn": 5,
+        "endLine": 12,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'myBucketFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "myBucketFail",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 16,
+        "startColumn": 5,
+        "endLine": 16,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'myBucketFirstAndLastPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastPass",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 27,
+        "startColumn": 5,
+        "endLine": 27,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'myBucketFirstAndLastFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "myBucketFirstAndLastFail",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 34,
+        "startColumn": 5,
+        "endLine": 34,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/core/mandatory_checks.yaml": {
+    "filePath": "bad/core/mandatory_checks.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 4,
+      "counts": {
+        "fatal": 4,
+        "errors": 2,
+        "warnings": 2,
+        "informational": 4,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F3002",
+        "severity": "FATAL",
+        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myBucketPass",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.BucketName1",
+        "category": "Schema",
+        "startLine": 13,
+        "startColumn": 7,
+        "endLine": 13,
+        "endColumn": 18,
+        "ruleDescription": "Additional properties are not allowed",
+        "phase": "SCHEMA",
+        "context": {
+          "property": "BucketName1",
+          "extra": {
+            "allowed_properties": [
+              "AbacStatus",
+              "AccelerateConfiguration",
+              "AccessControl",
+              "AnalyticsConfigurations",
+              "Arn",
+              "BucketEncryption",
+              "BucketName",
+              "BucketNamePrefix",
+              "BucketNamespace",
+              "CorsConfiguration",
+              "DefaultStorageClass",
+              "DomainName",
+              "DualStackDomainName",
+              "IntelligentTieringConfigurations",
+              "InventoryConfigurations",
+              "LifecycleConfiguration",
+              "LoggingConfiguration",
+              "MetadataConfiguration",
+              "MetadataTableConfiguration",
+              "MetricsConfigurations",
+              "NotificationConfiguration",
+              "ObjectLockConfiguration",
+              "ObjectLockEnabled",
+              "OwnershipControls",
+              "PublicAccessBlockConfiguration",
+              "RegionalDomainName",
+              "ReplicationConfiguration",
+              "Tags",
+              "VersioningConfiguration",
+              "WebsiteConfiguration",
+              "WebsiteURL"
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "F3002",
+        "severity": "FATAL",
+        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myBucketFail",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.BucketName1",
+        "category": "Schema",
+        "startLine": 17,
+        "startColumn": 7,
+        "endLine": 17,
+        "endColumn": 18,
+        "ruleDescription": "Additional properties are not allowed",
+        "phase": "SCHEMA",
+        "context": {
+          "property": "BucketName1",
+          "extra": {
+            "allowed_properties": [
+              "AbacStatus",
+              "AccelerateConfiguration",
+              "AccessControl",
+              "AnalyticsConfigurations",
+              "Arn",
+              "BucketEncryption",
+              "BucketName",
+              "BucketNamePrefix",
+              "BucketNamespace",
+              "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -160,6 +581,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -216,6 +638,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -8567,6 +8990,7 @@
               "Description",
               "ManagedPolicyArns",
               "MaxSessionDuration",
+              "MaxSigninSessionDuration",
               "Path",
               "PermissionsBoundary",
               "Policies",
@@ -8603,6 +9027,7 @@
               "AdditionalInfo",
               "Affinity",
               "AvailabilityZone",
+              "AvailabilityZoneId",
               "BlockDeviceMappings",
               "CpuOptions",
               "CreditSpecification",
@@ -8678,6 +9103,7 @@
               "AdditionalInfo",
               "Affinity",
               "AvailabilityZone",
+              "AvailabilityZoneId",
               "BlockDeviceMappings",
               "CpuOptions",
               "CreditSpecification",
@@ -8753,6 +9179,7 @@
               "AdditionalInfo",
               "Affinity",
               "AvailabilityZone",
+              "AvailabilityZoneId",
               "BlockDeviceMappings",
               "CpuOptions",
               "CreditSpecification",
@@ -8830,6 +9257,7 @@
               "Description",
               "ManagedPolicyArns",
               "MaxSessionDuration",
+              "MaxSigninSessionDuration",
               "Path",
               "PermissionsBoundary",
               "Policies",
@@ -79139,7 +79567,7 @@
       {
         "ruleId": "W3030",
         "severity": "WARN",
-        "message": "'magnetic' is not one of ['gp2', 'gp3', 'io1', 'io2', 'sc1', 'st1', 'standard']",
+        "message": "'magnetic' is not one of ['gp2', 'gp3', 'gp3a', 'io1', 'io2', 'io2a', 'sc1', 'st1', 'standard']",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyEC2Instance",
@@ -79161,8 +79589,10 @@
             "allowed_values": [
               "gp2",
               "gp3",
+              "gp3a",
               "io1",
               "io2",
+              "io2a",
               "sc1",
               "st1",
               "standard"
@@ -81708,7 +82138,7 @@
     "metadata": {
       "resourcesScanned": 1,
       "counts": {
-        "fatal": 3,
+        "fatal": 0,
         "errors": 1,
         "warnings": 1,
         "informational": 7,
@@ -81719,69 +82149,6 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'AllocatedStorage' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'AllocatedStorage'",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'Iops' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'Iops'",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'StorageType' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'StorageType'",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
       {
         "ruleId": "E3694",
         "severity": "ERROR",
@@ -81972,7 +82339,7 @@
       {
         "ruleId": "E3025",
         "severity": "ERROR",
-        "message": "'totally.bogus.class' is not one of ['db.m1.large', 'db.m1.medium', 'db.m1.small', 'db.m1.xlarge', 'db.m2.2xlarge', 'db.m2.4xlarge', 'db.m2.xlarge', 'db.m3.2xlarge', 'db.m3.large', 'db.m3.medium', 'db.m3.xlarge', 'db.m4.10xlarge', 'db.m4.16xlarge', 'db.m4.2xlarge', 'db.m4.4xlarge', 'db.m4.large', 'db.m4.xlarge', 'db.m5.12xlarge', 'db.m5.16xlarge', 'db.m5.24xlarge', 'db.m5.2xlarge', 'db.m5.4xlarge', 'db.m5.8xlarge', 'db.m5.large', 'db.m5.xlarge', 'db.m5d.12xlarge', 'db.m5d.16xlarge', 'db.m5d.24xlarge', 'db.m5d.2xlarge', 'db.m5d.4xlarge', 'db.m5d.8xlarge', 'db.m5d.large', 'db.m5d.xlarge', 'db.m6g.12xlarge', 'db.m6g.16xlarge', 'db.m6g.2xlarge', 'db.m6g.4xlarge', 'db.m6g.8xlarge', 'db.m6g.large', 'db.m6g.xlarge', 'db.m6gd.12xlarge', 'db.m6gd.16xlarge', 'db.m6gd.2xlarge', 'db.m6gd.4xlarge', 'db.m6gd.8xlarge', 'db.m6gd.large', 'db.m6gd.xlarge', 'db.m6i.12xlarge', 'db.m6i.16xlarge', 'db.m6i.24xlarge', 'db.m6i.2xlarge', 'db.m6i.32xlarge', 'db.m6i.4xlarge', 'db.m6i.8xlarge', 'db.m6i.large', 'db.m6i.xlarge', 'db.m6id.12xlarge', 'db.m6id.16xlarge', 'db.m6id.24xlarge', 'db.m6id.2xlarge', 'db.m6id.32xlarge', 'db.m6id.4xlarge', 'db.m6id.8xlarge', 'db.m6id.large', 'db.m6id.xlarge', 'db.m6idn.12xlarge', 'db.m6idn.16xlarge', 'db.m6idn.24xlarge', 'db.m6idn.2xlarge', 'db.m6idn.32xlarge', 'db.m6idn.4xlarge', 'db.m6idn.8xlarge', 'db.m6idn.large', 'db.m6idn.xlarge', 'db.m6in.12xlarge', 'db.m6in.16xlarge', 'db.m6in.24xlarge', 'db.m6in.2xlarge', 'db.m6in.32xlarge', 'db.m6in.4xlarge', 'db.m6in.8xlarge', 'db.m6in.large', 'db.m6in.xlarge', 'db.m7g.12xlarge', 'db.m7g.16xlarge', 'db.m7g.2xlarge', 'db.m7g.4xlarge', 'db.m7g.8xlarge', 'db.m7g.large', 'db.m7g.xlarge', 'db.m7i.12xlarge', 'db.m7i.16xlarge', 'db.m7i.24xlarge', 'db.m7i.2xlarge', 'db.m7i.48xlarge', 'db.m7i.4xlarge', 'db.m7i.8xlarge', 'db.m7i.large', 'db.m7i.xlarge', 'db.m8a.12xlarge', 'db.m8a.16xlarge', 'db.m8a.24xlarge', 'db.m8a.2xlarge', 'db.m8a.48xlarge', 'db.m8a.4xlarge', 'db.m8a.8xlarge', 'db.m8a.large', 'db.m8a.xlarge', 'db.m8g.12xlarge', 'db.m8g.16xlarge', 'db.m8g.24xlarge', 'db.m8g.2xlarge', 'db.m8g.48xlarge', 'db.m8g.4xlarge', 'db.m8g.8xlarge', 'db.m8g.large', 'db.m8g.xlarge', 'db.m8gd.12xlarge', 'db.m8gd.16xlarge', 'db.m8gd.24xlarge', 'db.m8gd.2xlarge', 'db.m8gd.48xlarge', 'db.m8gd.4xlarge', 'db.m8gd.8xlarge', 'db.m8gd.large', 'db.m8gd.xlarge', 'db.m9g.12xlarge', 'db.m9g.16xlarge', 'db.m9g.24xlarge', 'db.m9g.2xlarge', 'db.m9g.48xlarge', 'db.m9g.4xlarge', 'db.m9g.8xlarge', 'db.m9g.large', 'db.m9g.xlarge', 'db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.8xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.16xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.8xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r5b.12xlarge', 'db.r5b.16xlarge', 'db.r5b.24xlarge', 'db.r5b.2xlarge', 'db.r5b.4xlarge', 'db.r5b.8xlarge', 'db.r5b.large', 'db.r5b.xlarge', 'db.r5d.12xlarge', 'db.r5d.16xlarge', 'db.r5d.24xlarge', 'db.r5d.2xlarge', 'db.r5d.4xlarge', 'db.r5d.8xlarge', 'db.r5d.large', 'db.r5d.xlarge', 'db.r6g.12xlarge', 'db.r6g.16xlarge', 'db.r6g.2xlarge', 'db.r6g.4xlarge', 'db.r6g.8xlarge', 'db.r6g.large', 'db.r6g.xlarge', 'db.r6gd.12xlarge', 'db.r6gd.16xlarge', 'db.r6gd.2xlarge', 'db.r6gd.4xlarge', 'db.r6gd.8xlarge', 'db.r6gd.large', 'db.r6gd.xlarge', 'db.r6i.12xlarge', 'db.r6i.16xlarge', 'db.r6i.24xlarge', 'db.r6i.2xlarge', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.8xlarge', 'db.r6i.large', 'db.r6i.xlarge', 'db.r6id.12xlarge', 'db.r6id.16xlarge', 'db.r6id.24xlarge', 'db.r6id.2xlarge', 'db.r6id.32xlarge', 'db.r6id.4xlarge', 'db.r6id.8xlarge', 'db.r6id.large', 'db.r6id.xlarge', 'db.r6idn.12xlarge', 'db.r6idn.16xlarge', 'db.r6idn.24xlarge', 'db.r6idn.2xlarge', 'db.r6idn.32xlarge', 'db.r6idn.4xlarge', 'db.r6idn.8xlarge', 'db.r6idn.large', 'db.r6idn.xlarge', 'db.r6in.12xlarge', 'db.r6in.16xlarge', 'db.r6in.24xlarge', 'db.r6in.2xlarge', 'db.r6in.32xlarge', 'db.r6in.4xlarge', 'db.r6in.8xlarge', 'db.r6in.large', 'db.r6in.xlarge', 'db.r7g.12xlarge', 'db.r7g.16xlarge', 'db.r7g.2xlarge', 'db.r7g.4xlarge', 'db.r7g.8xlarge', 'db.r7g.large', 'db.r7g.xlarge', 'db.r7i.12xlarge', 'db.r7i.16xlarge', 'db.r7i.24xlarge', 'db.r7i.2xlarge', 'db.r7i.48xlarge', 'db.r7i.4xlarge', 'db.r7i.8xlarge', 'db.r7i.large', 'db.r7i.xlarge', 'db.r8a.12xlarge', 'db.r8a.16xlarge', 'db.r8a.24xlarge', 'db.r8a.2xlarge', 'db.r8a.48xlarge', 'db.r8a.4xlarge', 'db.r8a.8xlarge', 'db.r8a.large', 'db.r8a.xlarge', 'db.r8g.12xlarge', 'db.r8g.16xlarge', 'db.r8g.24xlarge', 'db.r8g.2xlarge', 'db.r8g.48xlarge', 'db.r8g.4xlarge', 'db.r8g.8xlarge', 'db.r8g.large', 'db.r8g.xlarge', 'db.r8gd.12xlarge', 'db.r8gd.16xlarge', 'db.r8gd.24xlarge', 'db.r8gd.2xlarge', 'db.r8gd.48xlarge', 'db.r8gd.4xlarge', 'db.r8gd.8xlarge', 'db.r8gd.large', 'db.r8gd.xlarge', 'db.t1.micro', 'db.t2.2xlarge', 'db.t2.large', 'db.t2.medium', 'db.t2.micro', 'db.t2.small', 'db.t2.xlarge', 'db.t3.2xlarge', 'db.t3.large', 'db.t3.medium', 'db.t3.micro', 'db.t3.small', 'db.t3.xlarge', 'db.t4g.2xlarge', 'db.t4g.large', 'db.t4g.medium', 'db.t4g.micro', 'db.t4g.small', 'db.t4g.xlarge', 'db.x2g.12xlarge', 'db.x2g.16xlarge', 'db.x2g.2xlarge', 'db.x2g.4xlarge', 'db.x2g.8xlarge', 'db.x2g.large', 'db.x2g.xlarge', 'db.x2iedn.16xlarge', 'db.x2iedn.24xlarge', 'db.x2iedn.2xlarge', 'db.x2iedn.32xlarge', 'db.x2iedn.4xlarge', 'db.x2iedn.8xlarge', 'db.x2iedn.xlarge'] when Engine is 'mysql' in any region",
+        "message": "'totally.bogus.class' is not one of ['db.m1.large', 'db.m1.medium', 'db.m1.small', 'db.m1.xlarge', 'db.m2.2xlarge', 'db.m2.4xlarge', 'db.m2.xlarge', 'db.m3.2xlarge', 'db.m3.large', 'db.m3.medium', 'db.m3.xlarge', 'db.m4.10xlarge', 'db.m4.16xlarge', 'db.m4.2xlarge', 'db.m4.4xlarge', 'db.m4.large', 'db.m4.xlarge', 'db.m5.12xlarge', 'db.m5.16xlarge', 'db.m5.24xlarge', 'db.m5.2xlarge', 'db.m5.4xlarge', 'db.m5.8xlarge', 'db.m5.large', 'db.m5.xlarge', 'db.m5d.12xlarge', 'db.m5d.16xlarge', 'db.m5d.24xlarge', 'db.m5d.2xlarge', 'db.m5d.4xlarge', 'db.m5d.8xlarge', 'db.m5d.large', 'db.m5d.xlarge', 'db.m6g.12xlarge', 'db.m6g.16xlarge', 'db.m6g.2xlarge', 'db.m6g.4xlarge', 'db.m6g.8xlarge', 'db.m6g.large', 'db.m6g.xlarge', 'db.m6gd.12xlarge', 'db.m6gd.16xlarge', 'db.m6gd.2xlarge', 'db.m6gd.4xlarge', 'db.m6gd.8xlarge', 'db.m6gd.large', 'db.m6gd.xlarge', 'db.m6i.12xlarge', 'db.m6i.16xlarge', 'db.m6i.24xlarge', 'db.m6i.2xlarge', 'db.m6i.32xlarge', 'db.m6i.4xlarge', 'db.m6i.8xlarge', 'db.m6i.large', 'db.m6i.xlarge', 'db.m6id.12xlarge', 'db.m6id.16xlarge', 'db.m6id.24xlarge', 'db.m6id.2xlarge', 'db.m6id.32xlarge', 'db.m6id.4xlarge', 'db.m6id.8xlarge', 'db.m6id.large', 'db.m6id.xlarge', 'db.m6idn.12xlarge', 'db.m6idn.16xlarge', 'db.m6idn.24xlarge', 'db.m6idn.2xlarge', 'db.m6idn.32xlarge', 'db.m6idn.4xlarge', 'db.m6idn.8xlarge', 'db.m6idn.large', 'db.m6idn.xlarge', 'db.m6in.12xlarge', 'db.m6in.16xlarge', 'db.m6in.24xlarge', 'db.m6in.2xlarge', 'db.m6in.32xlarge', 'db.m6in.4xlarge', 'db.m6in.8xlarge', 'db.m6in.large', 'db.m6in.xlarge', 'db.m7g.12xlarge', 'db.m7g.16xlarge', 'db.m7g.2xlarge', 'db.m7g.4xlarge', 'db.m7g.8xlarge', 'db.m7g.large', 'db.m7g.xlarge', 'db.m7i.12xlarge', 'db.m7i.16xlarge', 'db.m7i.24xlarge', 'db.m7i.2xlarge', 'db.m7i.48xlarge', 'db.m7i.4xlarge', 'db.m7i.8xlarge', 'db.m7i.large', 'db.m7i.xlarge', 'db.m8a.12xlarge', 'db.m8a.16xlarge', 'db.m8a.24xlarge', 'db.m8a.2xlarge', 'db.m8a.48xlarge', 'db.m8a.4xlarge', 'db.m8a.8xlarge', 'db.m8a.large', 'db.m8a.xlarge', 'db.m8g.12xlarge', 'db.m8g.16xlarge', 'db.m8g.24xlarge', 'db.m8g.2xlarge', 'db.m8g.48xlarge', 'db.m8g.4xlarge', 'db.m8g.8xlarge', 'db.m8g.large', 'db.m8g.xlarge', 'db.m8gd.12xlarge', 'db.m8gd.16xlarge', 'db.m8gd.24xlarge', 'db.m8gd.2xlarge', 'db.m8gd.48xlarge', 'db.m8gd.4xlarge', 'db.m8gd.8xlarge', 'db.m8gd.large', 'db.m8gd.xlarge', 'db.m9g.12xlarge', 'db.m9g.16xlarge', 'db.m9g.24xlarge', 'db.m9g.2xlarge', 'db.m9g.48xlarge', 'db.m9g.4xlarge', 'db.m9g.8xlarge', 'db.m9g.large', 'db.m9g.xlarge', 'db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.8xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.16xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.8xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r5b.12xlarge', 'db.r5b.16xlarge', 'db.r5b.24xlarge', 'db.r5b.2xlarge', 'db.r5b.4xlarge', 'db.r5b.8xlarge', 'db.r5b.large', 'db.r5b.xlarge', 'db.r5d.12xlarge', 'db.r5d.16xlarge', 'db.r5d.24xlarge', 'db.r5d.2xlarge', 'db.r5d.4xlarge', 'db.r5d.8xlarge', 'db.r5d.large', 'db.r5d.xlarge', 'db.r6g.12xlarge', 'db.r6g.16xlarge', 'db.r6g.2xlarge', 'db.r6g.4xlarge', 'db.r6g.8xlarge', 'db.r6g.large', 'db.r6g.xlarge', 'db.r6gd.12xlarge', 'db.r6gd.16xlarge', 'db.r6gd.2xlarge', 'db.r6gd.4xlarge', 'db.r6gd.8xlarge', 'db.r6gd.large', 'db.r6gd.xlarge', 'db.r6i.12xlarge', 'db.r6i.16xlarge', 'db.r6i.24xlarge', 'db.r6i.2xlarge', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.8xlarge', 'db.r6i.large', 'db.r6i.xlarge', 'db.r6id.12xlarge', 'db.r6id.16xlarge', 'db.r6id.24xlarge', 'db.r6id.2xlarge', 'db.r6id.32xlarge', 'db.r6id.4xlarge', 'db.r6id.8xlarge', 'db.r6id.large', 'db.r6id.xlarge', 'db.r6idn.12xlarge', 'db.r6idn.16xlarge', 'db.r6idn.24xlarge', 'db.r6idn.2xlarge', 'db.r6idn.32xlarge', 'db.r6idn.4xlarge', 'db.r6idn.8xlarge', 'db.r6idn.large', 'db.r6idn.xlarge', 'db.r6in.12xlarge', 'db.r6in.16xlarge', 'db.r6in.24xlarge', 'db.r6in.2xlarge', 'db.r6in.32xlarge', 'db.r6in.4xlarge', 'db.r6in.8xlarge', 'db.r6in.large', 'db.r6in.xlarge', 'db.r7g.12xlarge', 'db.r7g.16xlarge', 'db.r7g.2xlarge', 'db.r7g.4xlarge', 'db.r7g.8xlarge', 'db.r7g.large', 'db.r7g.xlarge', 'db.r7i.12xlarge', 'db.r7i.16xlarge', 'db.r7i.24xlarge', 'db.r7i.2xlarge', 'db.r7i.48xlarge', 'db.r7i.4xlarge', 'db.r7i.8xlarge', 'db.r7i.large', 'db.r7i.xlarge', 'db.r8a.12xlarge', 'db.r8a.16xlarge', 'db.r8a.24xlarge', 'db.r8a.2xlarge', 'db.r8a.48xlarge', 'db.r8a.4xlarge', 'db.r8a.8xlarge', 'db.r8a.large', 'db.r8a.xlarge', 'db.r8g.12xlarge', 'db.r8g.16xlarge', 'db.r8g.24xlarge', 'db.r8g.2xlarge', 'db.r8g.48xlarge', 'db.r8g.4xlarge', 'db.r8g.8xlarge', 'db.r8g.large', 'db.r8g.xlarge', 'db.r8gd.12xlarge', 'db.r8gd.16xlarge', 'db.r8gd.24xlarge', 'db.r8gd.2xlarge', 'db.r8gd.48xlarge', 'db.r8gd.4xlarge', 'db.r8gd.8xlarge', 'db.r8gd.large', 'db.r8gd.xlarge', 'db.r9g.12xlarge', 'db.r9g.16xlarge', 'db.r9g.24xlarge', 'db.r9g.2xlarge', 'db.r9g.48xlarge', 'db.r9g.4xlarge', 'db.r9g.8xlarge', 'db.r9g.large', 'db.r9g.xlarge', 'db.t1.micro', 'db.t2.2xlarge', 'db.t2.large', 'db.t2.medium', 'db.t2.micro', 'db.t2.small', 'db.t2.xlarge', 'db.t3.2xlarge', 'db.t3.large', 'db.t3.medium', 'db.t3.micro', 'db.t3.small', 'db.t3.xlarge', 'db.t4g.2xlarge', 'db.t4g.large', 'db.t4g.medium', 'db.t4g.micro', 'db.t4g.small', 'db.t4g.xlarge', 'db.x2g.12xlarge', 'db.x2g.16xlarge', 'db.x2g.2xlarge', 'db.x2g.4xlarge', 'db.x2g.8xlarge', 'db.x2g.large', 'db.x2g.xlarge', 'db.x2iedn.16xlarge', 'db.x2iedn.24xlarge', 'db.x2iedn.2xlarge', 'db.x2iedn.32xlarge', 'db.x2iedn.4xlarge', 'db.x2iedn.8xlarge', 'db.x2iedn.xlarge'] when Engine is 'mysql' in any region",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "Db",
@@ -82111,220 +82478,6 @@
         "startLine": 7,
         "startColumn": 5,
         "endLine": 7,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/rds_public.yaml": {
-    "filePath": "bad/rds_public.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 2,
-        "informational": 8,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W2501",
-        "severity": "WARN",
-        "message": "Property 'MasterUserPassword' should not be a hardcoded string - use a parameter with NoEcho or a dynamic reference",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.MasterUserPassword",
-        "category": "Security",
-        "startLine": 9,
-        "startColumn": 7,
-        "endLine": 9,
-        "endColumn": 25,
-        "ruleDescription": "Check if Password Properties are correctly configured",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9011",
-        "severity": "WARN",
-        "message": "RDS instance has PubliclyAccessible set to true - consider restricting access",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.PubliclyAccessible",
-        "suggestedFix": "Set PubliclyAccessible to false",
-        "category": "Security",
-        "startLine": 11,
-        "startColumn": 7,
-        "endLine": 11,
-        "endColumn": 25,
-        "ruleDescription": "RDS instance PubliclyAccessible is true",
-        "phase": "LINT",
-        "context": {
-          "actualValue": true
-        }
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "category": "Best Practice",
-        "startLine": 3,
-        "startColumn": 3,
-        "endLine": 3,
-        "endColumn": 11,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "category": "Best Practice",
-        "startLine": 3,
-        "startColumn": 3,
-        "endLine": 3,
-        "endColumn": 11,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.Engine",
-        "category": "Best Practice",
-        "startLine": 7,
-        "startColumn": 7,
-        "endLine": 7,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'MasterUsername' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.MasterUsername",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 7,
-        "endLine": 8,
-        "endColumn": 21,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'StorageEncrypted' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.StorageEncrypted",
-        "category": "Best Practice",
-        "startLine": 10,
-        "startColumn": 7,
-        "endLine": 10,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9003",
-        "severity": "INFO",
-        "message": "No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against it specifically.",
-        "source": "ENGINE",
-        "category": "Best Practice",
-        "ruleDescription": "Region-scoped values validated against all regions because no region was supplied",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Database' of type 'AWS::RDS::DBInstance' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Database",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
