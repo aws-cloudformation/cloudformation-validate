@@ -943,12 +943,12 @@ fn e2e_e9020_valid_s3_replication_destination_versioning() {
 }
 
 #[test]
-fn e2e_e9021_literal_omni_dashboard_bodies_without_panels_only() {
-    let report = validate_fixture("bad/E9021_omni_dashboard_body_shape.yaml");
+fn e2e_e9024_deployable_omni_dashboard_bodies_without_panels_only() {
+    let report = validate_fixture("bad/E9024_omni_dashboard_body_shape.yaml");
     let mut flagged: Vec<&str> = report
         .diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.rule_id == "E9021")
+        .filter(|diagnostic| diagnostic.rule_id == "E9024")
         .filter_map(|diagnostic| diagnostic.resource_logical_id())
         .collect();
     flagged.sort_unstable();
@@ -956,21 +956,28 @@ fn e2e_e9021_literal_omni_dashboard_bodies_without_panels_only() {
         flagged,
         [
             "BlockScalarDashboard",
+            "ConditionalBodyDashboard",
+            "ConditionalPropertiesDashboard",
+            "ConditionalResourceDashboard",
             "ExtraMemberDashboard",
+            "JoinDashboard",
             "MalformedJsonDashboard",
             "PanelsObjectDashboard",
+            "SelectDashboard",
+            "SubDashboard",
             "TopLevelArrayDashboard",
+            "UnclosedDeepDashboard",
             "WidgetsOnlyDashboard",
         ],
-        "Expected one E9021 per literal bad body and none for deploy-time bodies, got: {:?}",
+        "Expected one E9024 per deployable bad body, got: {:?}",
         report.diagnostics
     );
 }
 
 #[test]
-fn e2e_e9021_valid_omni_dashboard_bodies() {
-    let report = validate_fixture("good/E9021_omni_dashboard_body_shape.yaml");
-    assert!(!has_rule(&report, "E9021"), "Expected no E9021, got: {:?}", report.diagnostics);
+fn e2e_e9024_valid_omni_dashboard_bodies() {
+    let report = validate_fixture("good/E9024_omni_dashboard_body_shape.yaml");
+    assert!(!has_rule(&report, "E9024"), "Expected no E9024, got: {:?}", report.diagnostics);
 }
 
 #[test]

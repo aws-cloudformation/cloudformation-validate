@@ -218,16 +218,16 @@ Resources:
     }
 
     #[test]
-    fn literal_omni_dashboard_bodies_without_panels_only_trigger_e9021_once_each() {
-        let ids = validate_file("bad/E9021_omni_dashboard_body_shape.yaml");
-        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9021").count();
-        assert_eq!(findings, 6, "Expected one E9021 per literal bad body, got: {ids:?}");
+    fn deployable_omni_dashboard_bodies_without_panels_only_trigger_e9024_once_each() {
+        let ids = validate_file("bad/E9024_omni_dashboard_body_shape.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9024").count();
+        assert_eq!(findings, 13, "Expected one E9024 per deployable bad body, got: {ids:?}");
     }
 
     #[test]
-    fn valid_omni_dashboard_bodies_do_not_trigger_e9021() {
-        let ids = validate_file("good/E9021_omni_dashboard_body_shape.yaml");
-        assert!(!ids.contains(&"E9021".to_string()), "Expected no E9021, got: {ids:?}");
+    fn valid_omni_dashboard_bodies_do_not_trigger_e9024() {
+        let ids = validate_file("good/E9024_omni_dashboard_body_shape.yaml");
+        assert!(!ids.contains(&"E9024".to_string()), "Expected no E9024, got: {ids:?}");
     }
 
     #[test]

@@ -14,43 +14,53 @@ _omni_dashboard_body_shape_message := "Body must be a JSON object whose only top
 
 _omni_dashboard_body_fix := "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}"
 
-# A Body supplied by a parameter, an intrinsic or a condition is only known at
-# deployment, so only an unconditional literal string is judged.
-_omni_dashboard_literal_bodies(name) := {scenario.value |
-    not is_from_parameter(name, _omni_dashboard_body_path)
-    not is_from_intrinsic(name, _omni_dashboard_body_path)
+# Each Body CloudFormation can deploy, with the conditions under which it is
+# deployed, including the resource's own Condition. A Body that still depends
+# on a parameter or a pseudo parameter is only known at deployment.
+_omni_dashboard_bodies contains body if {
+    some name in resources_of_type(_omni_dashboard_type)
     some scenario in resolve_scenarios(name, _omni_dashboard_body_path)
-    count(scenario.conditions) == 0
     is_string(scenario.value)
+    conditions := _scenario_conditions_provably_merged(name, {}, scenario.conditions)
+    not scenario_uses_unresolved_parameter(name, _omni_dashboard_body_path, conditions)
+    not scenario_uses_pseudo_parameter(name, _omni_dashboard_body_path, conditions)
+    body := {
+        "name": name,
+        "text": scenario.value,
+        "conditions": conditions,
+        "source_path": scenario_source_path(name, _omni_dashboard_body_path, conditions),
+    }
 }
 
 # Only the top-level shape is checked; panel definitions are left to the
 # service, which changes them often.
-_omni_dashboard_has_panels_only(document) if {
-    is_object(document)
-    object.keys(document) == {_omni_dashboard_panels_member}
-    is_array(document[_omni_dashboard_panels_member])
+_omni_dashboard_has_panels_only(top_level) if {
+    top_level.kind == "object"
+    top_level.members == {_omni_dashboard_panels_member: "array"}
 }
 
-violation contains make_diag_full("E9021", "ERROR", name,
+violation contains make_diag_at_source_conditional("E9024", "ERROR", body.name,
     _omni_dashboard_body_path,
+    body.source_path,
     _omni_dashboard_body_invalid_json_message,
     _omni_dashboard_body_fix,
-    "") if {
-    cfn_rule_active("E9021")
-    some name in resources_of_type(_omni_dashboard_type)
-    some body in _omni_dashboard_literal_bodies(name)
-    not json.is_valid(body)
+    body.conditions,
+) if {
+    cfn_rule_active("E9024")
+    some body in _omni_dashboard_bodies
+    json_top_level(body.text) == null
 }
 
-violation contains make_diag_full("E9021", "ERROR", name,
+violation contains make_diag_at_source_conditional("E9024", "ERROR", body.name,
     _omni_dashboard_body_path,
+    body.source_path,
     _omni_dashboard_body_shape_message,
     _omni_dashboard_body_fix,
-    "") if {
-    cfn_rule_active("E9021")
-    some name in resources_of_type(_omni_dashboard_type)
-    some body in _omni_dashboard_literal_bodies(name)
-    json.is_valid(body)
-    not _omni_dashboard_has_panels_only(json.unmarshal(body))
+    body.conditions,
+) if {
+    cfn_rule_active("E9024")
+    some body in _omni_dashboard_bodies
+    top_level := json_top_level(body.text)
+    top_level != null
+    not _omni_dashboard_has_panels_only(top_level)
 }

@@ -12069,6 +12069,837 @@
       }
     ]
   },
+  "bad/E9024_omni_dashboard_body_shape.yaml": {
+    "filePath": "bad/E9024_omni_dashboard_body_shape.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 13,
+      "counts": {
+        "fatal": 0,
+        "errors": 13,
+        "warnings": 0,
+        "informational": 26,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 23,
+        "startColumn": 7,
+        "endLine": 23,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 29,
+        "startColumn": 7,
+        "endLine": 29,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 41,
+        "startColumn": 7,
+        "endLine": 41,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 47,
+        "startColumn": 7,
+        "endLine": 47,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 53,
+        "startColumn": 7,
+        "endLine": 53,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnclosedDeepDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 62,
+        "startColumn": 7,
+        "endLine": 62,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 7,
+        "endLine": 68,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 74,
+        "startColumn": 7,
+        "endLine": 74,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SelectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 82,
+        "startColumn": 7,
+        "endLine": 82,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 88,
+        "startColumn": 26,
+        "endLine": 88,
+        "endColumn": 27,
+        "conditionScenario": {
+          "IsProd": true
+        },
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalPropertiesDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 98,
+        "startColumn": 9,
+        "endLine": 98,
+        "endColumn": 13,
+        "conditionScenario": {
+          "IsProd": false
+        },
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalResourceDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 105,
+        "startColumn": 7,
+        "endLine": 105,
+        "endColumn": 11,
+        "conditionScenario": {
+          "IsProd": true
+        },
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I1022",
+        "severity": "INFO",
+        "message": "Prefer using Fn::Sub over Fn::Join with an empty delimiter",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body.Fn::Join",
+        "category": "Intrinsic Function",
+        "startLine": 68,
+        "startColumn": 7,
+        "endLine": 68,
+        "endColumn": 15,
+        "ruleDescription": "Use Sub instead of Join",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 21,
+        "startColumn": 7,
+        "endLine": 21,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 27,
+        "startColumn": 7,
+        "endLine": 27,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 33,
+        "startColumn": 7,
+        "endLine": 33,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 39,
+        "startColumn": 7,
+        "endLine": 39,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 45,
+        "startColumn": 7,
+        "endLine": 45,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 51,
+        "startColumn": 7,
+        "endLine": 51,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnclosedDeepDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 60,
+        "startColumn": 7,
+        "endLine": 60,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 66,
+        "startColumn": 7,
+        "endLine": 66,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 72,
+        "startColumn": 7,
+        "endLine": 72,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SelectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 80,
+        "startColumn": 7,
+        "endLine": 80,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 86,
+        "startColumn": 7,
+        "endLine": 86,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalResourceDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 103,
+        "startColumn": 7,
+        "endLine": 103,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'MalformedJsonDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'WidgetsOnlyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 26,
+        "startColumn": 5,
+        "endLine": 26,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ExtraMemberDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 32,
+        "startColumn": 5,
+        "endLine": 32,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'TopLevelArrayDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 38,
+        "startColumn": 5,
+        "endLine": 38,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'PanelsObjectDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 44,
+        "startColumn": 5,
+        "endLine": 44,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'BlockScalarDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 50,
+        "startColumn": 5,
+        "endLine": 50,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'UnclosedDeepDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnclosedDeepDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 59,
+        "startColumn": 5,
+        "endLine": 59,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'JoinDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 65,
+        "startColumn": 5,
+        "endLine": 65,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SubDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 71,
+        "startColumn": 5,
+        "endLine": 71,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SelectDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SelectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 79,
+        "startColumn": 5,
+        "endLine": 79,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 85,
+        "startColumn": 5,
+        "endLine": 85,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalPropertiesDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalPropertiesDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 91,
+        "startColumn": 5,
+        "endLine": 91,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalResourceDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalResourceDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 102,
+        "startColumn": 5,
+        "endLine": 102,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E9106_condition_cycle.yaml": {
     "filePath": "bad/E9106_condition_cycle.yaml",
     "status": "OK",
@@ -25000,421 +25831,6 @@
         "startLine": 34,
         "startColumn": 5,
         "endLine": 34,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/core/mandatory_checks.yaml": {
-    "filePath": "bad/core/mandatory_checks.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 4,
-        "errors": 2,
-        "warnings": 2,
-        "informational": 4,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 30,
-        "startColumn": 7,
-        "endLine": 30,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 19,
-        "startColumn": 5,
-        "endLine": 19,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastFail' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 27,
-        "startColumn": 5,
-        "endLine": 27,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 25,
-        "startColumn": 9,
-        "endLine": 25,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 32,
-        "startColumn": 9,
-        "endLine": 32,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 12,
-        "startColumn": 5,
-        "endLine": 12,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 5,
-        "endLine": 16,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 29,
-        "startColumn": 5,
-        "endLine": 29,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
