@@ -284,6 +284,19 @@ Resources:
     }
 
     #[test]
+    fn s3express_access_points_named_for_another_zone_trigger_e9033() {
+        let ids = validate_file("bad/E9033_s3express_access_point_zone.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9033").count();
+        assert_eq!(findings, 2, "Expected one E9033 per mismatched zone scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3express_access_points_named_for_their_bucket_zone_do_not_trigger_e9033() {
+        let ids = validate_file("good/E9033_s3express_access_point_zone.yaml");
+        assert!(!ids.contains(&"E9033".to_string()), "Expected no E9033, got: {ids:?}");
+    }
+
+    #[test]
     fn unique_s3_replication_rule_priorities_do_not_trigger_e9025() {
         let ids = validate_file("good/E9024_E9025_s3_configuration_duplicates.yaml");
         assert!(!ids.contains(&"E9025".to_string()), "Expected no E9025, got: {ids:?}");

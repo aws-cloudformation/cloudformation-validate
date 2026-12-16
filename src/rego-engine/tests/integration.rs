@@ -1062,6 +1062,19 @@ fn e2e_e9029_s3express_bucket_name_zones_that_match_location_name() {
 }
 
 #[test]
+fn e2e_e9033_s3express_access_points_named_for_another_zone() {
+    let report = validate_fixture("bad/E9033_s3express_access_point_zone.yaml");
+    let findings = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E9033").count();
+    assert_eq!(findings, 2, "Expected one E9033 per mismatched zone scenario, got: {:?}", report.diagnostics);
+}
+
+#[test]
+fn e2e_e9033_s3express_access_points_named_for_their_bucket_zone() {
+    let report = validate_fixture("good/E9033_s3express_access_point_zone.yaml");
+    assert!(!has_rule(&report, "E9033"), "Expected no E9033, got: {:?}", report.diagnostics);
+}
+
+#[test]
 fn e2e_e9025_unique_s3_replication_rule_priorities() {
     let report = validate_fixture("good/E9024_E9025_s3_configuration_duplicates.yaml");
     assert!(!has_rule(&report, "E9025"), "Expected no E9025, got: {:?}", report.diagnostics);

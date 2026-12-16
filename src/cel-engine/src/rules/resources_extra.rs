@@ -1988,6 +1988,70 @@ fn push_s3express_bucket_zone_diagnostics(out: &mut Vec<Diagnostic>, m: &Semanti
     }
 }
 
+/// An access point for a directory bucket is named `<base>--<zone id>--xa-s3`.
+fn s3express_access_point_name_zone(access_point_name: &str) -> Option<&str> {
+    let base = access_point_name.strip_suffix("--xa-s3")?;
+    let (_, zone) = base.rsplit_once("--")?;
+    (!zone.is_empty()).then_some(zone)
+}
+
+/// The zone of an access point's bucket, with the conditions under which it
+/// holds: the LocationName of a directory bucket in this template, or the zone
+/// in a literal directory bucket name.
+fn s3express_access_point_bucket_zones(m: &SemanticModel, name: &str) -> Vec<(String, String, HashMap<String, bool>)> {
+    const BUCKET_PATH: &str = "Properties.Bucket";
+    if let Some(bucket) = m.follow_ref(name, BUCKET_PATH) {
+        if !m.resources_of_type("AWS::S3Express::DirectoryBucket").iter().any(|candidate| candidate == bucket) {
+            return Vec::new();
+        }
+        return s3express_string_scenarios(m, bucket, "Properties.LocationName")
+            .into_iter()
+            .map(|(zone, conditions)| (bucket.to_string(), zone, conditions))
+            .collect();
+    }
+    s3express_string_scenarios(m, name, BUCKET_PATH)
+        .into_iter()
+        .filter_map(|(bucket_name, conditions)| {
+            let zone = s3express_bucket_name_zone(&bucket_name)?.to_string();
+            Some((bucket_name, zone, conditions))
+        })
+        .collect()
+}
+
+fn push_s3express_access_point_zone_diagnostics(out: &mut Vec<Diagnostic>, m: &SemanticModel, name: &str) {
+    const NAME_PATH: &str = "Properties.Name";
+    let bucket_zones = s3express_access_point_bucket_zones(m, name);
+    let mut reported = BTreeSet::new();
+    for (access_point_name, name_conditions) in s3express_string_scenarios(m, name, NAME_PATH) {
+        let Some(zone) = s3express_access_point_name_zone(&access_point_name) else {
+            continue;
+        };
+        for (bucket, bucket_zone, bucket_conditions) in &bucket_zones {
+            if bucket_zone == zone {
+                continue;
+            }
+            let Some(conditions) = m.merge_provably_reachable_conditions(name, &name_conditions, bucket_conditions)
+            else {
+                continue;
+            };
+            push_s3_scenario_finding(
+                out,
+                &mut reported,
+                m,
+                name,
+                "E9033",
+                NAME_PATH,
+                format!(
+                    "Access point Name names zone {zone} but bucket '{bucket}' is in zone {bucket_zone}; S3 creates \
+                     an access point only in its bucket's zone"
+                ),
+                &format!("Change the zone in Name to {bucket_zone}"),
+                conditions,
+            );
+        }
+    }
+}
+
 /// A Storage Lens group matches objects strictly inside each
 /// greater-than/less-than pair: (filter, greater-than bound, less-than bound).
 const S3_STORAGE_LENS_GROUP_RANGES: [(&str, &str, &str); 2] =
@@ -2497,6 +2561,12 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     if ctx.builtin_rule_active("E9029") {
         for name in m.resources_of_type("AWS::S3Express::DirectoryBucket") {
             push_s3express_bucket_zone_diagnostics(&mut out, m, name);
+        }
+    }
+
+    if ctx.builtin_rule_active("E9033") {
+        for name in m.resources_of_type("AWS::S3Express::AccessPoint") {
+            push_s3express_access_point_zone_diagnostics(&mut out, m, name);
         }
     }
 

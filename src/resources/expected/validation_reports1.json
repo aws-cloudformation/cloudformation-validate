@@ -12356,7 +12356,7 @@
     "filePath": "bad/E9026_E9029_s3_configuration_overlaps.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 7,
+      "resourcesScanned": 9,
       "counts": {
         "fatal": 0,
         "errors": 10,
@@ -12908,6 +12908,284 @@
         "startLine": 106,
         "startColumn": 5,
         "endLine": 106,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E9033_s3express_access_point_zone.yaml": {
+    "filePath": "bad/E9033_s3express_access_point_zone.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 3,
+      "counts": {
+        "fatal": 0,
+        "errors": 2,
+        "warnings": 0,
+        "informational": 10,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9033",
+        "severity": "ERROR",
+        "message": "Access point Name names zone use1-az5 but bucket 'DirectoryBucket' is in zone use1-az4; S3 creates an access point only in its bucket's zone",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ReferencedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Name",
+        "suggestedFix": "Change the zone in Name to use1-az4",
+        "category": "Resource",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 11,
+        "ruleDescription": "S3 directory bucket access point must be in its bucket's zone",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9033",
+        "severity": "ERROR",
+        "message": "Access point Name names zone use1-az5 but bucket 'logs--use1-az6--x-s3' is in zone use1-az6; S3 creates an access point only in its bucket's zone",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NamedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Name",
+        "suggestedFix": "Change the zone in Name to use1-az6",
+        "category": "Resource",
+        "startLine": 21,
+        "startColumn": 26,
+        "endLine": 21,
+        "endColumn": 27,
+        "conditionScenario": {
+          "IsProd": true
+        },
+        "ruleDescription": "S3 directory bucket access point must be in its bucket's zone",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'BucketName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.BucketName",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 7,
+        "endLine": 9,
+        "endColumn": 17,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DataRedundancy' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.DataRedundancy",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 7,
+        "endLine": 10,
+        "endColumn": 21,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'LocationName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.LocationName",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 7,
+        "endLine": 11,
+        "endColumn": 19,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Bucket' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ReferencedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Bucket",
+        "category": "Best Practice",
+        "startLine": 15,
+        "startColumn": 7,
+        "endLine": 15,
+        "endColumn": 13,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'DirectoryBucket'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Name' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ReferencedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Name",
+        "category": "Best Practice",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Bucket' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NamedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Bucket",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 7,
+        "endLine": 20,
+        "endColumn": 13,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Name' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NamedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Name",
+        "category": "Best Practice",
+        "startLine": 21,
+        "startColumn": 7,
+        "endLine": 21,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Fn::If on condition 'IsProd'"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 8,
+        "startColumn": 5,
+        "endLine": 8,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ReferencedBucketAccessPoint' of type 'AWS::S3Express::AccessPoint' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ReferencedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 14,
+        "startColumn": 5,
+        "endLine": 14,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'NamedBucketAccessPoint' of type 'AWS::S3Express::AccessPoint' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NamedBucketAccessPoint",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::AccessPoint"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 19,
+        "startColumn": 5,
+        "endLine": 19,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -25400,39 +25678,6 @@
         "endColumn": 9,
         "ruleDescription": "Invalid YAML/JSON syntax",
         "phase": "PARSE"
-      }
-    ]
-  },
-  "bad/core/config_parameters.yaml": {
-    "filePath": "bad/core/config_parameters.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 0,
-      "counts": {
-        "fatal": 1,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F0001",
-        "severity": "FATAL",
-        "message": "Resources section must exist and be non-empty",
-        "source": "SCHEMA",
-        "propertyPath": "Resources",
-        "category": "Structure",
-        "startLine": 7,
-        "startColumn": 1,
-        "endLine": 7,
-        "endColumn": 10,
-        "ruleDescription": "Resources section must exist and be non-empty",
-        "phase": "SCHEMA"
       }
     ]
   }

@@ -107,5 +107,31 @@ Resources:
       BucketName: !If [UseSharedValues, data--use1-az4--x-s3, data--use1-az6--x-s3]
       DataRedundancy: SingleAvailabilityZone
       LocationName: use1-az6
+  QueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref Queue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt Queue.Arn
+  TopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref Topic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref Topic
 Conditions:
   UseSharedValues: !Equals [!Ref AWS::Region, us-east-1]

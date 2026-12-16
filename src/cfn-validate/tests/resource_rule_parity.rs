@@ -5699,3 +5699,83 @@ fn s3_notification_configurations_are_budgeted_per_event_family() {
         );
     }
 }
+
+#[test]
+fn s3express_access_point_zones_match_between_engines_with_scenarios_and_overrides() {
+    let template = include_str!("../../resources/templates/bad/E9033_s3express_access_point_zone.yaml");
+    let (rego, cel) = engines();
+    assert_eq!(
+        selected_findings_with_spans(&rego, template, &["E9033"]),
+        selected_findings_with_spans(&cel, template, &["E9033"])
+    );
+    assert_eq!(
+        selected_finding_anchors(&rego, template, &["E9033"]),
+        ["NamedBucketAccessPoint|Properties.Name|21:26", "ReferencedBucketAccessPoint|Properties.Name|16:7"],
+    );
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let mut scenarios: Vec<(String, bool)> =
+            selected_diagnostics_with_config(engine, template, &["E9033"], ValidateConfig::default())
+                .into_iter()
+                .map(|diagnostic| {
+                    let resource = diagnostic.resource_logical_id().unwrap_or("").to_string();
+                    let conditional =
+                        diagnostic.condition_scenario.is_some_and(|conditions| conditions.get("IsProd") == Some(&true));
+                    (resource, conditional)
+                })
+                .collect();
+        scenarios.sort();
+        assert_eq!(
+            scenarios,
+            [("NamedBucketAccessPoint".to_string(), true), ("ReferencedBucketAccessPoint".to_string(), false)]
+        );
+    }
+
+    let parameterized = r#"
+Parameters:
+  Zone:
+    Type: String
+    Default: use1-az5
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+Resources:
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: !Ref Zone
+  AccessPoint:
+    Type: AWS::S3Express::AccessPoint
+    Properties:
+      Bucket: !Ref DirectoryBucket
+      Name: data--use1-az4--xa-s3
+  ConditionalBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: !If [IsProd, use1-az4, use1-az6]
+  ProdAccessPoint:
+    Type: AWS::S3Express::AccessPoint
+    Condition: IsProd
+    Properties:
+      Bucket: !Ref ConditionalBucket
+      Name: data--use1-az4--xa-s3
+"#;
+    let config = |zone: &str| ValidateConfig {
+        parameter_overrides: [("Zone".into(), zone.into())].into_iter().collect(),
+        ..Default::default()
+    };
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let unresolved = selected_findings(engine, parameterized, &["E9033"]);
+        assert!(
+            unresolved.is_empty(),
+            "{engine_name}: defaults and the resource condition keep it silent: {unresolved:?}"
+        );
+        let invalid = selected_findings_with_config(engine, parameterized, &["E9033"], config("use1-az5"));
+        assert_eq!(invalid.len(), 1, "{engine_name}: a supplied zone is a deployment value: {invalid:?}");
+        assert!(selected_findings_with_config(engine, parameterized, &["E9033"], config("use1-az4")).is_empty());
+    }
+    assert_eq!(
+        selected_findings_with_config(&rego, parameterized, &["E9033"], config("use1-az5")),
+        selected_findings_with_config(&cel, parameterized, &["E9033"], config("use1-az5")),
+    );
+}
