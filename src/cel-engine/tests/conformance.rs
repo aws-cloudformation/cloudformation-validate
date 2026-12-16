@@ -212,6 +212,97 @@ Resources:
     }
 
     #[test]
+    fn duplicate_s3_intelligent_tiering_access_tiers_trigger_e9024_once_each() {
+        let ids = validate_file("bad/E9024_E9025_s3_configuration_duplicates.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9024").count();
+        assert_eq!(findings, 4, "Expected one E9024 per repeated access tier scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn distinct_s3_intelligent_tiering_access_tiers_do_not_trigger_e9024() {
+        let ids = validate_file("good/E9024_E9025_s3_configuration_duplicates.yaml");
+        assert!(!ids.contains(&"E9024".to_string()), "Expected no E9024, got: {ids:?}");
+    }
+
+    #[test]
+    fn duplicate_s3_replication_rule_priorities_trigger_e9025_once_per_later_rule_scenario() {
+        let ids = validate_file("bad/E9024_E9025_s3_configuration_duplicates.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9025").count();
+        assert_eq!(findings, 4, "Expected one E9025 per later duplicate priority scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3_lifecycle_expiration_dates_on_or_before_a_transition_date_trigger_e9026() {
+        let ids = validate_file("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9026").count();
+        assert_eq!(findings, 3, "Expected one E9026 per expiration date scenario before a transition, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3_lifecycle_expiration_dates_after_every_transition_date_do_not_trigger_e9026() {
+        let ids = validate_file("good/E9026_E9029_s3_configuration_overlaps.yaml");
+        assert!(!ids.contains(&"E9026".to_string()), "Expected no E9026, got: {ids:?}");
+    }
+
+    #[test]
+    fn overlapping_s3_v1_replication_prefixes_trigger_e9027() {
+        let ids = validate_file("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9027").count();
+        assert_eq!(findings, 2, "Expected one E9027 per later overlapping prefix scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn disjoint_or_prioritized_s3_replication_prefixes_do_not_trigger_e9027() {
+        let ids = validate_file("good/E9026_E9029_s3_configuration_overlaps.yaml");
+        assert!(!ids.contains(&"E9027".to_string()), "Expected no E9027, got: {ids:?}");
+    }
+
+    #[test]
+    fn overlapping_s3_notification_filters_trigger_e9028() {
+        let ids = validate_file("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9028").count();
+        assert_eq!(findings, 3, "Expected one E9028 per later overlapping configuration scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn separated_s3_notification_filters_do_not_trigger_e9028() {
+        let ids = validate_file("good/E9026_E9029_s3_configuration_overlaps.yaml");
+        assert!(!ids.contains(&"E9028".to_string()), "Expected no E9028, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3express_bucket_name_zones_that_differ_from_location_name_trigger_e9029() {
+        let ids = validate_file("bad/E9026_E9029_s3_configuration_overlaps.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9029").count();
+        assert_eq!(findings, 2, "Expected one E9029 per mismatched zone scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3express_bucket_name_zones_that_match_location_name_do_not_trigger_e9029() {
+        let ids = validate_file("good/E9026_E9029_s3_configuration_overlaps.yaml");
+        assert!(!ids.contains(&"E9029".to_string()), "Expected no E9029, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3express_access_points_named_for_another_zone_trigger_e9033() {
+        let ids = validate_file("bad/E9033_s3express_access_point_zone.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9033").count();
+        assert_eq!(findings, 2, "Expected one E9033 per mismatched zone scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3express_access_points_named_for_their_bucket_zone_do_not_trigger_e9033() {
+        let ids = validate_file("good/E9033_s3express_access_point_zone.yaml");
+        assert!(!ids.contains(&"E9033".to_string()), "Expected no E9033, got: {ids:?}");
+    }
+
+    #[test]
+    fn unique_s3_replication_rule_priorities_do_not_trigger_e9025() {
+        let ids = validate_file("good/E9024_E9025_s3_configuration_duplicates.yaml");
+        assert!(!ids.contains(&"E9025".to_string()), "Expected no E9025, got: {ids:?}");
+    }
+
+    #[test]
     fn valid_s3_replication_destination_versioning_do_not_trigger_e9020() {
         let ids = validate_file("good/E9020_s3_replication_destination_versioning.yaml");
         assert!(!ids.contains(&"E9020".to_string()), "Expected no E9020, got: {ids:?}");

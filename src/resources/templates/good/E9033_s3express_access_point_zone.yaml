@@ -1,0 +1,21 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: S3 Express access points named for their bucket's zone
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+Resources:
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: data--use1-az4--x-s3
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az4
+  ReferencedBucketAccessPoint:
+    Type: AWS::S3Express::AccessPoint
+    Properties:
+      Bucket: !Ref DirectoryBucket
+      Name: data--use1-az4--xa-s3
+  NamedBucketAccessPoint:
+    Type: AWS::S3Express::AccessPoint
+    Properties:
+      Bucket: logs--use1-az6--x-s3
+      Name: !If [IsProd, logs--use1-az6--xa-s3, archive--use1-az6--xa-s3]

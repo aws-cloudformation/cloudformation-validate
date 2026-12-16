@@ -78,7 +78,7 @@ Resources:
           Tierings:
             - AccessTier: !If [IsProd, ARCHIVE_ACCESS, DEEP_ARCHIVE_ACCESS]
               Days: 365
-            - AccessTier: DEEP_ARCHIVE_ACCESS
+            - AccessTier: !If [IsProd, DEEP_ARCHIVE_ACCESS, ARCHIVE_ACCESS]
               Days: 200
         - !If
           - IsProd
