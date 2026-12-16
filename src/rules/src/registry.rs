@@ -975,6 +975,24 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::Engine,
     },
     RuleDefinition {
+        id: "E9030",
+        category: Category::Resource,
+        description: "S3 notification destination must be in the deployment region",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9031",
+        category: Category::Resource,
+        description: "S3 notification destination in the template must have a resource policy",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9032",
+        category: Category::Resource,
+        description: "S3 bucket policy must not be public when the bucket blocks public policies",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
         id: "E3047",
         category: Category::Resource,
         description: "Validate ECS Fargate tasks have the right combination of CPU and memory",
@@ -1500,6 +1518,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "W9013",
         category: Category::Security,
         description: "Hardcoded account ID in ARN",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "W9014",
+        category: Category::Resource,
+        description: "S3 replication role in the template must trust s3.amazonaws.com",
         origin: RuleOrigin::Engine,
     },
     RuleDefinition {

@@ -1476,6 +1476,441 @@ fn push_s3_lifecycle_date_transition_diagnostics(
     }
 }
 
+/// The destination property of each notification configuration list, with the
+/// resource type a destination in the same template has.
+const S3_NOTIFICATION_DESTINATION_KINDS: [(&str, &str, &str); 3] = [
+    ("LambdaConfigurations", "Function", "AWS::Lambda::Function"),
+    ("QueueConfigurations", "Queue", "AWS::SQS::Queue"),
+    ("TopicConfigurations", "Topic", "AWS::SNS::Topic"),
+];
+
+struct S3NotificationDestination {
+    list: &'static str,
+    index: usize,
+    property: &'static str,
+    resource_type: &'static str,
+    path: String,
+}
+
+fn s3_notification_destinations(input: &serde_json::Value, name: &str) -> Vec<S3NotificationDestination> {
+    let Some(notification) = input
+        .get(FIELD_RESOURCES)
+        .and_then(|resources| resources.get(name))
+        .and_then(|resource| resource.get(FIELD_PROPERTIES))
+        .and_then(|properties| properties.get("NotificationConfiguration"))
+        .filter(|notification| notification.is_object())
+    else {
+        return Vec::new();
+    };
+    let mut destinations = Vec::new();
+    for (list, property, resource_type) in S3_NOTIFICATION_DESTINATION_KINDS {
+        let configurations = notification.get(list).and_then(|configurations| configurations.as_array());
+        for (index, configuration) in configurations.into_iter().flatten().enumerate() {
+            if !configuration.is_object() {
+                continue;
+            }
+            destinations.push(S3NotificationDestination {
+                list,
+                index,
+                property,
+                resource_type,
+                path: format!("Properties.NotificationConfiguration.{list}.{index}.{property}"),
+            });
+        }
+    }
+    destinations
+}
+
+fn s3_arn_region(arn: &str) -> Option<&str> {
+    if !arn.starts_with("arn:") {
+        return None;
+    }
+    arn.split(':').nth(3).filter(|region| !region.is_empty())
+}
+
+/// S3 delivers notifications only to a queue, topic or function in the
+/// bucket's region; the deployment region is known only when the caller sets it.
+fn push_s3_notification_destination_region_diagnostics(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    input: &serde_json::Value,
+    name: &str,
+    region: &str,
+) {
+    let mut reported = BTreeSet::new();
+    for destination in s3_notification_destinations(input, name) {
+        for (value, value_conditions) in m.resolve_scenarios_json_shared(name, &destination.path).iter() {
+            if m.scenario_uses_unresolved_parameter(name, &destination.path, value_conditions) {
+                continue;
+            }
+            let Some(arn) = value.as_str() else {
+                continue;
+            };
+            let Some(arn_region) = s3_arn_region(arn) else {
+                continue;
+            };
+            if arn_region == region {
+                continue;
+            }
+            let Some(conditions) = m.merge_provably_reachable_conditions(name, value_conditions, &HashMap::new())
+            else {
+                continue;
+            };
+            let message = format!(
+                "{} {} {} '{arn}' is in region {arn_region} but the stack deploys to {region}; S3 sends \
+                 notifications only to destinations in the bucket's region",
+                destination.list, destination.index, destination.property
+            );
+            let source_path = scenario_source_path_or_effective(m, name, &destination.path, &conditions);
+            let key = (
+                destination.path.clone(),
+                source_path.clone(),
+                message.clone(),
+                sorted_scenario_conditions(&conditions),
+            );
+            if !reported.insert(key) {
+                continue;
+            }
+            let mut diagnostic = make_resource_diagnostic_at_source(
+                "E9030",
+                &message,
+                m,
+                name,
+                &destination.path,
+                &source_path,
+                Some(&format!("Use a {} in {region}", destination.property)),
+            );
+            diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+            out.push(diagnostic);
+        }
+    }
+}
+
+/// Policy resources that can let S3 send to a destination of each type: the
+/// policy type, the property naming its targets, and whether that is a list.
+fn s3_notification_destination_policies(destination_type: &str) -> &'static [(&'static str, &'static str, bool)] {
+    match destination_type {
+        "AWS::SQS::Queue" => {
+            &[("AWS::SQS::QueuePolicy", "Queues", true), ("AWS::SQS::QueueInlinePolicy", "Queue", false)]
+        }
+        "AWS::SNS::Topic" => {
+            &[("AWS::SNS::TopicPolicy", "Topics", true), ("AWS::SNS::TopicInlinePolicy", "TopicArn", false)]
+        }
+        "AWS::Lambda::Function" => &[("AWS::Lambda::Permission", "FunctionName", false)],
+        _ => &[],
+    }
+}
+
+/// Resources that run code or another template during deployment and could
+/// attach a policy that the template does not show.
+fn s3_is_opaque_resource_type(resource_type: &str) -> bool {
+    resource_type.starts_with("Custom::")
+        || resource_type.starts_with("AWS::Serverless::")
+        || matches!(resource_type, "AWS::CloudFormation::CustomResource" | "AWS::CloudFormation::Stack")
+}
+
+fn s3_resource_is_type(m: &SemanticModel, resource: &str, resource_type: &str) -> bool {
+    m.resources_of_type(resource_type).iter().any(|candidate| candidate == resource)
+}
+
+fn s3_policy_targets_other(
+    m: &SemanticModel,
+    policy: &str,
+    path: &str,
+    destination: &str,
+    destination_type: &str,
+) -> bool {
+    m.follow_ref(policy, path)
+        .is_some_and(|target| target != destination && s3_resource_is_type(m, target, destination_type))
+}
+
+fn s3_notification_destination_has_policy(
+    m: &SemanticModel,
+    input: &serde_json::Value,
+    destination: &str,
+    destination_type: &str,
+) -> bool {
+    s3_notification_destination_policies(destination_type).iter().any(|(policy_type, property, is_list)| {
+        m.resources_of_type(policy_type).iter().any(|policy| {
+            if !is_list {
+                return !s3_policy_targets_other(
+                    m,
+                    policy,
+                    &format!("Properties.{property}"),
+                    destination,
+                    destination_type,
+                );
+            }
+            let targets = input
+                .get(FIELD_RESOURCES)
+                .and_then(|resources| resources.get(policy.as_str()))
+                .and_then(|resource| resource.get(FIELD_PROPERTIES))
+                .and_then(|properties| properties.get(*property))
+                .and_then(|targets| targets.as_array());
+            let Some(targets) = targets else {
+                return true;
+            };
+            (0..targets.len()).any(|index| {
+                !s3_policy_targets_other(
+                    m,
+                    policy,
+                    &format!("Properties.{property}.{index}"),
+                    destination,
+                    destination_type,
+                )
+            })
+        })
+    })
+}
+
+/// S3 sends a test message to each destination when the configuration is put
+/// and rejects it when the destination's resource policy does not let S3 send.
+/// Only the decidable case is judged: the destination is a resource of this
+/// template and no resource of the template could attach a policy to it.
+fn push_s3_notification_destination_policy_diagnostics(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    input: &serde_json::Value,
+    name: &str,
+) {
+    for destination in s3_notification_destinations(input, name) {
+        let Some(target) = m.follow_ref(name, &destination.path) else {
+            continue;
+        };
+        if !s3_resource_is_type(m, target, destination.resource_type)
+            || s3_notification_destination_has_policy(m, input, target, destination.resource_type)
+        {
+            continue;
+        }
+        out.push(make_resource_diagnostic(
+            "E9031",
+            &format!(
+                "{} '{target}' has no resource policy in this template, so S3 cannot validate the notification \
+                 destination",
+                destination.resource_type
+            ),
+            m,
+            name,
+            &destination.path,
+            Some(&format!("Add a resource policy that lets s3.amazonaws.com send to '{target}'")),
+        ));
+    }
+}
+
+/// The statements of a bucket policy with their paths; a single statement
+/// object stands for a list of one.
+fn s3_policy_statements<'a>(
+    properties: &'a serde_json::Value,
+    document_property: &str,
+) -> Vec<(&'a serde_json::Value, String)> {
+    let statement_path = format!("Properties.{document_property}.Statement");
+    match properties.get(document_property).and_then(|document| document.get("Statement")) {
+        Some(serde_json::Value::Array(statements)) => statements
+            .iter()
+            .enumerate()
+            .map(|(index, statement)| (statement, format!("{statement_path}.{index}")))
+            .collect(),
+        Some(statement) if statement.is_object() => vec![(statement, statement_path)],
+        _ => Vec::new(),
+    }
+}
+
+fn s3_principal_is_everyone(principal: &serde_json::Value) -> bool {
+    if principal.as_str() == Some("*") {
+        return true;
+    }
+    match principal.get("AWS") {
+        Some(serde_json::Value::String(aws)) => aws == "*",
+        Some(serde_json::Value::Array(aws)) => aws.iter().any(|item| item.as_str() == Some("*")),
+        _ => false,
+    }
+}
+
+/// A statement that allows every principal without a Condition is public
+/// whatever else it says; with a Condition some keys make it non-public.
+fn s3_statement_is_public(statement: &serde_json::Value) -> bool {
+    statement.get("Effect").and_then(|effect| effect.as_str()) == Some("Allow")
+        && statement.get("Condition").is_none()
+        && statement.get("Principal").is_some_and(s3_principal_is_everyone)
+}
+
+fn s3_is_true(value: &serde_json::Value) -> bool {
+    value.as_bool() == Some(true) || value.as_str().is_some_and(|text| text.eq_ignore_ascii_case("true"))
+}
+
+/// With BlockPublicPolicy, S3 rejects a bucket policy that grants access to
+/// everyone.
+fn push_s3_bucket_policy_block_public_diagnostics(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    input: &serde_json::Value,
+    policy: &str,
+) {
+    const BLOCK_PUBLIC_POLICY_PATH: &str = "Properties.PublicAccessBlockConfiguration.BlockPublicPolicy";
+    let Some(bucket) = m.follow_ref(policy, "Properties.Bucket") else {
+        return;
+    };
+    if !s3_resource_is_type(m, bucket, "AWS::S3::Bucket") {
+        return;
+    }
+    let Some(properties) = input
+        .get(FIELD_RESOURCES)
+        .and_then(|resources| resources.get(policy))
+        .and_then(|resource| resource.get(FIELD_PROPERTIES))
+    else {
+        return;
+    };
+    let block_scenarios = m.resolve_scenarios_json_shared(bucket, BLOCK_PUBLIC_POLICY_PATH);
+    let mut reported = BTreeSet::new();
+    for (statement, statement_path) in s3_policy_statements(properties, "PolicyDocument") {
+        if !s3_statement_is_public(statement) {
+            continue;
+        }
+        let principal_path = format!("{statement_path}.Principal");
+        for (block, block_conditions) in block_scenarios.iter() {
+            if m.scenario_uses_unresolved_parameter(bucket, BLOCK_PUBLIC_POLICY_PATH, block_conditions)
+                || !s3_is_true(block)
+            {
+                continue;
+            }
+            let Some(conditions) = m.merge_provably_reachable_conditions(policy, block_conditions, &HashMap::new())
+            else {
+                continue;
+            };
+            let message = format!(
+                "The statement allows every principal without a Condition, but bucket '{bucket}' sets \
+                 BlockPublicPolicy; S3 rejects public bucket policies on it"
+            );
+            let key = (
+                principal_path.clone(),
+                principal_path.clone(),
+                message.clone(),
+                sorted_scenario_conditions(&conditions),
+            );
+            if !reported.insert(key) {
+                continue;
+            }
+            let mut diagnostic = make_resource_diagnostic_at_source(
+                "E9032",
+                &message,
+                m,
+                policy,
+                &principal_path,
+                &principal_path,
+                Some(
+                    "Grant access to specific principals, add a Condition that limits access, or set BlockPublicPolicy to false",
+                ),
+            );
+            diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+            out.push(diagnostic);
+        }
+    }
+}
+
+/// Whether the status is Enabled in every scenario, so that judging it needs
+/// no condition witness.
+fn s3_status_always_enabled(m: &SemanticModel, name: &str, path: &str) -> bool {
+    let scenarios = m.resolve_scenarios_json_shared(name, path);
+    !scenarios.is_empty()
+        && scenarios.iter().all(|(status, conditions)| {
+            status.as_str() == Some("Enabled") && !m.scenario_uses_unresolved_parameter(name, path, conditions)
+        })
+}
+
+fn s3_string_values(value: &serde_json::Value) -> Option<Vec<&str>> {
+    match value {
+        serde_json::Value::String(text) => Some(vec![text.as_str()]),
+        serde_json::Value::Array(items) => items.iter().map(|item| item.as_str()).collect(),
+        _ => None,
+    }
+}
+
+fn s3_principal_excludes_s3(principal: &serde_json::Value) -> bool {
+    let Some(principal) = principal.as_object() else {
+        return false;
+    };
+    principal.iter().all(|(key, value)| {
+        matches!(key.as_str(), "AWS" | "Service" | "Federated" | "CanonicalUser")
+            && s3_string_values(value).is_some_and(|values| {
+                values.iter().all(|item| *item != "*" && !item.eq_ignore_ascii_case("s3.amazonaws.com"))
+            })
+    })
+}
+
+fn s3_trust_statement_excludes_s3(statement: &serde_json::Value) -> bool {
+    match statement.get("Effect").and_then(|effect| effect.as_str()) {
+        Some("Deny") => true,
+        Some("Allow") => {
+            statement.get("NotPrincipal").is_none() && statement.get("Principal").is_some_and(s3_principal_excludes_s3)
+        }
+        _ => false,
+    }
+}
+
+/// S3 assumes the replication role for every object it copies but does not
+/// check when the configuration is put that it can, so a role whose trust
+/// policy cannot admit S3 deploys and then every object fails to replicate.
+/// Judged only where replication runs and every trust statement is literal.
+fn push_s3_replication_role_trust_diagnostics(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    input: &serde_json::Value,
+    name: &str,
+) {
+    const ROLE_PATH: &str = "Properties.ReplicationConfiguration.Role";
+    if !s3_status_always_enabled(m, name, "Properties.VersioningConfiguration.Status") {
+        return;
+    }
+    let rule_count = input
+        .get(FIELD_RESOURCES)
+        .and_then(|resources| resources.get(name))
+        .and_then(|resource| resource.get(FIELD_PROPERTIES))
+        .and_then(|properties| properties.get("ReplicationConfiguration"))
+        .and_then(|configuration| configuration.get("Rules"))
+        .and_then(|rules| rules.as_array())
+        .map_or(0, Vec::len);
+    let any_rule_enabled = (0..rule_count).any(|index| {
+        s3_status_always_enabled(m, name, &format!("Properties.ReplicationConfiguration.Rules.{index}.Status"))
+    });
+    if !any_rule_enabled {
+        return;
+    }
+    let Some(role) = m.follow_ref(name, ROLE_PATH) else {
+        return;
+    };
+    if !s3_resource_is_type(m, role, "AWS::IAM::Role") {
+        return;
+    }
+    let Some(role_properties) = input
+        .get(FIELD_RESOURCES)
+        .and_then(|resources| resources.get(role))
+        .and_then(|resource| resource.get(FIELD_PROPERTIES))
+    else {
+        return;
+    };
+    let statements = s3_policy_statements(role_properties, "AssumeRolePolicyDocument");
+    let document_has_statements = role_properties
+        .get("AssumeRolePolicyDocument")
+        .and_then(|document| document.get("Statement"))
+        .is_some_and(|statement| statement.is_array() || statement.is_object());
+    if !document_has_statements
+        || !statements.iter().all(|(statement, _)| statement.is_object() && s3_trust_statement_excludes_s3(statement))
+    {
+        return;
+    }
+    out.push(make_resource_diagnostic(
+        "W9014",
+        &format!(
+            "Replication role '{role}' does not trust s3.amazonaws.com; S3 cannot assume it, so every object fails \
+             to replicate"
+        ),
+        m,
+        name,
+        ROLE_PATH,
+        Some(&format!("Add s3.amazonaws.com to the Service principals of the AssumeRolePolicyDocument of '{role}'")),
+    ));
+}
+
 /// A Storage Lens group matches objects strictly inside each
 /// greater-than/less-than pair: (filter, greater-than bound, less-than bound).
 const S3_STORAGE_LENS_GROUP_RANGES: [(&str, &str, &str); 2] =
@@ -1899,6 +2334,34 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     );
                 }
             }
+        }
+    }
+
+    if ctx.builtin_rule_active("E9030")
+        && let Some(region) = ctx.region.as_deref()
+    {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            push_s3_notification_destination_region_diagnostics(&mut out, m, input, name, region);
+        }
+    }
+
+    let template_has_opaque_resource =
+        m.resources.values().any(|resource| s3_is_opaque_resource_type(&resource.resource_type));
+    if ctx.builtin_rule_active("E9031") && !template_has_opaque_resource {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            push_s3_notification_destination_policy_diagnostics(&mut out, m, input, name);
+        }
+    }
+
+    if ctx.builtin_rule_active("E9032") {
+        for policy in m.resources_of_type("AWS::S3::BucketPolicy") {
+            push_s3_bucket_policy_block_public_diagnostics(&mut out, m, input, policy);
+        }
+    }
+
+    if ctx.builtin_rule_active("W9014") {
+        for name in m.resources_of_type("AWS::S3::Bucket") {
+            push_s3_replication_role_trust_diagnostics(&mut out, m, input, name);
         }
     }
 

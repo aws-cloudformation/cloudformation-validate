@@ -193,6 +193,45 @@ Resources:
     }
 
     #[test]
+    fn in_template_notification_destinations_without_a_resource_policy_trigger_e9031() {
+        let ids = validate_file("bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9031").count();
+        assert_eq!(findings, 3, "Expected one E9031 per destination without a policy, got: {ids:?}");
+    }
+
+    #[test]
+    fn in_template_notification_destinations_with_a_resource_policy_do_not_trigger_e9031() {
+        let ids = validate_file("good/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+        assert!(!ids.contains(&"E9031".to_string()), "Expected no E9031, got: {ids:?}");
+    }
+
+    #[test]
+    fn public_s3_bucket_policies_on_buckets_that_block_public_policies_trigger_e9032() {
+        let ids = validate_file("bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9032").count();
+        assert_eq!(findings, 2, "Expected one E9032 per public statement scenario, got: {ids:?}");
+    }
+
+    #[test]
+    fn scoped_or_unblocked_s3_bucket_policies_do_not_trigger_e9032() {
+        let ids = validate_file("good/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+        assert!(!ids.contains(&"E9032".to_string()), "Expected no E9032, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3_replication_roles_that_do_not_trust_s3_trigger_w9014() {
+        let ids = validate_file("bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "W9014").count();
+        assert_eq!(findings, 1, "Expected one W9014 per replicating bucket, got: {ids:?}");
+    }
+
+    #[test]
+    fn s3_replication_roles_that_trust_s3_or_do_not_run_do_not_trigger_w9014() {
+        let ids = validate_file("good/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+        assert!(!ids.contains(&"W9014".to_string()), "Expected no W9014, got: {ids:?}");
+    }
+
+    #[test]
     fn distinct_s3_lifecycle_tag_filter_keys_do_not_trigger_e9022() {
         let ids = validate_file("good/E9021_E9023_s3_lifecycle_duplicates.yaml");
         assert!(!ids.contains(&"E9022".to_string()), "Expected no E9022, got: {ids:?}");

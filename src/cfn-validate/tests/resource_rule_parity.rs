@@ -5373,3 +5373,318 @@ Resources:
         "capacity-provider conditions do not affect text log-format validation: {rego_findings:?}"
     );
 }
+
+#[test]
+fn s3_cross_resource_findings_have_identical_anchors_in_both_engines() {
+    let template = include_str!("../../resources/templates/bad/E9031_E9032_W9014_s3_cross_resource_checks.yaml");
+    let rule_ids = ["E9031", "E9032", "W9014"];
+    let (rego, cel) = engines();
+    assert_eq!(
+        selected_findings_with_spans(&rego, template, &rule_ids),
+        selected_findings_with_spans(&cel, template, &rule_ids)
+    );
+    assert_eq!(
+        selected_finding_anchors(&rego, template, &rule_ids),
+        [
+            "NotifiedBucket|Properties.NotificationConfiguration.LambdaConfigurations.0.Function|18:13",
+            "NotifiedBucket|Properties.NotificationConfiguration.QueueConfigurations.0.Queue|12:13",
+            "NotifiedBucket|Properties.NotificationConfiguration.TopicConfigurations.0.Topic|15:13",
+            "PublicBucketPolicy|Properties.PolicyDocument.Statement.0.Principal|72:13",
+            "PublicBucketPolicy|Properties.PolicyDocument.Statement.1.Principal|76:13",
+            "ReplicatedBucket|Properties.ReplicationConfiguration.Role|86:9",
+        ],
+    );
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let scenarios: Vec<(String, Option<Vec<(String, bool)>>)> =
+            selected_diagnostics_with_config(engine, template, &["E9032"], ValidateConfig::default())
+                .into_iter()
+                .map(|diagnostic| {
+                    let resource = diagnostic.resource_logical_id().unwrap_or("").to_string();
+                    let conditions = diagnostic.condition_scenario.map(|conditions| {
+                        let mut conditions: Vec<(String, bool)> = conditions.into_iter().collect();
+                        conditions.sort();
+                        conditions
+                    });
+                    (resource, conditions)
+                })
+                .collect();
+        let mut scenarios = scenarios;
+        scenarios.sort();
+        assert_eq!(
+            scenarios,
+            [
+                ("PublicBucketPolicy".to_string(), Some(vec![("IsProd".to_string(), true)])),
+                ("PublicBucketPolicy".to_string(), Some(vec![("IsProd".to_string(), true)])),
+            ],
+        );
+    }
+}
+
+#[test]
+fn s3_notification_destination_regions_are_compared_only_with_a_configured_region() {
+    let template = r#"
+Parameters:
+  QueueArn:
+    Type: String
+    Default: arn:aws:sqs:eu-west-1:123456789012:queue
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: arn:aws:sqs:us-west-2:123456789012:queue
+          - Event: s3:ObjectRemoved:*
+            Queue: !Ref QueueArn
+          - Event: s3:ObjectRestore:*
+            Queue: !Sub arn:${AWS::Partition}:sqs:${AWS::Region}:${AWS::AccountId}:queue
+        TopicConfigurations:
+          - Event: s3:ObjectCreated:*
+            Topic: !If [IsProd, arn:aws:sns:ap-northeast-1:123456789012:topic, arn:aws:sns:us-east-1:123456789012:topic]
+        LambdaConfigurations:
+          - Event: s3:ObjectTagging:*
+            Function: arn:aws:lambda:us-west-2:123456789012:function:handler:live
+"#;
+    let config = |queue_arn: Option<&str>| ValidateConfig {
+        pseudo_parameter_overrides: PseudoParameterOverrides {
+            region: Some("us-east-1".to_string()),
+            ..Default::default()
+        },
+        parameter_overrides: queue_arn.map(|arn| ("QueueArn".to_string(), arn.to_string())).into_iter().collect(),
+        ..Default::default()
+    };
+    let (rego, cel) = engines();
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let unconfigured = selected_findings(engine, template, &["E9030"]);
+        assert!(unconfigured.is_empty(), "{engine_name}: no region, no comparison: {unconfigured:?}");
+        let findings = selected_diagnostics_with_config(engine, template, &["E9030"], config(None));
+        let mut paths: Vec<&str> =
+            findings.iter().map(|diagnostic| diagnostic.property_path.as_deref().unwrap_or("")).collect();
+        paths.sort();
+        assert_eq!(
+            paths,
+            [
+                "Properties.NotificationConfiguration.LambdaConfigurations.0.Function",
+                "Properties.NotificationConfiguration.QueueConfigurations.0.Queue",
+                "Properties.NotificationConfiguration.TopicConfigurations.0.Topic",
+            ],
+            "{engine_name}: parameter defaults and the deployment region are not reported"
+        );
+        let topic = findings
+            .iter()
+            .find(|diagnostic| diagnostic.property_path.as_deref().is_some_and(|path| path.contains("Topic")))
+            .expect("topic finding");
+        assert_eq!(topic.condition_scenario, Some([("IsProd".to_string(), true)].into_iter().collect()));
+        let overridden = selected_findings_with_config(
+            engine,
+            template,
+            &["E9030"],
+            config(Some("arn:aws:sqs:eu-west-1:123456789012:queue")),
+        );
+        assert_eq!(overridden.len(), 4, "{engine_name}: a supplied parameter is a deployment value: {overridden:?}");
+    }
+    assert_eq!(
+        selected_findings_with_config(
+            &rego,
+            template,
+            &["E9030"],
+            config(Some("arn:aws:sqs:eu-west-1:123456789012:queue"))
+        ),
+        selected_findings_with_config(
+            &cel,
+            template,
+            &["E9030"],
+            config(Some("arn:aws:sqs:eu-west-1:123456789012:queue"))
+        ),
+    );
+}
+
+#[test]
+fn s3_notification_destination_policies_are_judged_only_when_no_resource_could_attach_one() {
+    let template = r#"
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      NotificationConfiguration:
+        QueueConfigurations:
+          - {Event: "s3:ObjectCreated:*", Queue: !GetAtt Listed.Arn}
+          - {Event: "s3:ObjectRemoved:*", Queue: !GetAtt Unlisted.Arn}
+          - {Event: "s3:ObjectRestore:*", Queue: !GetAtt Conditional.Arn}
+          - {Event: "s3:ObjectTagging:*", Queue: !If [IsProd, !GetAtt Unlisted.Arn, !GetAtt Listed.Arn]}
+        TopicConfigurations:
+          - {Event: "s3:ObjectCreated:*", Topic: !Ref InlineTopic}
+          - {Event: "s3:ObjectRemoved:*", Topic: !Ref BareTopic}
+        LambdaConfigurations:
+          - {Event: "s3:ObjectCreated:*", Function: !GetAtt Permitted.Arn}
+          - {Event: "s3:ObjectRemoved:*", Function: !GetAtt Bare.Arn}
+  Listed: {Type: AWS::SQS::Queue}
+  Unlisted: {Type: AWS::SQS::Queue}
+  Conditional: {Type: AWS::SQS::Queue}
+  ListedPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: [!Ref Listed, https://sqs.us-east-1.amazonaws.com/123456789012/external]
+      PolicyDocument: {Statement: []}
+  ConditionalPolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues: !If [IsProd, [!Ref Conditional], [!Ref Conditional]]
+      PolicyDocument: {Statement: []}
+  InlineTopic: {Type: AWS::SNS::Topic}
+  BareTopic: {Type: AWS::SNS::Topic}
+  InlineTopicPolicy:
+    Type: AWS::SNS::TopicInlinePolicy
+    Properties:
+      TopicArn: !Ref InlineTopic
+      PolicyDocument: {Statement: []}
+  Permitted:
+    Type: AWS::Lambda::Function
+    Properties: {Runtime: python3.12, Handler: index.handler, Role: arn:aws:iam::123456789012:role/r, Code: {ZipFile: x}}
+  Bare:
+    Type: AWS::Lambda::Function
+    Properties: {Runtime: python3.12, Handler: index.handler, Role: arn:aws:iam::123456789012:role/r, Code: {ZipFile: x}}
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties: {Action: lambda:InvokeFunction, FunctionName: !GetAtt Permitted.Arn, Principal: s3.amazonaws.com}
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["E9031"]);
+    assert_eq!(rego_findings, selected_findings(&cel, template, &["E9031"]));
+    // The literal queue URL may name any queue, so the listed policy may cover the unlisted queue too.
+    let targets: Vec<&str> = rego_findings.iter().filter_map(|finding| finding.split('\'').nth(1)).collect();
+    assert_eq!(targets, ["Bare", "BareTopic"], "{rego_findings:?}");
+
+    let with_custom_resource = template.replacen(
+        "Resources:\n",
+        "Resources:\n  Attacher:\n    Type: Custom::PolicyAttacher\n    Properties: {ServiceToken: arn:aws:lambda:us-east-1:123456789012:function:attach}\n",
+        1,
+    );
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let findings = selected_findings(engine, &with_custom_resource, &["E9031"]);
+        assert!(findings.is_empty(), "a custom resource could attach a policy: {findings:?}");
+    }
+}
+
+#[test]
+fn s3_cross_resource_parameter_overrides_are_validated_as_deployment_values() {
+    let template = r#"
+Parameters:
+  Block:
+    Type: String
+    Default: "true"
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicPolicy: !Ref Block
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Statement:
+          Effect: Allow
+          Principal: {AWS: "*"}
+          Action: s3:GetObject
+          Resource: arn:aws:s3:::bucket/*
+"#;
+    let rule_ids = ["E9032"];
+    let config = |block: &str| ValidateConfig {
+        parameter_overrides: [("Block".into(), block.into())].into_iter().collect(),
+        ..Default::default()
+    };
+    let (rego, cel) = engines();
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let unresolved = selected_findings(engine, template, &rule_ids);
+        assert!(unresolved.is_empty(), "{engine_name}: parameter defaults are not deployment values: {unresolved:?}");
+        let invalid = selected_findings_with_config(engine, template, &rule_ids, config("TRUE"));
+        let invalid_rule_ids: Vec<&str> = invalid.iter().filter_map(|finding| finding.split('|').next()).collect();
+        assert_eq!(invalid_rule_ids, ["E9032"], "{engine_name}: supplied overrides are compared");
+        let valid = selected_findings_with_config(engine, template, &rule_ids, config("false"));
+        assert!(valid.is_empty(), "{engine_name}: valid overrides are accepted: {valid:?}");
+    }
+    assert_eq!(
+        selected_findings_with_config(&rego, template, &rule_ids, config("TRUE")),
+        selected_findings_with_config(&cel, template, &rule_ids, config("TRUE")),
+    );
+}
+
+#[test]
+fn s3_replication_role_trust_is_judged_only_for_literal_trust_and_replication_that_always_runs() {
+    let template = r#"
+Conditions:
+  IsProd: !Equals [!Ref "AWS::StackName", prod]
+Resources:
+  DenyOnly:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: {Effect: Deny, Principal: {Service: s3.amazonaws.com}, Action: sts:AssumeRole}
+  Everyone:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, Principal: {AWS: "*"}, Action: sts:AssumeRole}]
+  NotPrincipal:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, NotPrincipal: {Service: ec2.amazonaws.com}, Action: sts:AssumeRole}]
+  Derived:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, Principal: {Service: !If [IsProd, s3.amazonaws.com, ec2.amazonaws.com]}, Action: sts:AssumeRole}]
+  Account:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement: [{Effect: Allow, Principal: {AWS: [arn:aws:iam::123456789012:root]}, Action: sts:AssumeRole}]
+  DenyOnlyBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      ReplicationConfiguration: {Role: !GetAtt DenyOnly.Arn, Rules: [{Status: Enabled, Destination: {Bucket: "arn:aws:s3:::d"}}]}
+  EveryoneBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      ReplicationConfiguration: {Role: !GetAtt Everyone.Arn, Rules: [{Status: Enabled, Destination: {Bucket: "arn:aws:s3:::d"}}]}
+  NotPrincipalBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      ReplicationConfiguration: {Role: !GetAtt NotPrincipal.Arn, Rules: [{Status: Enabled, Destination: {Bucket: "arn:aws:s3:::d"}}]}
+  DerivedBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      ReplicationConfiguration: {Role: !GetAtt Derived.Arn, Rules: [{Status: Enabled, Destination: {Bucket: "arn:aws:s3:::d"}}]}
+  OneAlwaysEnabledRuleBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: Enabled}
+      ReplicationConfiguration:
+        Role: !GetAtt Account.Arn
+        Rules:
+          - {Status: !If [IsProd, Enabled, Disabled], Destination: {Bucket: "arn:aws:s3:::d"}}
+          - {Status: Enabled, Destination: {Bucket: "arn:aws:s3:::e"}}
+  ConditionalVersioningBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: !If [IsProd, Enabled, Suspended]}
+      ReplicationConfiguration: {Role: !GetAtt Account.Arn, Rules: [{Status: Enabled, Destination: {Bucket: "arn:aws:s3:::d"}}]}
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["W9014"]);
+    assert_eq!(rego_findings, selected_findings(&cel, template, &["W9014"]));
+    let buckets: Vec<&str> = rego_findings.iter().filter_map(|finding| finding.split('|').nth(2)).collect();
+    assert_eq!(buckets, ["DenyOnlyBucket", "OneAlwaysEnabledRuleBucket"], "{rego_findings:?}");
+}
