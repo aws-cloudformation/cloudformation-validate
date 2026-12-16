@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Unmanaged Batch compute environments require a non-empty service role
+Resources:
+  MissingServiceRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+      Tags:
+        purpose: regression-test
+  EmptyServiceRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: unmanaged
+      ServiceRole: ""
+      Tags:
+        purpose: regression-test

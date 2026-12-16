@@ -1,8 +1,7 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Case-insensitive enum values are accepted in any casing: the Batch compute
-  environment Type enum lists managed/unmanaged and the service accepts any
-  case, so lowercase and mixed-case forms must produce no enum diagnostic.
+  Batch compute-environment types accept case-insensitive values, while only
+  unmanaged environments require a non-empty service role.
 Parameters:
   BatchServiceRoleArn:
     Type: String
@@ -24,5 +23,16 @@ Resources:
     Properties:
       Type: Unmanaged
       ServiceRole: !Ref BatchServiceRoleArn
+      Tags:
+        purpose: regression-test
+  ManagedWithoutServiceRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: managed
+      ComputeResources:
+        MaxvCpus: 4
+        Subnets:
+          - subnet-12345678
+        Type: FARGATE
       Tags:
         purpose: regression-test

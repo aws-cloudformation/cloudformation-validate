@@ -1,4 +1,100 @@
 {
+  "good/E9019_s3_intelligent_tiering_order.yaml": {
+    "filePath": "good/E9019_s3_intelligent_tiering_order.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 0,
+        "warnings": 3,
+        "informational": 1,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "W9003",
+        "severity": "WARN",
+        "message": "'179' is not of type 'integer' - automatically coerced (string to integer)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.IntelligentTieringConfigurations.1.Tierings.0.Days",
+        "category": "Best Practice",
+        "startLine": 33,
+        "startColumn": 15,
+        "endLine": 33,
+        "endColumn": 19,
+        "ruleDescription": "Property type coercion warning",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "W9003",
+        "severity": "WARN",
+        "message": "'180' is not of type 'integer' - automatically coerced (string to integer)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.IntelligentTieringConfigurations.1.Tierings.1.Days",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 15,
+        "endLine": 35,
+        "endColumn": 19,
+        "ruleDescription": "Property type coercion warning",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "W9003",
+        "severity": "WARN",
+        "message": "'179' is not of type 'integer' - automatically coerced (string to integer)",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.IntelligentTieringConfigurations.4.Tierings.0.Days",
+        "category": "Best Practice",
+        "startLine": 54,
+        "startColumn": 15,
+        "endLine": 54,
+        "endColumn": 19,
+        "ruleDescription": "Property type coercion warning",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "good/E9020_s3_replication_destination_versioning.yaml": {
     "filePath": "good/E9020_s3_replication_destination_versioning.yaml",
     "status": "OK",
@@ -10921,12 +11017,12 @@
     "filePath": "good/enum_case_insensitive_casing.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 2,
+      "resourcesScanned": 3,
       "counts": {
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 6,
+        "informational": 10,
         "debug": 0
       },
       "suppressed": 0,
@@ -10946,9 +11042,9 @@
         },
         "propertyPath": "Properties.Type",
         "category": "Best Practice",
-        "startLine": 13,
+        "startLine": 12,
         "startColumn": 7,
-        "endLine": 13,
+        "endLine": 12,
         "endColumn": 11,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -10968,9 +11064,9 @@
         },
         "propertyPath": "Properties.ComputeResources.Subnets",
         "category": "Best Practice",
-        "startLine": 16,
+        "startLine": 15,
         "startColumn": 9,
-        "endLine": 16,
+        "endLine": 15,
         "endColumn": 16,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -10990,9 +11086,9 @@
         },
         "propertyPath": "Properties.ComputeResources.Type",
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 17,
         "startColumn": 9,
-        "endLine": 18,
+        "endLine": 17,
         "endColumn": 13,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -11012,9 +11108,9 @@
         },
         "propertyPath": "Properties.Tags",
         "category": "Best Practice",
-        "startLine": 20,
+        "startLine": 19,
         "startColumn": 7,
-        "endLine": 20,
+        "endLine": 19,
         "endColumn": 11,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -11034,9 +11130,9 @@
         },
         "propertyPath": "Properties.Type",
         "category": "Best Practice",
-        "startLine": 25,
+        "startLine": 24,
         "startColumn": 7,
-        "endLine": 25,
+        "endLine": 24,
         "endColumn": 11,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -11056,9 +11152,97 @@
         },
         "propertyPath": "Properties.Tags",
         "category": "Best Practice",
-        "startLine": 27,
+        "startLine": 26,
         "startColumn": 7,
-        "endLine": 27,
+        "endLine": 26,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Type' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ManagedWithoutServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Type",
+        "category": "Best Practice",
+        "startLine": 31,
+        "startColumn": 7,
+        "endLine": 31,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ManagedWithoutServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.ComputeResources.Subnets",
+        "category": "Best Practice",
+        "startLine": 34,
+        "startColumn": 9,
+        "endLine": 34,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ManagedWithoutServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.ComputeResources.Type",
+        "category": "Best Practice",
+        "startLine": 36,
+        "startColumn": 9,
+        "endLine": 36,
+        "endColumn": 13,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Tags' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ManagedWithoutServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Best Practice",
+        "startLine": 37,
+        "startColumn": 7,
+        "endLine": 37,
         "endColumn": 11,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -20461,23 +20645,5 @@
         "phase": "LINT"
       }
     ]
-  },
-  "good/resources/backup/test_backup_plan_lifecycle_rule.yml": {
-    "filePath": "good/resources/backup/test_backup_plan_lifecycle_rule.yml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 3,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": []
   }
 }
