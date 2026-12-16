@@ -1,4 +1,154 @@
 {
+  "bad/security_issues.yaml": {
+    "filePath": "bad/security_issues.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 2,
+      "counts": {
+        "fatal": 1,
+        "errors": 0,
+        "warnings": 1,
+        "informational": 2,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F3017",
+        "severity": "FATAL",
+        "message": "Value is not valid under any of the 3 anyOf schemas for AWS::IAM::Policy (0 branches matched; at least one is required). Required property combinations: ['Groups'] or ['Roles'] or ['Users']. Branch failures: branch 1: 'Users' is a required property; branch 2: 'Groups' is a required property; branch 3: 'Roles' is a required property.",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "WildcardPolicy",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::Policy"
+        },
+        "propertyPath": "Properties",
+        "category": "Schema",
+        "startLine": 14,
+        "startColumn": 5,
+        "endLine": 14,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-iam.git",
+        "ruleDescription": "Value not valid under anyOf",
+        "phase": "SCHEMA",
+        "context": {
+          "expectedConstraint": "at least one anyOf branch",
+          "extra": {
+            "branchCount": 3,
+            "branchFailures": [
+              {
+                "branch": 1,
+                "reasons": [
+                  {
+                    "message": "'Users' is a required property",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              },
+              {
+                "branch": 2,
+                "reasons": [
+                  {
+                    "message": "'Groups' is a required property",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              },
+              {
+                "branch": 3,
+                "reasons": [
+                  {
+                    "message": "'Roles' is a required property",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              }
+            ],
+            "compositionKind": "anyOf",
+            "matchCount": 0,
+            "matchOutcome": "zeroMatches",
+            "validPropertyCombinations": [
+              [
+                "Groups"
+              ],
+              [
+                "Roles"
+              ],
+              [
+                "Users"
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "W2508",
+        "severity": "WARN",
+        "message": "Security group allows 0.0.0.0/0 access to sensitive port 22 (range 22-22)",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "OpenSSH",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.SecurityGroupIngress",
+        "suggestedFix": "Restrict the CIDR range to specific IP addresses",
+        "category": "Security",
+        "startLine": 7,
+        "startColumn": 7,
+        "endLine": 7,
+        "endColumn": 27,
+        "ruleDescription": "Security group allows open access to sensitive port",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "OpenSSH",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 6,
+        "startColumn": 7,
+        "endLine": 6,
+        "endColumn": 23,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'OpenSSH' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "OpenSSH",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 5,
+        "startColumn": 5,
+        "endLine": 5,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/sg_bad_port_range.yaml": {
     "filePath": "bad/sg_bad_port_range.yaml",
     "status": "OK",
@@ -59541,353 +59691,6 @@
         "startLine": 5,
         "startColumn": 7,
         "endLine": 5,
-        "endColumn": 18,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "cdk/pat-the-xray-tracer--TheXrayDynamoFlow.template.json": {
-    "filePath": "cdk/pat-the-xray-tracer--TheXrayDynamoFlow.template.json",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 7,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 2,
-        "informational": 12,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E2533",
-        "severity": "ERROR",
-        "message": "Runtime 'nodejs12.x' was deprecated on '2023-03-31'. Creation was disabled on '2023-03-31', and updates were disabled on '2023-04-30'. Please consider updating to 'nodejs24.x'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerFB6EB814",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.Runtime",
-        "category": "Deprecation",
-        "startLine": 171,
-        "startColumn": 9,
-        "endLine": 171,
-        "endColumn": 17,
-        "ruleDescription": "Check if Lambda Function Runtimes are updatable",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "nodejs12.x",
-          "lifecycle": "end-of-life"
-        }
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'AssetParameters6c980a02477a1c6c644813cd50d311a281699acee6b9b3e9ffab9dc61f4fda90ArtifactHashF2E5D903' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "AssetParameters6c980a02477a1c6c644813cd50d311a281699acee6b9b3e9ffab9dc61f4fda90ArtifactHashF2E5D903",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/AssetParameters6c980a02477a1c6c644813cd50d311a281699acee6b9b3e9ffab9dc61f4fda90ArtifactHashF2E5D903",
-        "category": "Best Practice",
-        "startLine": 256,
-        "startColumn": 5,
-        "endLine": 256,
-        "endColumn": 105,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3005",
-        "severity": "WARN",
-        "message": "'DynamoLambdaHandlerServiceRole4C867B01' dependency already enforced by a 'GetAtt' at 'Properties.Role'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerFB6EB814",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "DependsOn",
-        "suggestedFix": "Remove the DependsOn entry",
-        "category": "Best Practice",
-        "startLine": 176,
-        "startColumn": 7,
-        "endLine": 176,
-        "endColumn": 17,
-        "ruleDescription": "Check obsolete DependsOn configuration for Resources",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "HitsFF5AF8CD",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties.KeySchema",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 9,
-        "endLine": 6,
-        "endColumn": 19,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Action' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerAllowInvokeTheXrayDynamoFlowSNSTopicCD4F86C04F3B929A",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.Action",
-        "category": "Best Practice",
-        "startLine": 189,
-        "startColumn": 9,
-        "endLine": 189,
-        "endColumn": 16,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'FunctionName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerAllowInvokeTheXrayDynamoFlowSNSTopicCD4F86C04F3B929A",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.FunctionName",
-        "category": "Best Practice",
-        "startLine": 190,
-        "startColumn": 9,
-        "endLine": 190,
-        "endColumn": 22,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "GetAtt DynamoLambdaHandlerFB6EB814.Arn"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Principal' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerAllowInvokeTheXrayDynamoFlowSNSTopicCD4F86C04F3B929A",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.Principal",
-        "category": "Best Practice",
-        "startLine": 196,
-        "startColumn": 9,
-        "endLine": 196,
-        "endColumn": 19,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SourceArn' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerAllowInvokeTheXrayDynamoFlowSNSTopicCD4F86C04F3B929A",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Permission"
-        },
-        "propertyPath": "Properties.SourceArn",
-        "category": "Best Practice",
-        "startLine": 197,
-        "startColumn": 9,
-        "endLine": 197,
-        "endColumn": 19,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "dynamic (cross-stack import: TheXrayTracerStack:ExportsOutputRefTheXRayTracerSnsFanOutTopicDE7E70F8D479F0D6)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Protocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerSNSTopic27AC0D9B",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.Protocol",
-        "category": "Best Practice",
-        "startLine": 208,
-        "startColumn": 9,
-        "endLine": 208,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'TopicArn' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerSNSTopic27AC0D9B",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.TopicArn",
-        "category": "Best Practice",
-        "startLine": 209,
-        "startColumn": 9,
-        "endLine": 209,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "dynamic (cross-stack import: TheXrayTracerStack:ExportsOutputRefTheXRayTracerSnsFanOutTopicDE7E70F8D479F0D6)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Endpoint' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerSNSTopic27AC0D9B",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.Endpoint",
-        "category": "Best Practice",
-        "startLine": 212,
-        "startColumn": 9,
-        "endLine": 212,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "GetAtt DynamoLambdaHandlerFB6EB814.Arn"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Region' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerSNSTopic27AC0D9B",
-          "entityType": "Resource",
-          "resourceType": "AWS::SNS::Subscription"
-        },
-        "propertyPath": "Properties.Region",
-        "category": "Best Practice",
-        "startLine": 218,
-        "startColumn": 9,
-        "endLine": 218,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-sns",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only",
-          "resolutionSource": "dynamic (Select with unresolvable arguments)"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'HitsFF5AF8CD' of type 'AWS::DynamoDB::Table' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "HitsFF5AF8CD",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 7,
-        "endLine": 5,
-        "endColumn": 18,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'DynamoLambdaHandlerServiceRole4C867B01' of type 'AWS::IAM::Role' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerServiceRole4C867B01",
-          "entityType": "Resource",
-          "resourceType": "AWS::IAM::Role"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 31,
-        "startColumn": 7,
-        "endLine": 31,
-        "endColumn": 18,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'DynamoLambdaHandlerFB6EB814' of type 'AWS::Lambda::Function' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "DynamoLambdaHandlerFB6EB814",
-          "entityType": "Resource",
-          "resourceType": "AWS::Lambda::Function"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 118,
-        "startColumn": 7,
-        "endLine": 118,
         "endColumn": 18,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

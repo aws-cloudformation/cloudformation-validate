@@ -1,0 +1,87 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Lifecycle transition classes, tag keys, and rule ids are distinct in every
+  reachable deployment. Independent parameters are not assumed equal, and
+  opposing condition branches remain distinct.
+Parameters:
+  FirstClassParam:
+    Type: String
+  SecondClassParam:
+    Type: String
+  FirstIdParam:
+    Type: String
+  SecondIdParam:
+    Type: String
+  FirstKeyParam:
+    Type: String
+  SecondKeyParam:
+    Type: String
+Conditions:
+  UseSharedValues: !Equals [!Ref AWS::Region, us-east-1]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      LifecycleConfiguration:
+        Rules:
+          - Id: literals
+            Status: Enabled
+            Transitions:
+              - StorageClass: STANDARD_IA
+                TransitionInDays: 30
+              - StorageClass: GLACIER
+                TransitionInDays: 120
+            TagFilters:
+              - Key: env
+                Value: dev
+              - Key: team
+                Value: core
+          - Id: !Ref FirstIdParam
+            Status: Enabled
+            ExpirationInDays: 30
+            Transitions:
+              - StorageClass: !Ref FirstClassParam
+                TransitionInDays: 30
+              - StorageClass: !Ref SecondClassParam
+                TransitionInDays: 60
+            TagFilters:
+              - Key: !Ref FirstKeyParam
+                Value: dev
+              - Key: !Ref SecondKeyParam
+                Value: prod
+          - Id: !If [UseSharedValues, conditional-shared, first-only]
+            Status: Enabled
+            Transitions:
+              - StorageClass: !If [UseSharedValues, GLACIER, STANDARD_IA]
+                TransitionInDays: 90
+              - StorageClass: !If [UseSharedValues, DEEP_ARCHIVE, GLACIER]
+                TransitionInDays: 180
+          - Id: !If [UseSharedValues, second-only, conditional-shared]
+            Status: Enabled
+            ExpirationInDays: 210
+          - Id: !Ref SecondIdParam
+            Status: Enabled
+            Transition:
+              StorageClass: GLACIER
+              TransitionInDays: 90
+          - Id: !If [UseSharedValues, optional-first, !Ref AWS::NoValue]
+            Status: Enabled
+            ExpirationInDays: 220
+          - Id: !If [UseSharedValues, optional-second, !Ref AWS::NoValue]
+            Status: Enabled
+            ExpirationInDays: 230
+          - Status: Enabled
+            ExpirationInDays: 240
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az1
+      LifecycleConfiguration:
+        Rules:
+          - Id: directory-first
+            Status: Enabled
+            ExpirationInDays: 30
+          - Id: directory-second
+            Status: Disabled
+            ExpirationInDays: 60
