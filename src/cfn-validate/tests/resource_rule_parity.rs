@@ -3949,6 +3949,57 @@ fn conditional_value_constraints_stay_silent_within_limits_and_outside_their_con
 }
 
 #[test]
+fn unmanaged_batch_compute_environments_require_nonempty_service_roles() {
+    let template = include_str!("../../resources/templates/bad/F3003_F3033_batch_unmanaged_service_role.yaml");
+    let (rego, cel) = engines();
+    let rule_ids = ["F3003", "F3033"];
+    let rego_findings = selected_findings(&rego, template, &rule_ids);
+    let cel_findings = selected_findings(&cel, template, &rule_ids);
+
+    assert_eq!(rego_findings, cel_findings, "Batch service-role diagnostics must be identical");
+    assert_eq!(
+        rego_findings.len(),
+        3,
+        "static and conditional missing roles plus one empty role must be reported: {rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| {
+            finding.starts_with("F3003|")
+                && finding.contains("|MissingServiceRole|Properties|")
+                && finding.contains("'ServiceRole' is a required property for an unmanaged compute environment")
+        }),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| {
+            finding.starts_with("F3003|")
+                && finding.contains("|ManagedBranchOnlyRole|Properties|")
+                && finding.contains("'ServiceRole' is a required property for an unmanaged compute environment")
+        }),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| {
+            finding.starts_with("F3033|")
+                && finding.contains("|EmptyServiceRole|Properties.ServiceRole|")
+                && finding.contains("String length 0 is below minimum 1 for an unmanaged compute environment")
+        }),
+        "{rego_findings:?}"
+    );
+}
+
+#[test]
+fn managed_batch_compute_environments_may_omit_the_service_role() {
+    let template = include_str!("../../resources/templates/good/enum_case_insensitive_casing.yaml");
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings(&rego, template, &["F3003", "F3033"]);
+    let cel_findings = selected_findings(&cel, template, &["F3003", "F3033"]);
+
+    assert_eq!(rego_findings, cel_findings);
+    assert!(rego_findings.is_empty(), "managed compute environments may use the default service-linked role");
+}
+
+#[test]
 fn lambda_timeout_boundary_and_serverless_limit_are_enforced() {
     let template = r#"
 Transform: AWS::Serverless-2016-10-31

@@ -1309,7 +1309,8 @@ fn issue_36_no_role_arn_format_error_on_iso_partition() {
     assert_count(&diagnostics, "E1156", 0);
 }
 
-/// An AWS partition outside a fixed allowlist is accepted while a malformed role ARN remains rejected at engine parity.
+/// An AWS partition outside a fixed allowlist is accepted while a value matching neither a role ARN nor a role name
+/// remains rejected at engine parity.
 /// https://github.com/aws-cloudformation/cloudformation-validate/issues/36
 #[test]
 fn issue_36_future_partition_arn_accepted_at_parity() {
@@ -1339,16 +1340,18 @@ Resources:
   TaskDef:
     Type: AWS::ECS::TaskDefinition
     Properties:
-      ExecutionRoleArn: not-an-arn
+      ExecutionRoleArn: not a role
 "#;
     let rego_bad = validate_bytes(&*REGO, &schema_validator, MALFORMED, debug_config()).unwrap().diagnostics;
     let cel_bad = validate_bytes(&*CEL, &schema_validator, MALFORMED, debug_config()).unwrap().diagnostics;
     let composite_bad = validate_bytes(&*COMPOSITE, &schema_validator, MALFORMED, debug_config()).unwrap().diagnostics;
     for (engine_name, diagnostics) in [("rego", &rego_bad), ("cel", &cel_bad), ("composite", &composite_bad)] {
-        assert!(
-            diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "E1156"),
-            "[{engine_name}] malformed role ARN must be rejected"
-        );
+        for rule_id in ["F3017", "E1156", "E1165"] {
+            assert!(
+                diagnostics.iter().any(|diagnostic| diagnostic.rule_id == rule_id),
+                "[{engine_name}] a value matching neither role format must fire {rule_id}"
+            );
+        }
     }
 }
 

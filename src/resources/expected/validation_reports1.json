@@ -269,7 +269,7 @@
       "counts": {
         "fatal": 0,
         "errors": 2,
-        "warnings": 3,
+        "warnings": 4,
         "informational": 6,
         "debug": 0
       },
@@ -360,6 +360,29 @@
         "endColumn": 16,
         "ruleDescription": "Validate that SnapStart is properly configured",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "W2531",
+        "severity": "WARN",
+        "message": "Runtime 'dotnet8' was deprecated on '2026-11-10'. Creation will be disabled on '2027-07-29', and updates will be disabled on '2027-08-31'. Please consider updating to 'dotnet10'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "NotRecommendedDotNet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.Runtime",
+        "category": "Deprecation",
+        "startLine": 24,
+        "startColumn": 7,
+        "endLine": 24,
+        "endColumn": 14,
+        "ruleDescription": "Check if EOL Lambda Function Runtimes are used",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "dotnet8",
+          "lifecycle": "deprecated"
+        }
       },
       {
         "ruleId": "W2531",
@@ -12270,6 +12293,201 @@
       }
     ]
   },
+  "bad/F3003_F3033_batch_unmanaged_service_role.yaml": {
+    "filePath": "bad/F3003_F3033_batch_unmanaged_service_role.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 3,
+      "counts": {
+        "fatal": 3,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 5,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F3003",
+        "severity": "FATAL",
+        "message": "'ServiceRole' is a required property for an unmanaged compute environment",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "MissingServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add 'ServiceRole'",
+        "category": "Schema",
+        "startLine": 8,
+        "startColumn": 5,
+        "endLine": 8,
+        "endColumn": 15,
+        "ruleDescription": "Required property missing",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F3003",
+        "severity": "FATAL",
+        "message": "'ServiceRole' is a required property for an unmanaged compute environment",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "ManagedBranchOnlyRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add 'ServiceRole'",
+        "category": "Schema",
+        "startLine": 23,
+        "startColumn": 9,
+        "endLine": 23,
+        "endColumn": 13,
+        "conditionScenario": {
+          "UseUnmanaged": true
+        },
+        "ruleDescription": "Required property missing",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F3033",
+        "severity": "FATAL",
+        "message": "String length 0 is below minimum 1 for an unmanaged compute environment",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "EmptyServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.ServiceRole",
+        "category": "Schema",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 18,
+        "ruleDescription": "String length out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "",
+          "extra": {
+            "actual_length": 0
+          }
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Type' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MissingServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Type",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 7,
+        "endLine": 9,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Tags' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MissingServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 7,
+        "endLine": 10,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Type' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "EmptyServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Type",
+        "category": "Best Practice",
+        "startLine": 15,
+        "startColumn": 7,
+        "endLine": 15,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Tags' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "EmptyServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Best Practice",
+        "startLine": 17,
+        "startColumn": 7,
+        "endLine": 17,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ManagedBranchOnlyRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ManagedBranchOnlyRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 21,
+        "startColumn": 5,
+        "endLine": 21,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/F3003_conditional_nested_required.yaml": {
     "filePath": "bad/F3003_conditional_nested_required.yaml",
     "status": "OK",
@@ -23479,13 +23697,13 @@
     "metadata": {
       "resourcesScanned": 8,
       "counts": {
-        "fatal": 4,
+        "fatal": 3,
         "errors": 11,
         "warnings": 3,
         "informational": 17,
         "debug": 0
       },
-      "suppressed": 3,
+      "suppressed": 1,
       "strict": false,
       "severityLevel": "DEBUG"
     },
@@ -23551,33 +23769,6 @@
         },
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Required property missing",
-        "phase": "SCHEMA",
-        "context": {
-          "resolutionSource": "Fn::If on condition 'isPrimaryAndProduction'"
-        }
-      },
-      {
-        "ruleId": "F3014",
-        "severity": "FATAL",
-        "message": "Exactly one of ['VirtualName', 'Ebs', 'NoDevice'] must be specified",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myInstance2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.BlockDeviceMappings.{}",
-        "category": "Schema",
-        "startLine": 36,
-        "startColumn": 7,
-        "endLine": 36,
-        "endColumn": 26,
-        "conditionScenario": {
-          "isDevelopment": false,
-          "isPrimaryAndProduction": false
-        },
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Exactly one of properties required (requiredXor)",
         "phase": "SCHEMA",
         "context": {
           "resolutionSource": "Fn::If on condition 'isPrimaryAndProduction'"
@@ -24640,6 +24831,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -24696,6 +24888,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -24752,6 +24945,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -24808,6 +25002,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -25000,421 +25195,6 @@
         "startLine": 34,
         "startColumn": 5,
         "endLine": 34,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/core/mandatory_checks.yaml": {
-    "filePath": "bad/core/mandatory_checks.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 4,
-      "counts": {
-        "fatal": 4,
-        "errors": 2,
-        "warnings": 2,
-        "informational": 4,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BucketName1' was unexpected. Did you mean 'BucketName'?)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName1",
-        "category": "Schema",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BucketName1",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "F3002",
-        "severity": "FATAL",
-        "message": "Additional properties are not allowed ('BadKey' was unexpected)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BadKey",
-        "category": "Schema",
-        "startLine": 30,
-        "startColumn": 7,
-        "endLine": 30,
-        "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
-        "phase": "SCHEMA",
-        "context": {
-          "property": "BadKey",
-          "extra": {
-            "allowed_properties": [
-              "AbacStatus",
-              "AccelerateConfiguration",
-              "AccessControl",
-              "AnalyticsConfigurations",
-              "Arn",
-              "BucketEncryption",
-              "BucketName",
-              "BucketNamePrefix",
-              "BucketNamespace",
-              "CorsConfiguration",
-              "DomainName",
-              "DualStackDomainName",
-              "IntelligentTieringConfigurations",
-              "InventoryConfigurations",
-              "LifecycleConfiguration",
-              "LoggingConfiguration",
-              "MetadataConfiguration",
-              "MetadataTableConfiguration",
-              "MetricsConfigurations",
-              "NotificationConfiguration",
-              "ObjectLockConfiguration",
-              "ObjectLockEnabled",
-              "OwnershipControls",
-              "PublicAccessBlockConfiguration",
-              "RegionalDomainName",
-              "ReplicationConfiguration",
-              "Tags",
-              "VersioningConfiguration",
-              "WebsiteConfiguration",
-              "WebsiteURL"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 19,
-        "startColumn": 5,
-        "endLine": 19,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "E3001",
-        "severity": "ERROR",
-        "message": "Resource 'myBucketFirstAndLastFail' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy, Fn::Transform, Version",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "category": "Resource",
-        "startLine": 27,
-        "startColumn": 5,
-        "endLine": 27,
-        "endColumn": 16,
-        "ruleDescription": "Basic CloudFormation Resource Check",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 25,
-        "startColumn": 9,
-        "endLine": 25,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'Enabled1' is not one of ['Enabled', 'Suspended']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.VersioningConfiguration.Status",
-        "category": "Schema",
-        "startLine": 32,
-        "startColumn": 9,
-        "endLine": 32,
-        "endColumn": 15,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Enabled1",
-          "extra": {
-            "allowed_values": [
-              "Enabled",
-              "Suspended"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 12,
-        "startColumn": 5,
-        "endLine": 12,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 5,
-        "endLine": 16,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastPass' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastPass",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myBucketFirstAndLastFail' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myBucketFirstAndLastFail",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 29,
-        "startColumn": 5,
-        "endLine": 29,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
