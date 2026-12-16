@@ -1,10 +1,10 @@
 # cloudformation-validate vs cfn-lint - Parity Report
 
-> Generated: 2026-12-16 15:17:35
+> Generated: 2026-12-16 16:12:51
 > Engine: **composite**
 > Detail level: **detailed**
 > Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback
-> Templates compared: **734**
+> Templates compared: **752**
 
 ## Terminology
 
@@ -22,27 +22,27 @@
 
 | Metric | Value |
 |--------|------:|
-| True Positives | 5207 |
-| False Positives (engine bugs) | 328 |
-| Engine Extra (correct, cfn-lint gap) | 8961 |
-| False Negatives (engine misses) | 383 |
-| Precision | 94.07% |
-| Recall | 93.15% |
-| F1 | 93.61% |
-| Unique rules detected | 258 |
-| Perfect templates | 448/734 |
-| Location mismatches (matched pairs) | 11 |
+| True Positives | 5245 |
+| False Positives (engine bugs) | 331 |
+| Engine Extra (correct, cfn-lint gap) | 9160 |
+| False Negatives (engine misses) | 379 |
+| Precision | 94.06% |
+| Recall | 93.26% |
+| F1 | 93.66% |
+| Unique rules detected | 267 |
+| Perfect templates | 465/752 |
+| Location mismatches (matched pairs) | 9 |
 
 ### By Severity
 
 | Severity | TP | FP | EE | FN | Precision | Recall |
 |----------|---:|---:|---:|---:|----------:|-------:|
-| Fatal | 479 | 17 | 58 | 137 | 96.57% | 77.76% |
-| Error | 941 | 65 | 50 | 136 | 93.54% | 87.37% |
-| Warning | 2166 | 12 | 389 | 62 | 99.45% | 97.22% |
-| Info | 1621 | 234 | 8464 | 48 | 87.39% | 97.12% |
+| Fatal | 479 | 20 | 58 | 138 | 95.99% | 77.63% |
+| Error | 946 | 66 | 123 | 134 | 93.48% | 87.59% |
+| Warning | 2167 | 12 | 411 | 63 | 99.45% | 97.17% |
+| Info | 1653 | 233 | 8568 | 44 | 87.65% | 97.41% |
 
-## False Negatives - 383 missed findings across 93 rules
+## False Negatives - 379 missed findings across 94 rules
 
 These are diagnostics cfn-lint expects but the engine does not report.
 
@@ -261,6 +261,29 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **F3016** (cfn-lint: E3035) `JoinPolicies` → `DeletionPolicy` L82 in `good_lifecycle_intrinsic_scenarios_yaml`
   > {'Fn::Join': ['t', ['Re', 'ain']]} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
 
+### W1028 - 10 missed - Check Fn::If has a path that cannot be reached
+
+- **W1028** `Bucket` → `Properties.BucketName.Fn::If.1` L29 in `bad_W1028_allowedvalues_excludes_literal_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'IsProd' to True
+- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Listeners.0.Fn::If.2` L161-164 in `bad_generic_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
+- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Tags.0.Fn::If.2` L178-180 in `bad_generic_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
+- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.2` L180-193 in `bad_generic_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False
+- **W1028** `IntrinsicPoliciesWithoutTransform` → `DeletionPolicy.Fn::If.1` L59 in `bad_lifecycle_policy_shapes_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ProxySubnetRouteTableAssociation` → `Properties.SubnetId.Fn::If.2` L53 in `bad_properties_rt_association_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'isPublic' to False
+- **W1028** `ImpossibleBranchPolicies` → `DeletionPolicy.Fn::If.1` L93 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ImpossibleBranchPolicies` → `UpdateReplacePolicy.Fn::If.1` L94 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ImpossibleCreationPolicyBranch` → `CreationPolicy.Fn::If.1` L49 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ProxySubnetRouteTableAssociation` → `Properties.SubnetId.Fn::If.2` L51 in `good_properties_rt_association_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'isPublic' to False
+
 ### W1030 - 10 missed - Validate the values that come from a Ref function
 
 - **W1030** `Bucket` → `Properties.BucketName.Ref` L14 in `bad_W9006_every_allowed_value_too_long_json`
@@ -328,27 +351,6 @@ but found another document
   > {'Fn::Join': ['t', ['Dele', 'e']]} is not of type 'string'
 - **F0018** (cfn-lint: E3036) `JoinPolicies` → `UpdateReplacePolicy` L83 in `good_lifecycle_intrinsic_scenarios_yaml`
   > {'Fn::Join': ['t', ['Dele', 'e']]} is not one of ['Delete', 'Retain']
-
-### W1028 - 9 missed - Check Fn::If has a path that cannot be reached
-
-- **W1028** `Bucket` → `Properties.BucketName.Fn::If.1` L29 in `bad_W1028_allowedvalues_excludes_literal_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'IsProd' to True
-- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Listeners.0.Fn::If.2` L161-164 in `bad_generic_yaml`
-  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
-- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Tags.0.Fn::If.2` L178-180 in `bad_generic_yaml`
-  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
-- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.2` L180-193 in `bad_generic_yaml`
-  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False
-- **W1028** `IntrinsicPoliciesWithoutTransform` → `DeletionPolicy.Fn::If.1` L59 in `bad_lifecycle_policy_shapes_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
-- **W1028** `ProxySubnetRouteTableAssociation` → `Properties.SubnetId.Fn::If.2` L53 in `bad_properties_rt_association_yaml`
-  > ['Fn::If', 2] is not reachable. When setting condition 'isPublic' to False
-- **W1028** `ImpossibleBranchPolicies` → `DeletionPolicy.Fn::If.1` L93 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
-- **W1028** `ImpossibleBranchPolicies` → `UpdateReplacePolicy.Fn::If.1` L94 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
-- **W1028** `ImpossibleCreationPolicyBranch` → `CreationPolicy.Fn::If.1` L49 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
 
 ### W1031 - 9 missed - Validate the values that come from a Fn::Sub function
 
@@ -463,23 +465,6 @@ but found another document
   > {'Fn::Transform': {'Name': 'DynamicUserData'}} is not of type 'array', 'string'
 - **E1021** `LaunchConfiguration` → `Properties.UserData.Fn::Base64.Fn::Sub` L27 in `good_parameters_used_transforms_yaml`
   > {'Fn::Transform': {'Name': 'DynamicUserData'}} is not of type 'array', 'string'
-
-### E3023 - 7 missed - Validate Route53 RecordSets
-
-- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > expected maximum item count: 1, found: 3
-- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > expected maximum item count: 1, found: 4
-- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > expected maximum item count: 1, found: 5
-- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > expected maximum item count: 1, found: 6
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' is not valid under any of the given schemas
 
 ### E3047 - 7 missed - Validate ECS Fargate tasks have the right combination of CPU and memory
 
@@ -704,17 +689,6 @@ but found another document
 - **F6101** (cfn-lint: E6101) → `Outputs.LogicalConditionalOutput.Value.Fn::If.0` L236-239 in `lsp_condition-usage_yaml`
   > {'Fn::And': [{'Condition': 'IsDevelopment'}, {'Condition': 'ShouldCreateDatabase'}]} is not one of ['IsProduction', 'IsDevelopment', 'ShouldCreateDatabase', 'IsProductionAndCreateDB', 'IsDevOrCreateDB
 
-### I3011 - 4 missed - Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy
-
-- **I3011** `EighthReplicationGroup` → `Resources.EighthReplicationGroup` L172 in `good_resources_elasticache_cache_cluster_failover_yaml`
-  > 'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
-- **I3011** `EighthReplicationGroup` → `Resources.EighthReplicationGroup` L172 in `good_resources_elasticache_cache_cluster_failover_yaml`
-  > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
-- **I3011** `SeventhReplicationGroup` → `Resources.SeventhReplicationGroup` L156 in `good_resources_elasticache_cache_cluster_failover_yaml`
-  > 'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
-- **I3011** `SeventhReplicationGroup` → `Resources.SeventhReplicationGroup` L156 in `good_resources_elasticache_cache_cluster_failover_yaml`
-  > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
-
 ### E1001 - 3 missed - Basic CloudFormation Template Configuration
 
 - **E1001** L1 in `bad_empty_file_yaml`
@@ -732,6 +706,15 @@ but found another document
   > {'Fn::FindInMap': ['runtime', {'Ref': 'AWS::Region'}, 'production']} is not of type 'object'
 - **E1011** `CreationRootFindInMap` → `CreationPolicy` L34 in `bad_lifecycle_policy_shapes_yaml`
   > {'Fn::FindInMap': ['CreationValues', 'Primary', 'Policy']} is not of type 'object'
+
+### E3023 - 3 missed - Validate Route53 RecordSets
+
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' is not valid under any of the given schemas
 
 ### E3724 - 3 missed - Validate Globals section and IgnoreGlobals entries
 
@@ -882,6 +865,13 @@ but found another document
 - **F1018** (cfn-lint: E1019) `myInstanceSub` → `Properties.UserData.Fn::Sub` L218 in `bad_resources_circular_dependency_yaml`
   > {'Test': 'bad configuration'} is not of type 'array', 'string'
 
+### F3017 - 2 missed - Check Properties that need at least one of a list of properties
+
+- **F3017** (cfn-lint: E3017) `EmptyServiceRole` → `Properties.ServiceRole` L16 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > '' is not valid under any of the given schemas
+- **F3017** (cfn-lint: E3017) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
+  > {'ApplicationId': '1'} is not valid under any of the given schemas
+
 ### F3018 - 2 missed - Check Properties that need only one of a list of properties
 
 - **F3018** (cfn-lint: E3018) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
@@ -953,6 +943,16 @@ but found another document
 
 - **E1150** `Ingress` → `Properties.GroupId` L8 in `good_resources_properties_exclusive_yaml`
   > 'sg-abc1234567' is not a 'AWS::EC2::SecurityGroup.Id' with pattern '^sg-([a-fA-F0-9]{8}|[a-fA-F0-9]{17})$'
+
+### E1156 - 1 missed - Validate IAM role ARN format
+
+- **E1156** `EmptyServiceRole` → `Properties.ServiceRole` L16 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > '' is not a 'AWS::IAM::Role.Arn' with pattern '^arn:aws[a-zA-Z-]*:iam::\\d{12}:role/.+$'
+
+### E1165 - 1 missed - Validate IAM role name format
+
+- **E1165** `EmptyServiceRole` → `Properties.ServiceRole` L16 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > '' is not a 'AWS::IAM::Role.Name' with pattern '^(/[!-~]+/)?[a-zA-Z0-9_+=,.@-]{1,64}$'
 
 ### E2010 - 1 missed - Parameter limit not exceeded
 
@@ -1059,11 +1059,6 @@ but found another document
 - **E6010** → `Outputs` L1407 in `bad_limit_numbers_yaml`
   > 'Outputs' has more than 200 properties
 
-### F3017 - 1 missed - Check Properties that need at least one of a list of properties
-
-- **F3017** (cfn-lint: E3017) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
-  > {'ApplicationId': '1'} is not valid under any of the given schemas
-
 ### I3037 - 1 missed - Check if a list that allows duplicates has any duplicates
 
 - **I3037** `EqualValues` → `Properties.Tags` L18 in `bad_E3024_duplicate_tag_keys_yaml`
@@ -1094,11 +1089,11 @@ but found another document
 - **W6001** → `Outputs.ImportedValue.Value.Fn::ImportValue` L39 in `good_output_value_string_yaml`
   > The output value {'Fn::ImportValue': 'SomeExportedName'} is an import from another output
 
-## False Positives - 328 extra findings across 32 rules
+## False Positives - 331 extra findings across 33 rules
 
 These are diagnostics the engine reports but cfn-lint does not expect (potential bugs).
 
-### I4010 - 221 extra - Template or architecture-relevant resource has no Context block
+### I4010 - 220 extra - Template or architecture-relevant resource has no Context block
 
 - **I4010** → `Metadata` L4 in `bad_I4010_cdk_synthesized_missing_context_json`
   > The template has no top-level Metadata.com.aws.cloudformation.Context block describing its architecture.
@@ -1106,8 +1101,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
   > Resources without a Metadata.com.aws.cloudformation.Context block: OrderQueue (AWS::SQS::Queue), OrderHandler (AWS::Lambda::Function).
 - **I4010** `UnknownAttribute` (AWS::S3::Bucket) L13 in `bad_core_E3001_resource_shape_yaml`
   > Resources without a Metadata.com.aws.cloudformation.Context block: UnknownAttribute (AWS::S3::Bucket), BadConditionType (AWS::S3::Bucket), BadDependsOnType (AWS::S3::Bucket), ValidResource (AWS::S3::B
-- **I4010** → `Metadata` L10 in `bad_schema_unique_items_yaml`
-  > The template has no top-level Metadata.com.aws.cloudformation.Context block describing its architecture.
 - **I4010** → `Metadata` L2 in `cdk_DemoStack.template_json`
   > The template has no top-level Metadata.com.aws.cloudformation.Context block describing its architecture.
 - **I4010** `AppRole` (AWS::IAM::Role) L3 in `cdk_DemoStack.template_json`
@@ -1641,6 +1634,19 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **I3011** `AppName` (AWS::Serverless::Application) L18 in `good_transform_yaml`
   > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
 
+### E3023 - 5 extra - Validate Route53 RecordSets
+
+- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
+  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
+- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+- **E3023** `CnameCountRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
+  > CNAME records must have at most 1 ResourceRecord
+- **E3023** `AddressGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords.1` L65 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+- **E3023** `CnameGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > CNAME records must have at most 1 ResourceRecord
+
 ### E3019 - 4 extra - Validate that all resources have unique primary identifiers
 
 - **E3019** `ExplicitSubBucket` (AWS::S3::Bucket) → `Properties.BucketName` L18 in `bad_E3019_identity_reference_forms_yaml`
@@ -1707,15 +1713,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W2530** `VersionOnlyDescribesFunction` (AWS::Lambda::Function) → `Properties.SnapStart.ApplyOn` L48 in `bad_W2530_snapstart_version_not_coexisting_yaml`
   > SnapStart is enabled but no AWS::Lambda::Version resource is attached
 
-### E3023 - 3 extra - Validate Route53 RecordSets
-
-- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
-  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
-- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `CnameCountRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
-  > CNAME records must have at most 1 ResourceRecord
-
 ### E3029 - 3 extra - Validate Route53 record set aliases
 
 - **E3029** `Record` (AWS::Route53::RecordSet) → `Properties.AliasTarget` L31 in `bad_E3029_alias_projection_covering_yaml`
@@ -1725,7 +1722,7 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3029** `ConditionalInvalidAliasTypes` (AWS::Route53::RecordSet) → `Properties.AliasTarget` L48 in `bad_route53_conditional_scenarios_yaml`
   > AliasTarget cannot be used with record type 'SOA'
 
-### E1165 - 2 extra
+### E1165 - 2 extra - Validate IAM role name format
 
 - **E1165** `rIamRole` (AWS::IAM::Role) → `Properties.RoleName` L9 in `bad_resources_iam_iam_policy_yaml`
   > 'jeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYBadRoleName' does not match format 'AWS::IAM::Role.Name'
@@ -1767,6 +1764,13 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **F2002** → `Parameters.mySsmParam.Type` L30 in `bad_parameters_configuration_yaml`
   > Parameter 'mySsmParam' has invalid Type 'AWS::SSM::Parameter::Value<Test>'
 
+### F3003 - 2 extra - Required Resource properties are missing
+
+- **F3003** `ManagedBranchOnlyRole` (AWS::Batch::ComputeEnvironment) → `Properties` L23 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > 'ServiceRole' is a required property for an unmanaged compute environment
+- **F3003** `MissingServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties` L8 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > 'ServiceRole' is a required property for an unmanaged compute environment
+
 ### F3017 - 2 extra - Check Properties that need at least one of a list of properties
 
 - **F3017** `JoinedUsername` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L9 in `bad_resources_rds_not_enum_master_username_join_yaml`
@@ -1805,11 +1809,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3048** `Task` (AWS::ECS::TaskDefinition) → `Properties` L69 in `bad_E3048_fargate_projection_covering_yaml`
   > Fargate requires NetworkMode to be specified as 'awsvpc'
 
-### E3717 - 1 extra
-
-- **E3717** `TimeoutWithoutCapacityProvider` (AWS::Lambda::Function) → `Properties.Timeout` L25 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
-  > 1801 exceeds maximum 1800 for a function without CapacityProviderConfig
-
 ### F3012 - 1 extra - Check resource properties values
 
 - **F3012** `Parameter` (AWS::SSM::Parameter) → `Properties.Value` L28 in `bad_F6101_getatt_ref_typed_object_attribute_yaml`
@@ -1819,6 +1818,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 
 - **F3032** `Function` (AWS::Lambda::Function) → `Properties.VpcConfig.SubnetIds` L89 in `bad_F3032_whole_properties_item_cardinality_yaml`
   > expected maximum item count: 16, found: 17
+
+### F3033 - 1 extra - Check if a string has between min and max number of values specified
+
+- **F3033** `EmptyServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ServiceRole` L16 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > String length 0 is below minimum 1 for an unmanaged compute environment
 
 ### F3037 - 1 extra - Check if a list has duplicate values
 
@@ -1850,11 +1854,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W4011** `OrderTopic` (AWS::SNS::Topic) → `Metadata.com.aws.cloudformation.Context` L31 in `bad_I4010_cdk_synthesized_missing_context_json`
   > Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.
 
-## Engine Extra - 8961 correct findings across 46 rules
+## Engine Extra - 9160 correct findings across 54 rules
 
 These are correct diagnostics the engine reports that cfn-lint does not cover.
 
-### I9001 - 5840 findings
+### I9001 - 5883 findings
 
 - **I9001** `MyBucket` (AWS::S3::Bucket) → `Properties.BucketName` L7 in `bad_E1050_dynamic_ref_malformed_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -2110,8 +2114,38 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'Name' is create-only; updating it will cause resource replacement
 - **I9001** `NestedScalarArchive` (AWS::Events::Archive) → `Properties.SourceArn` L240 in `bad_E9014_invalid_event_patterns_yaml`
   > Property 'SourceArn' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.DataRedundancy` L36 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > Property 'DataRedundancy' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LocationName` L37 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > Property 'LocationName' is create-only; updating it will cause resource replacement
+- **I9001** `AndEqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L52 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `EqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L11 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `InvertedSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L19 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `InvertedStringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L27 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `MinimumEqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L35 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `MixedTypeEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L43 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `OrEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L62 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.DataRedundancy` L76 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Property 'DataRedundancy' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LocationName` L77 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Property 'LocationName' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L11 in `bad_F2002_ssm_parameter_type_invalid_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
+- **I9001** `EmptyServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L17 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > Property 'Tags' is create-only; updating it will cause resource replacement
+- **I9001** `EmptyServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L15 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > Property 'Type' is create-only; updating it will cause resource replacement
+- **I9001** `MissingServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L10 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > Property 'Tags' is create-only; updating it will cause resource replacement
+- **I9001** `MissingServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L9 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > Property 'Type' is create-only; updating it will cause resource replacement
 - **I9001** `GoodCustomResource` (AWS::CloudFormation::CustomResource) → `Properties.ServiceToken` L34 in `bad_F3006_invalid_aws_namespaces_yaml`
   > Property 'ServiceToken' is create-only; updating it will cause resource replacement
 - **I9001** `MissingTemplateSourceInOneWorld` (AWS::CloudFormation::StackSet) → `Properties.PermissionModel` L9 in `bad_F3018_conditional_required_novalue_yaml`
@@ -10496,6 +10530,40 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'Name' is create-only; updating it will cause resource replacement
 - **I9001** `ValidArchive` (AWS::Events::Archive) → `Properties.SourceArn` L100 in `good_E9014_valid_event_patterns_yaml`
   > Property 'SourceArn' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.DataRedundancy` L48 in `good_E9015_s3_lifecycle_object_size_ranges_yaml`
+  > Property 'DataRedundancy' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LocationName` L49 in `good_E9015_s3_lifecycle_object_size_ranges_yaml`
+  > Property 'LocationName' is create-only; updating it will cause resource replacement
+- **I9001** `AndAscendingGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L109 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `AscendingGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L20 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `ConditionalFilterGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L98 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `ConditionalGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L90 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `LargeSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L60 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `LowerBoundGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L75 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `MinimumAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L44 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `MixedTypeSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L52 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `OrAscendingGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L119 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `ParameterGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L82 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `SizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L28 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `StringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L36 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `UpperBoundGroup` (AWS::S3::StorageLensGroup) → `Properties.Name` L68 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.DataRedundancy` L78 in `good_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Property 'DataRedundancy' is create-only; updating it will cause resource replacement
+- **I9001** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LocationName` L79 in `good_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Property 'LocationName' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L7 in `good_F3031_pseudo_parameter_sub_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
 - **I9001** `PublishedElsewhereVersion` (AWS::Lambda::Version) → `Properties.FunctionName` L153 in `good_W2530_snapstart_unreachable_or_published_yaml`
@@ -10518,6 +10586,26 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
 - **I9001** `Subnet` (AWS::EC2::Subnet) → `Properties.VpcId` L16 in `good_W3010_getazs_not_flagged_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
+- **I9001** `Alias` (AWS::Lambda::Alias) → `Properties.FunctionName` L31 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'FunctionName' is create-only; updating it will cause resource replacement
+- **I9001** `Alias` (AWS::Lambda::Alias) → `Properties.Name` L33 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'Name' is create-only; updating it will cause resource replacement
+- **I9001** `AliasInvokePermission` (AWS::Lambda::Permission) → `Properties.Action` L39 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'Action' is create-only; updating it will cause resource replacement
+- **I9001** `AliasInvokePermission` (AWS::Lambda::Permission) → `Properties.FunctionName` L40 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'FunctionName' is create-only; updating it will cause resource replacement
+- **I9001** `AliasInvokePermission` (AWS::Lambda::Permission) → `Properties.Principal` L41 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'Principal' is create-only; updating it will cause resource replacement
+- **I9001** `AliasInvokePermission` (AWS::Lambda::Permission) → `Properties.SourceArn` L42 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'SourceArn' is create-only; updating it will cause resource replacement
+- **I9001** `AliasSubscription` (AWS::SNS::Subscription) → `Properties.Endpoint` L47 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'Endpoint' is create-only; updating it will cause resource replacement
+- **I9001** `AliasSubscription` (AWS::SNS::Subscription) → `Properties.Protocol` L48 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'Protocol' is create-only; updating it will cause resource replacement
+- **I9001** `AliasSubscription` (AWS::SNS::Subscription) → `Properties.TopicArn` L49 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'TopicArn' is create-only; updating it will cause resource replacement
+- **I9001** `Version` (AWS::Lambda::Version) → `Properties.FunctionName` L27 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Property 'FunctionName' is create-only; updating it will cause resource replacement
 - **I9001** `Authorizer1` (AWS::ApiGateway::Authorizer) → `Properties.RestApiId` L19 in `good_apigateway_method_authorizer_same_rest_api_yaml`
   > Property 'RestApiId' is create-only; updating it will cause resource replacement
 - **I9001** `Deployment1` (AWS::ApiGateway::Deployment) → `Properties.RestApiId` L36 in `good_apigateway_method_authorizer_same_rest_api_yaml`
@@ -11008,25 +11096,25 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'NetworkMode' is create-only; updating it will cause resource replacement
 - **I9001** `TaskDef` (AWS::ECS::TaskDefinition) → `Properties.RequiresCompatibilities` L7 in `good_ecs_fargate_yaml`
   > Property 'RequiresCompatibilities' is create-only; updating it will cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L15 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L17 in `good_enum_case_insensitive_casing_yaml`
   > Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L17 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L19 in `good_enum_case_insensitive_casing_yaml`
   > Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L19 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L21 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Tags' is create-only; updating it will cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L12 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L14 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L34 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L36 in `good_enum_case_insensitive_casing_yaml`
   > Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L36 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L38 in `good_enum_case_insensitive_casing_yaml`
   > Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L37 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L39 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Tags' is create-only; updating it will cause resource replacement
-- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L31 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L33 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L26 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L28 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Tags' is create-only; updating it will cause resource replacement
-- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L24 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L26 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Type' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L19 in `good_functions_dynamic_reference_embedded_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -11412,6 +11500,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'VpcId' is create-only; updating it will cause resource replacement
 - **I9001** `CodeBuildVPC` (AWS::EC2::VPC) → `Properties.CidrBlock` L64 in `good_resources_iam_ref_with_path_yaml`
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
+- **I9001** `ImageFunction` (AWS::Lambda::Function) → `Properties.PackageType` L10 in `good_resources_lambda_image_uri_intrinsic_yaml`
+  > Property 'PackageType' is create-only; updating it will cause resource replacement
 - **I9001** `Function3` (AWS::Lambda::Function) → `Properties.PackageType` L29 in `good_resources_lambda_required_properties_yaml`
   > Property 'PackageType' is create-only; updating it will cause resource replacement
 - **I9001** `myInstance` (AWS::EC2::Instance) → `Properties.ImageId` L6 in `good_resources_name_yaml`
@@ -13537,7 +13627,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9001** `VPCGatewayAttachment` (AWS::EC2::VPCGatewayAttachment) → `Properties.VpcId` L558 in `quickstart_vpc_json`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
 
-### I9040 - 2557 findings
+### I9040 - 2618 findings
 
 - **I9040** `Instance` (AWS::EC2::Instance) → `Properties.Tags` L8 in `bad_E1150_network_interfaces_groupset_multi_yaml`
   > Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured
@@ -13657,6 +13747,22 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'SubnetA' of type 'AWS::EC2::Subnet' supports Tags but none are configured
 - **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L8 in `bad_E3680_alb_fewer_than_two_subnets_yaml`
   > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
+- **I9040** `ApplicationText` (AWS::Lambda::Function) → `Properties.Tags` L16 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'ApplicationText' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `BothLevelsText` (AWS::Lambda::Function) → `Properties.Tags` L36 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'BothLevelsText' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `ConditionalFormat` (AWS::Lambda::Function) → `Properties.Tags` L57 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'ConditionalFormat' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `ConditionalLevel` (AWS::Lambda::Function) → `Properties.Tags` L67 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'ConditionalLevel' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `ParameterRestrictedToText` (AWS::Lambda::Function) → `Properties.Tags` L47 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'ParameterRestrictedToText' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `ServerlessApplicationText` (AWS::Serverless::Function) → `Properties.Tags` L77 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'ServerlessApplicationText' of type 'AWS::Serverless::Function' supports Tags but none are configured
+- **I9040** `ServerlessSystemText` (AWS::Serverless::Function) → `Properties.Tags` L86 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'ServerlessSystemText' of type 'AWS::Serverless::Function' supports Tags but none are configured
+- **I9040** `SystemText` (AWS::Lambda::Function) → `Properties.Tags` L26 in `bad_E3696_lambda_log_levels_require_json_yaml`
+  > Resource 'SystemText' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `RestApi1` (AWS::ApiGateway::RestApi) → `Properties.Tags` L14 in `bad_E3699_authorizer_literal_and_param_rest_api_yaml`
   > Resource 'RestApi1' of type 'AWS::ApiGateway::RestApi' supports Tags but none are configured
 - **I9040** `RestApiA` (AWS::ApiGateway::RestApi) → `Properties.Tags` L10 in `bad_E3699_method_authorizer_rest_api_mismatch_yaml`
@@ -13747,10 +13853,48 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'UnknownOperatorRule' of type 'AWS::Events::Rule' supports Tags but none are configured
 - **I9040** `WildcardNumberRule` (AWS::Events::Rule) → `Properties.Tags` L111 in `bad_E9014_invalid_event_patterns_yaml`
   > Resource 'WildcardNumberRule' of type 'AWS::Events::Rule' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L10 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.Tags` L35 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L11 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L11 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `AndEqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L51 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'AndEqualAgeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `EqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L10 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'EqualAgeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `InvertedSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L18 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'InvertedSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `InvertedStringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L26 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'InvertedStringSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `MinimumEqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L34 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'MinimumEqualAgeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `MixedTypeEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L42 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'MixedTypeEqualSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `OrEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L61 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > Resource 'OrEqualSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L10 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `ReplicationRole` (AWS::IAM::Role) → `Properties.Tags` L10 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Resource 'ReplicationRole' of type 'AWS::IAM::Role' supports Tags but none are configured
+- **I9040** `SourceBucket` (AWS::S3::Bucket) → `Properties.Tags` L33 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Resource 'SourceBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `SuspendedDestination` (AWS::S3::Bucket) → `Properties.Tags` L28 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Resource 'SuspendedDestination' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `UnversionedDestination` (AWS::S3::Bucket) → `Properties.Tags` L18 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Resource 'UnversionedDestination' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L9 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.Tags` L75 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured
 - **I9040** `MyBucket` (AWS::S3::Bucket) → `Properties.Tags` L15 in `bad_E9106_condition_cycle_yaml`
   > Resource 'MyBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L10 in `bad_F2002_ssm_parameter_type_invalid_yaml`
   > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `ManagedBranchOnlyRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L21 in `bad_F3003_F3033_batch_unmanaged_service_role_yaml`
+  > Resource 'ManagedBranchOnlyRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured
 - **I9040** `ConditionalChild` (AWS::Lambda::Function) → `Properties.Tags` L16 in `bad_F3003_conditional_nested_required_yaml`
   > Resource 'ConditionalChild' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `ConditionalChildNoValueTrue` (AWS::Lambda::Function) → `Properties.Tags` L33 in `bad_F3003_conditional_nested_required_yaml`
@@ -17397,6 +17541,16 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'SubnetB' of type 'AWS::EC2::Subnet' supports Tags but none are configured
 - **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L16 in `good_E3680_alb_subnet_counts_yaml`
   > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
+- **I9040** `DefaultsWithoutLevels` (AWS::Lambda::Function) → `Properties.Tags` L27 in `good_E3696_lambda_log_levels_json_yaml`
+  > Resource 'DefaultsWithoutLevels' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `JsonLevels` (AWS::Lambda::Function) → `Properties.Tags` L7 in `good_E3696_lambda_log_levels_json_yaml`
+  > Resource 'JsonLevels' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `ServerlessJsonLevels` (AWS::Serverless::Function) → `Properties.Tags` L35 in `good_E3696_lambda_log_levels_json_yaml`
+  > Resource 'ServerlessJsonLevels' of type 'AWS::Serverless::Function' supports Tags but none are configured
+- **I9040** `ServerlessTextWithoutLevels` (AWS::Serverless::Function) → `Properties.Tags` L45 in `good_E3696_lambda_log_levels_json_yaml`
+  > Resource 'ServerlessTextWithoutLevels' of type 'AWS::Serverless::Function' supports Tags but none are configured
+- **I9040** `TextWithoutLevels` (AWS::Lambda::Function) → `Properties.Tags` L18 in `good_E3696_lambda_log_levels_json_yaml`
+  > Resource 'TextWithoutLevels' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L17 in `good_E9001_aws_cdk_metadata_yaml`
   > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L13 in `good_E9002_port_range_exemptions_yaml`
@@ -17423,6 +17577,56 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'TopLevelOrWithSiblingRule' of type 'AWS::Events::Rule' supports Tags but none are configured
 - **I9040** `Topic` (AWS::SNS::Topic) → `Properties.Tags` L15 in `good_E9014_valid_event_patterns_yaml`
   > Resource 'Topic' of type 'AWS::SNS::Topic' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L19 in `good_E9015_s3_lifecycle_object_size_ranges_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.Tags` L47 in `good_E9015_s3_lifecycle_object_size_ranges_yaml`
+  > Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L22 in `good_E9016_s3_lifecycle_transition_order_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `AndAscendingGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L108 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'AndAscendingGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `AscendingGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L19 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'AscendingGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `ConditionalFilterGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L97 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'ConditionalFilterGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `ConditionalGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L89 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'ConditionalGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `LargeSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L59 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'LargeSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `LowerBoundGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L74 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'LowerBoundGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `MinimumAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L43 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'MinimumAgeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `MixedTypeSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L51 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'MixedTypeSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `OrAscendingGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L118 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'OrAscendingGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `ParameterGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L81 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'ParameterGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `SizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L27 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'SizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `StringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L35 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'StringSizeGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `UpperBoundGroup` (AWS::S3::StorageLensGroup) → `Properties.Tags` L67 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > Resource 'UpperBoundGroup' of type 'AWS::S3::StorageLensGroup' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L20 in `good_E9019_s3_intelligent_tiering_order_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `ConditionalConfigurationDestination` (AWS::S3::Bucket) → `Properties.Tags` L45 in `good_E9020_s3_replication_destination_versioning_yaml`
+  > Resource 'ConditionalConfigurationDestination' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `ConditionalDestination` (AWS::S3::Bucket) → `Properties.Tags` L40 in `good_E9020_s3_replication_destination_versioning_yaml`
+  > Resource 'ConditionalDestination' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `ParameterDestination` (AWS::S3::Bucket) → `Properties.Tags` L35 in `good_E9020_s3_replication_destination_versioning_yaml`
+  > Resource 'ParameterDestination' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `ReplicationRole` (AWS::IAM::Role) → `Properties.Tags` L20 in `good_E9020_s3_replication_destination_versioning_yaml`
+  > Resource 'ReplicationRole' of type 'AWS::IAM::Role' supports Tags but none are configured
+- **I9040** `SourceBucket` (AWS::S3::Bucket) → `Properties.Tags` L52 in `good_E9020_s3_replication_destination_versioning_yaml`
+  > Resource 'SourceBucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `VersionedDestination` (AWS::S3::Bucket) → `Properties.Tags` L30 in `good_E9020_s3_replication_destination_versioning_yaml`
+  > Resource 'VersionedDestination' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L24 in `good_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.Tags` L77 in `good_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured
 - **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L6 in `good_F3031_pseudo_parameter_sub_yaml`
   > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `KubectlHandlerRole` (AWS::IAM::Role) → `Properties.Tags` L20 in `good_W1028_pseudo_param_branches_reachable_yaml`
@@ -17451,6 +17655,12 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'Elb' of type 'AWS::ElasticLoadBalancing::LoadBalancer' supports Tags but none are configured
 - **I9040** `Subnet` (AWS::EC2::Subnet) → `Properties.Tags` L15 in `good_W3010_getazs_not_flagged_yaml`
   > Resource 'Subnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
+- **I9040** `Function` (AWS::Lambda::Function) → `Properties.Tags` L16 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Resource 'Function' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `FunctionRole` (AWS::IAM::Role) → `Properties.Tags` L6 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Resource 'FunctionRole' of type 'AWS::IAM::Role' supports Tags but none are configured
+- **I9040** `Topic` (AWS::SNS::Topic) → `Properties.Tags` L34 in `good_W3694_sns_lambda_alias_endpoint_yaml`
+  > Resource 'Topic' of type 'AWS::SNS::Topic' supports Tags but none are configured
 - **I9040** `RestApi1` (AWS::ApiGateway::RestApi) → `Properties.Tags` L12 in `good_apigateway_method_authorizer_same_rest_api_yaml`
   > Resource 'RestApi1' of type 'AWS::ApiGateway::RestApi' supports Tags but none are configured
 - **I9040** `Stage1` (AWS::ApiGateway::Stage) → `Properties.Tags` L39 in `good_apigateway_method_authorizer_same_rest_api_yaml`
@@ -17929,6 +18139,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'CodeBuildSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
 - **I9040** `Ecr` (AWS::ECR::Repository) → `Properties.Tags` L6 in `good_resources_iam_resource_policy_yaml`
   > Resource 'Ecr' of type 'AWS::ECR::Repository' supports Tags but none are configured
+- **I9040** `ImageFunction` (AWS::Lambda::Function) → `Properties.Tags` L9 in `good_resources_lambda_image_uri_intrinsic_yaml`
+  > Resource 'ImageFunction' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `Function1` (AWS::Lambda::Function) → `Properties.Tags` L6 in `good_resources_lambda_required_properties_yaml`
   > Resource 'Function1' of type 'AWS::Lambda::Function' supports Tags but none are configured
 - **I9040** `Function2` (AWS::Lambda::Function) → `Properties.Tags` L15 in `good_resources_lambda_required_properties_yaml`
@@ -18654,7 +18866,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9040** `S3VPCEndpoint` (AWS::EC2::VPCEndpoint) → `Properties.Tags` L2116 in `quickstart_vpc_json`
   > Resource 'S3VPCEndpoint' of type 'AWS::EC2::VPCEndpoint' supports Tags but none are configured
 
-### W9003 - 174 findings
+### W9003 - 196 findings
 
 - **W9003** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Listeners.0.InstancePort` L8 in `bad_E3679_classic_elb_listener_index_yaml`
   > 80 is not of type 'string' - automatically coerced (number to string)
@@ -18664,6 +18876,32 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 80 is not of type 'string' - automatically coerced (number to string)
 - **W9003** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Listeners.1.LoadBalancerPort` L10 in `bad_E3679_classic_elb_listener_index_yaml`
   > 80 is not of type 'string' - automatically coerced (number to string)
+- **W9003** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.2.ObjectSizeGreaterThan` L53 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > 10485760 is not of type 'string' - automatically coerced (number to string)
+- **W9003** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.2.ObjectSizeLessThan` L54 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > 1048576 is not of type 'string' - automatically coerced (number to string)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.0.TransitionInDays` L32 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > '100' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays` L34 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > '99' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.0.TransitionInDays` L32 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > '100' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays` L34 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > '129' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.3.Transitions.0.TransitionInDays` L39 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > '100' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `InvertedStringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesGreaterThan` L30 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > '1000' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `InvertedStringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesLessThan` L31 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > '999' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `MixedTypeEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesGreaterThan` L46 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > '1024' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.2.Tierings.0.Days` L30 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > '365' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.2.Tierings.1.Days` L32 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > '200' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.4.Tierings.0.Days` L44 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > '365' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `SecurityGroup` (AWS::EC2::SecurityGroup) → `Properties.SecurityGroupIngress.1.IpProtocol` L20 in `bad_W3687_ports_ignored_by_protocol_yaml`
   > 50 is not of type 'string' - automatically coerced (number to string)
 - **W9003** `AuroraDB` (AWS::RDS::DBInstance) → `Properties.AllocatedStorage` L9 in `bad_aurora_with_allocated_storage_yaml`
@@ -18744,6 +18982,24 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 'false' is not of type 'boolean' - automatically coerced (string to boolean)
 - **W9003** `StringTrueEncryption` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L104 in `gh-issues_issue-235_yaml`
   > 'true' is not of type 'boolean' - automatically coerced (string to boolean)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.0.TransitionInDays` L44 in `good_E9016_s3_lifecycle_transition_order_yaml`
+  > '90' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Transitions.0.TransitionInDays` L58 in `good_E9016_s3_lifecycle_transition_order_yaml`
+  > '90' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays` L60 in `good_E9016_s3_lifecycle_transition_order_yaml`
+  > '180' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `MixedTypeSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesGreaterThan` L55 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > '1023' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `StringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesGreaterThan` L39 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > '999' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `StringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesLessThan` L40 in `good_E9018_s3_storage_lens_group_ranges_yaml`
+  > '1000' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.1.Tierings.0.Days` L33 in `good_E9019_s3_intelligent_tiering_order_yaml`
+  > '179' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.1.Tierings.1.Days` L35 in `good_E9019_s3_intelligent_tiering_order_yaml`
+  > '180' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.4.Tierings.0.Days` L54 in `good_E9019_s3_intelligent_tiering_order_yaml`
+  > '179' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `myTable` (AWS::DynamoDB::Table) → `Properties.ProvisionedThroughput.WriteCapacityUnits` L20 in `good_core_config_default_e3012_yaml`
   > '5' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `TimeoutInStringFunction` (AWS::Lambda::Function) → `Properties.Timeout` L36 in `good_custom_numeric-inequalities-large_yaml`
@@ -19580,6 +19836,74 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W2508** `rSecurityGroupPeered` (AWS::EC2::SecurityGroup) → `Properties.SecurityGroupIngress` L425 in `quickstart_vpc-management_json`
   > Security group allows 0.0.0.0/0 access to sensitive port 22 (range 22-22)
 
+### E9017 - 16 findings
+
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.Transitions.1.TransitionInDays` L20 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.1.Transitions.1.TransitionInDays` L27 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to DEEP_ARCHIVE at 93 days must be at least 90 days after the transition to GLACIER_IR at 4 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays` L91 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to DEEP_ARCHIVE at 40 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays` L91 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 40 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays` L98 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays` L105 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to DEEP_ARCHIVE at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionInDays` L112 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 59 days must be at least 30 days after the transition to ONEZONE_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.14.Transitions.1.TransitionInDays` L119 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 119 days must be at least 90 days after the transition to GLACIER_IR at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays` L34 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to DEEP_ARCHIVE at 129 days must be at least 30 days after the transition to ONEZONE_IA at 100 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.3.Transitions.1.TransitionInDays` L41 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to DEEP_ARCHIVE at 189 days must be at least 90 days after the transition to GLACIER at 100 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays` L49 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.5.Transitions.1.TransitionInDays` L56 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to INTELLIGENT_TIERING at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.6.Transitions.1.TransitionInDays` L63 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to ONEZONE_IA at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.7.Transitions.1.TransitionInDays` L70 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER_IR at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.8.Transitions.1.TransitionInDays` L77 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to DEEP_ARCHIVE at 189 days must be at least 90 days after the transition to Glacier at 100 days
+- **E9017** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.9.NoncurrentVersionTransitions.1.TransitionInDays` L84 in `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml`
+  > Transition to GLACIER at 59 days must be at least 30 days after the transition to STANDARD_IA at 30 days
+
+### E9016 - 15 findings
+
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.Transitions.1.TransitionInDays` L20 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.1.Transitions.1.TransitionInDays` L27 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to ONEZONE_IA at 60 days must come after the transition to INTELLIGENT_TIERING at 60 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.10.Transitions.1.TransitionInDays` L95 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.11.Transitions.1.TransitionInDays` L108 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.12.Transitions.1.TransitionInDays` L116 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.13.Transitions.1.TransitionDate` L128 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER on 2035-03-01 must come after the transition to STANDARD_IA on 2035-03-01
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.14.Transitions.1.TransitionInDays` L135 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.1.TransitionInDays` L34 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 99 days must come after the transition to STANDARD_IA at 100 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.3.Transitions.0.TransitionInDays` L39 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Transitions.1.TransitionInDays` L49 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.5.Transitions.1.TransitionInDays` L56 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to Glacier at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.6.Transitions.1.TransitionDate` L63 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER on 2035-02-28 must come after the transition to STANDARD_IA on 2035-03-01
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.7.NoncurrentVersionTransitions.1.TransitionInDays` L70 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.8.Transitions.1.TransitionInDays` L77 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+- **E9016** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.9.Transitions.1.TransitionInDays` L86 in `bad_E9016_s3_lifecycle_transition_out_of_order_yaml`
+  > Transition to GLACIER at 89 days must come after the transition to STANDARD_IA at 90 days
+
 ### F1101 - 15 findings
 
 - **F1101** `Topic` (AWS::SNS::Topic) → `Properties.DisplayName` L14 in `bad_functions_findinmap_default_value_no_transform_yaml`
@@ -19669,6 +19993,93 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **F3003** `DataTable` (AWS::DynamoDB::Table) → `Properties` L72 in `cdk_DemoStack.template_json`
   > 'ProvisionedThroughput' is a required property (from extension)
 
+### E9020 - 8 findings
+
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.0.Destination.Bucket` L43 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.1.Destination.Bucket` L48 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'SuspendedDestination' has versioning status Suspended; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.2.Destination.Bucket` L53 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'TaggedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.3.Destination.Bucket` L58 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.4.Destination.Bucket` L65 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.5.Destination.Bucket` L71 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.6.Destination.Bucket` L76 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'SuspendedDestination' has versioning status Suspended; S3 replicates only into a bucket with versioning enabled
+- **E9020** `SourceBucket` (AWS::S3::Bucket) → `Properties.ReplicationConfiguration.Rules.7.Destination.Bucket` L81 in `bad_E9020_s3_replication_destination_without_versioning_yaml`
+  > Replication destination bucket 'UnversionedDestination' has no VersioningConfiguration; S3 replicates only into a bucket with versioning enabled
+
+### E9018 - 7 findings
+
+- **E9018** `AndEqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.And.MatchObjectAge.DaysLessThan` L58 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > DaysLessThan 30 must be greater than DaysGreaterThan 30
+- **E9018** `EqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectAge.DaysLessThan` L15 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > DaysLessThan 30 must be greater than DaysGreaterThan 30
+- **E9018** `InvertedSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesLessThan` L23 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > BytesLessThan 1024 must be greater than BytesGreaterThan 2048
+- **E9018** `InvertedStringSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesLessThan` L31 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > BytesLessThan 999 must be greater than BytesGreaterThan 1000
+- **E9018** `MinimumEqualAgeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectAge.DaysLessThan` L39 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > DaysLessThan 1 must be greater than DaysGreaterThan 1
+- **E9018** `MixedTypeEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.MatchObjectSize.BytesLessThan` L47 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > BytesLessThan 1024 must be greater than BytesGreaterThan 1024
+- **E9018** `OrEqualSizeGroup` (AWS::S3::StorageLensGroup) → `Properties.Filter.Or.MatchObjectSize.BytesLessThan` L68 in `bad_E9018_s3_storage_lens_group_empty_ranges_yaml`
+  > BytesLessThan 1000 must be greater than BytesGreaterThan 1000
+
+### E9019 - 7 findings
+
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.0.Tierings.1.Days` L18 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 180 must be greater than ARCHIVE_ACCESS Days 180
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.1.Tierings.0.Days` L23 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 200 must be greater than ARCHIVE_ACCESS Days 365
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.2.Tierings.1.Days` L32 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 200 must be greater than ARCHIVE_ACCESS Days 365
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.3.Tierings.1.Days` L39 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 730 must be greater than ARCHIVE_ACCESS Days 730
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.4.Tierings.1.Days` L46 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 365 must be greater than ARCHIVE_ACCESS Days 365
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.5.Tierings.1.Days` L54 in `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 180 must be greater than ARCHIVE_ACCESS Days 180
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.1.Tierings.1.Days` L18 in `bad_s3_tiering_bad_days_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 100 must be greater than ARCHIVE_ACCESS Days 800
+
+### E9021 - 7 findings
+
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass` L17 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the Transitions of lifecycle rule 0
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.Transitions.2.StorageClass` L19 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the Transitions of lifecycle rule 0
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass` L33 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the NoncurrentVersionTransitions of lifecycle rule 1
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass` L51 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the Transitions of lifecycle rule 4
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.5.Transitions.1.StorageClass` L58 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the Transitions of lifecycle rule 5
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass` L68 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the Transitions of lifecycle rule 7
+- **E9021** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass` L68 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > StorageClass appears more than once in the Transitions of lifecycle rule 7
+
+### E9023 - 7 findings
+
+- **E9023** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.1.Id` L28 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+- **E9023** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Id` L35 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+- **E9023** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.4.Id` L46 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+- **E9023** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.6.Id` L60 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+- **E9023** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.8.Id` L70 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+- **E9023** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.8.Id` L70 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+- **E9023** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.1.Id` L83 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Lifecycle rule Id appears more than once in this lifecycle configuration
+
 ### W2502 - 7 findings
 
 - **W2502** `ApplicationTemplate` (AWS::CloudFormation::Stack) → `DependsOn` L277 in `quickstart_nist_high_main_yaml`
@@ -19731,6 +20142,19 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **E1028** → `Outputs.LogicalConditionalOutput.Value.Fn::If.2.Fn::If.0` L241 in `lsp_condition-usage_yaml`
   > Fn::If first element must be the name of a condition, not an expression
 
+### E9015 - 5 findings
+
+- **E9015** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.ObjectSizeLessThan` L17 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > ObjectSizeLessThan 1000 must be greater than ObjectSizeGreaterThan 1000
+- **E9015** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.ObjectSizeLessThan` L27 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > ObjectSizeLessThan 1024 must be greater than ObjectSizeGreaterThan 2048
+- **E9015** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.3.ObjectSizeLessThan` L32 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > ObjectSizeLessThan 999 must be greater than ObjectSizeGreaterThan 1000
+- **E9015** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.0.ObjectSizeLessThan` L44 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > ObjectSizeLessThan 1048576 must be greater than ObjectSizeGreaterThan 1048576
+- **E9015** `DirectoryBucket` (AWS::S3Express::DirectoryBucket) → `Properties.LifecycleConfiguration.Rules.2.ObjectSizeLessThan` L54 in `bad_E9015_s3_lifecycle_empty_object_size_range_yaml`
+  > ObjectSizeLessThan 1048576 must be greater than ObjectSizeGreaterThan 10485760
+
 ### I4010 - 4 findings - Template or architecture-relevant resource has no Context block
 
 - **I4010** → `Metadata` L4 in `bad_duplicate_json`
@@ -19768,6 +20192,13 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
 - **W9052** in `bad_W9052_scenario_product_covering_yaml`
   > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
+
+### E9022 - 2 findings
+
+- **E9022** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.TagFilters.2.Key` L26 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Tag filter key appears more than once in lifecycle rule 0
+- **E9022** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.3.TagFilters.1.Key` L44 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
+  > Tag filter key appears more than once in lifecycle rule 3
 
 ### E9106 - 2 findings
 
@@ -19849,11 +20280,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **E3001** `mySnsTopic` (AWS::SNS::Topic) L15 in `bad_duplicate_yaml`
   > Resource 'mySnsTopic' has invalid property 'Parameters'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy,
 
-### E9019 - 1 findings
-
-- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.1.Tierings.1.Days` L18 in `bad_s3_tiering_bad_days_yaml`
-  > DEEP_ARCHIVE_ACCESS Days 100 must be greater than ARCHIVE_ACCESS Days 800
-
 ### F0003 - 1 findings
 
 - **F0003** L1 in `bad_limit_numbers_yaml`
@@ -19914,7 +20340,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9054** `CertAuth` (AWS::ACMPCA::CertificateAuthorityActivation) → `Properties.Certificate` L8 in `bad_schema_write_only_yaml`
   > Write-only property 'Certificate' of 'CertAuth' is referenced in output 'WriteOnlyOutput'
 
-## Per-Template Breakdown - 286 templates with mismatches
+## Per-Template Breakdown - 287 templates with mismatches
 
 ### `good_ecs_fargate_decimal_units_yaml` - 14 mismatches (2 TP, 0 FP, 42 EE, 14 FN)
 
@@ -20006,6 +20432,12 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `F6101` ×4, `F0013` ×3
 - EE: `I9001` ×11, `I9040` ×6, `E1028` ×3, `I9003`, `W9008`, `W9010`
 
+### `bad_F3003_F3033_batch_unmanaged_service_role_yaml` - 6 mismatches (2 TP, 3 FP, 5 EE, 3 FN)
+
+- FN: `E1156`, `E1165`, `F3017`
+- FP: `F3003` ×2, `F3033`
+- EE: `I9001` ×4, `I9040`
+
 ### `bad_transform_auto_publish_alias_yaml` - 6 mismatches (0 TP, 2 FP, 0 EE, 4 FN)
 
 - FN: `E2531` ×2, `I4010` ×2
@@ -20062,11 +20494,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3022` ×4
 - EE: `I9001` ×8
 
-### `bad_E3023_recordsetgroup_projection_covering_yaml` - 4 mismatches (4 TP, 0 FP, 3 EE, 4 FN)
-
-- FN: `E3023` ×4
-- EE: `I9001` ×2, `W9052`
-
 ### `bad_W2530_snapstart_version_not_coexisting_yaml` - 4 mismatches (2 TP, 4 FP, 10 EE, 0 FN)
 
 - FP: `W2530` ×4
@@ -20114,11 +20541,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `W1034` ×2
 - FP: `I4010` ×2
 - EE: `I9001` ×39, `I9040` ×4
-
-### `good_resources_elasticache_cache_cluster_failover_yaml` - 4 mismatches (23 TP, 0 FP, 26 EE, 4 FN)
-
-- FN: `I3011` ×4
-- EE: `I9001` ×16, `I9040` ×10
 
 ### `bad_E3505_conditional_service_defaults_yaml` - 3 mismatches (26 TP, 2 FP, 21 EE, 1 FN)
 
@@ -20283,17 +20705,16 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3023` ×2
 - EE: `I9001` ×2
 
+### `bad_E3023_recordsetgroup_projection_covering_yaml` - 2 mismatches (2 TP, 2 FP, 3 EE, 0 FN)
+
+- FP: `E3023` ×2
+- EE: `I9001` ×2, `W9052`
+
 ### `bad_E3024_duplicate_tag_keys_yaml` - 2 mismatches (14 TP, 1 FP, 4 EE, 1 FN)
 
 - FN: `I3037`
 - FP: `E3024`
 - EE: `I9040` ×2, `I9001`, `W9013`
-
-### `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml` - 2 mismatches (5 TP, 1 FP, 14 EE, 1 FN)
-
-- FN: `I3013`
-- FP: `E3717`
-- EE: `I9001` ×8, `I9040` ×5, `I9003`
 
 ### `bad_F2002_unsupported_ssm_parameter_type_yaml` - 2 mismatches (2 TP, 1 FP, 0 EE, 1 FN)
 
@@ -20451,10 +20872,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `I4010`
 - FP: `E0001`
-
-### `bad_schema_unique_items_yaml` - 2 mismatches (3 TP, 2 FP, 0 EE, 0 FN)
-
-- FP: `F3037`, `I4010`
 
 ### `bad_sub_nested_intrinsic_yaml` - 2 mismatches (2 TP, 0 FP, 3 EE, 2 FN)
 
@@ -21046,6 +21463,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3048`
 - EE: `I9001` ×6, `I9040`
 
+### `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml` - 1 mismatches (6 TP, 0 FP, 14 EE, 1 FN)
+
+- FN: `I3013`
+- EE: `I9001` ×8, `I9040` ×5, `I9003`
+
 ### `bad_F2002_ssm_parameter_type_invalid_yaml` - 1 mismatches (2 TP, 0 FP, 2 EE, 1 FN)
 
 - FN: `F1020`
@@ -21212,6 +21634,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `F3014`
 - EE: `I9001` ×8, `I9040` ×2
 
+### `bad_schema_unique_items_yaml` - 1 mismatches (4 TP, 1 FP, 0 EE, 0 FN)
+
+- FP: `F3037`
+
 ### `bad_string_yaml` - 1 mismatches (0 TP, 0 FP, 0 EE, 1 FN)
 
 - FN: `F0000`
@@ -21287,6 +21713,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `E1021`
 - EE: `I9001` ×3, `I9040`
+
+### `good_properties_rt_association_yaml` - 1 mismatches (2 TP, 0 FP, 11 EE, 1 FN)
+
+- FN: `W1028`
+- EE: `I9001` ×11
 
 ### `good_resources_iam_policy_yaml` - 1 mismatches (2 TP, 0 FP, 1 EE, 1 FN)
 
@@ -21385,27 +21816,9 @@ other tool's output. They are excluded from precision/recall scoring.
 - `issues_sam_cycles_b_yaml` (4 diagnostics)
 - `issues_sam_cycles_c_yaml` (6 diagnostics)
 
-### Engine reports with no cfn-lint result — 20 templates, 238 diagnostics
+### Engine reports with no cfn-lint result — 2 templates, 0 diagnostics
 
-- `bad_E3696_lambda_log_levels_require_json_yaml` (16 diagnostics)
-- `bad_E9015_s3_lifecycle_empty_object_size_range_yaml` (13 diagnostics)
-- `bad_E9016_s3_lifecycle_transition_out_of_order_yaml` (19 diagnostics)
-- `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml` (21 diagnostics)
-- `bad_E9018_s3_storage_lens_group_empty_ranges_yaml` (26 diagnostics)
-- `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml` (11 diagnostics)
-- `bad_E9020_s3_replication_destination_without_versioning_yaml` (15 diagnostics)
-- `bad_E9021_E9023_s3_lifecycle_duplicates_yaml` (22 diagnostics)
-- `bad_F3003_F3033_batch_unmanaged_service_role_yaml` (8 diagnostics)
 - `empty_yaml` (0 diagnostics)
-- `good_E3696_lambda_log_levels_json_yaml` (7 diagnostics)
-- `good_E9015_s3_lifecycle_object_size_ranges_yaml` (6 diagnostics)
-- `good_E9016_s3_lifecycle_transition_order_yaml` (5 diagnostics)
-- `good_E9018_s3_storage_lens_group_ranges_yaml` (31 diagnostics)
-- `good_E9019_s3_intelligent_tiering_order_yaml` (5 diagnostics)
-- `good_E9020_s3_replication_destination_versioning_yaml` (9 diagnostics)
-- `good_E9021_E9023_s3_lifecycle_duplicates_yaml` (6 diagnostics)
-- `good_W3694_sns_lambda_alias_endpoint_yaml` (15 diagnostics)
-- `good_resources_lambda_image_uri_intrinsic_yaml` (3 diagnostics)
 - `malformed_yaml` (0 diagnostics)
 
 ## Root-Cause Analysis
@@ -21414,23 +21827,23 @@ other tool's output. They are excluded from precision/recall scoring.
 
 | Cause | Count | % of FN | Rules |
 |-------|------:|--------:|-------|
-| Other | 160 | 41.78% | E0002, E2001, E2010, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
-| Resource property validation | 88 | 22.98% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3046, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3673, E3678, E3682, E3685, E3692, E3700, E3701, E3707, E3712, E3719, E3724 |
-| Warning-level checks | 62 | 16.19% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2533, W3037, W3691, W3705, W4011, W4012, W6001 |
-| Informational checks | 48 | 12.53% | I2530, I3011, I3013, I3037, I3510, I4010 |
-| Intrinsic function validation | 25 | 6.53% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1161, E1701 |
+| Other | 161 | 42.48% | E0002, E2001, E2010, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
+| Resource property validation | 84 | 22.16% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3046, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3673, E3678, E3682, E3685, E3692, E3700, E3701, E3707, E3712, E3719, E3724 |
+| Warning-level checks | 63 | 16.62% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2533, W3037, W3691, W3705, W4011, W4012, W6001 |
+| Informational checks | 44 | 11.61% | I2530, I3013, I3037, I3510, I4010 |
+| Intrinsic function validation | 27 | 7.12% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1156, E1161, E1165, E1701 |
 
 ### False Positive Root Causes
 
 | Cause | Count | % of FP | Rules |
 |-------|------:|--------:|-------|
-| Extra informational findings | 222 | 67.68% | I3049, I4010 |
-| Other | 53 | 16.16% | E0001, E2533, F0018, F2002, F3012, F3016, F3017, F3020, F3032, F3037 |
-| Over-reporting property/intrinsic errors | 29 | 8.84% | E1165, E3001, E3019, E3022, E3023, E3024, E3029, E3048, E3055, E3505, E3510, E3717 |
-| Stricter than cfn-lint (informational) | 12 | 3.66% | I3011 |
-| Stricter than cfn-lint (warnings) | 12 | 3.66% | W1030, W2001, W2530, W3030, W3688, W3689, W4011 |
+| Extra informational findings | 221 | 66.77% | I3049, I4010 |
+| Other | 56 | 16.92% | E0001, E2533, F0018, F2002, F3003, F3012, F3016, F3017, F3020, F3032, F3033, F3037 |
+| Over-reporting property/intrinsic errors | 30 | 9.06% | E1165, E3001, E3019, E3022, E3023, E3024, E3029, E3048, E3055, E3505, E3510 |
+| Stricter than cfn-lint (informational) | 12 | 3.63% | I3011 |
+| Stricter than cfn-lint (warnings) | 12 | 3.63% | W1030, W2001, W2530, W3030, W3688, W3689, W4011 |
 
-## Location Mismatches - 11 matched pairs disagree on line
+## Location Mismatches - 9 matched pairs disagree on line
 
 Same rule ID + resource + path, but the engine start line differs from
 the reference. (Messages are not compared - wording may differ freely.)
@@ -21444,9 +21857,7 @@ actual property line - deliberately more precise, not a defect.
 - **E3023** `StandaloneInvalidTrue` → `Properties.ResourceRecords.0` in `bad_route53_conditional_record_arrays_yaml`: reference L19 vs engine L21
 - **E3023** `StandaloneMixedInvalidFalse` → `Properties.ResourceRecords.1` in `bad_route53_conditional_record_arrays_yaml`: reference L53 vs engine L57
 - **E3023** `StandaloneMixedInvalidTrue` → `Properties.ResourceRecords.1` in `bad_route53_conditional_record_arrays_yaml`: reference L41 vs engine L44
-- **F3032** `Profile` → `Properties.Roles` in `bad_schema_unique_items_yaml`: reference L6 vs engine L14
 - **F3037** `IamGroupWithConditions` → `Properties.ManagedPolicyArns` in `bad_resources_properties_list_duplicates_yaml`: reference L22 vs engine L25
-- **F3037** `Profile` → `Properties.Roles` in `bad_schema_unique_items_yaml`: reference L6 vs engine L14
 - **I3042** `myKms` → `Properties.KeyPolicy.Statement.2.Principal.AWS.0.Fn::Sub` in `bad_resources_circular_dependency_yaml`: reference L191 vs engine L192
 - **I3042** `CognitoAuthorizer` → `Properties.ProviderARNs.0.Fn::Sub` in `integration_cfn-gather_yaml`: reference L60 vs engine L61
 - **W1028** `ProductionBucket` → `Properties.PublicAccessBlockConfiguration.BlockPublicAcls.Fn::If.2` in `lsp_condition-usage_yaml`: reference L66 vs engine L69
