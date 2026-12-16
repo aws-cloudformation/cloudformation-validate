@@ -732,36 +732,47 @@ fn validate_resource(
             continue;
         };
         for assignment in assignments {
-            let _scenario_filter_scope = ScenarioFilterScope::enter(assignment.clone());
-            let effective_keys = resource_property_keys_under_assignment(m, rid, base, &key_scenarios, &assignment);
-            let matches = condition_matches(&ite.condition, &effective_keys, m, rid, defs);
-            let sub = if matches { &ite.then_schema } else { &ite.else_schema };
-            let Some(sub) = sub else {
-                continue;
-            };
-            if ite.enforce_full_branch {
-                // An overlay-stated conditional is enforced in full - its
-                // `required` list, `additionalProperties`, dependency maps, and
-                // property value constraints - so nothing the author wrote is
-                // silently dropped.
-                validate_sub(out, m, rid, &res.resource_type, &effective_keys, sub, defs, base, 0);
-            } else {
-                // Bundled conditionals enforce co-dependencies only: their
-                // richer semantics are owned by dedicated resource-specific
-                // rules, and enforcing them generically would double-report
-                // (see `IfThenElse::enforce_full_branch`). Required and value
-                // constraints with a named owning rule are the exception.
-                validate_sub_dependencies(out, m, rid, &effective_keys, sub, base);
-                validate_owned_conditional_constraints(
-                    out,
-                    m,
-                    rid,
-                    &res.resource_type,
-                    &effective_keys,
-                    sub,
-                    defs,
-                    base,
-                );
+            for (effective_keys, world) in
+                resource_property_key_worlds_under_assignment(m, rid, base, &key_scenarios, &assignment)
+            {
+                let diagnostics_before_world = out.len();
+                let _scenario_filter_scope = ScenarioFilterScope::enter(world.clone());
+                let matches = condition_matches(&ite.condition, &effective_keys, m, rid, defs);
+                let sub = if matches { &ite.then_schema } else { &ite.else_schema };
+                let Some(sub) = sub else {
+                    continue;
+                };
+                if ite.enforce_full_branch {
+                    // An overlay-stated conditional is enforced in full - its
+                    // `required` list, `additionalProperties`, dependency maps, and
+                    // property value constraints - so nothing the author wrote is
+                    // silently dropped.
+                    validate_sub(out, m, rid, &res.resource_type, &effective_keys, sub, defs, base, 0);
+                } else {
+                    // Bundled conditionals enforce co-dependencies only: their
+                    // richer semantics are owned by dedicated resource-specific
+                    // rules, and enforcing them generically would double-report
+                    // (see `IfThenElse::enforce_full_branch`). Required and value
+                    // constraints with a named owning rule are the exception.
+                    validate_sub_dependencies(out, m, rid, &effective_keys, sub, base);
+                    validate_owned_conditional_constraints(
+                        out,
+                        m,
+                        rid,
+                        &res.resource_type,
+                        &effective_keys,
+                        sub,
+                        defs,
+                        base,
+                    );
+                }
+                if let Some(condition_scenario) = condition_map(&world) {
+                    for diagnostic in out.iter_mut().skip(diagnostics_before_world) {
+                        if diagnostic.condition_scenario.is_none() {
+                            diagnostic.condition_scenario = Some(condition_scenario.clone());
+                        }
+                    }
+                }
             }
         }
     }
@@ -1548,17 +1559,21 @@ fn resource_property_key_scenarios(
     scenarios
 }
 
-/// Selects compatible branch keys before checking value-level presence. A
-/// missing path in another whole-`Properties` branch and an unresolved authored
-/// value both resolve dynamically; only the authored key must remain present.
-fn resource_property_keys_under_assignment(
+/// Keeps mutually exclusive whole-`Properties` key sets in separate worlds.
+/// A missing path in another branch and an unresolved authored value both
+/// resolve dynamically; only the authored key must remain present.
+fn resource_property_key_worlds_under_assignment(
     m: &Arc<SemanticModel>,
     rid: &str,
     base_path: &str,
     key_scenarios: &[(Vec<String>, HashMap<String, bool>)],
     assignment: &HashMap<String, bool>,
-) -> Vec<String> {
-    let mut present_keys = BTreeSet::new();
+) -> Vec<(Vec<String>, HashMap<String, bool>)> {
+    if key_scenarios.is_empty() {
+        return vec![(Vec::new(), assignment.clone())];
+    }
+
+    let mut key_worlds = Vec::new();
     for (keys, key_conditions) in key_scenarios {
         let Some(world) = try_merge_assignments(key_conditions, assignment) else {
             continue;
@@ -1566,10 +1581,11 @@ fn resource_property_keys_under_assignment(
         if !is_satisfiable(m, &world) {
             continue;
         }
-        present_keys
-            .extend(keys.iter().filter(|key| property_present_under(m, rid, base_path, key, assignment)).cloned());
+        let present_keys =
+            keys.iter().filter(|key| property_present_under(m, rid, base_path, key, &world)).cloned().collect();
+        key_worlds.push((present_keys, world));
     }
-    present_keys.into_iter().collect()
+    key_worlds
 }
 
 fn validate_sub(
@@ -6690,6 +6706,40 @@ mod tests {
             resources
         };
         assert_eq!(dependency_findings, vec!["Application", "DefaultType"], "{diagnostics:?}");
+    }
+
+    #[test]
+    fn whole_properties_key_scenarios_remain_separate_when_the_schema_selector_is_absent() {
+        let template = json!({
+            "Conditions": {
+                "IncludeSecurityGroups": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-east-1"] }
+            },
+            "Resources": {
+                "ConditionalKeys": {
+                    "Type": "AWS::Test::LoadBalancer",
+                    "Properties": {
+                        "Fn::If": [
+                            "IncludeSecurityGroups",
+                            { "Subnets": ["subnet-a"], "SecurityGroups": ["sg-a"] },
+                            { "Subnets": ["subnet-a"] }
+                        ]
+                    }
+                }
+            }
+        });
+        let store = store_with_bundled_schema(
+            "AWS::Test::LoadBalancer",
+            load_balancer_schema_with_dependency_under_exclusive_condition(),
+        );
+        let diagnostics = diagnostics_for_template(&store, template);
+        let dependency_findings: Vec<&Diagnostic> = diagnostics.iter().filter(|d| d.rule_id == "F3021").collect();
+
+        assert_eq!(dependency_findings.len(), 1, "{diagnostics:?}");
+        assert_eq!(dependency_findings[0].resource_logical_id(), Some("ConditionalKeys"));
+        assert_eq!(
+            dependency_findings[0].condition_scenario,
+            Some(HashMap::from([("IncludeSecurityGroups".to_string(), false)]))
+        );
     }
 
     #[test]
