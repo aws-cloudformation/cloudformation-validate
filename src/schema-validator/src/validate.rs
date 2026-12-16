@@ -716,8 +716,6 @@ fn validate_resource(
         validate_prop(out, store, m, rid, &res.resource_type, &prop_path, &resolved, defs, region);
     }
 
-    let mut actual_keys: Vec<String> = branch_property_names.into_iter().collect();
-    actual_keys.sort();
     for ite in &schema.if_then_else {
         // A condition stating nothing is the trace of a source `if` the compiler
         // could not represent; read as always-true it would apply the branch to
@@ -735,11 +733,7 @@ fn validate_resource(
         };
         for assignment in assignments {
             let _scenario_filter_scope = ScenarioFilterScope::enter(assignment.clone());
-            let effective_keys: Vec<String> = actual_keys
-                .iter()
-                .filter(|key| property_present_under(m, rid, base, key, &assignment))
-                .cloned()
-                .collect();
+            let effective_keys = resource_property_keys_under_assignment(m, rid, base, &key_scenarios, &assignment);
             let matches = condition_matches(&ite.condition, &effective_keys, m, rid, defs);
             let sub = if matches { &ite.then_schema } else { &ite.else_schema };
             let Some(sub) = sub else {
@@ -1552,6 +1546,30 @@ fn resource_property_key_scenarios(
         return vec![(Vec::new(), HashMap::new())];
     }
     scenarios
+}
+
+/// Selects compatible branch keys before checking value-level presence. A
+/// missing path in another whole-`Properties` branch and an unresolved authored
+/// value both resolve dynamically; only the authored key must remain present.
+fn resource_property_keys_under_assignment(
+    m: &Arc<SemanticModel>,
+    rid: &str,
+    base_path: &str,
+    key_scenarios: &[(Vec<String>, HashMap<String, bool>)],
+    assignment: &HashMap<String, bool>,
+) -> Vec<String> {
+    let mut present_keys = BTreeSet::new();
+    for (keys, key_conditions) in key_scenarios {
+        let Some(world) = try_merge_assignments(key_conditions, assignment) else {
+            continue;
+        };
+        if !is_satisfiable(m, &world) {
+            continue;
+        }
+        present_keys
+            .extend(keys.iter().filter(|key| property_present_under(m, rid, base_path, key, assignment)).cloned());
+    }
+    present_keys.into_iter().collect()
 }
 
 fn validate_sub(
@@ -6768,6 +6786,26 @@ mod tests {
                             { "Type": "MANAGED" }
                         ]
                     }
+                },
+                "ManagedBranchOnlyRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Fn::If": [
+                            "UseUnmanaged",
+                            { "Type": "UNMANAGED" },
+                            { "Type": "MANAGED", "ServiceRole": "batchServiceRole" }
+                        ]
+                    }
+                },
+                "UnmanagedBranchRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Fn::If": [
+                            "UseUnmanaged",
+                            { "Type": "unmanaged", "ServiceRole": "batchServiceRole" },
+                            { "Type": "managed" }
+                        ]
+                    }
                 }
             }
         });
@@ -6775,12 +6813,13 @@ mod tests {
         let conditional_findings: Vec<&Diagnostic> =
             diagnostics.iter().filter(|diagnostic| matches!(diagnostic.rule_id.as_str(), "F3003" | "F3033")).collect();
 
-        assert_eq!(conditional_findings.len(), 4, "{conditional_findings:?}");
+        assert_eq!(conditional_findings.len(), 5, "{conditional_findings:?}");
         for (resource, rule_id, condition, value) in [
             ("ConditionalType", "F3003", "UseUnmanaged", true),
             ("ConditionalPresence", "F3003", "IncludeRole", false),
             ("ConditionalValue", "F3033", "UseEmptyRole", true),
             ("WholeProperties", "F3003", "UseUnmanaged", true),
+            ("ManagedBranchOnlyRole", "F3003", "UseUnmanaged", true),
         ] {
             let finding = conditional_findings
                 .iter()
@@ -6792,6 +6831,12 @@ mod tests {
                 "{resource} must identify only its violating world"
             );
         }
+        assert!(
+            conditional_findings
+                .iter()
+                .all(|diagnostic| diagnostic.resource_logical_id() != Some("UnmanagedBranchRole")),
+            "a role present in the unmanaged branch must satisfy the conditional requirement: {conditional_findings:?}"
+        );
     }
 
     /// Root conditional value constraints a dedicated native rule already

@@ -1,6 +1,6 @@
 # cloudformation-validate vs cfn-lint - Parity Report
 
-> Generated: 2026-11-03 16:09:09
+> Generated: 2026-12-16 15:17:35
 > Engine: **composite**
 > Detail level: **detailed**
 > Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback
@@ -22,27 +22,27 @@
 
 | Metric | Value |
 |--------|------:|
-| True Positives | 5203 |
+| True Positives | 5207 |
 | False Positives (engine bugs) | 328 |
-| Engine Extra (correct, cfn-lint gap) | 8956 |
-| False Negatives (engine misses) | 385 |
+| Engine Extra (correct, cfn-lint gap) | 8961 |
+| False Negatives (engine misses) | 383 |
 | Precision | 94.07% |
-| Recall | 93.11% |
-| F1 | 93.59% |
-| Unique rules detected | 256 |
-| Perfect templates | 449/734 |
-| Location mismatches (matched pairs) | 9 |
+| Recall | 93.15% |
+| F1 | 93.61% |
+| Unique rules detected | 258 |
+| Perfect templates | 448/734 |
+| Location mismatches (matched pairs) | 11 |
 
 ### By Severity
 
 | Severity | TP | FP | EE | FN | Precision | Recall |
 |----------|---:|---:|---:|---:|----------:|-------:|
-| Fatal | 479 | 17 | 61 | 138 | 96.57% | 77.63% |
-| Error | 942 | 62 | 49 | 141 | 93.82% | 86.98% |
-| Warning | 2161 | 16 | 388 | 64 | 99.27% | 97.12% |
-| Info | 1621 | 233 | 8458 | 42 | 87.43% | 97.47% |
+| Fatal | 479 | 17 | 58 | 137 | 96.57% | 77.76% |
+| Error | 941 | 65 | 50 | 136 | 93.54% | 87.37% |
+| Warning | 2166 | 12 | 389 | 62 | 99.45% | 97.22% |
+| Info | 1621 | 234 | 8464 | 48 | 87.39% | 97.12% |
 
-## False Negatives - 385 missed findings across 95 rules
+## False Negatives - 383 missed findings across 93 rules
 
 These are diagnostics cfn-lint expects but the engine does not report.
 
@@ -238,7 +238,7 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **I4010** `ProcessorFunction` → `Resources.ProcessorFunction` L4 in `bad_transform_serverless_auto_publish_alias_yaml`
   > These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: ProcessorFunction (AWS::Serverless::Function). For each listed resource, add Metadata.com.aws.cloudformation.
 
-### F3016 - 11 missed - Check DeletionPolicy values for Resources
+### F3016 - 10 missed - Check DeletionPolicy values for Resources
 
 - **F3016** (cfn-lint: E3035) `DynamicObjectPolicy` → `DeletionPolicy` L44 in `bad_lifecycle_conditional_invalid_policies_yaml`
   > {'Value': {'Ref': 'Policy'}} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
@@ -254,37 +254,12 @@ These are diagnostics cfn-lint expects but the engine does not report.
   > {'Fn::Cidr': ['192.168.0.0/24', 6, 5]} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
 - **F3016** (cfn-lint: E3035) `CorrelatedConditionalPolicies` → `DeletionPolicy.Fn::If.2` L88 in `good_lifecycle_intrinsic_scenarios_yaml`
   > 'InvalidDeletion' is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
-- **F3016** (cfn-lint: E3035) `ImpossibleBranchPolicies` → `DeletionPolicy.Fn::If.1` L93 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > 'InvalidDeletion' is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
 - **F3016** (cfn-lint: E3035) `ImpossibleResourcePolicies` → `DeletionPolicy` L99 in `good_lifecycle_intrinsic_scenarios_yaml`
   > 'InvalidDeletion' is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
 - **F3016** (cfn-lint: E3035) `JoinPolicies` → `DeletionPolicy` L82 in `good_lifecycle_intrinsic_scenarios_yaml`
   > {'Fn::Join': ['t', ['Re', 'ain']]} is not of type 'string'
 - **F3016** (cfn-lint: E3035) `JoinPolicies` → `DeletionPolicy` L82 in `good_lifecycle_intrinsic_scenarios_yaml`
   > {'Fn::Join': ['t', ['Re', 'ain']]} is not one of ['Delete', 'Retain', 'RetainExceptOnCreate']
-
-### F0018 - 10 missed - Check UpdateReplacePolicy values for Resources
-
-- **F0018** (cfn-lint: E3036) `ListPolicies` → `UpdateReplacePolicy` L19 in `bad_lifecycle_policy_shapes_yaml`
-  > ['Retain'] is not one of ['Delete', 'Retain']
-- **F0018** (cfn-lint: E3036) `ObjectPolicies` → `UpdateReplacePolicy` L25 in `bad_lifecycle_policy_shapes_yaml`
-  > {'Value': 'Retain'} is not one of ['Delete', 'Retain']
-- **F0018** (cfn-lint: E3036) `InvalidMapping` → `UpdateReplacePolicy` L43 in `bad_resources_updatereplacepolicy_yaml`
-  > {'A': 'a1', 'B': ['b1', 'b2']} is not one of ['Delete', 'Retain', 'Snapshot']
-- **F0018** (cfn-lint: E3036) `PolicyList` → `UpdateReplacePolicy` L16 in `bad_resources_updatereplacepolicy_yaml`
-  > ['Snapshot', 'Retain'] is not one of ['Delete', 'Retain', 'Snapshot']
-- **F0018** (cfn-lint: E3036) `UnsupportedIntrinsic` → `UpdateReplacePolicy` L32 in `bad_resources_updatereplacepolicy_yaml`
-  > {'Fn::Cidr': ['192.168.0.0/24', 6, 5]} is not one of ['Delete', 'Retain']
-- **F0018** (cfn-lint: E3036) `CorrelatedConditionalPolicies` → `UpdateReplacePolicy.Fn::If.2` L89 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > 'InvalidReplacement' is not one of ['Delete', 'Retain']
-- **F0018** (cfn-lint: E3036) `ImpossibleBranchPolicies` → `UpdateReplacePolicy.Fn::If.1` L94 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > 'InvalidReplacement' is not one of ['Delete', 'Retain']
-- **F0018** (cfn-lint: E3036) `ImpossibleResourcePolicies` → `UpdateReplacePolicy` L100 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > 'InvalidReplacement' is not one of ['Delete', 'Retain']
-- **F0018** (cfn-lint: E3036) `JoinPolicies` → `UpdateReplacePolicy` L83 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > {'Fn::Join': ['t', ['Dele', 'e']]} is not of type 'string'
-- **F0018** (cfn-lint: E3036) `JoinPolicies` → `UpdateReplacePolicy` L83 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > {'Fn::Join': ['t', ['Dele', 'e']]} is not one of ['Delete', 'Retain']
 
 ### W1030 - 10 missed - Validate the values that come from a Ref function
 
@@ -297,7 +272,7 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **W1030** `StackIdPolicies` → `UpdateReplacePolicy.Ref` L35 in `bad_lifecycle_conditional_invalid_policies_yaml`
   > {'Ref': 'AWS::StackId'} is not one of ['Delete', 'Retain'] when 'Ref' is resolved
 - **W1030** `PolicyDynamicActionBadEffect` → `Properties.PolicyDocument.Statement.0.Action.Ref` L82 in `bad_resources_iam_identity_policy_e3510_yaml`
-  > 'arn' is not one of ['a2c', 'a4b', 'access-analyzer', 'account', 'account-access', 'acm', 'acm-pca', 'aco-automation', 'action-recommendations', 'activate', 'agent-registry', 'agentaccess-mcp', 'aidev
+  > 'arn' is not one of ['a2c', 'a4b', 'abuse', 'access-analyzer', 'account', 'account-access', 'account-resolution-center', 'acm', 'acm-pca', 'aco-automation', 'action-recommendations', 'activate', 'agen
 - **W1030** `ParameterUsername` → `Properties.MasterUsername.Ref` L13 in `good_resources_rds_not_enum_master_username_parameter_yaml`
   > {'Ref': 'DatabaseUser'} should not be valid under {'enum': [{'Ref': 'DatabaseUser'}]} when 'Ref' is resolved
 - **W1030** `rNatInstanceEni` → `Properties.GroupSet.0.Ref` L82 in `quickstart_nat-instance_json`
@@ -333,6 +308,48 @@ but found another document
 - **F0000** (cfn-lint: E0000) L12 in `bad_template_yaml`
   > did not find expected key
 
+### F0018 - 9 missed - Check UpdateReplacePolicy values for Resources
+
+- **F0018** (cfn-lint: E3036) `ListPolicies` → `UpdateReplacePolicy` L19 in `bad_lifecycle_policy_shapes_yaml`
+  > ['Retain'] is not one of ['Delete', 'Retain']
+- **F0018** (cfn-lint: E3036) `ObjectPolicies` → `UpdateReplacePolicy` L25 in `bad_lifecycle_policy_shapes_yaml`
+  > {'Value': 'Retain'} is not one of ['Delete', 'Retain']
+- **F0018** (cfn-lint: E3036) `InvalidMapping` → `UpdateReplacePolicy` L43 in `bad_resources_updatereplacepolicy_yaml`
+  > {'A': 'a1', 'B': ['b1', 'b2']} is not one of ['Delete', 'Retain', 'Snapshot']
+- **F0018** (cfn-lint: E3036) `PolicyList` → `UpdateReplacePolicy` L16 in `bad_resources_updatereplacepolicy_yaml`
+  > ['Snapshot', 'Retain'] is not one of ['Delete', 'Retain', 'Snapshot']
+- **F0018** (cfn-lint: E3036) `UnsupportedIntrinsic` → `UpdateReplacePolicy` L32 in `bad_resources_updatereplacepolicy_yaml`
+  > {'Fn::Cidr': ['192.168.0.0/24', 6, 5]} is not one of ['Delete', 'Retain']
+- **F0018** (cfn-lint: E3036) `CorrelatedConditionalPolicies` → `UpdateReplacePolicy.Fn::If.2` L89 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > 'InvalidReplacement' is not one of ['Delete', 'Retain']
+- **F0018** (cfn-lint: E3036) `ImpossibleResourcePolicies` → `UpdateReplacePolicy` L100 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > 'InvalidReplacement' is not one of ['Delete', 'Retain']
+- **F0018** (cfn-lint: E3036) `JoinPolicies` → `UpdateReplacePolicy` L83 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > {'Fn::Join': ['t', ['Dele', 'e']]} is not of type 'string'
+- **F0018** (cfn-lint: E3036) `JoinPolicies` → `UpdateReplacePolicy` L83 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > {'Fn::Join': ['t', ['Dele', 'e']]} is not one of ['Delete', 'Retain']
+
+### W1028 - 9 missed - Check Fn::If has a path that cannot be reached
+
+- **W1028** `Bucket` → `Properties.BucketName.Fn::If.1` L29 in `bad_W1028_allowedvalues_excludes_literal_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'IsProd' to True
+- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Listeners.0.Fn::If.2` L161-164 in `bad_generic_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
+- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Tags.0.Fn::If.2` L178-180 in `bad_generic_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
+- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.2` L180-193 in `bad_generic_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False
+- **W1028** `IntrinsicPoliciesWithoutTransform` → `DeletionPolicy.Fn::If.1` L59 in `bad_lifecycle_policy_shapes_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ProxySubnetRouteTableAssociation` → `Properties.SubnetId.Fn::If.2` L53 in `bad_properties_rt_association_yaml`
+  > ['Fn::If', 2] is not reachable. When setting condition 'isPublic' to False
+- **W1028** `ImpossibleBranchPolicies` → `DeletionPolicy.Fn::If.1` L93 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ImpossibleBranchPolicies` → `UpdateReplacePolicy.Fn::If.1` L94 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **W1028** `ImpossibleCreationPolicyBranch` → `CreationPolicy.Fn::If.1` L49 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+
 ### W1031 - 9 missed - Validate the values that come from a Fn::Sub function
 
 - **W1031** `Bucket` → `Properties.BucketName.Fn::Sub` L6 in `bad_sub_nested_intrinsic_yaml`
@@ -353,25 +370,6 @@ but found another document
   > {'Fn::Sub': 'Bucket-${AWS::Region}'} does not match '^([a-z0-9][a-z0-9.-]*[a-z0-9])?$' when 'Fn::Sub' is resolved
 - **W1031** `Bucket7` → `Properties.BucketName.Fn::Sub` L64 in `lsp_parameter_usage_yaml`
   > {'Fn::Sub': 'Bucket-${AWS::Region}'} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Fn::Sub' is resolved
-
-### E0002 - 8 missed - Error processing rule on the template
-
-- **E0002** L1 in `bad_core_E3001_resource_shape_yaml`
-  > Unknown exception while processing rule E1029: "'str_node' object has no attribute 'get'"
-- **E0002** L1 in `bad_core_conditions_list_yaml`
-  > Unknown exception while processing rule W8001: "'list_node' object has no attribute 'items'"
-- **E0002** L1 in `bad_core_sections_not_objects_yaml`
-  > Unknown exception while processing rule E3007: "argument of type 'NoneType' is not iterable"
-- **E0002** L1 in `bad_core_sections_not_objects_yaml`
-  > Unknown exception while processing rule W2001: "'NoneType' object has no attribute 'keys'"
-- **E0002** L1 in `bad_core_sections_not_objects_yaml`
-  > Unknown exception while processing rule W2501: "'NoneType' object has no attribute 'keys'"
-- **E0002** L1 in `bad_core_sections_not_objects_yaml`
-  > Unknown exception while processing rule W7001: "'list_node' object has no attribute 'items'"
-- **E0002** L1 in `bad_functions_foreach_no_transform_yaml`
-  > Unknown exception while processing rule E1029: "'list_node' object has no attribute 'get'"
-- **E0002** L1 in `gh-issues_issue-235_yaml`
-  > Unknown exception while processing rule I3100: "'str_node' object has no attribute 'get'"
 
 ### E3043 - 8 missed - Validate parameters for in a nested stack
 
@@ -430,6 +428,25 @@ but found another document
 - **F2015** (cfn-lint: E2015) → `Parameters.myAllowedValue.Default` L18 in `bad_parameters_default_yaml`
   > Default should be a value within AllowedValues
 
+### F3014 - 8 missed - Validate only one of a set of required properties are specified
+
+- **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.Ebs` L47 in `bad_core_conditions_yaml`
+  > Only one of ['VirtualName', 'Ebs', 'NoDevice'] is a required property
+- **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.VirtualName` L46 in `bad_core_conditions_yaml`
+  > Only one of ['VirtualName', 'Ebs', 'NoDevice'] is a required property
+- **F3014** (cfn-lint: E3014) `mySecurityGroupVpc` → `Properties.SecurityGroupIngress.4.CidrIp` L50 in `bad_properties_sg_ingress_yaml`
+  > Only one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] is a required property
+- **F3014** (cfn-lint: E3014) `mySecurityGroupVpc` → `Properties.SecurityGroupIngress.4.SourceSecurityGroupId` L49 in `bad_properties_sg_ingress_yaml`
+  > Only one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] is a required property
+- **F3014** (cfn-lint: E3014) `Policy` → `Properties.ScalingTargetId` L16 in `bad_schema_required_xor_conditional_yaml`
+  > Only one of ['ScalingTargetId', 'ResourceId'] is a required property
+- **F3014** (cfn-lint: E3014) `ScalingPolicyBothIds` → `Properties.ScalingTargetId` L28 in `bad_schema_structural_yaml`
+  > Only one of ['ScalingTargetId', 'ResourceId'] is a required property
+- **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.Ebs` L49 in `good_core_conditions_yaml`
+  > Only one of ['VirtualName', 'Ebs', 'NoDevice'] is a required property
+- **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.VirtualName` L48 in `good_core_conditions_yaml`
+  > Only one of ['VirtualName', 'Ebs', 'NoDevice'] is a required property
+
 ### E1021 - 7 missed - Base64 validation of parameters
 
 - **E1021** `myInstance` → `Properties.UserData.Fn::Base64.Fn::Join` L12 in `bad_functions_join_yaml`
@@ -446,6 +463,23 @@ but found another document
   > {'Fn::Transform': {'Name': 'DynamicUserData'}} is not of type 'array', 'string'
 - **E1021** `LaunchConfiguration` → `Properties.UserData.Fn::Base64.Fn::Sub` L27 in `good_parameters_used_transforms_yaml`
   > {'Fn::Transform': {'Name': 'DynamicUserData'}} is not of type 'array', 'string'
+
+### E3023 - 7 missed - Validate Route53 RecordSets
+
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 3
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 4
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 5
+- **E3023** `CnameGroup` → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > expected maximum item count: 1, found: 6
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' is not valid under any of the given schemas
 
 ### E3047 - 7 missed - Validate ECS Fargate tasks have the right combination of CPU and memory
 
@@ -488,43 +522,13 @@ but found another document
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
   > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^\\d{12}$'
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
-  > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws|aws-cn|aws-us-gov):iam::\\d{12}:(?:root|user|role)'
+  > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws[A-Za-z\\-]*?):iam::\\d{12}:(?:root|user|role)'
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
-  > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws|aws-cn|aws-us-gov):iam::cloudfront:user/.+$'
+  > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws[A-Za-z\\-]*?):iam::cloudfront:user/.+$'
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
-  > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws|aws-cn|aws-us-gov):sts::\\d{12}:(?:assumed-role|root|federated-user)'
+  > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' does not match '^arn:(aws[A-Za-z\\-]*?):sts::\\d{12}:(?:assumed-role|root|federated-user)'
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
   > 'arn:aws:iam::${self:custom.config.masterAccount}:user/${self:custom.config.deploymentUser}' is not valid under any of the given schemas
-
-### F3012 - 6 missed - Check resource properties values
-
-- **F3012** (cfn-lint: E3012) `ExampleLambda` → `Properties.Environment.Variables` L14 in `bad_resources_properties_primitive_types_map_yaml`
-  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
-- **F3012** (cfn-lint: E3012) `ExampleLambda1` → `Properties.Environment.Variables.Fn::If.1` L34-37 in `bad_resources_properties_primitive_types_map_yaml`
-  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
-- **F3012** (cfn-lint: E3012) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
-  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not of type 'object', 'string'
-- **F3012** (cfn-lint: E3012) `DynamicProperties` → `Properties` L250 in `gh-issues_issue-235_yaml`
-  > '{{resolve:ssm:/rds/properties}}' is not of type object
-- **F3012** (cfn-lint: E3012) `MyAPI` → `Properties.EndpointConfiguration` L17 in `good_parameters_used_transform_removed_yaml`
-  > 'EDGE' is not of type 'object'
-- **F3012** (cfn-lint: E3012) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
-  > {'ApplicationId': '1'} is not of type 'string'
-
-### F3014 - 6 missed - Validate only one of a set of required properties are specified
-
-- **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.VirtualName` L46 in `bad_core_conditions_yaml`
-  > Only one of ['VirtualName', 'Ebs', 'NoDevice'] is a required property
-- **F3014** (cfn-lint: E3014) `mySecurityGroupVpc` → `Properties.SecurityGroupIngress.4.CidrIp` L50 in `bad_properties_sg_ingress_yaml`
-  > Only one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] is a required property
-- **F3014** (cfn-lint: E3014) `mySecurityGroupVpc` → `Properties.SecurityGroupIngress.4.SourceSecurityGroupId` L49 in `bad_properties_sg_ingress_yaml`
-  > Only one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] is a required property
-- **F3014** (cfn-lint: E3014) `Policy` → `Properties.ScalingTargetId` L16 in `bad_schema_required_xor_conditional_yaml`
-  > Only one of ['ScalingTargetId', 'ResourceId'] is a required property
-- **F3014** (cfn-lint: E3014) `ScalingPolicyBothIds` → `Properties.ScalingTargetId` L28 in `bad_schema_structural_yaml`
-  > Only one of ['ScalingTargetId', 'ResourceId'] is a required property
-- **F3014** (cfn-lint: E3014) `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.VirtualName` L48 in `good_core_conditions_yaml`
-  > Only one of ['VirtualName', 'Ebs', 'NoDevice'] is a required property
 
 ### I3013 - 6 missed - Check resources with auto expiring content have explicit retention period
 
@@ -595,19 +599,6 @@ but found another document
 - **E3026** `ThirdReplicationGroup` → `Properties.CacheParameterGroupName.Ref.NumCacheClusters` L77 in `bad_resources_elasticache_cache_cluster_failover_yaml`
   > "NumCacheClusters" must be greater than one when creating a cluster at Resources/ThirdReplicationGroup/Properties/CacheParameterGroupName/Ref/NumCacheClusters
 
-### E3055 - 5 missed - Check CreationPolicy values for Resources
-
-- **E3055** `ScalarCreationPolicy` → `CreationPolicy` L8 in `bad_core_resource_attributes_yaml`
-  > 'invalid' is not of type 'object'
-- **E3055** `CreationConditionalInvalid` → `CreationPolicy.Fn::If.2` L51 in `bad_lifecycle_policy_shapes_yaml`
-  > 'invalid' is not of type 'object'
-- **E3055** `CreationRootSelect` → `CreationPolicy` L38 in `bad_lifecycle_policy_shapes_yaml`
-  > {'Fn::Select': [0, [{'ResourceSignal': {'Count': 1}}, {'ResourceSignal': {'Count': 2}}]]} is not of type 'object'
-- **E3055** `CorrelatedCreationPolicy` → `CreationPolicy.Fn::If.2` L45 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > 'invalid' is not of type 'object'
-- **E3055** `ImpossibleCreationPolicyBranch` → `CreationPolicy.Fn::If.1` L49 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > 'invalid' is not of type 'object'
-
 ### F3006 - 5 missed - Validate the CloudFormation resource type
 
 - **F3006** (cfn-lint: E3006) `MidStringModule` → `Type` L23 in `bad_F3006_invalid_aws_namespaces_yaml`
@@ -621,18 +612,18 @@ but found another document
 - **F3006** (cfn-lint: E3006) `UnbundledAmznType` → `Type` L14 in `good_unknown_resource_types_ignored_yaml`
   > Resource type 'AMZN::Internal::UnbundledType' does not exist in 'us-east-1'
 
-### W1028 - 5 missed - Check Fn::If has a path that cannot be reached
+### F3012 - 5 missed - Check resource properties values
 
-- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Listeners.0.Fn::If.2` L161-164 in `bad_generic_yaml`
-  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
-- **W1028** `conditionLoadBalancer` → `Properties.Fn::If.1.Tags.0.Fn::If.2` L178-180 in `bad_generic_yaml`
-  > ['Fn::If', 2] is not reachable. When setting condition 'IsProduction' to False from current status True
-- **W1028** `ImpossibleBranchPolicies` → `DeletionPolicy.Fn::If.1` L93 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
-- **W1028** `ImpossibleBranchPolicies` → `UpdateReplacePolicy.Fn::If.1` L94 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
-- **W1028** `ImpossibleCreationPolicyBranch` → `CreationPolicy.Fn::If.1` L49 in `good_lifecycle_intrinsic_scenarios_yaml`
-  > ['Fn::If', 1] is not reachable. When setting condition 'Never' to True
+- **F3012** (cfn-lint: E3012) `ExampleLambda` → `Properties.Environment.Variables` L14 in `bad_resources_properties_primitive_types_map_yaml`
+  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
+- **F3012** (cfn-lint: E3012) `ExampleLambda1` → `Properties.Environment.Variables.Fn::If.1` L34-37 in `bad_resources_properties_primitive_types_map_yaml`
+  > [{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'
+- **F3012** (cfn-lint: E3012) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
+  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not of type 'object', 'string'
+- **F3012** (cfn-lint: E3012) `DynamicProperties` → `Properties` L250 in `gh-issues_issue-235_yaml`
+  > '{{resolve:ssm:/rds/properties}}' is not of type object
+- **F3012** (cfn-lint: E3012) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
+  > {'ApplicationId': '1'} is not of type 'string'
 
 ### W1032 - 5 missed - Validate the values that come from a Fn::Join function
 
@@ -647,6 +638,17 @@ but found another document
 - **W1032** `Bucket3` → `Properties.BucketName.Fn::Join` L42 in `lsp_parameter_usage_yaml`
   > {'Fn::Join': ['-', [{'Ref': 'AWS::Region'}, 'bucketName']]} is not a 'AWS::S3::Bucket.Name' with pattern '^(?![.\\-])(?!.*\\.\\.)(?!.*\\-\\.)(?!.*\\.\\-)[a-z0-9.\\-]{3,63}(?<![.\\-])$' when 'Fn::Join'
 
+### E0002 - 4 missed - Error processing rule on the template
+
+- **E0002** L1 in `bad_core_E3001_resource_shape_yaml`
+  > Unknown exception while processing rule E1029: "'str_node' object has no attribute 'get'"
+- **E0002** L1 in `bad_core_conditions_list_yaml`
+  > Unknown exception while processing rule W8001: "'list_node' object has no attribute 'items'"
+- **E0002** L1 in `bad_functions_foreach_no_transform_yaml`
+  > Unknown exception while processing rule E1029: "'list_node' object has no attribute 'get'"
+- **E0002** L1 in `gh-issues_issue-235_yaml`
+  > Unknown exception while processing rule I3100: "'str_node' object has no attribute 'get'"
+
 ### E2001 - 4 missed - Parameters have appropriate properties
 
 - **E2001** → `Parameters.NullParamType` L35 in `bad_parameters_configuration_yaml`
@@ -658,16 +660,16 @@ but found another document
 - **E2001** → `Parameters.myInvalidParameter.NotType` L27 in `bad_parameters_configuration_yaml`
   > Additional properties are not allowed ('NotType' was unexpected)
 
-### E3023 - 4 missed - Validate Route53 RecordSets
+### E3055 - 4 missed - Check CreationPolicy values for Resources
 
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' is not valid under any of the given schemas
-- **E3023** `GroupUnreachableInvalid` → `Properties.RecordSets.Fn::If.2.0.ResourceRecords.0` L61 in `good_route53_conditional_record_arrays_yaml`
-  > 'unreachable-group-invalid' is not a 'ipv4'
+- **E3055** `ScalarCreationPolicy` → `CreationPolicy` L8 in `bad_core_resource_attributes_yaml`
+  > 'invalid' is not of type 'object'
+- **E3055** `CreationConditionalInvalid` → `CreationPolicy.Fn::If.2` L51 in `bad_lifecycle_policy_shapes_yaml`
+  > 'invalid' is not of type 'object'
+- **E3055** `CreationRootSelect` → `CreationPolicy` L38 in `bad_lifecycle_policy_shapes_yaml`
+  > {'Fn::Select': [0, [{'ResourceSignal': {'Count': 1}}, {'ResourceSignal': {'Count': 2}}]]} is not of type 'object'
+- **E3055** `CorrelatedCreationPolicy` → `CreationPolicy.Fn::If.2` L45 in `good_lifecycle_intrinsic_scenarios_yaml`
+  > 'invalid' is not of type 'object'
 
 ### E3513 - 4 missed - Validate ECR repository policy
 
@@ -680,16 +682,16 @@ but found another document
 - **E3513** `ecr2` → `Properties.RepositoryPolicyText.Statement.0.Principal` L26 in `bad_resources_iam_resource_policy_yaml`
   > '*' was expected
 
-### F1020 - 4 missed - Ref validation of value
+### F3002 - 4 missed - Resource properties are invalid
 
-- **F1020** (cfn-lint: E1020) `Bucket` → `Properties.BucketName` L11 in `bad_F2002_ssm_parameter_type_invalid_yaml`
-  > {'Ref': 'BadType'} is not of type 'string'
-- **F1020** (cfn-lint: E1020) → `Conditions.TagEnvironments.Fn::Not.0.Fn::Equals.1` L15 in `bad_conditions_equals_yaml`
-  > {'Ref': 'Environments'} is not of type 'string'
-- **F1020** (cfn-lint: E1020) `CreationRootRef` → `CreationPolicy` L30 in `bad_lifecycle_policy_shapes_yaml`
-  > {'Ref': 'Policy'} is not of type 'object'
-- **F1020** (cfn-lint: E1022) `AllHeaders` → `Properties.Value.Fn::Join.1.Fn::Split.1` L28-32 in `good_functions_split_get_stack_output_yaml`
-  > {'Fn::GetStackOutput': {'StackName': 'producer-stack', 'Region': 'us-east-1', 'OutputName': 'ExportedHeaders'}} is not of type 'string'
+- **F3002** (cfn-lint: E3002) `MyDB` → `Properties.MasterUsername` L7 in `bad_resources_rds_not_enum_master_username_yaml`
+  > 'rdsadmin' should not be valid under {'enum': ['rdsadmin']}
+- **F3002** (cfn-lint: E3002) `Fn` → `Properties.NotARealProperty` L4 in `bad_sam_globals_unknown_property_yaml`
+  > Additional properties are not allowed ('NotARealProperty' was unexpected)
+- **F3002** (cfn-lint: E3002) `myFunctionRole` → `Properties.KeySchema.0.KeyType` L73 in `bad_transform_serverless_template_yaml`
+  > 'HASH' was expected
+- **F3002** (cfn-lint: E3002) `NetworkInterface` → `Properties` L9 in `integration_aws-ec2-networkinterface_yaml`
+  > {'Description': 'a network interface', 'GroupSet': [{'Ref': 'SecurityGroupId'}], 'SourceDestCheck': False, 'SubnetId': {'Ref': 'SubnetId'}, 'Ipv6Addresses': [{'Ipv6Address': 'abc'}], 'Ipv6AddressCount
 
 ### F6101 - 4 missed - Validate that outputs values are a string
 
@@ -702,16 +704,16 @@ but found another document
 - **F6101** (cfn-lint: E6101) → `Outputs.LogicalConditionalOutput.Value.Fn::If.0` L236-239 in `lsp_condition-usage_yaml`
   > {'Fn::And': [{'Condition': 'IsDevelopment'}, {'Condition': 'ShouldCreateDatabase'}]} is not one of ['IsProduction', 'IsDevelopment', 'ShouldCreateDatabase', 'IsProductionAndCreateDB', 'IsDevOrCreateDB
 
-### W2530 - 4 missed - Validate that SnapStart is properly configured
+### I3011 - 4 missed - Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy
 
-- **W2530** `ApplyOnBranchExcludedByResourceCondition` → `Properties.SnapStart.ApplyOn.Fn::If.2` L38 in `good_W2530_snapstart_unreachable_or_published_yaml`
-  > 'SnapStart' is enabled but an 'AWS::Lambda::Version' resource is not attached
-- **W2530** `ExclusiveConditionsExcludeInnerBranch` → `Properties.SnapStart.Fn::If.1.ApplyOn.Fn::If.1` L63 in `good_W2530_snapstart_unreachable_or_published_yaml`
-  > 'SnapStart' is enabled but an 'AWS::Lambda::Version' resource is not attached
-- **W2530** `PropertiesBranchExcludedByResourceCondition` → `Properties.Fn::If.2.SnapStart.ApplyOn` L26 in `good_W2530_snapstart_unreachable_or_published_yaml`
-  > 'SnapStart' is enabled but an 'AWS::Lambda::Version' resource is not attached
-- **W2530** `RepeatedConditionExcludesInnerBranch` → `Properties.SnapStart.Fn::If.1.ApplyOn.Fn::If.2` L50 in `good_W2530_snapstart_unreachable_or_published_yaml`
-  > 'SnapStart' is enabled but an 'AWS::Lambda::Version' resource is not attached
+- **I3011** `EighthReplicationGroup` → `Resources.EighthReplicationGroup` L172 in `good_resources_elasticache_cache_cluster_failover_yaml`
+  > 'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
+- **I3011** `EighthReplicationGroup` → `Resources.EighthReplicationGroup` L172 in `good_resources_elasticache_cache_cluster_failover_yaml`
+  > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
+- **I3011** `SeventhReplicationGroup` → `Resources.SeventhReplicationGroup` L156 in `good_resources_elasticache_cache_cluster_failover_yaml`
+  > 'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
+- **I3011** `SeventhReplicationGroup` → `Resources.SeventhReplicationGroup` L156 in `good_resources_elasticache_cache_cluster_failover_yaml`
+  > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
 
 ### E1001 - 3 missed - Basic CloudFormation Template Configuration
 
@@ -730,15 +732,6 @@ but found another document
   > {'Fn::FindInMap': ['runtime', {'Ref': 'AWS::Region'}, 'production']} is not of type 'object'
 - **E1011** `CreationRootFindInMap` → `CreationPolicy` L34 in `bad_lifecycle_policy_shapes_yaml`
   > {'Fn::FindInMap': ['CreationValues', 'Primary', 'Policy']} is not of type 'object'
-
-### E3692 - 3 missed - Validate Multi-AZ DB cluster configuration
-
-- **E3692** `Cluster` → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
-  > 'AllocatedStorage' is a required property
-- **E3692** `Cluster` → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
-  > 'Iops' is a required property
-- **E3692** `Cluster` → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
-  > 'StorageType' is a required property
 
 ### E3724 - 3 missed - Validate Globals section and IgnoreGlobals entries
 
@@ -776,23 +769,23 @@ but found another document
 - **F0013** (cfn-lint: E1028) `LogicalConditionResource` → `Properties.TreatMissingData.Fn::If.0` L192-194 in `lsp_condition-usage_yaml`
   > {'Fn::Not': [{'Condition': 'IsProduction'}]} is not one of ['IsProduction', 'IsDevelopment', 'ShouldCreateDatabase', 'IsProductionAndCreateDB', 'IsDevOrCreateDB', 'NotProduction', 'ComplexCondition']
 
-### F3002 - 3 missed - Resource properties are invalid
+### F1020 - 3 missed - Ref validation of value
 
-- **F3002** (cfn-lint: E3002) `MyDB` → `Properties.MasterUsername` L7 in `bad_resources_rds_not_enum_master_username_yaml`
-  > 'rdsadmin' should not be valid under {'enum': ['rdsadmin']}
-- **F3002** (cfn-lint: E3002) `Fn` → `Properties.NotARealProperty` L4 in `bad_sam_globals_unknown_property_yaml`
-  > Additional properties are not allowed ('NotARealProperty' was unexpected)
-- **F3002** (cfn-lint: E3002) `myFunctionRole` → `Properties.KeySchema.0.KeyType` L73 in `bad_transform_serverless_template_yaml`
-  > 'HASH' was expected
+- **F1020** (cfn-lint: E1020) `Bucket` → `Properties.BucketName` L11 in `bad_F2002_ssm_parameter_type_invalid_yaml`
+  > {'Ref': 'BadType'} is not of type 'string'
+- **F1020** (cfn-lint: E1020) → `Conditions.TagEnvironments.Fn::Not.0.Fn::Equals.1` L15 in `bad_conditions_equals_yaml`
+  > {'Ref': 'Environments'} is not of type 'string'
+- **F1020** (cfn-lint: E1020) `CreationRootRef` → `CreationPolicy` L30 in `bad_lifecycle_policy_shapes_yaml`
+  > {'Ref': 'Policy'} is not of type 'object'
 
-### F3018 - 3 missed - Check Properties that need only one of a list of properties
+### F3030 - 3 missed - Check if properties have a valid value
 
-- **F3018** (cfn-lint: E3018) `NoImage` → `Properties` L6 in `bad_schema_composition_yaml`
-  > {'InstanceType': 'stream.standard.medium', 'Name': 'test-builder'} is not valid under any of the given schemas
-- **F3018** (cfn-lint: E3018) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
-  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not valid under any of the given schemas
-- **F3018** (cfn-lint: E3018) `ConditionalTemplateSource` → `Properties` L7 in `good_stackset_conditional_template_source_yaml`
-  > {'StackSetName': 'conditional-template-source', 'PermissionModel': 'SELF_MANAGED', 'TemplateBody': {'Fn::If': ['UseInlineTemplate', '{"AWSTemplateFormatVersion":"2010-09-09","Resources":{}}', {'Ref': 
+- **F3030** (cfn-lint: E3030) `Project1` → `Properties.Artifacts.Type` L171 in `bad_resources_primary_identifiers_yaml`
+  > 'no_artifacts' is not one of ['CODEPIPELINE', 'NO_ARTIFACTS', 'S3']
+- **F3030** (cfn-lint: E3030) `Project2` → `Properties.Artifacts.Type` L191 in `bad_resources_primary_identifiers_yaml`
+  > 'no_artifacts' is not one of ['CODEPIPELINE', 'NO_ARTIFACTS', 'S3']
+- **F3030** (cfn-lint: E3030) `Fn` → `Properties.PackageType` L6 in `bad_sam_function_packagetype_invalid_yaml`
+  > 'Banana' is not one of ['Image', 'Zip']
 
 ### I3510 - 3 missed - Validate statement resources match the actions
 
@@ -818,13 +811,6 @@ but found another document
   > {'Fn::ImportValue': 'CidrBlock'} is not of type 'string'
 - **E1016** `subnet` → `Properties.VpcId.Fn::ImportValue` L13 in `bad_functions_import_value_yaml`
   > ['PrimaryRegion'] is not of type 'string'
-
-### E1017 - 2 missed - Select validation of parameters
-
-- **E1017** `myInstance1` → `Properties.AvailabilityZone.Fn::Select.1` L21 in `bad_functions_select_yaml`
-  > 'Value1' is not of type 'array'
-- **E1017** `FirstHeader` → `Properties.Value.Fn::Select.1.Fn::Split.1` L41-44 in `good_functions_split_get_stack_output_yaml`
-  > {'Fn::GetStackOutput': {'StackName': 'producer-stack', 'OutputName': 'ExportedHeaders'}} is not of type 'string'
 
 ### E1161 - 2 missed - Validate S3 bucket name format
 
@@ -861,6 +847,13 @@ but found another document
 - **E3510** `myPolicy2` → `Properties.Fn::If.2.PolicyDocument` L22 in `bad_resources_properties_atleastone_yaml`
   > 'Statement' is a required property
 
+### E3692 - 2 missed - Validate Multi-AZ DB cluster configuration
+
+- **E3692** `Cluster` → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
+  > 'AllocatedStorage' is a required property
+- **E3692** `Cluster` → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
+  > Set 'Iops' or set 'StorageType' to 'gp3'; without either, RDS uses gp2 storage, which Multi-AZ DB clusters do not support
+
 ### E3707 - 2 missed - Validate RDS DBInstance Engine matches DBCluster Engine
 
 - **E3707** `ConditionalClusterOrStandalone` → `Properties.Engine` L79 in `gh-issues_issue-235_yaml`
@@ -875,6 +868,13 @@ but found another document
 - **E3719** `AuroraLongBackupRetention` → `Properties.BackupRetentionPeriod` L98 in `good_conditional_constraints_within_limits_yaml`
   > 'BackupRetentionPeriod' is not allowed when 'DBClusterIdentifier' is specified. Set backup retention period on the DB cluster instead.
 
+### E7010 - 2 missed - Max number of properties for Mappings
+
+- **E7010** → `Mappings` L1810 in `bad_limit_numbers_yaml`
+  > 'Mappings' has more than 200 properties
+- **E7010** → `Mappings.Mapping201.Key` L2412 in `bad_limit_numbers_yaml`
+  > 'Mappings/Mapping201/Key' has more than 200 properties
+
 ### F1018 - 2 missed - Sub validation of parameters
 
 - **F1018** (cfn-lint: E1019) `CreationRootSub` → `CreationPolicy` L45 in `bad_lifecycle_policy_shapes_yaml`
@@ -882,12 +882,19 @@ but found another document
 - **F1018** (cfn-lint: E1019) `myInstanceSub` → `Properties.UserData.Fn::Sub` L218 in `bad_resources_circular_dependency_yaml`
   > {'Test': 'bad configuration'} is not of type 'array', 'string'
 
-### F3017 - 2 missed - Check Properties that need at least one of a list of properties
+### F3018 - 2 missed - Check Properties that need only one of a list of properties
 
-- **F3017** (cfn-lint: E3017) `MyAPI` → `Properties.EndpointConfiguration` L17 in `good_parameters_used_transform_removed_yaml`
-  > 'EDGE' is not valid under any of the given schemas
-- **F3017** (cfn-lint: E3017) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
-  > {'ApplicationId': '1'} is not valid under any of the given schemas
+- **F3018** (cfn-lint: E3018) `myFunctionRole` → `Properties.KeySchema` L70 in `bad_transform_serverless_template_yaml`
+  > [{'AttributeName': 'String', 'KeyType': 'String'}] is not valid under any of the given schemas
+- **F3018** (cfn-lint: E3018) `ConditionalTemplateSource` → `Properties` L7 in `good_stackset_conditional_template_source_yaml`
+  > {'StackSetName': 'conditional-template-source', 'PermissionModel': 'SELF_MANAGED', 'TemplateBody': {'Fn::If': ['UseInlineTemplate', '{"AWSTemplateFormatVersion":"2010-09-09","Resources":{}}', {'Ref': 
+
+### I2530 - 2 missed - Validate that SnapStart is configured for >= Java11 runtimes
+
+- **I2530** `DmdEventsLambda` → `Properties.SnapStart.ApplyOn` L296 in `issues_sam_w_conditions_yaml`
+  > 'java11' runtime should consider using 'SnapStart'
+- **I2530** `VmdEventsLambda` → `Properties.SnapStart.ApplyOn` L171 in `issues_sam_w_conditions_yaml`
+  > 'java11' runtime should consider using 'SnapStart'
 
 ### W2002 - 2 missed - Parameter type is not officially supported by CloudFormation
 
@@ -909,13 +916,6 @@ but found another document
   > 'headbucket' is not one of ['abortmultipartupload', 'allowvendedlogdeliveryforresource', 'associateaccessgrantsidentitycenter', 'bypassgovernanceretention', 'createaccessgrant', 'createaccessgrantsins
 - **W3037** `myRoleToWriteToS3` → `Properties.Policies.0.PolicyDocument.Statement.2.Action` L140 in `bad_resources_circular_dependency_yaml`
   > 'listobjects' is not one of ['abortmultipartupload', 'allowvendedlogdeliveryforresource', 'associateaccessgrantsidentitycenter', 'bypassgovernanceretention', 'createaccessgrant', 'createaccessgrantsin
-
-### W3698 - 2 missed - VirtualName is ignored when Ebs is specified
-
-- **W3698** `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.VirtualName` L46 in `bad_core_conditions_yaml`
-  > 'VirtualName' is ignored when 'Ebs' is specified
-- **W3698** `myInstance2` → `Properties.BlockDeviceMappings.Fn::If.2.0.Fn::If.1.VirtualName` L48 in `good_core_conditions_yaml`
-  > 'VirtualName' is ignored when 'Ebs' is specified
 
 ### W4011 - 2 missed - Context block has no 'why'
 
@@ -939,10 +939,10 @@ but found another document
 - **E1005** → `Transform.3.Name` L7 in `bad_templates_transform_invalid_entries_yaml`
   > ['AWS::Include'] is not of type 'string'
 
-### E1018 - 1 missed - Split validation of parameters
+### E1017 - 1 missed - Select validation of parameters
 
-- **E1018** `Bucket` → `Properties.CorsConfiguration.CorsRules.0.ExposedHeaders.Fn::Split.1` L16-19 in `good_functions_split_get_stack_output_yaml`
-  > {'Fn::GetStackOutput': {'StackName': 'producer-stack', 'OutputName': 'ExportedHeaders'}} is not of type 'string'
+- **E1017** `myInstance1` → `Properties.AvailabilityZone.Fn::Select.1` L21 in `bad_functions_select_yaml`
+  > 'Value1' is not of type 'array'
 
 ### E1041 - 1 missed - Check if Ref matches destination format
 
@@ -953,6 +953,11 @@ but found another document
 
 - **E1150** `Ingress` → `Properties.GroupId` L8 in `good_resources_properties_exclusive_yaml`
   > 'sg-abc1234567' is not a 'AWS::EC2::SecurityGroup.Id' with pattern '^sg-([a-fA-F0-9]{8}|[a-fA-F0-9]{17})$'
+
+### E2010 - 1 missed - Parameter limit not exceeded
+
+- **E2010** → `Parameters` L1 in `bad_limit_numbers_yaml`
+  > 'Parameters' has more than 200 properties
 
 ### E2533 - 1 missed - Check if Lambda Function Runtimes are updatable
 
@@ -967,7 +972,7 @@ but found another document
 ### E3010 - 1 missed - Resource limit not exceeded
 
 - **E3010** → `Resources` L404 in `bad_limit_numbers_yaml`
-  > 'Resources' has more than 500 properties
+  > 'Resources' has 501 properties, more than the limit of 500
 
 ### E3039 - 1 missed - AttributeDefinitions / KeySchemas mismatch
 
@@ -1024,16 +1029,6 @@ but found another document
 - **E3685** `Fn` → `Properties.Handler` L8 in `bad_sam_function_image_with_handler_runtime_yaml`
   > Container image functions cannot specify Handler, Runtime, or Layers properties
 
-### E3698 - 1 missed - API Gateway Stage and Deployment must use the same RestApi
-
-- **E3698** `Deployment1` → `Properties.RestApiId` L36 in `good_apigateway_method_authorizer_same_rest_api_yaml`
-  > {'Ref': 'RestApi1'} was expected
-
-### E3699 - 1 missed - API Gateway Method and Authorizer must use the same RestApi
-
-- **E3699** `Authorizer1` → `Properties.RestApiId` L19 in `good_apigateway_method_authorizer_same_rest_api_yaml`
-  > {'Ref': 'RestApi1'} was expected
-
 ### E3700 - 1 missed - Validate CodePipeline Source actions are only in the first stage
 
 - **E3700** `TestPipeline` → `Properties.Stages.1.Actions.0.ActionTypeId.Category` L34 in `bad_resources_codepipeline_stages_second_stage_yaml`
@@ -1064,15 +1059,10 @@ but found another document
 - **E6010** → `Outputs` L1407 in `bad_limit_numbers_yaml`
   > 'Outputs' has more than 200 properties
 
-### E7010 - 1 missed - Max number of properties for Mappings
+### F3017 - 1 missed - Check Properties that need at least one of a list of properties
 
-- **E7010** → `Mappings.Mapping201.Key` L2412 in `bad_limit_numbers_yaml`
-  > 'Mappings/Mapping201/Key' has more than 200 properties
-
-### F3030 - 1 missed - Check if properties have a valid value
-
-- **F3030** (cfn-lint: E3030) `Fn` → `Properties.PackageType` L6 in `bad_sam_function_packagetype_invalid_yaml`
-  > 'Banana' is not one of ['Image', 'Zip']
+- **F3017** (cfn-lint: E3017) `App2` → `Properties.Location` L10 in `good_transform_applications_location_yaml`
+  > {'ApplicationId': '1'} is not valid under any of the given schemas
 
 ### I3037 - 1 missed - Check if a list that allows duplicates has any duplicates
 
@@ -1104,11 +1094,11 @@ but found another document
 - **W6001** → `Outputs.ImportedValue.Value.Fn::ImportValue` L39 in `good_output_value_string_yaml`
   > The output value {'Fn::ImportValue': 'SomeExportedName'} is an import from another output
 
-## False Positives - 328 extra findings across 29 rules
+## False Positives - 328 extra findings across 32 rules
 
 These are diagnostics the engine reports but cfn-lint does not expect (potential bugs).
 
-### I4010 - 220 extra - Template or architecture-relevant resource has no Context block
+### I4010 - 221 extra - Template or architecture-relevant resource has no Context block
 
 - **I4010** → `Metadata` L4 in `bad_I4010_cdk_synthesized_missing_context_json`
   > The template has no top-level Metadata.com.aws.cloudformation.Context block describing its architecture.
@@ -1116,6 +1106,8 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
   > Resources without a Metadata.com.aws.cloudformation.Context block: OrderQueue (AWS::SQS::Queue), OrderHandler (AWS::Lambda::Function).
 - **I4010** `UnknownAttribute` (AWS::S3::Bucket) L13 in `bad_core_E3001_resource_shape_yaml`
   > Resources without a Metadata.com.aws.cloudformation.Context block: UnknownAttribute (AWS::S3::Bucket), BadConditionType (AWS::S3::Bucket), BadDependsOnType (AWS::S3::Bucket), ValidResource (AWS::S3::B
+- **I4010** → `Metadata` L10 in `bad_schema_unique_items_yaml`
+  > The template has no top-level Metadata.com.aws.cloudformation.Context block describing its architecture.
 - **I4010** → `Metadata` L2 in `cdk_DemoStack.template_json`
   > The template has no top-level Metadata.com.aws.cloudformation.Context block describing its architecture.
 - **I4010** `AppRole` (AWS::IAM::Role) L3 in `cdk_DemoStack.template_json`
@@ -1649,19 +1641,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **I3011** `AppName` (AWS::Serverless::Application) L18 in `good_transform_yaml`
   > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
 
-### E3023 - 5 extra - Validate Route53 RecordSets
-
-- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
-  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
-- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `CnameCountRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
-  > CNAME records must have at most 1 ResourceRecord
-- **E3023** `AddressGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords.1` L65 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `CnameGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > CNAME records must have at most 1 ResourceRecord
-
 ### E3019 - 4 extra - Validate that all resources have unique primary identifiers
 
 - **E3019** `ExplicitSubBucket` (AWS::S3::Bucket) → `Properties.BucketName` L18 in `bad_E3019_identity_reference_forms_yaml`
@@ -1728,6 +1707,15 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W2530** `VersionOnlyDescribesFunction` (AWS::Lambda::Function) → `Properties.SnapStart.ApplyOn` L48 in `bad_W2530_snapstart_version_not_coexisting_yaml`
   > SnapStart is enabled but no AWS::Lambda::Version resource is attached
 
+### E3023 - 3 extra - Validate Route53 RecordSets
+
+- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
+  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
+- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+- **E3023** `CnameCountRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
+  > CNAME records must have at most 1 ResourceRecord
+
 ### E3029 - 3 extra - Validate Route53 record set aliases
 
 - **E3029** `Record` (AWS::Route53::RecordSet) → `Properties.AliasTarget` L31 in `bad_E3029_alias_projection_covering_yaml`
@@ -1737,32 +1725,33 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3029** `ConditionalInvalidAliasTypes` (AWS::Route53::RecordSet) → `Properties.AliasTarget` L48 in `bad_route53_conditional_scenarios_yaml`
   > AliasTarget cannot be used with record type 'SOA'
 
-### E3505 - 3 extra - Validate SQS 'VisibilityTimeout' is greater than a function's 'Timeout'
+### E1165 - 2 extra
+
+- **E1165** `rIamRole` (AWS::IAM::Role) → `Properties.RoleName` L9 in `bad_resources_iam_iam_policy_yaml`
+  > 'jeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYjeAoXmadgEUYzfalKtuYBadRoleName' does not match format 'AWS::IAM::Role.Name'
+- **E1165** `TestRole` (AWS::IAM::Role) → `Properties.RoleName` L10 in `good_functions_sub_needed_custom_excludes_yaml`
+  > 'TestRole-${Stage}' does not match format 'AWS::IAM::Role.Name'
+
+### E2533 - 2 extra - Check if Lambda Function Runtimes are updatable
+
+- **E2533** `rAMIComplianceFunction` (AWS::Lambda::Function) → `Properties.Runtime` L194 in `quickstart_config-rules_json`
+  > Runtime 'nodejs' was deprecated on '2016-08-30'. Creation was disabled on '2016-09-30', and updates were disabled on '2016-10-31'. Please consider updating to 'nodejs24.x'
+- **E2533** `rAMIComplianceFunction` (AWS::Lambda::Function) → `Properties.Runtime` L94 in `quickstart_nist_config_rules_yaml`
+  > Runtime 'nodejs' was deprecated on '2016-08-30'. Creation was disabled on '2016-09-30', and updates were disabled on '2016-10-31'. Please consider updating to 'nodejs24.x'
+
+### E3001 - 2 extra - Basic CloudFormation Resource Check
+
+- **E3001** `myBucketFirstAndLastPass` (AWS::S3::Bucket) L19 in `bad_core_directives_yaml`
+  > Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, 
+- **E3001** `StandardVersion` (AWS::S3::Bucket) L5 in `bad_core_resource_attributes_yaml`
+  > Resource 'StandardVersion' property 'Version' is only valid for custom resources
+
+### E3505 - 2 extra - Validate SQS 'VisibilityTimeout' is greater than a function's 'Timeout'
 
 - **E3505** `QueueAtOneSecond` (AWS::SQS::Queue) → `Properties.VisibilityTimeout` L11 in `bad_E3505_conditional_service_defaults_yaml`
   > Queue visibility timeout (1) is less than Function timeout (60) seconds
-- **E3505** `QueueAtServiceDefault` (AWS::SQS::Queue) → `Properties.VisibilityTimeout` L27 in `bad_E3505_conditional_service_defaults_yaml`
-  > Queue visibility timeout (30) is less than Function timeout (90) seconds
 - **E3505** `QueueWithConditionalProperties` (AWS::SQS::Queue) → `Properties.VisibilityTimeout` L70 in `bad_E3505_conditional_service_defaults_yaml`
   > Queue visibility timeout (30) is less than Function timeout (60) seconds
-
-### F3017 - 3 extra - Check Properties that need at least one of a list of properties
-
-- **F3017** `JoinedUsername` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L9 in `bad_resources_rds_not_enum_master_username_join_yaml`
-  > 'rdsadmin' at 'MasterUsername' does not satisfy the composition branch constraint (none of ['rdsadmin']): 'rdsadmin' must not be one of ['rdsadmin']
-- **F3017** `MyDB` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L7 in `bad_resources_rds_not_enum_master_username_yaml`
-  > 'rdsadmin' at 'MasterUsername' does not satisfy the composition branch constraint (none of ['rdsadmin']): 'rdsadmin' must not be one of ['rdsadmin']
-- **F3017** `NoImage` (AWS::AppStream::ImageBuilder) → `Properties` L6 in `bad_schema_composition_yaml`
-  > Value is not valid under any of the 2 anyOf schemas for AWS::AppStream::ImageBuilder (0 branches matched; at least one is required). Required property combinations: ['ImageArn'] or ['ImageName']. Bran
-
-### W3697 - 3 extra - Resource type is from a service in maintenance mode
-
-- **W3697** `ModelQualityJobDefinition` (AWS::SageMaker::ModelQualityJobDefinition) L12 in `bad_sagemaker_instance_types_yaml`
-  > Resource type 'AWS::SageMaker::ModelQualityJobDefinition' is from a service in maintenance mode since 2026-06-30. Consider migrating to an alternative
-- **W3697** `MonitoringSchedule` (AWS::SageMaker::MonitoringSchedule) L4 in `bad_sagemaker_instance_types_yaml`
-  > Resource type 'AWS::SageMaker::MonitoringSchedule' is from a service in maintenance mode since 2026-06-30. Consider migrating to an alternative
-- **W3697** `s3ObjectLambdaAP` (AWS::S3ObjectLambda::AccessPoint) L235 in `cdk_s3-object-lambda--S3ObjectLambdaStack.template_json`
-  > Resource type 'AWS::S3ObjectLambda::AccessPoint' is from a service in maintenance mode since 2025-11-07. Consider migrating to an alternative
 
 ### E3510 - 2 extra - Validate identity based IAM polices
 
@@ -1778,12 +1767,19 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **F2002** → `Parameters.mySsmParam.Type` L30 in `bad_parameters_configuration_yaml`
   > Parameter 'mySsmParam' has invalid Type 'AWS::SSM::Parameter::Value<Test>'
 
+### F3017 - 2 extra - Check Properties that need at least one of a list of properties
+
+- **F3017** `JoinedUsername` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L9 in `bad_resources_rds_not_enum_master_username_join_yaml`
+  > 'rdsadmin' at 'MasterUsername' does not satisfy the composition branch constraint (none of ['rdsadmin']): 'rdsadmin' must not be one of ['rdsadmin']
+- **F3017** `MyDB` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L7 in `bad_resources_rds_not_enum_master_username_yaml`
+  > 'rdsadmin' at 'MasterUsername' does not satisfy the composition branch constraint (none of ['rdsadmin']): 'rdsadmin' must not be one of ['rdsadmin']
+
 ### F3020 - 2 extra - Validate that when a property is specified another property should be excluded
 
-- **F3020** `Subnet1` (AWS::EC2::Subnet) → `Properties.CidrBlock` L9 in `integration_aws-ec2-subnet_yaml`
-  > 'CidrBlock' should not be included with 'Ipv4NetmaskLength'
-- **F3020** `Subnet1` (AWS::EC2::Subnet) → `Properties.Ipv4NetmaskLength` L10 in `integration_aws-ec2-subnet_yaml`
-  > 'Ipv4NetmaskLength' should not be included with 'CidrBlock'
+- **F3020** `NetworkInterface` (AWS::EC2::NetworkInterface) → `Properties.Ipv6AddressCount` L17 in `integration_aws-ec2-networkinterface_yaml`
+  > 'Ipv6AddressCount' should not be included with 'Ipv6Addresses'
+- **F3020** `NetworkInterface` (AWS::EC2::NetworkInterface) → `Properties.Ipv6Addresses` L15 in `integration_aws-ec2-networkinterface_yaml`
+  > 'Ipv6Addresses' should not be included with 'Ipv6AddressCount'
 
 ### W1030 - 2 extra - Validate the values that come from a Ref function
 
@@ -1792,24 +1788,12 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W1030** → `Parameters.BucketNameChoice.AllowedValues.1` L7 in `bad_W9006_every_allowed_value_too_long_json`
   > {'Ref': 'BucketNameChoice'} AllowedValues entry 'this-other-allowed-value-is-also-deliberately-longer-than-the-limit-for-buckets' has length 79, above maximum 63 for property 'BucketName' when resolve
 
-### W3030 - 2 extra
-
-- **W3030** `Project1` (AWS::CodeBuild::Project) → `Properties.Environment.EnvironmentVariables.0.Type` L178 in `bad_resources_primary_identifiers_yaml`
-  > 'varType' is not one of ['PARAMETER_STORE', 'PLAINTEXT', 'SECRETS_MANAGER'] (case-insensitive)
-- **W3030** `Project2` (AWS::CodeBuild::Project) → `Properties.Environment.EnvironmentVariables.0.Type` L198 in `bad_resources_primary_identifiers_yaml`
-  > 'varType' is not one of ['PARAMETER_STORE', 'PLAINTEXT', 'SECRETS_MANAGER'] (case-insensitive)
-
 ### W3689 - 2 extra
 
 - **W3689** `Cloned` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L25 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
   > 'MasterUsername' is ignored when SourceDBClusterIdentifier is present
 - **W3689** `Cloned` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L26 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
   > 'StorageEncrypted' is ignored when SourceDBClusterIdentifier is present
-
-### E3001 - 1 extra - Basic CloudFormation Resource Check
-
-- **E3001** `myBucketFirstAndLastPass` (AWS::S3::Bucket) L19 in `bad_core_directives_yaml`
-  > Resource 'myBucketFirstAndLastPass' has invalid property 'BadProperty'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, 
 
 ### E3024 - 1 extra - Validate tag configuration
 
@@ -1821,6 +1805,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3048** `Task` (AWS::ECS::TaskDefinition) → `Properties` L69 in `bad_E3048_fargate_projection_covering_yaml`
   > Fargate requires NetworkMode to be specified as 'awsvpc'
 
+### E3717 - 1 extra
+
+- **E3717** `TimeoutWithoutCapacityProvider` (AWS::Lambda::Function) → `Properties.Timeout` L25 in `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml`
+  > 1801 exceeds maximum 1800 for a function without CapacityProviderConfig
+
 ### F3012 - 1 extra - Check resource properties values
 
 - **F3012** `Parameter` (AWS::SSM::Parameter) → `Properties.Value` L28 in `bad_F6101_getatt_ref_typed_object_attribute_yaml`
@@ -1830,6 +1819,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 
 - **F3032** `Function` (AWS::Lambda::Function) → `Properties.VpcConfig.SubnetIds` L89 in `bad_F3032_whole_properties_item_cardinality_yaml`
   > expected maximum item count: 16, found: 17
+
+### F3037 - 1 extra - Check if a list has duplicate values
+
+- **F3037** `Rule` (AWS::Events::Rule) → `Properties.Targets` L22 in `bad_schema_unique_items_yaml`
+  > Array items are not unique
 
 ### I3049 - 1 extra
 
@@ -1841,6 +1835,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W2001** → `Parameters.Environment` L4 in `bad_W4012_template_context_intrinsic_yaml`
   > Parameter 'Environment' is not referenced anywhere in the template
 
+### W3030 - 1 extra
+
+- **W3030** `EsDomain` (AWS::Elasticsearch::Domain) → `Properties.ElasticsearchClusterConfig.InstanceType` L6 in `gh-issues_issue-49_yaml`
+  > 't2.nano.elasticsearch' is not one of ['c4.2xlarge.elasticsearch', 'c4.4xlarge.elasticsearch', 'c4.8xlarge.elasticsearch', 'c4.large.elasticsearch', 'c4.xlarge.elasticsearch', 'c5.18xlarge.elasticsear
+
 ### W3688 - 1 extra
 
 - **W3688** `Restored` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L17 in `bad_W3688_snapshot_identifier_from_parameter_yaml`
@@ -1851,11 +1850,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W4011** `OrderTopic` (AWS::SNS::Topic) → `Metadata.com.aws.cloudformation.Context` L31 in `bad_I4010_cdk_synthesized_missing_context_json`
   > Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.
 
-## Engine Extra - 8956 correct findings across 46 rules
+## Engine Extra - 8961 correct findings across 46 rules
 
 These are correct diagnostics the engine reports that cfn-lint does not cover.
 
-### I9001 - 5834 findings
+### I9001 - 5840 findings
 
 - **I9001** `MyBucket` (AWS::S3::Bucket) → `Properties.BucketName` L7 in `bad_E1050_dynamic_ref_malformed_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -5201,6 +5200,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'JobResources' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L6 in `bad_schema_additional_props_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
+- **I9001** `NoImage` (AWS::AppStream::ImageBuilder) → `Properties.InstanceType` L7 in `bad_schema_composition_yaml`
+  > Property 'InstanceType' is create-only; updating it will cause resource replacement
 - **I9001** `NoImage` (AWS::AppStream::ImageBuilder) → `Properties.Name` L8 in `bad_schema_composition_yaml`
   > Property 'Name' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L12 in `bad_schema_conditional_type_yaml`
@@ -9485,6 +9486,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'Applications' is create-only; updating it will cause resource replacement
 - **I9001** `emrcluster` (AWS::EMR::Cluster) → `Properties.Configurations` L322 in `cdk_py-emr--emr-cluster.template_json`
   > Property 'Configurations' is create-only; updating it will cause resource replacement
+- **I9001** `emrcluster` (AWS::EMR::Cluster) → `Properties.Instances` L348 in `cdk_py-emr--emr-cluster.template_json`
+  > Property 'Instances' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `emrcluster` (AWS::EMR::Cluster) → `Properties.JobFlowRole` L365 in `cdk_py-emr--emr-cluster.template_json`
   > Property 'JobFlowRole' is create-only; updating it will cause resource replacement
 - **I9001** `emrcluster` (AWS::EMR::Cluster) → `Properties.LogUri` L366 in `cdk_py-emr--emr-cluster.template_json`
@@ -11005,17 +11008,25 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'NetworkMode' is create-only; updating it will cause resource replacement
 - **I9001** `TaskDef` (AWS::ECS::TaskDefinition) → `Properties.RequiresCompatibilities` L7 in `good_ecs_fargate_yaml`
   > Property 'RequiresCompatibilities' is create-only; updating it will cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L16 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L15 in `good_enum_case_insensitive_casing_yaml`
   > Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L18 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L17 in `good_enum_case_insensitive_casing_yaml`
   > Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L20 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L19 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Tags' is create-only; updating it will cause resource replacement
-- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L13 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `LowercaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L12 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Type' is create-only; updating it will cause resource replacement
-- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L27 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Subnets` L34 in `good_enum_case_insensitive_casing_yaml`
+  > Property 'ComputeResources.Subnets' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.ComputeResources.Type` L36 in `good_enum_case_insensitive_casing_yaml`
+  > Property 'ComputeResources.Type' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L37 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Tags' is create-only; updating it will cause resource replacement
-- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L25 in `good_enum_case_insensitive_casing_yaml`
+- **I9001** `ManagedWithoutServiceRole` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L31 in `good_enum_case_insensitive_casing_yaml`
+  > Property 'Type' is create-only; updating it will cause resource replacement
+- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Tags` L26 in `good_enum_case_insensitive_casing_yaml`
+  > Property 'Tags' is create-only; updating it will cause resource replacement
+- **I9001** `MixedCaseType` (AWS::Batch::ComputeEnvironment) → `Properties.Type` L24 in `good_enum_case_insensitive_casing_yaml`
   > Property 'Type' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L19 in `good_functions_dynamic_reference_embedded_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -18643,7 +18654,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9040** `S3VPCEndpoint` (AWS::EC2::VPCEndpoint) → `Properties.Tags` L2116 in `quickstart_vpc_json`
   > Resource 'S3VPCEndpoint' of type 'AWS::EC2::VPCEndpoint' supports Tags but none are configured
 
-### W9003 - 173 findings
+### W9003 - 174 findings
 
 - **W9003** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Listeners.0.InstancePort` L8 in `bad_E3679_classic_elb_listener_index_yaml`
   > 80 is not of type 'string' - automatically coerced (number to string)
@@ -18869,6 +18880,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > '2555' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `rWebContentBucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.Transition.TransitionInDays` L1192 in `quickstart_nist_application_yaml`
   > '90' is not of type 'integer' - automatically coerced (string to integer)
+- **W9003** `rAMIComplianceFunction` (AWS::Lambda::Function) → `Properties.Timeout` L95 in `quickstart_nist_config_rules_yaml`
+  > '30' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `ApplicationTemplate` (AWS::CloudFormation::Stack) → `Properties.TimeoutInMinutes` L384 in `quickstart_nist_high_main_yaml`
   > '30' is not of type 'integer' - automatically coerced (string to integer)
 - **W9003** `ConfigRulesTemplate` (AWS::CloudFormation::Stack) → `Properties.TimeoutInMinutes` L408 in `quickstart_nist_high_main_yaml`
@@ -19633,7 +19646,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **F2012** → `Parameters.CDLAllowedValues.Default` L62 in `good_parameters_default_yaml`
   > Parameter 'CDLAllowedValues' Default 'three' is not in AllowedValues ['one', 'two', 'three,four']
 
-### F3003 - 13 findings - Required Resource properties are missing
+### F3003 - 10 findings - Required Resource properties are missing
 
 - **F3003** `BadRestApi` (AWS::ApiGateway::RestApi) → `Properties` L64 in `bad_cross_resource_task10_yaml`
   > 'Name' is a required property (from extension)
@@ -19641,12 +19654,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 'TransitEncryptionEnabled' is a required property (from extension)
 - **F3003** `DDBTable` (AWS::DynamoDB::Table) → `Properties` L5 in `bad_dynamodb_provisioned_no_throughput_yaml`
   > 'ProvisionedThroughput' is a required property (from extension)
-- **F3003** `Cluster` (AWS::RDS::DBCluster) → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
-  > 'AllocatedStorage' is a required property (from extension)
-- **F3003** `Cluster` (AWS::RDS::DBCluster) → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
-  > 'Iops' is a required property (from extension)
-- **F3003** `Cluster` (AWS::RDS::DBCluster) → `Properties` L7 in `bad_rds_dbclusterinstanceclass_invalid_yaml`
-  > 'StorageType' is a required property (from extension)
 - **F3003** `MissingDefaultThroughput` (AWS::DynamoDB::Table) → `Properties` L17 in `bad_resources_dynamodb_conditional_scenarios_yaml`
   > 'ProvisionedThroughput' is a required property (from extension)
 - **F3003** `ExplicitProvisioned` (AWS::DynamoDB::Table) → `Properties` L10 in `bad_resources_dynamodb_provisioned_throughput_e3639_yaml`
@@ -19744,6 +19751,15 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W2509** → `Parameters.DBPassword` L6 in `integration_resources-cloudformation-init_yaml`
   > Parameter 'DBPassword' appears to be a password but does not have NoEcho set to true
 
+### W9009 - 3 findings
+
+- **W9009** `Domain` (AWS::SDB::Domain) L3 in `bad_deprecated_type_yaml`
+  > Resource type 'AWS::SDB::Domain' is deprecated - consider using a newer alternative
+- **W9009** `DeprecatedProp` (AWS::Athena::WorkGroup) → `Properties.WorkGroupConfigurationUpdates` L23 in `bad_schema_property_constraints_yaml`
+  > Property 'WorkGroupConfigurationUpdates' is deprecated
+- **W9009** `emrcluster` (AWS::EMR::Cluster) → `Properties.VisibleToAllUsers` L398 in `cdk_py-emr--emr-cluster.template_json`
+  > Property 'VisibleToAllUsers' is deprecated
+
 ### W9052 - 3 findings
 
 - **W9052** in `bad_E3023_recordsetgroup_projection_covering_yaml`
@@ -19816,13 +19832,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9007** `R` (AWS::CloudFormation::WaitConditionHandle) → `Properties.AvailabilityZones` L6 in `bad_unique_items_yaml`
   > Array property 'AvailabilityZones' contains duplicate values
 
-### W9009 - 2 findings
-
-- **W9009** `Domain` (AWS::SDB::Domain) L3 in `bad_deprecated_type_yaml`
-  > Resource type 'AWS::SDB::Domain' is deprecated - consider using a newer alternative
-- **W9009** `DeprecatedProp` (AWS::Athena::WorkGroup) → `Properties.WorkGroupConfigurationUpdates` L23 in `bad_schema_property_constraints_yaml`
-  > Property 'WorkGroupConfigurationUpdates' is deprecated
-
 ### W9053 - 2 findings
 
 - **W9053** L6 in `bad_W9053_equivalent_conditions_yaml`
@@ -19839,6 +19848,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - **E3001** `mySnsTopic` (AWS::SNS::Topic) L15 in `bad_duplicate_yaml`
   > Resource 'mySnsTopic' has invalid property 'Parameters'. Valid resource attributes: Type, Properties, DependsOn, Condition, Metadata, DeletionPolicy, UpdateReplacePolicy, UpdatePolicy, CreationPolicy,
+
+### E9019 - 1 findings
+
+- **E9019** `Bucket` (AWS::S3::Bucket) → `Properties.IntelligentTieringConfigurations.1.Tierings.1.Days` L18 in `bad_s3_tiering_bad_days_yaml`
+  > DEEP_ARCHIVE_ACCESS Days 100 must be greater than ARCHIVE_ACCESS Days 800
 
 ### F0003 - 1 findings
 
@@ -19880,11 +19894,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **F0050** → `Mappings.Mapping201.Key` L2412 in `bad_limit_numbers_yaml`
   > Mapping 'Mapping201'.'Key' has 202 attributes, maximum is 200
 
-### W1019 - 1 findings
-
-- **W1019** `MyBucket` (AWS::S3::Bucket) → `Properties.BucketName` L6 in `bad_W1019_sub_unused_key_yaml`
-  > Parameter 'UnusedKey' not used in Fn::Sub template string
-
 ### W3030 - 1 findings
 
 - **W3030** `myBucketFirstAndLastPass` (AWS::S3::Bucket) → `Properties.VersioningConfiguration.Status` L30 in `bad_core_directives_yaml`
@@ -19905,32 +19914,32 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9054** `CertAuth` (AWS::ACMPCA::CertificateAuthorityActivation) → `Properties.Certificate` L8 in `bad_schema_write_only_yaml`
   > Write-only property 'Certificate' of 'CertAuth' is referenced in output 'WriteOnlyOutput'
 
-## Per-Template Breakdown - 285 templates with mismatches
-
-### `good_lifecycle_intrinsic_scenarios_yaml` - 15 mismatches (2 TP, 0 FP, 0 EE, 15 FN)
-
-- FN: `F0018` ×5, `F3016` ×5, `W1028` ×3, `E3055` ×2
+## Per-Template Breakdown - 286 templates with mismatches
 
 ### `good_ecs_fargate_decimal_units_yaml` - 14 mismatches (2 TP, 0 FP, 42 EE, 14 FN)
 
 - FN: `E3047` ×7, `E3048` ×7
 - EE: `I9001` ×35, `I9040` ×7
 
-### `bad_lifecycle_policy_shapes_yaml` - 12 mismatches (8 TP, 3 FP, 10 EE, 9 FN)
+### `bad_lifecycle_policy_shapes_yaml` - 13 mismatches (8 TP, 3 FP, 10 EE, 10 FN)
 
-- FN: `E3055` ×2, `F0018` ×2, `F3016` ×2, `E1011`, `F1018`, `F1020`
+- FN: `E3055` ×2, `F0018` ×2, `F3016` ×2, `E1011`, `F1018`, `F1020`, `W1028`
 - FP: `E3055`, `F0018`, `F3016`
 - EE: `F1101` ×6, `I9040` ×4
+
+### `good_lifecycle_intrinsic_scenarios_yaml` - 12 mismatches (2 TP, 0 FP, 0 EE, 12 FN)
+
+- FN: `F0018` ×4, `F3016` ×4, `W1028` ×3, `E3055`
+
+### `bad_generic_yaml` - 11 mismatches (32 TP, 0 FP, 42 EE, 11 FN)
+
+- FN: `W1036` ×6, `W1028` ×3, `E1011`, `E3673`
+- EE: `I9001` ×21, `I9040` ×12, `W9003` ×5, `W9010` ×3, `I9003`
 
 ### `good_both_forms_yaml` - 11 mismatches (3 TP, 0 FP, 2 EE, 11 FN)
 
 - FN: `F3003` ×11
 - EE: `I9001` ×2
-
-### `bad_generic_yaml` - 10 mismatches (32 TP, 0 FP, 42 EE, 10 FN)
-
-- FN: `W1036` ×6, `W1028` ×2, `E1011`, `E3673`
-- EE: `I9001` ×21, `I9040` ×12, `W9003` ×5, `W9010` ×3, `I9003`
 
 ### `bad_transform_serverless_template_yaml` - 10 mismatches (0 TP, 3 FP, 0 EE, 7 FN)
 
@@ -19942,12 +19951,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `W1030` ×2, `F3016`
 - FP: `F0018` ×3, `F3016` ×3
 - EE: `I9040` ×6
-
-### `bad_schema_composition_yaml` - 9 mismatches (5 TP, 1 FP, 3 EE, 8 FN)
-
-- FN: `F3003` ×7, `F3018`
-- FP: `F3017`
-- EE: `I9040` ×2, `I9001`
 
 ### `bad_resources_cloudformation_stacks_yaml` - 8 mismatches (8 TP, 0 FP, 2 EE, 8 FN)
 
@@ -19964,16 +19967,33 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `F3003` ×6, `E3510` ×2
 
+### `bad_core_resource_attributes_yaml` - 7 mismatches (16 TP, 2 FP, 5 EE, 5 FN)
+
+- FN: `E3001` ×2, `E3066` ×2, `E3055`
+- FP: `E3001`, `E3055`
+- EE: `I9040` ×4, `W9013`
+
 ### `bad_parameters_configuration_yaml` - 7 mismatches (34 TP, 1 FP, 1 EE, 6 FN)
 
 - FN: `E2001` ×4, `W2001`, `W2002`
 - FP: `F2002`
 - EE: `I9040`
 
+### `bad_schema_composition_yaml` - 7 mismatches (6 TP, 0 FP, 4 EE, 7 FN)
+
+- FN: `F3003` ×7
+- EE: `I9001` ×2, `I9040` ×2
+
 ### `gh-issues_issue-235_yaml` - 7 mismatches (109 TP, 0 FP, 123 EE, 7 FN)
 
 - FN: `I3013` ×3, `E3707` ×2, `E0002`, `F3012`
 - EE: `I9001` ×65, `I9040` ×38, `W9008` ×13, `W9003` ×5, `W9002`, `W9013`
+
+### `good_functions_sub_needed_custom_excludes_yaml` - 7 mismatches (4 TP, 1 FP, 2 EE, 6 FN)
+
+- FN: `E3530` ×6
+- FP: `E1165`
+- EE: `I9001`, `I9040`
 
 ### `good_transform_applications_location_yaml` - 7 mismatches (2 TP, 4 FP, 2 EE, 3 FN)
 
@@ -19986,21 +20006,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `F6101` ×4, `F0013` ×3
 - EE: `I9001` ×11, `I9040` ×6, `E1028` ×3, `I9003`, `W9008`, `W9010`
 
-### `bad_core_resource_attributes_yaml` - 6 mismatches (17 TP, 1 FP, 5 EE, 5 FN)
-
-- FN: `E3001` ×2, `E3066` ×2, `E3055`
-- FP: `E3055`
-- EE: `I9040` ×4, `W9013`
-
 ### `bad_transform_auto_publish_alias_yaml` - 6 mismatches (0 TP, 2 FP, 0 EE, 4 FN)
 
 - FN: `E2531` ×2, `I4010` ×2
 - FP: `E0001` ×2
-
-### `good_functions_sub_needed_custom_excludes_yaml` - 6 mismatches (4 TP, 0 FP, 2 EE, 6 FN)
-
-- FN: `E3530` ×6
-- EE: `I9001`, `I9040`
 
 ### `lsp_parameter_usage_yaml` - 6 mismatches (8 TP, 0 FP, 14 EE, 6 FN)
 
@@ -20013,10 +20022,15 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I4010`
 - EE: `I9001` ×4, `I9040` ×4
 
-### `bad_core_conditions_yaml` - 5 mismatches (20 TP, 0 FP, 17 EE, 5 FN)
+### `bad_core_conditions_yaml` - 5 mismatches (19 TP, 0 FP, 17 EE, 5 FN)
 
-- FN: `W1001` ×2, `F3003`, `F3014`, `W3698`
+- FN: `F3014` ×2, `W1001` ×2, `F3003`
 - EE: `I9001` ×10, `I9040` ×7
+
+### `bad_limit_numbers_yaml` - 5 mismatches (403 TP, 0 FP, 506 EE, 5 FN)
+
+- FN: `E7010` ×2, `E2010`, `E3010`, `E6010`
+- EE: `I9040` ×501, `F0003`, `F0004`, `F0007`, `F0008`, `F0050`
 
 ### `bad_resources_elasticache_cache_cluster_failover_yaml` - 5 mismatches (14 TP, 0 FP, 18 EE, 5 FN)
 
@@ -20048,11 +20062,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3022` ×4
 - EE: `I9001` ×8
 
-### `bad_E3505_conditional_service_defaults_yaml` - 4 mismatches (25 TP, 3 FP, 21 EE, 1 FN)
+### `bad_E3023_recordsetgroup_projection_covering_yaml` - 4 mismatches (4 TP, 0 FP, 3 EE, 4 FN)
 
-- FN: `I3013`
-- FP: `E3505` ×3
-- EE: `I9040` ×15, `I9001` ×6
+- FN: `E3023` ×4
+- EE: `I9001` ×2, `W9052`
 
 ### `bad_W2530_snapstart_version_not_coexisting_yaml` - 4 mismatches (2 TP, 4 FP, 10 EE, 0 FN)
 
@@ -20065,10 +20078,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `W1030` ×2
 - EE: `I9001`, `I9040`, `W9006`
 
-### `bad_core_sections_not_objects_yaml` - 4 mismatches (4 TP, 0 FP, 0 EE, 4 FN)
-
-- FN: `E0002` ×4
-
 ### `bad_functions_join_yaml` - 4 mismatches (4 TP, 0 FP, 6 EE, 4 FN)
 
 - FN: `E1021` ×4
@@ -20078,6 +20087,12 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `F2015` ×4
 - EE: `F2012` ×8
+
+### `bad_resources_iam_iam_policy_yaml` - 4 mismatches (22 TP, 1 FP, 4 EE, 3 FN)
+
+- FN: `F3003` ×3
+- FP: `E1165`
+- EE: `E1028`, `I9001`, `I9040`, `W2512`
 
 ### `bad_resources_iam_resource_policy_yaml` - 4 mismatches (2 TP, 0 FP, 2 EE, 4 FN)
 
@@ -20100,10 +20115,16 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I4010` ×2
 - EE: `I9001` ×39, `I9040` ×4
 
-### `good_W2530_snapstart_unreachable_or_published_yaml` - 4 mismatches (6 TP, 0 FP, 16 EE, 4 FN)
+### `good_resources_elasticache_cache_cluster_failover_yaml` - 4 mismatches (23 TP, 0 FP, 26 EE, 4 FN)
 
-- FN: `W2530` ×4
-- EE: `I9040` ×10, `I9001` ×6
+- FN: `I3011` ×4
+- EE: `I9001` ×16, `I9040` ×10
+
+### `bad_E3505_conditional_service_defaults_yaml` - 3 mismatches (26 TP, 2 FP, 21 EE, 1 FN)
+
+- FN: `I3013`
+- FP: `E3505` ×2
+- EE: `I9040` ×15, `I9001` ×6
 
 ### `bad_I4010_cdk_synthesized_missing_context_json` - 3 mismatches (3 TP, 3 FP, 3 EE, 0 FN)
 
@@ -20120,20 +20141,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `W4011` ×2, `W4012`
 - EE: `I9040` ×4
 
-### `bad_limit_numbers_yaml` - 3 mismatches (403 TP, 0 FP, 506 EE, 3 FN)
-
-- FN: `E3010`, `E6010`, `E7010`
-- EE: `I9040` ×501, `F0003`, `F0004`, `F0007`, `F0008`, `F0050`
-
 ### `bad_parameters_default_yaml` - 3 mismatches (19 TP, 0 FP, 4 EE, 3 FN)
 
 - FN: `F2015` ×3
 - EE: `F2012` ×4
-
-### `bad_rds_dbclusterinstanceclass_invalid_yaml` - 3 mismatches (6 TP, 0 FP, 7 EE, 3 FN)
-
-- FN: `E3692` ×3
-- EE: `F3003` ×3, `I9001` ×2, `I9003`, `I9040`
 
 ### `bad_resources_circular_dependency_yaml` - 3 mismatches (29 TP, 0 FP, 35 EE, 3 FN)
 
@@ -20144,11 +20155,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `F3016` ×3
 - EE: `I9001` ×4, `I9040` ×4, `W9008` ×3, `I9003`
-
-### `bad_resources_iam_iam_policy_yaml` - 3 mismatches (22 TP, 0 FP, 4 EE, 3 FN)
-
-- FN: `F3003` ×3
-- EE: `E1028`, `I9001`, `I9040`, `W2512`
 
 ### `bad_resources_updatereplacepolicy_yaml` - 3 mismatches (22 TP, 0 FP, 12 EE, 3 FN)
 
@@ -20237,20 +20243,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I4010` ×2
 - EE: `I9001` ×7, `I9040` ×4, `I9003`, `W9008`
 
-### `cdk_s3-object-lambda--S3ObjectLambdaStack.template_json` - 3 mismatches (3 TP, 3 FP, 12 EE, 0 FN)
+### `good_core_conditions_yaml` - 3 mismatches (8 TP, 0 FP, 22 EE, 3 FN)
 
-- FP: `I4010` ×2, `W3697`
-- EE: `I9001` ×8, `I9040` ×4
-
-### `good_core_conditions_yaml` - 3 mismatches (9 TP, 0 FP, 22 EE, 3 FN)
-
-- FN: `F3014`, `W1001`, `W3698`
+- FN: `F3014` ×2, `W1001`
 - EE: `I9001` ×10, `I9040` ×7, `W9010` ×4, `I9003`
-
-### `good_functions_split_get_stack_output_yaml` - 3 mismatches (2 TP, 0 FP, 3 EE, 3 FN)
-
-- FN: `E1017`, `E1018`, `F1020`
-- EE: `I9040` ×3
 
 ### `good_stackset_conditional_template_source_yaml` - 3 mismatches (1 TP, 0 FP, 2 EE, 3 FN)
 
@@ -20260,6 +20256,12 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 ### `good_unknown_resource_types_ignored_yaml` - 3 mismatches (2 TP, 0 FP, 0 EE, 3 FN)
 
 - FN: `F3006` ×3
+
+### `integration_aws-ec2-networkinterface_yaml` - 3 mismatches (1 TP, 2 FP, 2 EE, 1 FN)
+
+- FN: `F3002`
+- FP: `F3020` ×2
+- EE: `I9001`, `I9040`
 
 ### `lsp_comprehensive_json` - 3 mismatches (11 TP, 0 FP, 32 EE, 3 FN)
 
@@ -20281,16 +20283,17 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3023` ×2
 - EE: `I9001` ×2
 
-### `bad_E3023_recordsetgroup_projection_covering_yaml` - 2 mismatches (2 TP, 2 FP, 3 EE, 0 FN)
-
-- FP: `E3023` ×2
-- EE: `I9001` ×2, `W9052`
-
 ### `bad_E3024_duplicate_tag_keys_yaml` - 2 mismatches (14 TP, 1 FP, 4 EE, 1 FN)
 
 - FN: `I3037`
 - FP: `E3024`
 - EE: `I9040` ×2, `I9001`, `W9013`
+
+### `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml` - 2 mismatches (5 TP, 1 FP, 14 EE, 1 FN)
+
+- FN: `I3013`
+- FP: `E3717`
+- EE: `I9001` ×8, `I9040` ×5, `I9003`
 
 ### `bad_F2002_unsupported_ssm_parameter_type_yaml` - 2 mismatches (2 TP, 1 FP, 0 EE, 1 FN)
 
@@ -20352,9 +20355,14 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `F3014` ×2
 - EE: `I9001` ×18, `W9003` ×7, `I9040` ×3
 
-### `bad_resources_primary_identifiers_yaml` - 2 mismatches (13 TP, 2 FP, 25 EE, 0 FN)
+### `bad_rds_dbclusterinstanceclass_invalid_yaml` - 2 mismatches (6 TP, 0 FP, 4 EE, 2 FN)
 
-- FP: `W3030` ×2
+- FN: `E3692` ×2
+- EE: `I9001` ×2, `I9003`, `I9040`
+
+### `bad_resources_primary_identifiers_yaml` - 2 mismatches (15 TP, 0 FP, 25 EE, 2 FN)
+
+- FN: `F3030` ×2
 - EE: `I9001` ×15, `I9040` ×10
 
 ### `bad_resources_properties_primitive_types_map_yaml` - 2 mismatches (4 TP, 0 FP, 4 EE, 2 FN)
@@ -20378,11 +20386,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FP: `E3029` ×2
 - EE: `I9001` ×3
-
-### `bad_sagemaker_instance_types_yaml` - 2 mismatches (43 TP, 2 FP, 8 EE, 0 FN)
-
-- FP: `W3697` ×2
-- EE: `I9040` ×5, `I9001` ×2, `I9003`
 
 ### `bad_sam_function_autopublishalias_invalid_name_yaml` - 2 mismatches (0 TP, 1 FP, 0 EE, 1 FN)
 
@@ -20448,6 +20451,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `I4010`
 - FP: `E0001`
+
+### `bad_schema_unique_items_yaml` - 2 mismatches (3 TP, 2 FP, 0 EE, 0 FN)
+
+- FP: `F3037`, `I4010`
 
 ### `bad_sub_nested_intrinsic_yaml` - 2 mismatches (2 TP, 0 FP, 3 EE, 2 FN)
 
@@ -20889,10 +20896,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I4010` ×2
 - EE: `I9001` ×44, `I9040` ×17
 
-### `cdk_py-emr--emr-cluster.template_json` - 2 mismatches (2 TP, 2 FP, 31 EE, 0 FN)
+### `cdk_py-emr--emr-cluster.template_json` - 2 mismatches (2 TP, 2 FP, 33 EE, 0 FN)
 
 - FP: `I4010` ×2
-- EE: `I9001` ×28, `I9040` ×3
+- EE: `I9001` ×29, `I9040` ×3, `W9009`
 
 ### `cdk_py-iotcore--CdkIotThingStack.template_json` - 2 mismatches (7 TP, 2 FP, 20 EE, 0 FN)
 
@@ -20949,6 +20956,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I4010` ×2
 - EE: `I9001` ×49, `I9040` ×6
 
+### `cdk_s3-object-lambda--S3ObjectLambdaStack.template_json` - 2 mismatches (4 TP, 2 FP, 12 EE, 0 FN)
+
+- FP: `I4010` ×2
+- EE: `I9001` ×8, `I9040` ×4
+
 ### `cdk_ssm-document-association--SsmDocumentAssociationStack.template_json` - 2 mismatches (1 TP, 2 FP, 28 EE, 0 FN)
 
 - FP: `I4010` ×2
@@ -20974,11 +20986,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `E3505`, `I3013`
 - EE: `I9040` ×20, `I9001` ×11
 
-### `good_apigateway_method_authorizer_same_rest_api_yaml` - 2 mismatches (2 TP, 0 FP, 9 EE, 2 FN)
-
-- FN: `E3698`, `E3699`
-- EE: `I9001` ×7, `I9040` ×2
-
 ### `good_conditional_constraints_within_limits_yaml` - 2 mismatches (2 TP, 0 FP, 21 EE, 2 FN)
 
 - FN: `E3719`, `W3705`
@@ -20988,11 +20995,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `E7001` ×2
 - EE: `I9001` ×3, `I9040` ×3
-
-### `good_parameters_used_transform_removed_yaml` - 2 mismatches (1 TP, 0 FP, 1 EE, 2 FN)
-
-- FN: `F3012`, `F3017`
-- EE: `I9040`
 
 ### `good_resources_properties_hard_coded_arn_properties_cdk_yaml` - 2 mismatches (4 TP, 2 FP, 4 EE, 0 FN)
 
@@ -21019,10 +21021,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I3011` ×2
 - EE: `I9040` ×2
 
-### `integration_aws-ec2-subnet_yaml` - 2 mismatches (7 TP, 2 FP, 18 EE, 0 FN)
+### `issues_sam_w_conditions_yaml` - 2 mismatches (10 TP, 0 FP, 29 EE, 2 FN)
 
-- FP: `F3020` ×2
-- EE: `I9001` ×13, `I9040` ×5
+- FN: `I2530` ×2
+- EE: `I9001` ×23, `I9040` ×6
 
 ### `lsp_test-template_yaml` - 2 mismatches (4 TP, 0 FP, 2 EE, 2 FN)
 
@@ -21044,11 +21046,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3048`
 - EE: `I9001` ×6, `I9040`
 
-### `bad_E3717_E3718_E3719_E3723_conditional_constraints_yaml` - 1 mismatches (6 TP, 0 FP, 14 EE, 1 FN)
-
-- FN: `I3013`
-- EE: `I9001` ×8, `I9040` ×5, `I9003`
-
 ### `bad_F2002_ssm_parameter_type_invalid_yaml` - 1 mismatches (2 TP, 0 FP, 2 EE, 1 FN)
 
 - FN: `F1020`
@@ -21063,6 +21060,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FP: `F3032`
 - EE: `W9052`
+
+### `bad_W1028_allowedvalues_excludes_literal_yaml` - 1 mismatches (1 TP, 0 FP, 2 EE, 1 FN)
+
+- FN: `W1028`
+- EE: `I9001`, `I9040`
 
 ### `bad_W4012_template_context_intrinsic_yaml` - 1 mismatches (4 TP, 1 FP, 1 EE, 0 FN)
 
@@ -21151,6 +21153,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `E3701`
 - EE: `I9001`, `I9040`, `W9002`, `W9013`
+
+### `bad_properties_rt_association_yaml` - 1 mismatches (9 TP, 0 FP, 13 EE, 1 FN)
+
+- FN: `W1028`
+- EE: `I9001` ×13
 
 ### `bad_resources_backup_test_backup_plan_lifecycle_rule_yml` - 1 mismatches (1 TP, 0 FP, 0 EE, 1 FN)
 
@@ -21241,6 +21248,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I3049`
 - EE: `I9001` ×6, `I9040` ×3
 
+### `gh-issues_issue-49_yaml` - 1 mismatches (8 TP, 1 FP, 8 EE, 0 FN)
+
+- FP: `W3030`
+- EE: `I9001` ×3, `I9040` ×3, `I9003`, `W9010`
+
 ### `good_E9001_aws_cdk_metadata_yaml` - 1 mismatches (0 TP, 1 FP, 2 EE, 0 FN)
 
 - FP: `I4010`
@@ -21296,11 +21308,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `W1030`
 - EE: `I9001` ×2
 
-### `good_route53_conditional_record_arrays_yaml` - 1 mismatches (4 TP, 0 FP, 6 EE, 1 FN)
-
-- FN: `E3023`
-- EE: `I9001` ×6
-
 ### `good_schema_resource_yaml` - 1 mismatches (1 TP, 0 FP, 0 EE, 1 FN)
 
 - FN: `F3006`
@@ -21320,29 +21327,51 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `E3024`
 - EE: `I9001` ×2, `I9040`
 
+### `quickstart_config-rules_json` - 1 mismatches (6 TP, 1 FP, 17 EE, 0 FN)
+
+- FP: `E2533`
+- EE: `I9001` ×13, `I9040` ×2, `W9003` ×2
+
 ### `quickstart_nist_application_yaml` - 1 mismatches (48 TP, 0 FP, 113 EE, 1 FN)
 
 - FN: `W1030`
 - EE: `W9003` ×53, `I9001` ×50, `I9040` ×10
+
+### `quickstart_nist_config_rules_yaml` - 1 mismatches (7 TP, 1 FP, 16 EE, 0 FN)
+
+- FP: `E2533`
+- EE: `I9001` ×13, `I9040` ×2, `W9003`
 
 ## Inputs Excluded from Parity Comparison
 
 These templates cannot be compared because no counterpart exists in the
 other tool's output. They are excluded from precision/recall scoring.
 
-### cfn-lint results with no engine report — 23 templates, 121 diagnostics
+### cfn-lint results with no engine report — 35 templates, 207 diagnostics
 
+- `bad_functions_getatt_serverless_webfunction_format_yaml` (4 diagnostics)
+- `bad_resources_circular_dependency_shared_ref_equals_yaml` (10 diagnostics)
 - `bad_resources_cloudformation_sam_app_nested_yaml` (4 diagnostics)
 - `bad_resources_cloudformation_sam_stacks_yaml` (14 diagnostics)
+- `bad_resources_dynamodb_undefined_search_schema_attribute_yaml` (4 diagnostics)
+- `bad_resources_elasticache_replication_group_configuration_end_point_yaml` (12 diagnostics)
+- `bad_resources_lambda_fnif-second-branch-low_yaml` (6 diagnostics)
 - `bad_resources_lambda_sam_required_properties_yaml` (7 diagnostics)
+- `bad_resources_primary_identifiers_shared_ref_equals_yaml` (4 diagnostics)
+- `bad_resources_rds_cluster-engine-fnif_yaml` (8 diagnostics)
 - `bad_resources_serverless_ignore_globals_typo_yaml` (6 diagnostics)
 - `good_conditions_e3014_exclusive_conditions_yaml` (2 diagnostics)
+- `good_conditions_e3064_findinmap_conditions_yaml` (2 diagnostics)
+- `good_custom_rules_in_set_yaml` (2 diagnostics)
 - `good_functions_getatt_serverless_function_version_yaml` (2 diagnostics)
+- `good_functions_getatt_serverless_webfunction_yaml` (1 diagnostics)
 - `good_functions_sub_needed_not_evaluated_yaml` (3 diagnostics)
 - `good_functions_sub_serverless_function_version_yaml` (2 diagnostics)
 - `good_parameters_default_json` (3 diagnostics)
 - `good_resources_cloudformation_sam_app_nested_yaml` (4 diagnostics)
 - `good_resources_cloudformation_sam_stacks_yaml` (2 diagnostics)
+- `good_resources_dynamodb_attributes_vector_index_yaml` (3 diagnostics)
+- `good_resources_elasticache_replication_group_configuration_end_point_yaml` (30 diagnostics)
 - `good_resources_lambda_sam_required_properties_yaml` (3 diagnostics)
 - `good_resources_serverless_ignore_globals_valid_yaml` (3 diagnostics)
 - `good_transform_yaml_alias_serverless_yaml` (4 diagnostics)
@@ -21356,9 +21385,27 @@ other tool's output. They are excluded from precision/recall scoring.
 - `issues_sam_cycles_b_yaml` (4 diagnostics)
 - `issues_sam_cycles_c_yaml` (6 diagnostics)
 
-### Engine reports with no cfn-lint result — 2 templates, 0 diagnostics
+### Engine reports with no cfn-lint result — 20 templates, 238 diagnostics
 
+- `bad_E3696_lambda_log_levels_require_json_yaml` (16 diagnostics)
+- `bad_E9015_s3_lifecycle_empty_object_size_range_yaml` (13 diagnostics)
+- `bad_E9016_s3_lifecycle_transition_out_of_order_yaml` (19 diagnostics)
+- `bad_E9017_s3_lifecycle_transition_minimum_storage_duration_yaml` (21 diagnostics)
+- `bad_E9018_s3_storage_lens_group_empty_ranges_yaml` (26 diagnostics)
+- `bad_E9019_s3_intelligent_tiering_deep_archive_not_after_archive_yaml` (11 diagnostics)
+- `bad_E9020_s3_replication_destination_without_versioning_yaml` (15 diagnostics)
+- `bad_E9021_E9023_s3_lifecycle_duplicates_yaml` (22 diagnostics)
+- `bad_F3003_F3033_batch_unmanaged_service_role_yaml` (8 diagnostics)
 - `empty_yaml` (0 diagnostics)
+- `good_E3696_lambda_log_levels_json_yaml` (7 diagnostics)
+- `good_E9015_s3_lifecycle_object_size_ranges_yaml` (6 diagnostics)
+- `good_E9016_s3_lifecycle_transition_order_yaml` (5 diagnostics)
+- `good_E9018_s3_storage_lens_group_ranges_yaml` (31 diagnostics)
+- `good_E9019_s3_intelligent_tiering_order_yaml` (5 diagnostics)
+- `good_E9020_s3_replication_destination_versioning_yaml` (9 diagnostics)
+- `good_E9021_E9023_s3_lifecycle_duplicates_yaml` (6 diagnostics)
+- `good_W3694_sns_lambda_alias_endpoint_yaml` (15 diagnostics)
+- `good_resources_lambda_image_uri_intrinsic_yaml` (3 diagnostics)
 - `malformed_yaml` (0 diagnostics)
 
 ## Root-Cause Analysis
@@ -21367,23 +21414,23 @@ other tool's output. They are excluded from precision/recall scoring.
 
 | Cause | Count | % of FN | Rules |
 |-------|------:|--------:|-------|
-| Other | 163 | 42.34% | E0002, E2001, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
-| Resource property validation | 89 | 23.12% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3046, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3673, E3678, E3682, E3685, E3692, E3698, E3699, E3700, E3701, E3707, E3712, E3719, E3724 |
-| Warning-level checks | 64 | 16.62% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2530, W2533, W3037, W3691, W3698, W3705, W4011, W4012, W6001 |
-| Informational checks | 42 | 10.91% | I3013, I3037, I3510, I4010 |
-| Intrinsic function validation | 27 | 7.01% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1018, E1021, E1041, E1150, E1161, E1701 |
+| Other | 160 | 41.78% | E0002, E2001, E2010, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
+| Resource property validation | 88 | 22.98% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3046, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3673, E3678, E3682, E3685, E3692, E3700, E3701, E3707, E3712, E3719, E3724 |
+| Warning-level checks | 62 | 16.19% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2533, W3037, W3691, W3705, W4011, W4012, W6001 |
+| Informational checks | 48 | 12.53% | I2530, I3011, I3013, I3037, I3510, I4010 |
+| Intrinsic function validation | 25 | 6.53% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1161, E1701 |
 
 ### False Positive Root Causes
 
 | Cause | Count | % of FP | Rules |
 |-------|------:|--------:|-------|
-| Extra informational findings | 221 | 67.38% | I3049, I4010 |
-| Other | 51 | 15.55% | E0001, F0018, F2002, F3012, F3016, F3017, F3020, F3032 |
-| Over-reporting property/intrinsic errors | 28 | 8.54% | E3001, E3019, E3022, E3023, E3024, E3029, E3048, E3055, E3505, E3510 |
-| Stricter than cfn-lint (warnings) | 16 | 4.88% | W1030, W2001, W2530, W3030, W3688, W3689, W3697, W4011 |
+| Extra informational findings | 222 | 67.68% | I3049, I4010 |
+| Other | 53 | 16.16% | E0001, E2533, F0018, F2002, F3012, F3016, F3017, F3020, F3032, F3037 |
+| Over-reporting property/intrinsic errors | 29 | 8.84% | E1165, E3001, E3019, E3022, E3023, E3024, E3029, E3048, E3055, E3505, E3510, E3717 |
 | Stricter than cfn-lint (informational) | 12 | 3.66% | I3011 |
+| Stricter than cfn-lint (warnings) | 12 | 3.66% | W1030, W2001, W2530, W3030, W3688, W3689, W4011 |
 
-## Location Mismatches - 9 matched pairs disagree on line
+## Location Mismatches - 11 matched pairs disagree on line
 
 Same rule ID + resource + path, but the engine start line differs from
 the reference. (Messages are not compared - wording may differ freely.)
@@ -21397,7 +21444,9 @@ actual property line - deliberately more precise, not a defect.
 - **E3023** `StandaloneInvalidTrue` → `Properties.ResourceRecords.0` in `bad_route53_conditional_record_arrays_yaml`: reference L19 vs engine L21
 - **E3023** `StandaloneMixedInvalidFalse` → `Properties.ResourceRecords.1` in `bad_route53_conditional_record_arrays_yaml`: reference L53 vs engine L57
 - **E3023** `StandaloneMixedInvalidTrue` → `Properties.ResourceRecords.1` in `bad_route53_conditional_record_arrays_yaml`: reference L41 vs engine L44
+- **F3032** `Profile` → `Properties.Roles` in `bad_schema_unique_items_yaml`: reference L6 vs engine L14
 - **F3037** `IamGroupWithConditions` → `Properties.ManagedPolicyArns` in `bad_resources_properties_list_duplicates_yaml`: reference L22 vs engine L25
+- **F3037** `Profile` → `Properties.Roles` in `bad_schema_unique_items_yaml`: reference L6 vs engine L14
 - **I3042** `myKms` → `Properties.KeyPolicy.Statement.2.Principal.AWS.0.Fn::Sub` in `bad_resources_circular_dependency_yaml`: reference L191 vs engine L192
 - **I3042** `CognitoAuthorizer` → `Properties.ProviderARNs.0.Fn::Sub` in `integration_cfn-gather_yaml`: reference L60 vs engine L61
 - **W1028** `ProductionBucket` → `Properties.PublicAccessBlockConfiguration.BlockPublicAcls.Fn::If.2` in `lsp_condition-usage_yaml`: reference L66 vs engine L69

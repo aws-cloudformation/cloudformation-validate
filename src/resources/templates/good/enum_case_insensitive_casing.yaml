@@ -2,6 +2,8 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: >
   Batch compute-environment types accept case-insensitive values, while only
   unmanaged environments require a non-empty service role.
+Conditions:
+  UseUnmanaged: !Equals [!Ref AWS::Region, us-east-1]
 Parameters:
   BatchServiceRoleArn:
     Type: String
@@ -36,3 +38,19 @@ Resources:
         Type: FARGATE
       Tags:
         purpose: regression-test
+  UnmanagedBranchRole:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties: !If
+      - UseUnmanaged
+      - Type: unmanaged
+        ServiceRole: !Ref BatchServiceRoleArn
+        Tags:
+          purpose: regression-test
+      - Type: managed
+        ComputeResources:
+          MaxvCpus: 4
+          Subnets:
+            - subnet-12345678
+          Type: FARGATE
+        Tags:
+          purpose: regression-test

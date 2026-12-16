@@ -3957,11 +3957,23 @@ fn unmanaged_batch_compute_environments_require_nonempty_service_roles() {
     let cel_findings = selected_findings(&cel, template, &rule_ids);
 
     assert_eq!(rego_findings, cel_findings, "Batch service-role diagnostics must be identical");
-    assert_eq!(rego_findings.len(), 2, "one missing and one empty service role must be reported: {rego_findings:?}");
+    assert_eq!(
+        rego_findings.len(),
+        3,
+        "static and conditional missing roles plus one empty role must be reported: {rego_findings:?}"
+    );
     assert!(
         rego_findings.iter().any(|finding| {
             finding.starts_with("F3003|")
                 && finding.contains("|MissingServiceRole|Properties|")
+                && finding.contains("'ServiceRole' is a required property for an unmanaged compute environment")
+        }),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| {
+            finding.starts_with("F3003|")
+                && finding.contains("|ManagedBranchOnlyRole|Properties|")
                 && finding.contains("'ServiceRole' is a required property for an unmanaged compute environment")
         }),
         "{rego_findings:?}"
