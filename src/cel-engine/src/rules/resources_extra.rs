@@ -18,6 +18,7 @@ use template_model::dynamodb::analyze_dynamodb_table_scenarios;
 use template_model::event_pattern::event_pattern_violations;
 use template_model::fargate::{CPU_UNIT_LABELS, VCPU_SIZES, cpu_is_offered};
 use template_model::iam_policy::{inline_identity_policy_document_paths, validate_identity_policy_scenarios};
+use template_model::json_document::{JsonKind, json_top_level};
 use template_model::lambda_sqs::sqs_event_source_timeout_violations;
 use template_model::message::{primary_identifier_conflict_message, render_str_list, render_value};
 use template_model::resolved_value::resolved_value_at_path;
@@ -1655,6 +1656,75 @@ fn sg_protocol_ignores_ports(protocol: Option<&serde_json::Value>) -> bool {
         .unwrap_or(false)
 }
 
+const OMNI_DASHBOARD_TYPE: &str = "AWS::CloudWatch::OmniDashboard";
+const OMNI_DASHBOARD_BODY_PATH: &str = "Properties.Body";
+const OMNI_DASHBOARD_PANELS_MEMBER: &str = "panels";
+const OMNI_DASHBOARD_BODY_INVALID_JSON_MESSAGE: &str = "Body is not valid JSON";
+const OMNI_DASHBOARD_BODY_SHAPE_MESSAGE: &str =
+    "Body must be a JSON object whose only top-level member is a 'panels' array";
+const OMNI_DASHBOARD_BODY_FIX: &str =
+    "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}";
+
+/// Why a dashboard body is rejected, or `None` when its top level is an object
+/// holding only a `panels` array. Panel definitions are left to the service,
+/// which changes them often.
+fn omni_dashboard_body_message(body: &str) -> Option<&'static str> {
+    let Some(top_level) = json_top_level(body) else {
+        return Some(OMNI_DASHBOARD_BODY_INVALID_JSON_MESSAGE);
+    };
+    let panels_only = top_level.kind == JsonKind::Object
+        && top_level.members.len() == 1
+        && top_level.members.get(OMNI_DASHBOARD_PANELS_MEMBER) == Some(&JsonKind::Array);
+    (!panels_only).then_some(OMNI_DASHBOARD_BODY_SHAPE_MESSAGE)
+}
+
+fn omni_dashboard_body_diagnostics(model: &SemanticModel) -> Vec<Diagnostic> {
+    let no_conditions = HashMap::new();
+    let mut diagnostics = Vec::new();
+    for resource_id in model.resources_of_type(OMNI_DASHBOARD_TYPE) {
+        let mut findings: BTreeSet<(&str, String, Vec<(String, bool)>)> = BTreeSet::new();
+        for (body, body_conditions) in model.resolve_scenarios_json_shared(resource_id, OMNI_DASHBOARD_BODY_PATH).iter()
+        {
+            let Some(body) = body.as_str() else {
+                continue;
+            };
+            // The resource's own Condition joins the scenario, so a Body that is
+            // never deployed is not judged. A Body that still depends on a
+            // parameter or a pseudo parameter is only known at deployment.
+            let Some(conditions) =
+                model.merge_provably_reachable_conditions(resource_id, &no_conditions, body_conditions)
+            else {
+                continue;
+            };
+            if model.scenario_uses_unresolved_parameter(resource_id, OMNI_DASHBOARD_BODY_PATH, &conditions)
+                || model.scenario_uses_pseudo_parameter(resource_id, OMNI_DASHBOARD_BODY_PATH, &conditions)
+            {
+                continue;
+            }
+            let Some(message) = omni_dashboard_body_message(body) else {
+                continue;
+            };
+            let source_path =
+                scenario_source_path_or_effective(model, resource_id, OMNI_DASHBOARD_BODY_PATH, &conditions);
+            findings.insert((message, source_path, sorted_scenario_conditions(&conditions)));
+        }
+        for (message, source_path, conditions) in findings {
+            let mut diagnostic = make_resource_diagnostic_at_source(
+                "E9024",
+                message,
+                model,
+                resource_id,
+                OMNI_DASHBOARD_BODY_PATH,
+                &source_path,
+                Some(OMNI_DASHBOARD_BODY_FIX),
+            );
+            diagnostic.condition_scenario = (!conditions.is_empty()).then(|| conditions.into_iter().collect());
+            diagnostics.push(diagnostic);
+        }
+    }
+    diagnostics
+}
+
 pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let m = ctx.model;
@@ -2719,6 +2789,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     }
 
     out.extend(lambda_log_level_format_diagnostics(m));
+    out.extend(omni_dashboard_body_diagnostics(m));
 
     for name in m.resources_of_type("AWS::Lambda::Function") {
         if let Some(snap) = resolve_concrete(m, name, "Properties.SnapStart")
