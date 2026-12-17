@@ -1,0 +1,23 @@
+name: Closed issue message
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  comment:
+    name: Explain how to continue a closed issue
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add the closed issue message
+        uses: aws-actions/closed-issue-message@v2
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          message: |
+            This issue is now closed. Comments on closed issues may not be monitored.
+
+            If the problem remains unresolved, open a new issue with updated details and link to this issue.
