@@ -1,0 +1,28 @@
+name: Stale issue cleanup
+
+on:
+  schedule:
+    - cron: "17 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  cleanup:
+    name: Process issues awaiting a response
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mark inactive requests and close expired issues
+        uses: aws-actions/stale-issue-cleanup@v7.1.1
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          issue-types: issues
+          response-requested-label: response-requested
+          stale-issue-label: closing-soon
+          stale-issue-message: |
+            We requested additional information but have not received a response for 30 days. This issue will close in 4 days unless a new comment is added.
+          exempt-issue-labels: p0,p1
+          days-before-stale: 30
+          days-before-close: 7
