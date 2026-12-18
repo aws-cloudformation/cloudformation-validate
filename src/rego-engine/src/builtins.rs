@@ -7,7 +7,6 @@ use regorus::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::Arc;
-use template_model::SemanticModel;
 use template_model::coercion::{
     coerce_port_to_string, coerce_to_bool, coerce_to_integer, coerce_to_number, coerce_to_string, type_compatible,
 };
@@ -22,11 +21,13 @@ use template_model::fargate::{cpu_is_offered, task_size_is_offered};
 use template_model::iam_policy::{
     inline_identity_policy_document_paths, policy_has_allow_not_action_scenarios, validate_identity_policy_scenarios,
 };
+use template_model::json_document::json_top_level;
 use template_model::lambda_sqs::sqs_event_source_timeout_violations;
 use template_model::region_enums;
 use template_model::resolved_value::json_contains_markers;
 use template_model::resolver::{MapEntry, RefKind, ResolvedValue};
 use template_model::{MARKER_DYNAMIC, MARKER_PARAM_TYPE, MARKER_REF};
+use template_model::{ScenarioStringIdentity, SemanticModel};
 use template_model::{
     SourceSpan, UNKNOWN_SPAN, primary_identifier_conflict_message, render_value, render_value_list,
     resolved_value_to_json,
@@ -94,8 +95,11 @@ pub(crate) fn register_all(
     register_has_unresolved_scenario(rego);
     register_scenario_source_path(rego);
     register_scenario_uses_unresolved_parameter(rego);
+    register_scenario_uses_pseudo_parameter(rego);
+    register_json_top_level(rego);
     register_properties_scenarios(rego);
     register_list_member_scenarios(rego);
+    register_list_member_field_scenarios(rego);
     register_list_member_pair_source_paths(rego);
     register_duplicate_object_field_value_scenario(rego);
     register_list_object_missing_required_field_scenarios(rego);
@@ -104,6 +108,7 @@ pub(crate) fn register_all(
     register_is_satisfiable(rego);
     register_is_provably_satisfiable(rego);
     register_transition_rank_groups_within_budget(rego);
+    register_duplicate_scenario_group_within_budget(rego);
     register_get_resource(rego);
     register_resolve_ref_target(rego);
     register_matching_property_paths(rego);
@@ -839,6 +844,45 @@ fn register_scenario_uses_unresolved_parameter(rego: &mut regorus::Engine) {
     );
 }
 
+fn register_scenario_uses_pseudo_parameter(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "scenario_uses_pseudo_parameter".into(),
+        3,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let effective_path = params[1].as_string()?;
+            let conditions: HashMap<String, bool> = condition_assumptions(&params[2]).into_iter().collect();
+            Ok(Value::from(model.scenario_uses_pseudo_parameter(
+                resource_id.as_ref(),
+                effective_path.as_ref(),
+                &conditions,
+            )))
+        }),
+    );
+}
+
+fn register_json_top_level(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "json_top_level".into(),
+        1,
+        Box::new(move |params: Vec<Value>| {
+            let text = params[0].as_string()?;
+            let Some(top_level) = json_top_level(text.as_ref()) else {
+                return Ok(Value::Null);
+            };
+            let members: serde_json::Map<String, serde_json::Value> = top_level
+                .members
+                .iter()
+                .map(|(name, kind)| (name.clone(), serde_json::Value::from(kind.as_str())))
+                .collect();
+            Ok(json_to_value(&serde_json::json!({"kind": top_level.kind.as_str(), "members": members})))
+        }),
+    );
+}
+
 fn project_selected_properties(
     properties: &ResolvedValue,
     selected_fields: &HashSet<String>,
@@ -941,6 +985,49 @@ fn register_list_member_scenarios(rego: &mut regorus::Engine) {
                         "index": scenario.index,
                         "value": resolved_value_to_json(&scenario.value),
                         "conditions": &scenario.conditions,
+                    }))
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+fn register_list_member_field_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "list_member_field_scenarios".into(),
+        4,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let list_path = params[1].as_string()?;
+            let field_name = params[2].as_string()?;
+            let base_conditions: HashMap<String, bool> = condition_assumptions(&params[3]).into_iter().collect();
+            let scenarios = model.resolve_list_member_field_scenarios(
+                resource_id.as_ref(),
+                list_path.as_ref(),
+                field_name.as_ref(),
+                &base_conditions,
+            );
+            let results: Vec<Value> = scenarios
+                .iter()
+                .map(|scenario| {
+                    let identity = match &scenario.identity {
+                        ScenarioStringIdentity::Concrete(value) => serde_json::json!(["concrete", value]),
+                        ScenarioStringIdentity::Expression(fingerprint) => {
+                            serde_json::json!(["expression", fingerprint])
+                        }
+                    };
+                    json_to_value(&serde_json::json!({
+                        "container_scenario": scenario.container_scenario,
+                        "index": scenario.index,
+                        "value": resolved_value_to_json(&scenario.value),
+                        "identity": identity,
+                        "conditions": &scenario.conditions,
+                        "path": scenario.effective_path,
+                        "source_path": scenario.source_path,
                     }))
                 })
                 .collect();
@@ -1111,6 +1198,23 @@ fn register_transition_rank_groups_within_budget(rego: &mut regorus::Engine) {
                 }
             }
             Ok(Value::from(model.transition_pair_comparisons_within_budget(transition_pair_comparison_count)))
+        }),
+    );
+}
+
+fn register_duplicate_scenario_group_within_budget(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "duplicate_scenario_group_within_budget".into(),
+        1,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let candidate_count = params[0].as_i64()?;
+            if candidate_count < 0 {
+                return Ok(Value::from(false));
+            }
+            Ok(Value::from(model.duplicate_scenario_pair_comparisons_within_budget(candidate_count as usize)))
         }),
     );
 }

@@ -5,13 +5,13 @@ severity model documented in `product.md`.
 
 ## Summary
 
-- Total rules: **360**
-- By severity: Fatal=69, Error=192, Warn=77, Info=22
-- By true origin: CfnLint=255, Engine=35, Engine(collision)=1, Schema=69
-- By category: BestPractice=61, Deprecation=10, Intrinsic=53, Parameter=8, Reference=2, Resource=128, Schema=27, Security=14, Structure=57
-- cfn-lint reference: 330 rule IDs loaded
+- Total rules: **364**
+- By severity: Fatal=69, Error=196, Warn=77, Info=22
+- By true origin: CfnLint=255, Engine=39, Engine(collision)=1, Schema=69
+- By category: BestPractice=61, Deprecation=10, Intrinsic=53, Parameter=8, Reference=2, Resource=132, Schema=27, Security=14, Structure=57
+- cfn-lint reference: 333 rule IDs loaded
 - E→F promoted rules: 48
-- Engine-extra rules: 66
+- Engine-extra rules: 70
 
 ## 1. Origin correctness
 
@@ -126,7 +126,7 @@ cfn-lint rules without a corresponding engine finding. A rule with the
 same ID or an F-promoted equivalent counts as covered, and the remaining
 rules are claimed through a different mechanism or not implemented.
 
-### Not implemented (23)
+### Not implemented (26)
 
 | cfn-lint ID | Severity | Description | Source file |
 |-------------|----------|-------------|-------------|
@@ -141,8 +141,11 @@ rules are claimed through a different mechanism or not implemented.
 | `E3514` | Error | Validate IAM resource policy resource ARNs | ResourcePolicyResourceArn.py |
 | `E3673` | Error | Validate if an ImageId is required | InstanceImageId.py |
 | `E3724` | Error | Validate Globals section and IgnoreGlobals entries | GlobalsTransform.py |
+| `E3732` | Error | Prefix list entries exceed MaxEntries | PrefixListMaxEntries.py |
+| `E3733` | Error | ConfigurationEndPoint is only available on clustered replication groups | ReplicationGroupConfigurationEndPoint.py |
 | `E4001` | Error | Metadata Interface have appropriate properties | InterfaceConfiguration.py |
 | `E4002` | Error | Validate the configuration of the Metadata section | Configuration.py |
+| `E6103` | Error | Validate that output export names are unique | ExportUnique.py |
 | `I1002` | Info | Validate approaching the template size limit | ApproachingLimitSize.py |
 | `I3010` | Info | Resource limit | ApproachingMaxProperties.py |
 | `W1101` | Warn | Validate if the template is using YAML aliases | UsingAlias.py |
@@ -276,7 +279,7 @@ Same rule ID emitted with semantically different messages.
 
 **Engine source parity:** CEL and Rego emit the same rule IDs ✅
 
-_Scanned 289 CEL sites (229 IDs), 351 Rego sites (229 IDs)._
+_Scanned 293 CEL sites (233 IDs), 356 Rego sites (233 IDs)._
 
 ## Appendix: full rule inventory
 
@@ -472,6 +475,10 @@ _Scanned 289 CEL sites (229 IDs), 351 Rego sites (229 IDs)._
 | `E9018` | Error | Resource | Engine | Engine | S3 Storage Lens group object age and size ranges must not be empty |
 | `E9019` | Error | Resource | Engine | Engine | S3 Intelligent-Tiering DEEP_ARCHIVE_ACCESS days must be greater than ARCHIVE_ACCESS days |
 | `E9020` | Error | Resource | Engine | Engine | S3 replication destination bucket in the template must have versioning enabled |
+| `E9021` | Error | Resource | Engine | Engine | S3 lifecycle rule transitions must not use the same storage class more than once |
+| `E9022` | Error | Resource | Engine | Engine | S3 lifecycle rule tag filter keys must be unique within the rule |
+| `E9023` | Error | Resource | Engine | Engine | S3 lifecycle rule ids must be unique within the bucket |
+| `E9024` | Error | Resource | Engine | Engine | CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array |
 | `E9101` | Error | Intrinsic | Schema ⚠ | Engine | Invalid nesting of intrinsic functions |
 | `E9106` | Error | Structure | Schema ⚠ | Engine | Circular dependency in condition definitions |
 | `F0000` | Fatal | Structure | Schema | Schema | Duplicate key in template |

@@ -4115,8 +4115,8 @@
     "metadata": {
       "resourcesScanned": 4,
       "counts": {
-        "fatal": 0,
-        "errors": 4,
+        "fatal": 4,
+        "errors": 0,
         "warnings": 0,
         "informational": 8,
         "debug": 0
@@ -4127,10 +4127,10 @@
     },
     "diagnostics": [
       {
-        "ruleId": "E3033",
-        "severity": "ERROR",
+        "ruleId": "F3033",
+        "severity": "FATAL",
         "message": "String length 0 is below minimum 1 for an unmanaged compute environment",
-        "source": "CFN_LINT",
+        "source": "SCHEMA",
         "entity": {
           "logicalId": "EmptyRole",
           "entityType": "Resource",
@@ -4142,14 +4142,20 @@
         "startColumn": 7,
         "endLine": 17,
         "endColumn": 18,
-        "ruleDescription": "Check if a string has between min and max number of characters",
-        "phase": "SCHEMA"
+        "ruleDescription": "String length out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "",
+          "extra": {
+            "actual_length": 0
+          }
+        }
       },
       {
-        "ruleId": "E3033",
-        "severity": "ERROR",
+        "ruleId": "F3033",
+        "severity": "FATAL",
         "message": "String length 0 is below minimum 1 for an unmanaged compute environment",
-        "source": "CFN_LINT",
+        "source": "SCHEMA",
         "entity": {
           "logicalId": "EmptyRoleLowercaseType",
           "entityType": "Resource",
@@ -4161,14 +4167,20 @@
         "startColumn": 7,
         "endLine": 22,
         "endColumn": 18,
-        "ruleDescription": "Check if a string has between min and max number of characters",
-        "phase": "SCHEMA"
+        "ruleDescription": "String length out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "",
+          "extra": {
+            "actual_length": 0
+          }
+        }
       },
       {
-        "ruleId": "E3033",
-        "severity": "ERROR",
+        "ruleId": "F3033",
+        "severity": "FATAL",
         "message": "String length 0 is below minimum 1 for an unmanaged compute environment",
-        "source": "CFN_LINT",
+        "source": "SCHEMA",
         "entity": {
           "logicalId": "EmptyRoleInOneBranch",
           "entityType": "Resource",
@@ -4183,17 +4195,21 @@
         "conditionScenario": {
           "IsProd": false
         },
-        "ruleDescription": "Check if a string has between min and max number of characters",
+        "ruleDescription": "String length out of bounds",
         "phase": "SCHEMA",
         "context": {
-          "resolutionSource": "Fn::If on condition 'IsProd'"
+          "actualValue": "BatchServiceRole",
+          "resolutionSource": "Fn::If on condition 'IsProd'",
+          "extra": {
+            "actual_length": 16
+          }
         }
       },
       {
-        "ruleId": "E3033",
-        "severity": "ERROR",
+        "ruleId": "F3033",
+        "severity": "FATAL",
         "message": "String length 0 is below minimum 1 for an unmanaged compute environment",
-        "source": "CFN_LINT",
+        "source": "SCHEMA",
         "entity": {
           "logicalId": "UnmanagedInOneBranch",
           "entityType": "Resource",
@@ -4208,8 +4224,14 @@
         "conditionScenario": {
           "IsProd": false
         },
-        "ruleDescription": "Check if a string has between min and max number of characters",
-        "phase": "SCHEMA"
+        "ruleDescription": "String length out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "",
+          "extra": {
+            "actual_length": 0
+          }
+        }
       },
       {
         "ruleId": "I9001",
@@ -7709,7 +7731,7 @@
       "counts": {
         "fatal": 0,
         "errors": 1,
-        "warnings": 1,
+        "warnings": 0,
         "informational": 3,
         "debug": 0
       },
@@ -7736,90 +7758,6 @@
         "endColumn": 21,
         "ruleDescription": "Validate Elasticsearch domain cluster instance",
         "phase": "LINT"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'zz9.bogus.elasticsearch' is not one of ['c4.2xlarge.elasticsearch', 'c4.4xlarge.elasticsearch', 'c4.8xlarge.elasticsearch', 'c4.large.elasticsearch', 'c4.xlarge.elasticsearch', 'c5.18xlarge.elasticsearch', 'c5.2xlarge.elasticsearch', 'c5.4xlarge.elasticsearch', 'c5.9xlarge.elasticsearch', 'c5.large.elasticsearch', 'c5.xlarge.elasticsearch', 'd2.2xlarge.elasticsearch', 'd2.4xlarge.elasticsearch', 'd2.8xlarge.elasticsearch', 'd2.xlarge.elasticsearch', 'i2.2xlarge.elasticsearch', 'i2.xlarge.elasticsearch', 'i3.16xlarge.elasticsearch', 'i3.2xlarge.elasticsearch', 'i3.4xlarge.elasticsearch', 'i3.8xlarge.elasticsearch', 'i3.large.elasticsearch', 'i3.xlarge.elasticsearch', 'm3.2xlarge.elasticsearch', 'm3.large.elasticsearch', 'm3.medium.elasticsearch', 'm3.xlarge.elasticsearch', 'm4.10xlarge.elasticsearch', 'm4.2xlarge.elasticsearch', 'm4.4xlarge.elasticsearch', 'm4.large.elasticsearch', 'm4.xlarge.elasticsearch', 'm5.12xlarge.elasticsearch', 'm5.2xlarge.elasticsearch', 'm5.4xlarge.elasticsearch', 'm5.large.elasticsearch', 'm5.xlarge.elasticsearch', 'r3.2xlarge.elasticsearch', 'r3.4xlarge.elasticsearch', 'r3.8xlarge.elasticsearch', 'r3.large.elasticsearch', 'r3.xlarge.elasticsearch', 'r4.16xlarge.elasticsearch', 'r4.2xlarge.elasticsearch', 'r4.4xlarge.elasticsearch', 'r4.8xlarge.elasticsearch', 'r4.large.elasticsearch', 'r4.xlarge.elasticsearch', 'r5.12xlarge.elasticsearch', 'r5.2xlarge.elasticsearch', 'r5.4xlarge.elasticsearch', 'r5.large.elasticsearch', 'r5.xlarge.elasticsearch', 't2.medium.elasticsearch', 't2.micro.elasticsearch', 't2.small.elasticsearch', 'ultrawarm1.large.elasticsearch', 'ultrawarm1.medium.elasticsearch']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "UnsupportedInstanceType",
-          "entityType": "Resource",
-          "resourceType": "AWS::Elasticsearch::Domain"
-        },
-        "propertyPath": "Properties.ElasticsearchClusterConfig.InstanceType",
-        "category": "Schema",
-        "startLine": 13,
-        "startColumn": 9,
-        "endLine": 13,
-        "endColumn": 21,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "zz9.bogus.elasticsearch",
-          "extra": {
-            "allowed_values": [
-              "c4.2xlarge.elasticsearch",
-              "c4.4xlarge.elasticsearch",
-              "c4.8xlarge.elasticsearch",
-              "c4.large.elasticsearch",
-              "c4.xlarge.elasticsearch",
-              "c5.18xlarge.elasticsearch",
-              "c5.2xlarge.elasticsearch",
-              "c5.4xlarge.elasticsearch",
-              "c5.9xlarge.elasticsearch",
-              "c5.large.elasticsearch",
-              "c5.xlarge.elasticsearch",
-              "d2.2xlarge.elasticsearch",
-              "d2.4xlarge.elasticsearch",
-              "d2.8xlarge.elasticsearch",
-              "d2.xlarge.elasticsearch",
-              "i2.2xlarge.elasticsearch",
-              "i2.xlarge.elasticsearch",
-              "i3.16xlarge.elasticsearch",
-              "i3.2xlarge.elasticsearch",
-              "i3.4xlarge.elasticsearch",
-              "i3.8xlarge.elasticsearch",
-              "i3.large.elasticsearch",
-              "i3.xlarge.elasticsearch",
-              "m3.2xlarge.elasticsearch",
-              "m3.large.elasticsearch",
-              "m3.medium.elasticsearch",
-              "m3.xlarge.elasticsearch",
-              "m4.10xlarge.elasticsearch",
-              "m4.2xlarge.elasticsearch",
-              "m4.4xlarge.elasticsearch",
-              "m4.large.elasticsearch",
-              "m4.xlarge.elasticsearch",
-              "m5.12xlarge.elasticsearch",
-              "m5.2xlarge.elasticsearch",
-              "m5.4xlarge.elasticsearch",
-              "m5.large.elasticsearch",
-              "m5.xlarge.elasticsearch",
-              "r3.2xlarge.elasticsearch",
-              "r3.4xlarge.elasticsearch",
-              "r3.8xlarge.elasticsearch",
-              "r3.large.elasticsearch",
-              "r3.xlarge.elasticsearch",
-              "r4.16xlarge.elasticsearch",
-              "r4.2xlarge.elasticsearch",
-              "r4.4xlarge.elasticsearch",
-              "r4.8xlarge.elasticsearch",
-              "r4.large.elasticsearch",
-              "r4.xlarge.elasticsearch",
-              "r5.12xlarge.elasticsearch",
-              "r5.2xlarge.elasticsearch",
-              "r5.4xlarge.elasticsearch",
-              "r5.large.elasticsearch",
-              "r5.xlarge.elasticsearch",
-              "t2.medium.elasticsearch",
-              "t2.micro.elasticsearch",
-              "t2.small.elasticsearch",
-              "ultrawarm1.large.elasticsearch",
-              "ultrawarm1.medium.elasticsearch"
-            ]
-          }
-        }
       },
       {
         "ruleId": "I9001",
@@ -10024,7 +9962,7 @@
       {
         "ruleId": "E3691",
         "severity": "ERROR",
-        "message": "'5.5.1' is not one of ['5.5', '5.5.62', '5.6', '5.6.51', '5.7', '5.7.33', '5.7.34', '5.7.36', '5.7.37', '5.7.38', '5.7.39', '5.7.40', '5.7.41', '5.7.42', '5.7.43', '5.7.44', '5.7.44-rds.20240408', '5.7.44-rds.20240529', '5.7.44-rds.20240808', '5.7.44-rds.20250103', '5.7.44-rds.20250213', '5.7.44-rds.20250508', '5.7.44-rds.20250818', '5.7.44-rds.20251212', '5.7.44-rds.20260212', '5.7.44-rds.20260521', '5.7.44-rds.20260624', '5.7.44-rds.20260902', '8.0', '8.0.11', '8.0.13', '8.0.15', '8.0.16', '8.0.17', '8.0.19', '8.0.20', '8.0.21', '8.0.23', '8.0.25', '8.0.26', '8.0.27', '8.0.28', '8.0.29', '8.0.30', '8.0.31', '8.0.32', '8.0.33', '8.0.34', '8.0.35', '8.0.36', '8.0.37', '8.0.39', '8.0.40', '8.0.41', '8.0.42', '8.0.43', '8.0.44', '8.0.45', '8.0.46', '8.0.46-rds.20260624', '8.0.46-rds.20260908', '8.4', '8.4.10', '8.4.11', '8.4.13', '8.4.3', '8.4.4', '8.4.5', '8.4.6', '8.4.7', '8.4.8', '8.4.9', '9.7', '9.7.4'] when 'Engine' is 'mysql' and 'EngineVersion' is specified",
+        "message": "'5.5.1' is not one of ['5.5', '5.5.62', '5.6', '5.6.51', '5.7', '5.7.33', '5.7.34', '5.7.36', '5.7.37', '5.7.38', '5.7.39', '5.7.40', '5.7.41', '5.7.42', '5.7.43', '5.7.44', '5.7.44-rds.20240408', '5.7.44-rds.20240529', '5.7.44-rds.20240808', '5.7.44-rds.20250103', '5.7.44-rds.20250213', '5.7.44-rds.20250508', '5.7.44-rds.20250818', '5.7.44-rds.20251212', '5.7.44-rds.20260212', '5.7.44-rds.20260521', '5.7.44-rds.20260624', '5.7.44-rds.20260902', '5.7.44-rds.20261202', '8.0', '8.0.11', '8.0.13', '8.0.15', '8.0.16', '8.0.17', '8.0.19', '8.0.20', '8.0.21', '8.0.23', '8.0.25', '8.0.26', '8.0.27', '8.0.28', '8.0.29', '8.0.30', '8.0.31', '8.0.32', '8.0.33', '8.0.34', '8.0.35', '8.0.36', '8.0.37', '8.0.39', '8.0.40', '8.0.41', '8.0.42', '8.0.43', '8.0.44', '8.0.45', '8.0.46', '8.0.46-rds.20260624', '8.0.46-rds.20260908', '8.0.46-rds.20261202', '8.4', '8.4.10', '8.4.11', '8.4.13', '8.4.3', '8.4.4', '8.4.5', '8.4.6', '8.4.7', '8.4.8', '8.4.9', '9.7', '9.7.4'] when 'Engine' is 'mysql' and 'EngineVersion' is specified",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "UnsupportedEngineVersion",
@@ -22058,6 +21996,1278 @@
       }
     ]
   },
+  "bad/E9021_E9023_s3_lifecycle_duplicates.yaml": {
+    "filePath": "bad/E9021_E9023_s3_lifecycle_duplicates.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 2,
+      "counts": {
+        "fatal": 0,
+        "errors": 16,
+        "warnings": 0,
+        "informational": 4,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 0",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 17,
+        "startColumn": 17,
+        "endLine": 17,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 0",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.Transitions.2.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 19,
+        "startColumn": 17,
+        "endLine": 19,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the NoncurrentVersionTransitions of lifecycle rule 1",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.NoncurrentVersionTransitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 33,
+        "startColumn": 17,
+        "endLine": 33,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 4",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 51,
+        "startColumn": 17,
+        "endLine": 51,
+        "endColumn": 29,
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 5",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.5.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 58,
+        "startColumn": 53,
+        "endLine": 58,
+        "endColumn": 54,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 7",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 53,
+        "endLine": 68,
+        "endColumn": 54,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9021",
+        "severity": "ERROR",
+        "message": "StorageClass appears more than once in the Transitions of lifecycle rule 7",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.7.Transitions.1.StorageClass",
+        "suggestedFix": "Keep only one transition per storage class in each lifecycle rule",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 62,
+        "endLine": 68,
+        "endColumn": 63,
+        "conditionScenario": {
+          "UseSharedValues": false
+        },
+        "ruleDescription": "S3 lifecycle rule transitions must not use the same storage class more than once",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key appears more than once in lifecycle rule 0",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0.TagFilters.2.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 26,
+        "startColumn": 17,
+        "endLine": 26,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9022",
+        "severity": "ERROR",
+        "message": "Tag filter key appears more than once in lifecycle rule 3",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.3.TagFilters.1.Key",
+        "suggestedFix": "Use each tag key at most once per lifecycle rule",
+        "category": "Resource",
+        "startLine": 44,
+        "startColumn": 17,
+        "endLine": 44,
+        "endColumn": 20,
+        "ruleDescription": "S3 lifecycle rule tag filter keys must be unique within the rule",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 28,
+        "startColumn": 13,
+        "endLine": 28,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.2.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 35,
+        "startColumn": 13,
+        "endLine": 35,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.4.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 46,
+        "startColumn": 13,
+        "endLine": 46,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.6.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 60,
+        "startColumn": 39,
+        "endLine": 60,
+        "endColumn": 40,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.8.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 70,
+        "startColumn": 39,
+        "endLine": 70,
+        "endColumn": 40,
+        "conditionScenario": {
+          "UseSharedValues": true
+        },
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.8.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 70,
+        "startColumn": 54,
+        "endLine": 70,
+        "endColumn": 55,
+        "conditionScenario": {
+          "UseSharedValues": false
+        },
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9023",
+        "severity": "ERROR",
+        "message": "Lifecycle rule Id appears more than once in this lifecycle configuration",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1.Id",
+        "suggestedFix": "Give every lifecycle rule its own Id",
+        "category": "Resource",
+        "startLine": 83,
+        "startColumn": 13,
+        "endLine": 83,
+        "endColumn": 15,
+        "ruleDescription": "S3 lifecycle rule ids must be unique within the bucket",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DataRedundancy' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.DataRedundancy",
+        "category": "Best Practice",
+        "startLine": 76,
+        "startColumn": 7,
+        "endLine": 76,
+        "endColumn": 21,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'LocationName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.LocationName",
+        "category": "Best Practice",
+        "startLine": 77,
+        "startColumn": 7,
+        "endLine": 77,
+        "endColumn": 19,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 5,
+        "endLine": 9,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'DirectoryBucket' of type 'AWS::S3Express::DirectoryBucket' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "DirectoryBucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3Express::DirectoryBucket"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 75,
+        "startColumn": 5,
+        "endLine": 75,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/E9024_omni_dashboard_body_shape.yaml": {
+    "filePath": "bad/E9024_omni_dashboard_body_shape.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 13,
+      "counts": {
+        "fatal": 0,
+        "errors": 13,
+        "warnings": 0,
+        "informational": 26,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 23,
+        "startColumn": 7,
+        "endLine": 23,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 29,
+        "startColumn": 7,
+        "endLine": 29,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 41,
+        "startColumn": 7,
+        "endLine": 41,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 47,
+        "startColumn": 7,
+        "endLine": 47,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 53,
+        "startColumn": 7,
+        "endLine": 53,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body is not valid JSON",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnclosedDeepDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 62,
+        "startColumn": 7,
+        "endLine": 62,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 68,
+        "startColumn": 7,
+        "endLine": 68,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 74,
+        "startColumn": 7,
+        "endLine": 74,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SelectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 82,
+        "startColumn": 7,
+        "endLine": 82,
+        "endColumn": 11,
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 88,
+        "startColumn": 26,
+        "endLine": 88,
+        "endColumn": 27,
+        "conditionScenario": {
+          "IsProd": true
+        },
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalPropertiesDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 98,
+        "startColumn": 9,
+        "endLine": 98,
+        "endColumn": 13,
+        "conditionScenario": {
+          "IsProd": false
+        },
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E9024",
+        "severity": "ERROR",
+        "message": "Body must be a JSON object whose only top-level member is a 'panels' array",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalResourceDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body",
+        "suggestedFix": "Set Body to a JSON object with a single top-level 'panels' array, such as {\"panels\": []}",
+        "category": "Resource",
+        "startLine": 105,
+        "startColumn": 7,
+        "endLine": 105,
+        "endColumn": 11,
+        "conditionScenario": {
+          "IsProd": true
+        },
+        "ruleDescription": "CloudWatch Omni dashboard Body must be a JSON object whose only top-level member is a panels array",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I1022",
+        "severity": "INFO",
+        "message": "Prefer using Fn::Sub over Fn::Join with an empty delimiter",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Body.Fn::Join",
+        "category": "Intrinsic Function",
+        "startLine": 68,
+        "startColumn": 7,
+        "endLine": 68,
+        "endColumn": 15,
+        "ruleDescription": "Use Sub instead of Join",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 21,
+        "startColumn": 7,
+        "endLine": 21,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 27,
+        "startColumn": 7,
+        "endLine": 27,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 33,
+        "startColumn": 7,
+        "endLine": 33,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 39,
+        "startColumn": 7,
+        "endLine": 39,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 45,
+        "startColumn": 7,
+        "endLine": 45,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 51,
+        "startColumn": 7,
+        "endLine": 51,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnclosedDeepDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 60,
+        "startColumn": 7,
+        "endLine": 60,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 66,
+        "startColumn": 7,
+        "endLine": 66,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 72,
+        "startColumn": 7,
+        "endLine": 72,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SelectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 80,
+        "startColumn": 7,
+        "endLine": 80,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 86,
+        "startColumn": 7,
+        "endLine": 86,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'SpaceId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalResourceDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.SpaceId",
+        "category": "Best Practice",
+        "startLine": 103,
+        "startColumn": 7,
+        "endLine": 103,
+        "endColumn": 14,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'MalformedJsonDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MalformedJsonDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 20,
+        "startColumn": 5,
+        "endLine": 20,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'WidgetsOnlyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "WidgetsOnlyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 26,
+        "startColumn": 5,
+        "endLine": 26,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ExtraMemberDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ExtraMemberDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 32,
+        "startColumn": 5,
+        "endLine": 32,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'TopLevelArrayDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "TopLevelArrayDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 38,
+        "startColumn": 5,
+        "endLine": 38,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'PanelsObjectDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PanelsObjectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 44,
+        "startColumn": 5,
+        "endLine": 44,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'BlockScalarDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "BlockScalarDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 50,
+        "startColumn": 5,
+        "endLine": 50,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'UnclosedDeepDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnclosedDeepDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 59,
+        "startColumn": 5,
+        "endLine": 59,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'JoinDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "JoinDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 65,
+        "startColumn": 5,
+        "endLine": 65,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SubDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SubDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 71,
+        "startColumn": 5,
+        "endLine": 71,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'SelectDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SelectDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 79,
+        "startColumn": 5,
+        "endLine": 79,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalBodyDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalBodyDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 85,
+        "startColumn": 5,
+        "endLine": 85,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalPropertiesDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalPropertiesDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 91,
+        "startColumn": 5,
+        "endLine": 91,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalResourceDashboard' of type 'AWS::CloudWatch::OmniDashboard' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalResourceDashboard",
+          "entityType": "Resource",
+          "resourceType": "AWS::CloudWatch::OmniDashboard"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 102,
+        "startColumn": 5,
+        "endLine": 102,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E9106_condition_cycle.yaml": {
     "filePath": "bad/E9106_condition_cycle.yaml",
     "status": "OK",
@@ -22255,6 +23465,201 @@
         "endLine": 3,
         "endColumn": 14,
         "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      }
+    ]
+  },
+  "bad/F3003_F3033_batch_unmanaged_service_role.yaml": {
+    "filePath": "bad/F3003_F3033_batch_unmanaged_service_role.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 3,
+      "counts": {
+        "fatal": 3,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 5,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F3003",
+        "severity": "FATAL",
+        "message": "'ServiceRole' is a required property for an unmanaged compute environment",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "MissingServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add 'ServiceRole'",
+        "category": "Schema",
+        "startLine": 8,
+        "startColumn": 5,
+        "endLine": 8,
+        "endColumn": 15,
+        "ruleDescription": "Required property missing",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F3003",
+        "severity": "FATAL",
+        "message": "'ServiceRole' is a required property for an unmanaged compute environment",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "ManagedBranchOnlyRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties",
+        "suggestedFix": "Add 'ServiceRole'",
+        "category": "Schema",
+        "startLine": 23,
+        "startColumn": 9,
+        "endLine": 23,
+        "endColumn": 13,
+        "conditionScenario": {
+          "UseUnmanaged": true
+        },
+        "ruleDescription": "Required property missing",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F3033",
+        "severity": "FATAL",
+        "message": "String length 0 is below minimum 1 for an unmanaged compute environment",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "EmptyServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.ServiceRole",
+        "category": "Schema",
+        "startLine": 16,
+        "startColumn": 7,
+        "endLine": 16,
+        "endColumn": 18,
+        "ruleDescription": "String length out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "",
+          "extra": {
+            "actual_length": 0
+          }
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Type' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MissingServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Type",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 7,
+        "endLine": 9,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Tags' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MissingServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 7,
+        "endLine": 10,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Type' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "EmptyServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Type",
+        "category": "Best Practice",
+        "startLine": 15,
+        "startColumn": 7,
+        "endLine": 15,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Tags' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "EmptyServiceRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "category": "Best Practice",
+        "startLine": 17,
+        "startColumn": 7,
+        "endLine": 17,
+        "endColumn": 11,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ManagedBranchOnlyRole' of type 'AWS::Batch::ComputeEnvironment' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ManagedBranchOnlyRole",
+          "entityType": "Resource",
+          "resourceType": "AWS::Batch::ComputeEnvironment"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 21,
+        "startColumn": 5,
+        "endLine": 21,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
       }
     ]
@@ -26547,1378 +27952,6 @@
         "startLine": 74,
         "startColumn": 5,
         "endLine": 74,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W3010_full_coverage.yaml": {
-    "filePath": "bad/W3010_full_coverage.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 9,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 12,
-        "informational": 29,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Asg",
-          "entityType": "Resource",
-          "resourceType": "AWS::AutoScaling::AutoScalingGroup"
-        },
-        "propertyPath": "Properties.AvailabilityZones.0",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 11,
-        "endLine": 9,
-        "endColumn": 12,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1b'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Asg",
-          "entityType": "Resource",
-          "resourceType": "AWS::AutoScaling::AutoScalingGroup"
-        },
-        "propertyPath": "Properties.AvailabilityZones.1",
-        "category": "Best Practice",
-        "startLine": 10,
-        "startColumn": 11,
-        "endLine": 10,
-        "endColumn": 12,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Host",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Host"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 23,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 7,
-        "endLine": 22,
-        "endColumn": 23,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Lt",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::LaunchTemplate"
-        },
-        "propertyPath": "Properties.LaunchTemplateData.Placement.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 30,
-        "startColumn": 11,
-        "endLine": 30,
-        "endColumn": 27,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Subnet",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Subnet"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 36,
-        "startColumn": 7,
-        "endLine": 36,
-        "endColumn": 23,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Volume",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Volume"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 40,
-        "startColumn": 7,
-        "endLine": 40,
-        "endColumn": 23,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Elb",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancing::LoadBalancer"
-        },
-        "propertyPath": "Properties.AvailabilityZones.0",
-        "category": "Best Practice",
-        "startLine": 46,
-        "startColumn": 11,
-        "endLine": 46,
-        "endColumn": 12,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Tg",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
-        },
-        "propertyPath": "Properties.Targets.0.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 59,
-        "startColumn": 11,
-        "endLine": 59,
-        "endColumn": 27,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3010",
-        "severity": "WARN",
-        "message": "Avoid hardcoding availability zones 'us-east-1a'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 63,
-        "startColumn": 7,
-        "endLine": 63,
-        "endColumn": 23,
-        "ruleDescription": "Availability zone properties should not be hardcoded",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9008",
-        "severity": "WARN",
-        "message": "RDS instance should have StorageEncrypted set to true",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.StorageEncrypted",
-        "suggestedFix": "Set StorageEncrypted to true",
-        "category": "Security",
-        "startLine": 62,
-        "startColumn": 5,
-        "endLine": 62,
-        "endColumn": 15,
-        "ruleDescription": "RDS instance should have StorageEncrypted",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9010",
-        "severity": "WARN",
-        "message": "Hardcoded AMI ID - use a parameter or mapping for portability",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.ImageId",
-        "category": "Security",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 14,
-        "ruleDescription": "Hardcoded AMI ID",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Volume",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Volume"
-        },
-        "category": "Best Practice",
-        "startLine": 37,
-        "startColumn": 3,
-        "endLine": 37,
-        "endColumn": 9,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Volume",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Volume"
-        },
-        "category": "Best Practice",
-        "startLine": 37,
-        "startColumn": 3,
-        "endLine": 37,
-        "endColumn": 9,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "category": "Best Practice",
-        "startLine": 60,
-        "startColumn": 3,
-        "endLine": 60,
-        "endColumn": 6,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "category": "Best Practice",
-        "startLine": 60,
-        "startColumn": 3,
-        "endLine": 60,
-        "endColumn": 6,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 62,
-        "startColumn": 5,
-        "endLine": 62,
-        "endColumn": 15,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'LaunchConfigurationName' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Asg",
-          "entityType": "Resource",
-          "resourceType": "AWS::AutoScaling::AutoScalingGroup"
-        },
-        "propertyPath": "Properties.LaunchConfigurationName",
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 30,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'AvailabilityZone' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Host",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Host"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 17,
-        "startColumn": 7,
-        "endLine": 17,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'InstanceType' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Host",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Host"
-        },
-        "propertyPath": "Properties.InstanceType",
-        "category": "Best Practice",
-        "startLine": 18,
-        "startColumn": 7,
-        "endLine": 18,
-        "endColumn": 19,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'AvailabilityZone' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 7,
-        "endLine": 22,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ImageId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.ImageId",
-        "category": "Best Practice",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'InstanceType' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.InstanceType",
-        "category": "Best Practice",
-        "startLine": 24,
-        "startColumn": 7,
-        "endLine": 24,
-        "endColumn": 19,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Subnet",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Subnet"
-        },
-        "propertyPath": "Properties.VpcId",
-        "category": "Best Practice",
-        "startLine": 34,
-        "startColumn": 7,
-        "endLine": 34,
-        "endColumn": 12,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Subnet",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Subnet"
-        },
-        "propertyPath": "Properties.CidrBlock",
-        "category": "Best Practice",
-        "startLine": 35,
-        "startColumn": 7,
-        "endLine": 35,
-        "endColumn": 16,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'AvailabilityZone' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Subnet",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Subnet"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 36,
-        "startColumn": 7,
-        "endLine": 36,
-        "endColumn": 23,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'AvailabilityZones' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Elb",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancing::LoadBalancer"
-        },
-        "propertyPath": "Properties.AvailabilityZones",
-        "category": "Best Practice",
-        "startLine": 45,
-        "startColumn": 7,
-        "endLine": 45,
-        "endColumn": 24,
-        "documentationUrl": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ec2-elb.html",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Port' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Tg",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
-        },
-        "propertyPath": "Properties.Port",
-        "category": "Best Practice",
-        "startLine": 54,
-        "startColumn": 7,
-        "endLine": 54,
-        "endColumn": 11,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Protocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Tg",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
-        },
-        "propertyPath": "Properties.Protocol",
-        "category": "Best Practice",
-        "startLine": 55,
-        "startColumn": 7,
-        "endLine": 55,
-        "endColumn": 15,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Tg",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
-        },
-        "propertyPath": "Properties.VpcId",
-        "category": "Best Practice",
-        "startLine": 56,
-        "startColumn": 7,
-        "endLine": 56,
-        "endColumn": 12,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'AvailabilityZone' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.AvailabilityZone",
-        "category": "Best Practice",
-        "startLine": 63,
-        "startColumn": 7,
-        "endLine": 63,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.Engine",
-        "category": "Best Practice",
-        "startLine": 65,
-        "startColumn": 7,
-        "endLine": 65,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9003",
-        "severity": "INFO",
-        "message": "No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against it specifically.",
-        "source": "ENGINE",
-        "category": "Best Practice",
-        "ruleDescription": "Region-scoped values validated against all regions because no region was supplied",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Asg' of type 'AWS::AutoScaling::AutoScalingGroup' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Asg",
-          "entityType": "Resource",
-          "resourceType": "AWS::AutoScaling::AutoScalingGroup"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Host' of type 'AWS::EC2::Host' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Host",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Host"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 5,
-        "endLine": 16,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 21,
-        "startColumn": 5,
-        "endLine": 21,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Subnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Subnet",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Subnet"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 33,
-        "startColumn": 5,
-        "endLine": 33,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Volume' of type 'AWS::EC2::Volume' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Volume",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Volume"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 39,
-        "startColumn": 5,
-        "endLine": 39,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Elb' of type 'AWS::ElasticLoadBalancing::LoadBalancer' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Elb",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancing::LoadBalancer"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 44,
-        "startColumn": 5,
-        "endLine": 44,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Tg' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Tg",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 53,
-        "startColumn": 5,
-        "endLine": 53,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Rds' of type 'AWS::RDS::DBInstance' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Rds",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 62,
-        "startColumn": 5,
-        "endLine": 62,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/W3030_enum_case_insensitive_mismatch.yaml": {
-    "filePath": "bad/W3030_enum_case_insensitive_mismatch.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 1,
-        "informational": 2,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'BOGUS' is not one of ['managed', 'unmanaged'] (case-insensitive)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "ComputeEnvironment",
-          "entityType": "Resource",
-          "resourceType": "AWS::Batch::ComputeEnvironment"
-        },
-        "propertyPath": "Properties.Type",
-        "category": "Schema",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 11,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "BOGUS",
-          "extra": {
-            "allowed_values": [
-              "managed",
-              "unmanaged"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Type' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ComputeEnvironment",
-          "entityType": "Resource",
-          "resourceType": "AWS::Batch::ComputeEnvironment"
-        },
-        "propertyPath": "Properties.Type",
-        "category": "Best Practice",
-        "startLine": 13,
-        "startColumn": 7,
-        "endLine": 13,
-        "endColumn": 11,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Tags' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "ComputeEnvironment",
-          "entityType": "Resource",
-          "resourceType": "AWS::Batch::ComputeEnvironment"
-        },
-        "propertyPath": "Properties.Tags",
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 7,
-        "endLine": 15,
-        "endColumn": 11,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      }
-    ]
-  },
-  "bad/W3660_api_gateway_body_mixing.yaml": {
-    "filePath": "bad/W3660_api_gateway_body_mixing.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 7,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 6,
-        "informational": 13,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "W3660",
-        "severity": "WARN",
-        "message": "Defining 'Body' with a relation to resource 'Authorizer' of type 'AWS::ApiGateway::Authorizer' may result in drift and orphaned resources",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Body",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "ruleDescription": "Validate if multiple resources are modifying a Rest API definition",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3660",
-        "severity": "WARN",
-        "message": "Defining 'Body' with a relation to resource 'Method' of type 'AWS::ApiGateway::Method' may result in drift and orphaned resources",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Body",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "ruleDescription": "Validate if multiple resources are modifying a Rest API definition",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3660",
-        "severity": "WARN",
-        "message": "Defining 'Body' with a relation to resource 'Model' of type 'AWS::ApiGateway::Model' may result in drift and orphaned resources",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Body",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "ruleDescription": "Validate if multiple resources are modifying a Rest API definition",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3660",
-        "severity": "WARN",
-        "message": "Defining 'Body' with a relation to resource 'Resource' of type 'AWS::ApiGateway::Resource' may result in drift and orphaned resources",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Body",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "ruleDescription": "Validate if multiple resources are modifying a Rest API definition",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3660",
-        "severity": "WARN",
-        "message": "Defining 'Body' with a relation to resource 'Response' of type 'AWS::ApiGateway::GatewayResponse' may result in drift and orphaned resources",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Body",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "ruleDescription": "Validate if multiple resources are modifying a Rest API definition",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3660",
-        "severity": "WARN",
-        "message": "Defining 'Body' with a relation to resource 'Validator' of type 'AWS::ApiGateway::RequestValidator' may result in drift and orphaned resources",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Body",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "ruleDescription": "Validate if multiple resources are modifying a Rest API definition",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'RestApiId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Method",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Method"
-        },
-        "propertyPath": "Properties.RestApiId",
-        "category": "Best Practice",
-        "startLine": 14,
-        "startColumn": 7,
-        "endLine": 14,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Api'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ResourceId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Method",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Method"
-        },
-        "propertyPath": "Properties.ResourceId",
-        "category": "Best Practice",
-        "startLine": 15,
-        "startColumn": 7,
-        "endLine": 15,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'HttpMethod' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Method",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Method"
-        },
-        "propertyPath": "Properties.HttpMethod",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 7,
-        "endLine": 16,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'RestApiId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Model",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Model"
-        },
-        "propertyPath": "Properties.RestApiId",
-        "category": "Best Practice",
-        "startLine": 21,
-        "startColumn": 7,
-        "endLine": 21,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Api'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ContentType' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Model",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Model"
-        },
-        "propertyPath": "Properties.ContentType",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 7,
-        "endLine": 22,
-        "endColumn": 18,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'RestApiId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Resource",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Resource"
-        },
-        "propertyPath": "Properties.RestApiId",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 7,
-        "endLine": 26,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Api'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ParentId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Resource",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Resource"
-        },
-        "propertyPath": "Properties.ParentId",
-        "category": "Best Practice",
-        "startLine": 27,
-        "startColumn": 7,
-        "endLine": 27,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'PathPart' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Resource",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Resource"
-        },
-        "propertyPath": "Properties.PathPart",
-        "category": "Best Practice",
-        "startLine": 28,
-        "startColumn": 7,
-        "endLine": 28,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'RestApiId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Response",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::GatewayResponse"
-        },
-        "propertyPath": "Properties.RestApiId",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 7,
-        "endLine": 32,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Api'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ResponseType' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Response",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::GatewayResponse"
-        },
-        "propertyPath": "Properties.ResponseType",
-        "category": "Best Practice",
-        "startLine": 33,
-        "startColumn": 7,
-        "endLine": 33,
-        "endColumn": 19,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'RestApiId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Validator",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RequestValidator"
-        },
-        "propertyPath": "Properties.RestApiId",
-        "category": "Best Practice",
-        "startLine": 37,
-        "startColumn": 7,
-        "endLine": 37,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Api'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'RestApiId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Authorizer",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::Authorizer"
-        },
-        "propertyPath": "Properties.RestApiId",
-        "category": "Best Practice",
-        "startLine": 41,
-        "startColumn": 7,
-        "endLine": 41,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'Api'"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Api' of type 'AWS::ApiGateway::RestApi' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Api",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

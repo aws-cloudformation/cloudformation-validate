@@ -133,6 +133,261 @@
    "service": "aiops"
   },
   {
+   "cfn_type": "AWS::APIPortal::DiscoveryConfiguration",
+   "mappings": [
+    {
+     "source": "discoverySources",
+     "target": "DiscoverySources"
+    },
+    {
+     "source": "excludedResources",
+     "target": "ExcludedResources"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "PutDiscoveryConfiguration",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::DiscoveryConfiguration",
+   "mappings": [],
+   "operation": "DeleteDiscoveryConfiguration",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ManagedApi",
+   "mappings": [
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateManagedApi",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ManagedApi",
+   "mappings": [],
+   "operation": "DeleteManagedApi",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::OrganizationDiscoveryConfiguration",
+   "mappings": [
+    {
+     "source": "discoverySources",
+     "target": "DiscoverySources"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "PutOrganizationDiscoveryConfiguration",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::OrganizationDiscoveryConfiguration",
+   "mappings": [],
+   "operation": "DeleteOrganizationDiscoveryConfiguration",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::Portal",
+   "mappings": [
+    {
+     "source": "includedProductArns",
+     "target": "IncludedProductArns"
+    },
+    {
+     "source": "logoUri",
+     "target": "LogoUri"
+    },
+    {
+     "source": "rumAppMonitorName",
+     "target": "RumAppMonitorName"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreatePortal",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::Portal",
+   "mappings": [],
+   "operation": "DeletePortal",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::Product",
+   "mappings": [
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "displayName",
+     "target": "DisplayName"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateProduct",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::Product",
+   "mappings": [],
+   "operation": "DeleteProduct",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductApiPage",
+   "mappings": [
+    {
+     "source": "managedApiId",
+     "target": "ManagedApiId"
+    },
+    {
+     "source": "productId",
+     "target": "ProductId"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    },
+    {
+     "source": "tryItState",
+     "target": "TryItState"
+    }
+   ],
+   "operation": "CreateProductApiPage",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductApiPage",
+   "mappings": [
+    {
+     "source": "productId",
+     "target": "ProductId"
+    }
+   ],
+   "operation": "DeleteProductApiPage",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductManagedApiAssociation",
+   "mappings": [
+    {
+     "source": "managedApiIds",
+     "target": "ManagedApiIds"
+    },
+    {
+     "source": "productId",
+     "target": "ProductId"
+    }
+   ],
+   "operation": "AssociateManagedApis",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductManagedApiAssociation",
+   "mappings": [
+    {
+     "source": "managedApiIds",
+     "target": "ManagedApiIds"
+    },
+    {
+     "source": "productId",
+     "target": "ProductId"
+    }
+   ],
+   "operation": "DisassociateManagedApis",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductPage",
+   "mappings": [
+    {
+     "source": "productId",
+     "target": "ProductId"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateProductPage",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductPage",
+   "mappings": [
+    {
+     "source": "productId",
+     "target": "ProductId"
+    }
+   ],
+   "operation": "DeleteProductPage",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductSharingPolicy",
+   "mappings": [
+    {
+     "source": "policyDocument",
+     "target": "PolicyDocument"
+    },
+    {
+     "source": "productId",
+     "target": "ProductId"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "PutProductSharingPolicy",
+   "phase": "create",
+   "service": "apiportal"
+  },
+  {
+   "cfn_type": "AWS::APIPortal::ProductSharingPolicy",
+   "mappings": [
+    {
+     "source": "productId",
+     "target": "ProductId"
+    }
+   ],
+   "operation": "DeleteProductSharingPolicy",
+   "phase": "delete",
+   "service": "apiportal"
+  },
+  {
    "cfn_type": "AWS::APS::AnomalyDetector",
    "ignored_inputs": [
     "clientToken"
@@ -497,6 +752,28 @@
    "service": "account-access"
   },
   {
+   "cfn_type": "AWS::AgentRegistry::Publisher",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreatePublisher",
+   "phase": "create",
+   "service": "agent-registry-control"
+  },
+  {
+   "cfn_type": "AWS::AgentRegistry::Publisher",
+   "mappings": [],
+   "operation": "DeletePublisher",
+   "phase": "delete",
+   "service": "agent-registry-control"
+  },
+  {
    "cfn_type": "AWS::AgentRegistry::Registry",
    "ignored_inputs": [
     "clientToken"
@@ -546,7 +823,12 @@
     },
     {
      "source": "recordType",
-     "target": "RecordType"
+     "target": "RecordType",
+     "unrepresentable": {
+      "rejected_values": [
+       "WEB_BOT"
+      ]
+     }
     },
     {
      "source": "recordVersion",
@@ -915,6 +1197,213 @@
    "operation": "DeleteWebhook",
    "phase": "delete",
    "service": "amplify"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::App",
+   "mappings": [
+    {
+     "source": "AppName",
+     "target": "AppName"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateApp",
+   "phase": "create",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::App",
+   "mappings": [
+    {
+     "source": "AppName",
+     "target": "AppName"
+    }
+   ],
+   "operation": "DeleteApp",
+   "phase": "delete",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::DomainAssociation",
+   "mappings": [
+    {
+     "source": "AppName",
+     "target": "AppName"
+    },
+    {
+     "source": "DnsManagementType",
+     "target": "DnsManagementType"
+    },
+    {
+     "source": "DomainName",
+     "target": "DomainName"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateDomainAssociation",
+   "phase": "create",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::DomainAssociation",
+   "mappings": [
+    {
+     "source": "AppName",
+     "target": "AppName"
+    },
+    {
+     "source": "DomainName",
+     "target": "DomainName"
+    }
+   ],
+   "operation": "DeleteDomainAssociation",
+   "phase": "delete",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::Environment",
+   "mappings": [
+    {
+     "source": "AppName",
+     "target": "AppName"
+    },
+    {
+     "source": "EnvironmentName",
+     "target": "EnvironmentName"
+    },
+    {
+     "source": "EnvironmentRoleArn",
+     "target": "EnvironmentRoleArn"
+    },
+    {
+     "source": "EnvironmentRolePermissionMode",
+     "target": "EnvironmentRolePermissionMode"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateEnvironment",
+   "phase": "create",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::Environment",
+   "mappings": [
+    {
+     "source": "AppName",
+     "target": "AppName"
+    },
+    {
+     "source": "EnvironmentName",
+     "target": "EnvironmentName"
+    }
+   ],
+   "operation": "DeleteEnvironment",
+   "phase": "delete",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::IntegrationConfiguration",
+   "mappings": [
+    {
+     "source": "IntegrationName",
+     "target": "IntegrationName"
+    },
+    {
+     "source": "IntegrationTypeId",
+     "target": "IntegrationTypeId"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateIntegrationConfiguration",
+   "phase": "create",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::IntegrationConfiguration",
+   "mappings": [
+    {
+     "source": "IntegrationName",
+     "target": "IntegrationName"
+    }
+   ],
+   "operation": "DeleteIntegrationConfiguration",
+   "phase": "delete",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::IntegrationConnection",
+   "mappings": [
+    {
+     "source": "EnvironmentArn",
+     "target": "EnvironmentArn"
+    },
+    {
+     "source": "IntegrationArn",
+     "target": "IntegrationArn"
+    }
+   ],
+   "operation": "CreateIntegrationConnection",
+   "phase": "create",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::IntegrationConnection",
+   "mappings": [],
+   "operation": "DeleteIntegrationConnection",
+   "phase": "delete",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::NetworkConnector",
+   "mappings": [
+    {
+     "source": "NetworkConnectorName",
+     "target": "NetworkConnectorName"
+    },
+    {
+     "source": "NetworkConnectorRoleArn",
+     "target": "NetworkConnectorRoleArn"
+    },
+    {
+     "source": "SecurityGroupIds",
+     "target": "SecurityGroupIds"
+    },
+    {
+     "source": "SubnetIds",
+     "target": "SubnetIds"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateNetworkConnector",
+   "phase": "create",
+   "service": "amplifygen3"
+  },
+  {
+   "cfn_type": "AWS::AmplifyGen3::NetworkConnector",
+   "mappings": [
+    {
+     "source": "NetworkConnectorName",
+     "target": "NetworkConnectorName"
+    }
+   ],
+   "operation": "DeleteNetworkConnector",
+   "phase": "delete",
+   "service": "amplifygen3"
   },
   {
    "cfn_type": "AWS::AmplifyUIBuilder::Component",
@@ -1822,7 +2311,14 @@
     },
     {
      "source": "Tags",
-     "target": "Tags"
+     "target": "Tags",
+     "unrepresentable": {
+      "tag_key": {
+       "pattern": {
+        "cloudformation": "^(?!aws:)[a-zA-Z+-=._:/]+$"
+       }
+      }
+     }
     }
    ],
    "operation": "CreateApplication",
@@ -1862,11 +2358,24 @@
     },
     {
      "source": "SourceURI",
-     "target": "SourceURI"
+     "target": "SourceURI",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:^((\\w+\\:\\/\\/[\\w.-]+[\\w/!@#+=.-]+)|(\\w+\\:\\/\\/[\\w.-]+[\\w/!@#+=.-]+[\\w/!@#+=.-]+[\\w/!@#+=.,-]+))$)$",
+       "cloudformation": "^(\\w+\\:\\/\\/[\\w.-]+[\\w/!@#+=.-]+$)|(\\w+\\:\\/\\/[\\w.-]+[\\w/!@#+=.-]+[\\w/!@#+=.-]+[\\w/!@#+=.,-]+$)"
+      }
+     }
     },
     {
      "source": "Tags",
-     "target": "Tags"
+     "target": "Tags",
+     "unrepresentable": {
+      "tag_key": {
+       "pattern": {
+        "cloudformation": "^(?!aws:)[a-zA-Z+-=._:/]+$"
+       }
+      }
+     }
     }
    ],
    "operation": "CreateDataIntegration",
@@ -1915,7 +2424,14 @@
     },
     {
      "source": "Tags",
-     "target": "Tags"
+     "target": "Tags",
+     "unrepresentable": {
+      "tag_key": {
+       "pattern": {
+        "cloudformation": "^(?!aws:)[a-zA-Z+-=._:/]+$"
+       }
+      }
+     }
     }
    ],
    "operation": "CreateEventIntegration",
@@ -2189,7 +2705,7 @@
      "unrepresentable": {
       "pattern": {
        "api": "^(?:^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.\\\\-]{0,1023}$)$",
-       "cloudformation": "^arn:(?:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?|aws[a-z\\-]*):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.\\\\-]{0,1023}$"
+       "cloudformation": "^arn:(?:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?|aws[a-z\\-]*):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:app-block/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$"
       }
      }
     },
@@ -3504,6 +4020,53 @@
    "service": "application-signals"
   },
   {
+   "cfn_type": "AWS::Assurance::Environment",
+   "mappings": [
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "domainPrefix",
+     "target": "DomainPrefix"
+    },
+    {
+     "source": "environmentName",
+     "target": "EnvironmentName"
+    },
+    {
+     "source": "environmentScope",
+     "target": "EnvironmentScope"
+    },
+    {
+     "source": "kmsKeyArn",
+     "target": "KmsKeyArn"
+    },
+    {
+     "source": "operatorRole",
+     "target": "OperatorRole"
+    },
+    {
+     "source": "organizationalUnitIds",
+     "target": "OrganizationalUnitIds"
+    },
+    {
+     "source": "regions",
+     "target": "Regions"
+    }
+   ],
+   "operation": "CreateEnvironment",
+   "phase": "create",
+   "service": "assurance"
+  },
+  {
+   "cfn_type": "AWS::Assurance::Environment",
+   "mappings": [],
+   "operation": "DeleteEnvironment",
+   "phase": "delete",
+   "service": "assurance"
+  },
+  {
    "cfn_type": "AWS::Athena::CapacityReservation",
    "mappings": [
     {
@@ -3666,6 +4229,31 @@
    ],
    "operation": "DeletePreparedStatement",
    "phase": "delete",
+   "service": "athena"
+  },
+  {
+   "cfn_type": "AWS::Athena::SystemTables",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [
+    {
+     "source": "KmsKeyArn",
+     "target": "KmsKeyArn",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:^arn:aws[a-z\\-]*:kms:[a-z0-9\\-]+:\\d{12}:(key/(mrk-)?[0-9a-f\\-]+|alias/[a-zA-Z0-9/_\\-]+)$)$",
+       "cloudformation": "^arn:aws[a-z\\-]*:kms:[a-z0-9\\-]+:[0-9]{12}:key/(mrk-)?[0-9a-f\\-]+$"
+      }
+     }
+    },
+    {
+     "source": "TableName",
+     "target": "TableName"
+    }
+   ],
+   "operation": "CreateSystemTableConfiguration",
+   "phase": "create",
    "service": "athena"
   },
   {
@@ -4679,6 +5267,106 @@
    "service": "backup"
   },
   {
+   "cfn_type": "AWS::BackupExternal::Appliance",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "ApplianceIamRoleArn",
+     "target": "ApplianceIamRoleArn"
+    },
+    {
+     "source": "ApplianceName",
+     "target": "ApplianceName"
+    },
+    {
+     "source": "EnvironmentType",
+     "target": "EnvironmentType"
+    },
+    {
+     "source": "NodeFaultTolerance",
+     "target": "NodeFaultTolerance",
+     "unrepresentable": {
+      "maximum": 2.0,
+      "minimum": 1.0
+     }
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateAppliance",
+   "phase": "create",
+   "service": "backup-external"
+  },
+  {
+   "cfn_type": "AWS::BackupExternal::Appliance",
+   "mappings": [],
+   "operation": "DeleteAppliance",
+   "phase": "delete",
+   "service": "backup-external"
+  },
+  {
+   "cfn_type": "AWS::BackupExternal::ResourceProvider",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "ApplianceArn",
+     "target": "ApplianceArn"
+    },
+    {
+     "source": "AutoDeleteNotFoundTargetsAfterDays",
+     "target": "AutoDeleteNotFoundTargetsAfterDays"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "ProviderType",
+     "target": "ProviderType"
+    },
+    {
+     "source": "SecretConfigurationArn",
+     "target": "SecretConfigurationArn"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    },
+    {
+     "source": "TargetTagKeysToSync",
+     "target": "TargetTagKeysToSync"
+    }
+   ],
+   "operation": "CreateResourceProvider",
+   "phase": "create",
+   "service": "backup-external"
+  },
+  {
+   "cfn_type": "AWS::BackupExternal::ResourceProvider",
+   "mappings": [],
+   "operation": "DeleteResourceProvider",
+   "phase": "delete",
+   "service": "backup-external"
+  },
+  {
+   "cfn_type": "AWS::BackupExternal::ResourceTarget",
+   "mappings": [
+    {
+     "source": "Arn",
+     "target": "Arn"
+    }
+   ],
+   "operation": "DeleteResourceTarget",
+   "phase": "delete",
+   "service": "backup-external"
+  },
+  {
    "cfn_type": "AWS::BackupGateway::Hypervisor",
    "mappings": [
     {
@@ -4768,7 +5456,12 @@
    "mappings": [
     {
      "source": "consumableResourceName",
-     "target": "ConsumableResourceName"
+     "target": "ConsumableResourceName",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
+     }
     },
     {
      "source": "resourceType",
@@ -4782,7 +5475,10 @@
     },
     {
      "source": "totalQuantity",
-     "target": "TotalQuantity"
+     "target": "TotalQuantity",
+     "unrepresentable": {
+      "minimum": 0.0
+     }
     }
    ],
    "operation": "CreateConsumableResource",
@@ -4794,7 +5490,12 @@
    "mappings": [
     {
      "source": "consumableResource",
-     "target": "ConsumableResourceName"
+     "target": "ConsumableResourceName",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
+     }
     }
    ],
    "operation": "DeleteConsumableResource",
@@ -4855,7 +5556,10 @@
      "target": "JobQueueName",
      "unrepresentable": {
       "max_length": 128,
-      "min_length": 1
+      "min_length": 1,
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
      }
     },
     {
@@ -4896,7 +5600,10 @@
      "target": "JobQueueName",
      "unrepresentable": {
       "max_length": 128,
-      "min_length": 1
+      "min_length": 1,
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
      }
     }
    ],
@@ -4940,7 +5647,12 @@
    "mappings": [
     {
      "source": "name",
-     "target": "Name"
+     "target": "Name",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
+     }
     }
    ],
    "operation": "CreateSchedulingPolicy",
@@ -4959,7 +5671,12 @@
    "mappings": [
     {
      "source": "serviceEnvironmentName",
-     "target": "ServiceEnvironmentName"
+     "target": "ServiceEnvironmentName",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
+     }
     },
     {
      "source": "serviceEnvironmentType",
@@ -4979,7 +5696,12 @@
    "mappings": [
     {
      "source": "serviceEnvironment",
-     "target": "ServiceEnvironmentName"
+     "target": "ServiceEnvironmentName",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^[a-zA-Z0-9_-]{1,128}$"
+      }
+     }
     }
    ],
    "operation": "DeleteServiceEnvironment",
@@ -5913,8 +6635,16 @@
      "target": "Name"
     },
     {
+     "source": "protocolType",
+     "target": "ProtocolType"
+    },
+    {
      "source": "roleArn",
      "target": "RoleArn"
+    },
+    {
+     "source": "workloadIdentityTemplateArn",
+     "target": "WorkloadIdentityTemplateArn"
     }
    ],
    "operation": "CreateGateway",
@@ -6578,6 +7308,10 @@
     {
      "source": "roleArn",
      "target": "RoleArn"
+    },
+    {
+     "source": "workloadIdentityTemplateArn",
+     "target": "WorkloadIdentityTemplateArn"
     }
    ],
    "operation": "CreateAgentRuntime",
@@ -6993,7 +7727,12 @@
    "mappings": [
     {
      "source": "ActionType",
-     "target": "ActionType"
+     "target": "ActionType",
+     "unrepresentable": {
+      "rejected_values": [
+       "BLOCK_SERVICE"
+      ]
+     }
     },
     {
      "source": "ApprovalModel",
@@ -7299,7 +8038,13 @@
     },
     {
      "source": "DomainName",
-     "target": "DomainName"
+     "target": "DomainName",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?)$",
+       "cloudformation": "^((?!-)[a-z0-9-]{0,62}[a-z0-9]\\.)+(?!-)[a-z0-9-]{1,62}[a-z0-9]$"
+      }
+     }
     }
    ],
    "operation": "CreateAcmeDomainValidation",
@@ -8401,6 +9146,74 @@
    "service": "cloud9"
   },
   {
+   "cfn_type": "AWS::CloudExtensions::Profile",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateProfile",
+   "phase": "create",
+   "service": "cloudextensions"
+  },
+  {
+   "cfn_type": "AWS::CloudExtensions::Profile",
+   "mappings": [],
+   "operation": "DeleteProfile",
+   "phase": "delete",
+   "service": "cloudextensions"
+  },
+  {
+   "cfn_type": "AWS::CloudExtensions::ProfileEntry",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "approve",
+     "target": "Approve"
+    },
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "executionRole",
+     "target": "ExecutionRole"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateProfileEntry",
+   "phase": "create",
+   "service": "cloudextensions"
+  },
+  {
+   "cfn_type": "AWS::CloudExtensions::ProfileEntry",
+   "mappings": [],
+   "operation": "DeleteProfileEntry",
+   "phase": "delete",
+   "service": "cloudextensions"
+  },
+  {
    "cfn_type": "AWS::CloudFront::AnycastIpList",
    "mappings": [
     {
@@ -8528,6 +9341,10 @@
     {
      "source": "Name",
      "target": "Name"
+    },
+    {
+     "source": "OnDomainTakeover",
+     "target": "OnDomainTakeover"
     }
    ],
    "operation": "CreateDistributionTenant",
@@ -9415,6 +10232,40 @@
    "service": "cloudwatchomni"
   },
   {
+   "cfn_type": "AWS::CloudWatch::Experiment",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "experimentType",
+     "target": "ExperimentType"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateExperiment",
+   "phase": "create",
+   "service": "cloudwatchomni"
+  },
+  {
+   "cfn_type": "AWS::CloudWatch::Experiment",
+   "mappings": [],
+   "operation": "DeleteExperiment",
+   "phase": "delete",
+   "service": "cloudwatchomni"
+  },
+  {
    "cfn_type": "AWS::CloudWatch::InsightRule",
    "mappings": [
     {
@@ -9458,6 +10309,10 @@
      "target": "IntegrationType",
      "unrepresentable": {
       "rejected_values": [
+       "AWS_CONFIG_AZURE_SLREC",
+       "GITHUB",
+       "GITHUB_ENTERPRISE",
+       "PAGERDUTY",
        "SLACK"
       ]
      }
@@ -9555,6 +10410,33 @@
    "service": "cloudwatch"
   },
   {
+   "cfn_type": "AWS::CloudWatch::MetricDataQueryDefinition",
+   "mappings": [
+    {
+     "source": "Expression",
+     "target": "Expression"
+    },
+    {
+     "source": "Path",
+     "target": "Path"
+    },
+    {
+     "source": "Type",
+     "target": "Type"
+    }
+   ],
+   "operation": "PutMetricDataQueryDefinition",
+   "phase": "create",
+   "service": "cloudwatch"
+  },
+  {
+   "cfn_type": "AWS::CloudWatch::MetricDataQueryDefinition",
+   "mappings": [],
+   "operation": "DeleteMetricDataQueryDefinition",
+   "phase": "delete",
+   "service": "cloudwatch"
+  },
+  {
    "cfn_type": "AWS::CloudWatch::MetricStream",
    "mappings": [
     {
@@ -9598,6 +10480,18 @@
    ],
    "operation": "DeleteMetricStream",
    "phase": "delete",
+   "service": "cloudwatch"
+  },
+  {
+   "cfn_type": "AWS::CloudWatch::OTelEnrichment",
+   "mappings": [
+    {
+     "source": "EnableTagEnrichment",
+     "target": "EnableTagEnrichment"
+    }
+   ],
+   "operation": "StartOTelEnrichment",
+   "phase": "create",
    "service": "cloudwatch"
   },
   {
@@ -9721,7 +10615,13 @@
     },
     {
      "source": "name",
-     "target": "Name"
+     "target": "Name",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:view\\.[a-z0-9][a-z0-9._-]{0,250})$",
+       "cloudformation": "^view\\.[a-z0-9][a-z0-9_-]{0,250}$"
+      }
+     }
     },
     {
      "source": "tags",
@@ -9737,7 +10637,13 @@
    "mappings": [
     {
      "source": "name",
-     "target": "Name"
+     "target": "Name",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:view\\.[a-z0-9][a-z0-9._-]{0,250})$",
+       "cloudformation": "^view\\.[a-z0-9][a-z0-9_-]{0,250}$"
+      }
+     }
     }
    ],
    "operation": "DeleteView",
@@ -10169,6 +11075,10 @@
      }
     },
     {
+     "source": "ProviderEndpoint",
+     "target": "ProviderEndpoint"
+    },
+    {
      "source": "ProviderType",
      "target": "ProviderType"
     }
@@ -10197,7 +11107,12 @@
     },
     {
      "source": "ProviderType",
-     "target": "ProviderType"
+     "target": "ProviderType",
+     "unrepresentable": {
+      "rejected_values": [
+       "GitHubEnterpriseCloudDataResidency"
+      ]
+     }
     }
    ],
    "operation": "CreateHost",
@@ -10629,6 +11544,54 @@
    "service": "codestar-notifications"
   },
   {
+   "cfn_type": "AWS::Cognito::CIMDPolicy",
+   "mappings": [
+    {
+     "source": "CacheDuration",
+     "target": "CacheDuration"
+    },
+    {
+     "source": "ClientId",
+     "target": "ClientId"
+    },
+    {
+     "source": "PolicyName",
+     "target": "PolicyName"
+    },
+    {
+     "source": "URLPatterns",
+     "target": "URLPatterns",
+     "unrepresentable": {
+      "items": {
+       "pattern": {
+        "api": "^(?:^https://[!$-;=@-\\[\\]_a-z~]+$)$",
+        "cloudformation": "^https://[^\\s]+$"
+       }
+      }
+     }
+    },
+    {
+     "source": "UserPoolId",
+     "target": "UserPoolId"
+    }
+   ],
+   "operation": "CreateCIMDPolicy",
+   "phase": "create",
+   "service": "cognito-idp"
+  },
+  {
+   "cfn_type": "AWS::Cognito::CIMDPolicy",
+   "mappings": [
+    {
+     "source": "UserPoolId",
+     "target": "UserPoolId"
+    }
+   ],
+   "operation": "DeleteCIMDPolicy",
+   "phase": "delete",
+   "service": "cognito-idp"
+  },
+  {
    "cfn_type": "AWS::Cognito::IdentityPool",
    "mappings": [
     {
@@ -10902,6 +11865,10 @@
      "target": "PreventUserExistenceErrors"
     },
     {
+     "source": "PublishSecretsInAWSSecretsManager",
+     "target": "PublishSecretsInAWSSecretsManager"
+    },
+    {
      "source": "ReadAttributes",
      "target": "ReadAttributes"
     },
@@ -10939,6 +11906,22 @@
    ],
    "operation": "DeleteUserPoolClient",
    "phase": "delete",
+   "service": "cognito-idp"
+  },
+  {
+   "cfn_type": "AWS::Cognito::UserPoolClientSessionConfigurationAttachment",
+   "mappings": [
+    {
+     "source": "ClientId",
+     "target": "ClientId"
+    },
+    {
+     "source": "UserPoolId",
+     "target": "UserPoolId"
+    }
+   ],
+   "operation": "SetUserPoolClientSessionConfiguration",
+   "phase": "create",
    "service": "cognito-idp"
   },
   {
@@ -11142,6 +12125,22 @@
     }
    ],
    "operation": "SetRiskConfiguration",
+   "phase": "create",
+   "service": "cognito-idp"
+  },
+  {
+   "cfn_type": "AWS::Cognito::UserPoolSessionConfigurationAttachment",
+   "mappings": [
+    {
+     "source": "UserPoolId",
+     "target": "UserPoolId"
+    },
+    {
+     "source": "UserSessionTracking",
+     "target": "UserSessionTracking"
+    }
+   ],
+   "operation": "SetUserPoolSessionConfiguration",
    "phase": "create",
    "service": "cognito-idp"
   },
@@ -13199,6 +14198,81 @@
    "service": "controltower"
   },
   {
+   "cfn_type": "AWS::CredentialBroker::CredentialProvider",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "credentialProviderPoolIdentifier",
+     "target": "CredentialProviderPoolIdentifier",
+     "unrepresentable": {
+      "max_length": 64,
+      "pattern": {
+       "api": "^(?:(arn:aws(?:-cn|-us-gov)?:credentialbroker:[a-z0-9-]+:[0-9]{12}:credentialproviderpool/[a-z0-9]{1,64}|[a-z0-9]{1,64}))$",
+       "cloudformation": "^[a-z0-9]{1,64}$"
+      }
+     }
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateCredentialProvider",
+   "phase": "create",
+   "service": "credentialbroker-control"
+  },
+  {
+   "cfn_type": "AWS::CredentialBroker::CredentialProvider",
+   "mappings": [
+    {
+     "source": "credentialProviderPoolIdentifier",
+     "target": "CredentialProviderPoolIdentifier",
+     "unrepresentable": {
+      "max_length": 64,
+      "pattern": {
+       "api": "^(?:(arn:aws(?:-cn|-us-gov)?:credentialbroker:[a-z0-9-]+:[0-9]{12}:credentialproviderpool/[a-z0-9]{1,64}|[a-z0-9]{1,64}))$",
+       "cloudformation": "^[a-z0-9]{1,64}$"
+      }
+     }
+    }
+   ],
+   "operation": "DeleteCredentialProvider",
+   "phase": "delete",
+   "service": "credentialbroker-control"
+  },
+  {
+   "cfn_type": "AWS::CredentialBroker::CredentialProviderPool",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateCredentialProviderPool",
+   "phase": "create",
+   "service": "credentialbroker-control"
+  },
+  {
+   "cfn_type": "AWS::CredentialBroker::CredentialProviderPool",
+   "mappings": [],
+   "operation": "DeleteCredentialProviderPool",
+   "phase": "delete",
+   "service": "credentialbroker-control"
+  },
+  {
    "cfn_type": "AWS::CustomerProfiles::CalculatedAttributeDefinition",
    "mappings": [
     {
@@ -13472,6 +14546,42 @@
     }
    ],
    "operation": "DeleteIntegration",
+   "phase": "delete",
+   "service": "customer-profiles"
+  },
+  {
+   "cfn_type": "AWS::CustomerProfiles::IntentDefinition",
+   "mappings": [
+    {
+     "source": "DomainName",
+     "target": "DomainName"
+    },
+    {
+     "source": "IntentDomain",
+     "target": "IntentDomain"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "PutIntentDefinition",
+   "phase": "create",
+   "service": "customer-profiles"
+  },
+  {
+   "cfn_type": "AWS::CustomerProfiles::IntentDefinition",
+   "mappings": [
+    {
+     "source": "DomainName",
+     "target": "DomainName"
+    },
+    {
+     "source": "IntentDomain",
+     "target": "IntentDomain"
+    }
+   ],
+   "operation": "DeleteIntentDefinition",
    "phase": "delete",
    "service": "customer-profiles"
   },
@@ -13911,7 +15021,7 @@
      "target": "ExecutionRoleArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:arn:aws(-[a-z]{1,3}){0,2}:iam::\\d+:role/.*)$",
+       "api": "^(?:arn:aws(-[a-z]{1,4}){0,2}:iam::\\d+:role/.*)$",
        "cloudformation": "^arn:aws(-[a-z]{1,4}){0,2}:iam::\\d+:role/"
       }
      }
@@ -13919,6 +15029,10 @@
     {
      "source": "ExtendDeletion",
      "target": "ExtendDeletion"
+    },
+    {
+     "source": "PolicyClass",
+     "target": "PolicyClass"
     },
     {
      "source": "RetainInterval",
@@ -14749,6 +15863,10 @@
     {
      "source": "kmsEncryptionKey",
      "target": "KmsEncryptionKey"
+    },
+    {
+     "source": "recoveryPeriodInDays",
+     "target": "RecoveryPeriodInDays"
     },
     {
      "source": "tags",
@@ -18192,6 +19310,152 @@
    "service": "ds"
   },
   {
+   "cfn_type": "AWS::DocDB::DBCluster",
+   "mappings": [
+    {
+     "source": "AvailabilityZones",
+     "target": "AvailabilityZones"
+    },
+    {
+     "source": "BackupRetentionPeriod",
+     "target": "BackupRetentionPeriod",
+     "unrepresentable": {
+      "maximum": 35.0,
+      "minimum": 1.0
+     }
+    },
+    {
+     "source": "CopyTagsToSnapshot",
+     "target": "CopyTagsToSnapshot"
+    },
+    {
+     "source": "DBClusterIdentifier",
+     "target": "DBClusterIdentifier",
+     "unrepresentable": {
+      "max_length": 63,
+      "min_length": 1,
+      "pattern": {
+       "cloudformation": "[a-zA-Z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*"
+      }
+     }
+    },
+    {
+     "source": "DBClusterParameterGroupName",
+     "target": "DBClusterParameterGroupName"
+    },
+    {
+     "source": "DBSubnetGroupName",
+     "target": "DBSubnetGroupName"
+    },
+    {
+     "source": "DeletionProtection",
+     "target": "DeletionProtection"
+    },
+    {
+     "source": "EnableCloudwatchLogsExports",
+     "target": "EnableCloudwatchLogsExports"
+    },
+    {
+     "source": "EngineVersion",
+     "target": "EngineVersion",
+     "unrepresentable": {
+      "allowed_values": [
+       "3.6.0",
+       "4.0.0",
+       "5.0.0",
+       "5.0.1",
+       "5.0.2",
+       "8.0.0",
+       "8.0.1",
+       "8.0.2"
+      ]
+     }
+    },
+    {
+     "source": "GlobalClusterIdentifier",
+     "target": "GlobalClusterIdentifier"
+    },
+    {
+     "source": "KmsKeyId",
+     "target": "KmsKeyId"
+    },
+    {
+     "source": "ManageMasterUserPassword",
+     "target": "ManageMasterUserPassword"
+    },
+    {
+     "source": "MasterUserPassword",
+     "target": "MasterUserPassword",
+     "unrepresentable": {
+      "max_length": 99,
+      "min_length": 8
+     }
+    },
+    {
+     "source": "MasterUserSecretKmsKeyId",
+     "target": "MasterUserSecretKmsKeyId"
+    },
+    {
+     "source": "MasterUsername",
+     "target": "MasterUsername",
+     "unrepresentable": {
+      "max_length": 63,
+      "min_length": 1
+     }
+    },
+    {
+     "source": "NetworkType",
+     "target": "NetworkType"
+    },
+    {
+     "source": "Port",
+     "target": "Port"
+    },
+    {
+     "source": "PreferredBackupWindow",
+     "target": "PreferredBackupWindow"
+    },
+    {
+     "source": "PreferredMaintenanceWindow",
+     "target": "PreferredMaintenanceWindow"
+    },
+    {
+     "source": "StorageEncrypted",
+     "target": "StorageEncrypted"
+    },
+    {
+     "source": "StorageType",
+     "target": "StorageType"
+    },
+    {
+     "source": "VpcSecurityGroupIds",
+     "target": "VpcSecurityGroupIds"
+    }
+   ],
+   "operation": "CreateDBCluster",
+   "phase": "create",
+   "service": "docdb"
+  },
+  {
+   "cfn_type": "AWS::DocDB::DBCluster",
+   "mappings": [
+    {
+     "source": "DBClusterIdentifier",
+     "target": "DBClusterIdentifier",
+     "unrepresentable": {
+      "max_length": 63,
+      "min_length": 1,
+      "pattern": {
+       "cloudformation": "[a-zA-Z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*"
+      }
+     }
+    }
+   ],
+   "operation": "DeleteDBCluster",
+   "phase": "delete",
+   "service": "docdb"
+  },
+  {
    "cfn_type": "AWS::DocDB::DBClusterParameterGroup",
    "mappings": [
     {
@@ -18879,7 +20143,12 @@
    "mappings": [
     {
      "source": "ClientCidrBlock",
-     "target": "ClientCidrBlock"
+     "target": "ClientCidrBlock",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/(1[2-9]|2[0-2])|.*:.*)?$"
+      }
+     }
     },
     {
      "source": "Description",
@@ -19240,6 +20509,30 @@
    ],
    "operation": "DisassociateEnclaveCertificateIamRole",
    "phase": "delete",
+   "service": "ec2"
+  },
+  {
+   "cfn_type": "AWS::EC2::FcaPolicy",
+   "ignored_inputs": [
+    "ClientToken",
+    "DryRun"
+   ],
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "NetworkResourceType",
+     "target": "NetworkResourceType"
+    },
+    {
+     "source": "ShowBackEnabled",
+     "target": "ShowBackEnabled"
+    }
+   ],
+   "operation": "CreateNetworkingFlexCostAllocationPolicy",
+   "phase": "create",
    "service": "ec2"
   },
   {
@@ -20998,7 +22291,12 @@
     },
     {
      "source": "NetworkType",
-     "target": "NetworkType"
+     "target": "NetworkType",
+     "unrepresentable": {
+      "rejected_values": [
+       "virtual-edge"
+      ]
+     }
     }
    ],
    "operation": "CreateSecondaryNetwork",
@@ -21659,6 +22957,7 @@
      "unrepresentable": {
       "rejected_values": [
        "connect",
+       "sse-connect",
        "tgw-peering"
       ]
      }
@@ -21693,6 +22992,7 @@
      "unrepresentable": {
       "rejected_values": [
        "connect",
+       "sse-connect",
        "tgw-peering"
       ]
      }
@@ -21861,6 +23161,43 @@
     }
    ],
    "operation": "DeregisterTransitGatewayMulticastGroupSources",
+   "phase": "delete",
+   "service": "ec2"
+  },
+  {
+   "cfn_type": "AWS::EC2::TransitGatewayNetworkFunctionAttachment",
+   "ignored_inputs": [
+    "DryRun"
+   ],
+   "mappings": [
+    {
+     "source": "AvailabilityZoneIds",
+     "target": "AvailabilityZoneIds"
+    },
+    {
+     "source": "AvailabilityZones",
+     "target": "AvailabilityZones"
+    },
+    {
+     "source": "ServiceName",
+     "target": "ServiceName"
+    },
+    {
+     "source": "TransitGatewayId",
+     "target": "TransitGatewayId"
+    }
+   ],
+   "operation": "CreateTransitGatewayNetworkFunctionAttachment",
+   "phase": "create",
+   "service": "ec2"
+  },
+  {
+   "cfn_type": "AWS::EC2::TransitGatewayNetworkFunctionAttachment",
+   "ignored_inputs": [
+    "DryRun"
+   ],
+   "mappings": [],
+   "operation": "DeleteTransitGatewayNetworkFunctionAttachment",
    "phase": "delete",
    "service": "ec2"
   },
@@ -22886,6 +24223,10 @@
      "target": "Throughput"
     },
     {
+     "source": "TrimOnAttach",
+     "target": "TrimOnAttach"
+    },
+    {
      "source": "VolumeInitializationRate",
      "target": "VolumeInitializationRate"
     },
@@ -22990,6 +24331,10 @@
     {
      "source": "upstreamRepositoryPrefix",
      "target": "UpstreamRepositoryPrefix"
+    },
+    {
+     "source": "upstreamRoleArn",
+     "target": "UpstreamRoleArn"
     }
    ],
    "operation": "CreatePullThroughCacheRule",
@@ -25596,7 +26941,10 @@
    "mappings": [
     {
      "source": "AlpnPolicy",
-     "target": "AlpnPolicy"
+     "target": "AlpnPolicy",
+     "unrepresentable": {
+      "max_length": 1
+     }
     },
     {
      "source": "LoadBalancerArn",
@@ -25691,11 +27039,21 @@
     },
     {
      "source": "HealthCheckPath",
-     "target": "HealthCheckPath"
+     "target": "HealthCheckPath",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^/[\\x21-\\x7e]*$"
+      }
+     }
     },
     {
      "source": "HealthCheckPort",
-     "target": "HealthCheckPort"
+     "target": "HealthCheckPort",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^(traffic-port|\\+?0*([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$"
+      }
+     }
     },
     {
      "source": "HealthCheckProtocol",
@@ -25715,7 +27073,13 @@
     },
     {
      "source": "Name",
-     "target": "Name"
+     "target": "Name",
+     "unrepresentable": {
+      "max_length": 32,
+      "pattern": {
+       "cloudformation": "^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)?$"
+      }
+     }
     },
     {
      "source": "Port",
@@ -25728,6 +27092,10 @@
     {
      "source": "ProtocolVersion",
      "target": "ProtocolVersion"
+    },
+    {
+     "source": "QuicCidEncryptionEnabled",
+     "target": "QuicCidEncryptionEnabled"
     },
     {
      "source": "TargetControlPort",
@@ -25821,7 +27189,12 @@
     },
     {
      "source": "language",
-     "target": "Language"
+     "target": "Language",
+     "unrepresentable": {
+      "rejected_values": [
+       "ara"
+      ]
+     }
     },
     {
      "source": "name",
@@ -26856,6 +28229,54 @@
    "service": "fsx"
   },
   {
+   "cfn_type": "AWS::FSx::ClusterPeer",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [
+    {
+     "source": "AllowedSvmIds",
+     "target": "AllowedSvmIds"
+    },
+    {
+     "source": "AllowedSvmMode",
+     "target": "AllowedSvmMode"
+    },
+    {
+     "source": "FileSystemId",
+     "target": "FileSystemId"
+    },
+    {
+     "source": "PassphraseSecretArn",
+     "target": "PassphraseSecretArn"
+    },
+    {
+     "source": "PeerAddresses",
+     "target": "PeerAddresses",
+     "unrepresentable": {
+      "max_length": 24
+     }
+    },
+    {
+     "source": "PeerClusterName",
+     "target": "PeerClusterName"
+    }
+   ],
+   "operation": "CreateClusterPeer",
+   "phase": "create",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::ClusterPeer",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [],
+   "operation": "DeleteClusterPeer",
+   "phase": "delete",
+   "service": "fsx"
+  },
+  {
    "cfn_type": "AWS::FSx::DataRepositoryAssociation",
    "ignored_inputs": [
     "ClientRequestToken"
@@ -26971,6 +28392,88 @@
    "service": "fsx"
   },
   {
+   "cfn_type": "AWS::FSx::SnapmirrorPolicy",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [
+    {
+     "source": "FileSystemId",
+     "target": "FileSystemId"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "NetworkCompressionEnabled",
+     "target": "NetworkCompressionEnabled"
+    },
+    {
+     "source": "SnapshotCopyMode",
+     "target": "SnapshotCopyMode"
+    },
+    {
+     "source": "StorageVirtualMachineId",
+     "target": "StorageVirtualMachineId"
+    },
+    {
+     "source": "ThrottleInKbps",
+     "target": "ThrottleInKbps"
+    },
+    {
+     "source": "TransferSchedule",
+     "target": "TransferSchedule"
+    }
+   ],
+   "operation": "CreateSnapmirrorPolicy",
+   "phase": "create",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::SnapmirrorPolicy",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [],
+   "operation": "DeleteSnapmirrorPolicy",
+   "phase": "delete",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::SnapmirrorRelationship",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [
+    {
+     "source": "PolicyId",
+     "target": "PolicyId"
+    },
+    {
+     "source": "ThrottleInKbps",
+     "target": "ThrottleInKbps"
+    },
+    {
+     "source": "TransferSchedule",
+     "target": "TransferSchedule"
+    }
+   ],
+   "operation": "CreateSnapmirrorRelationship",
+   "phase": "create",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::SnapmirrorRelationship",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [],
+   "operation": "DeleteSnapmirrorRelationship",
+   "phase": "delete",
+   "service": "fsx"
+  },
+  {
    "cfn_type": "AWS::FSx::Snapshot",
    "ignored_inputs": [
     "ClientRequestToken"
@@ -26996,6 +28499,43 @@
    ],
    "mappings": [],
    "operation": "DeleteSnapshot",
+   "phase": "delete",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::SnapshotPolicy",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [
+    {
+     "source": "Enabled",
+     "target": "Enabled"
+    },
+    {
+     "source": "FileSystemId",
+     "target": "FileSystemId"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "StorageVirtualMachineId",
+     "target": "StorageVirtualMachineId"
+    }
+   ],
+   "operation": "CreateSnapshotPolicy",
+   "phase": "create",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::SnapshotPolicy",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [],
+   "operation": "DeleteSnapshotPolicy",
    "phase": "delete",
    "service": "fsx"
   },
@@ -27033,6 +28573,47 @@
    ],
    "mappings": [],
    "operation": "DeleteStorageVirtualMachine",
+   "phase": "delete",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::StorageVirtualMachinePeer",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [
+    {
+     "source": "Applications",
+     "target": "Applications"
+    },
+    {
+     "source": "PeerClusterName",
+     "target": "PeerClusterName"
+    },
+    {
+     "source": "PeerSvmAlias",
+     "target": "PeerSvmAlias"
+    },
+    {
+     "source": "PeerSvmName",
+     "target": "PeerSvmName"
+    },
+    {
+     "source": "StorageVirtualMachineId",
+     "target": "StorageVirtualMachineId"
+    }
+   ],
+   "operation": "CreateStorageVirtualMachinePeer",
+   "phase": "create",
+   "service": "fsx"
+  },
+  {
+   "cfn_type": "AWS::FSx::StorageVirtualMachinePeer",
+   "ignored_inputs": [
+    "ClientRequestToken"
+   ],
+   "mappings": [],
+   "operation": "DeleteStorageVirtualMachinePeer",
    "phase": "delete",
    "service": "fsx"
   },
@@ -28653,13 +30234,7 @@
     },
     {
      "source": "GlueVersion",
-     "target": "GlueVersion",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:^(\\w+\\.)+\\w+$)$",
-       "cloudformation": "^((\\w+\\.)+\\w+|auto)$"
-      }
-     }
+     "target": "GlueVersion"
     },
     {
      "source": "JobMode",
@@ -28733,13 +30308,7 @@
     },
     {
      "source": "GlueVersion",
-     "target": "GlueVersion",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:^(\\w+\\.)+\\w+$)$",
-       "cloudformation": "^((\\w+\\.)+\\w+|auto)$"
-      }
-     }
+     "target": "GlueVersion"
     },
     {
      "source": "MaxCapacity",
@@ -28980,7 +30549,13 @@
     },
     {
      "source": "GlueVersion",
-     "target": "GlueVersion"
+     "target": "GlueVersion",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:^((\\w+\\.)+\\w+|auto)$)$",
+       "cloudformation": "^(\\w+\\.)+\\w+$"
+      }
+     }
     },
     {
      "source": "Id",
@@ -29030,11 +30605,21 @@
      "unrepresentable": {
       "rejected_values": [
        "G.12X",
+       "G.12X.GRAVITON",
        "G.16X",
+       "G.16X.GRAVITON",
+       "G.1X.GRAVITON",
+       "G.2X.GRAVITON",
+       "G.4X.GRAVITON",
+       "G.8X.GRAVITON",
        "R.1X",
+       "R.1X.GRAVITON",
        "R.2X",
+       "R.2X.GRAVITON",
        "R.4X",
-       "R.8X"
+       "R.4X.GRAVITON",
+       "R.8X",
+       "R.8X.GRAVITON"
       ]
      }
     }
@@ -29397,11 +30982,13 @@
      "unrepresentable": {
       "tag_key": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]+)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,128}$"
        }
       },
       "tag_value": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]*)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,256}$"
        }
       }
@@ -29436,11 +31023,13 @@
      "unrepresentable": {
       "tag_key": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]+)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,128}$"
        }
       },
       "tag_value": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]*)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,256}$"
        }
       }
@@ -29475,11 +31064,13 @@
      "unrepresentable": {
       "tag_key": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]+)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,128}$"
        }
       },
       "tag_value": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]*)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,256}$"
        }
       }
@@ -29519,11 +31110,13 @@
      "unrepresentable": {
       "tag_key": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]+)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,128}$"
        }
       },
       "tag_value": {
        "pattern": {
+        "api": "^(?:[a-zA-Z0-9 _.:/=+@-]*)$",
         "cloudformation": "^[ a-zA-Z0-9\\+\\-=._:/@]{1,256}$"
        }
       }
@@ -30195,6 +31788,10 @@
      "target": "ClientIdList"
     },
     {
+     "source": "IdentityCenterInstanceArn",
+     "target": "IdentityCenterInstanceArn"
+    },
+    {
      "source": "ThumbprintList",
      "target": "ThumbprintList",
      "unrepresentable": {
@@ -30229,6 +31826,10 @@
     {
      "source": "MaxSessionDuration",
      "target": "MaxSessionDuration"
+    },
+    {
+     "source": "MaxSigninSessionDuration",
+     "target": "MaxSigninSessionDuration"
     },
     {
      "source": "Path",
@@ -30305,6 +31906,10 @@
     {
      "source": "AssertionEncryptionMode",
      "target": "AssertionEncryptionMode"
+    },
+    {
+     "source": "IdentityCenterInstanceArn",
+     "target": "IdentityCenterInstanceArn"
     },
     {
      "source": "Name",
@@ -30465,6 +32070,89 @@
    "cfn_type": "AWS::IAM::VirtualMFADevice",
    "mappings": [],
    "operation": "DeleteVirtualMFADevice",
+   "phase": "delete",
+   "service": "iam"
+  },
+  {
+   "cfn_type": "AWS::IAM::WorkloadIdentityProvider",
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "ProviderName",
+     "target": "ProviderName"
+    },
+    {
+     "source": "ResourceScope",
+     "target": "ResourceScope"
+    },
+    {
+     "source": "Scheme",
+     "target": "Scheme"
+    },
+    {
+     "source": "WorkloadIdentityDomain",
+     "target": "WorkloadIdentityDomain"
+    }
+   ],
+   "operation": "CreateWorkloadIdentityProvider",
+   "phase": "create",
+   "service": "iam"
+  },
+  {
+   "cfn_type": "AWS::IAM::WorkloadIdentityProvider",
+   "mappings": [],
+   "operation": "DeleteWorkloadIdentityProvider",
+   "phase": "delete",
+   "service": "iam"
+  },
+  {
+   "cfn_type": "AWS::IAM::WorkloadIdentityTemplate",
+   "mappings": [
+    {
+     "source": "AttestationPolicy",
+     "target": "AttestationPolicy"
+    },
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "PathPattern",
+     "target": "PathPattern"
+    },
+    {
+     "source": "PathPrefix",
+     "target": "PathPrefix"
+    },
+    {
+     "source": "ResourceScope",
+     "target": "ResourceScope"
+    },
+    {
+     "source": "WorkloadIdentityProviderArn",
+     "target": "WorkloadIdentityProviderArn",
+     "unrepresentable": {
+      "pattern": {
+       "cloudformation": "^arn:aws(?:-[a-z]+)*:iam::(?:[0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-provider/[A-Za-z0-9_.-]{1,128}$"
+      }
+     }
+    }
+   ],
+   "operation": "CreateWorkloadIdentityTemplate",
+   "phase": "create",
+   "service": "iam"
+  },
+  {
+   "cfn_type": "AWS::IAM::WorkloadIdentityTemplate",
+   "mappings": [],
+   "operation": "DeleteWorkloadIdentityTemplate",
    "phase": "delete",
    "service": "iam"
   },
@@ -31681,7 +33369,13 @@
     },
     {
      "source": "ProcurementPortalName",
-     "target": "ProcurementPortalName"
+     "target": "ProcurementPortalName",
+     "unrepresentable": {
+      "rejected_values": [
+       "CUSTOM",
+       "ZIP"
+      ]
+     }
     },
     {
      "source": "ProcurementPortalSharedSecret",
@@ -34956,6 +36650,35 @@
    "service": "kinesis"
   },
   {
+   "cfn_type": "AWS::Kinesis::Queue",
+   "mappings": [
+    {
+     "source": "QueueName",
+     "target": "QueueName"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags",
+     "unrepresentable": {
+      "max_length": 50,
+      "tag_value": {
+       "max_length": 255
+      }
+     }
+    }
+   ],
+   "operation": "CreateQueue",
+   "phase": "create",
+   "service": "kinesis"
+  },
+  {
+   "cfn_type": "AWS::Kinesis::Queue",
+   "mappings": [],
+   "operation": "DeleteQueue",
+   "phase": "delete",
+   "service": "kinesis"
+  },
+  {
    "cfn_type": "AWS::Kinesis::ResourcePolicy",
    "mappings": [
     {
@@ -34963,7 +36686,7 @@
      "target": "ResourceArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:arn:aws.*:kinesis:.*:\\d{12}:.*(stream|channel)/\\S+)$",
+       "api": "^(?:arn:aws.*:kinesis:.*:\\d{12}:.*(stream|channel|queue)/\\S+)$",
        "cloudformation": "arn:aws.*:kinesis:.*:\\d{12}:(stream|queue)/\\S+"
       }
      }
@@ -34981,7 +36704,7 @@
      "target": "ResourceArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:arn:aws.*:kinesis:.*:\\d{12}:.*(stream|channel)/\\S+)$",
+       "api": "^(?:arn:aws.*:kinesis:.*:\\d{12}:.*(stream|channel|queue)/\\S+)$",
        "cloudformation": "arn:aws.*:kinesis:.*:\\d{12}:(stream|queue)/\\S+"
       }
      }
@@ -35118,6 +36841,38 @@
    "service": "kinesisanalyticsv2"
   },
   {
+   "cfn_type": "AWS::KinesisAnalyticsV2::Snapshot",
+   "mappings": [
+    {
+     "source": "ApplicationName",
+     "target": "ApplicationName"
+    },
+    {
+     "source": "SnapshotDescription",
+     "target": "SnapshotDescription"
+    },
+    {
+     "source": "SnapshotName",
+     "target": "SnapshotName"
+    }
+   ],
+   "operation": "CreateSnapshot",
+   "phase": "create",
+   "service": "kinesisanalyticsv2"
+  },
+  {
+   "cfn_type": "AWS::KinesisAnalyticsV2::Snapshot",
+   "mappings": [
+    {
+     "source": "SnapshotName",
+     "target": "SnapshotName"
+    }
+   ],
+   "operation": "DeleteSnapshot",
+   "phase": "delete",
+   "service": "kinesisanalyticsv2"
+  },
+  {
    "cfn_type": "AWS::KinesisFirehose::DeliveryStream",
    "mappings": [
     {
@@ -35227,74 +36982,6 @@
     }
    ],
    "operation": "DeleteDataCellsFilter",
-   "phase": "delete",
-   "service": "lakeformation"
-  },
-  {
-   "cfn_type": "AWS::LakeFormation::PrincipalPermissions",
-   "mappings": [
-    {
-     "source": "Permissions",
-     "target": "Permissions",
-     "unrepresentable": {
-      "items": {
-       "rejected_values": [
-        "CREATE_CATALOG",
-        "CREATE_LF_TAG_EXPRESSION",
-        "SUPER_USER"
-       ]
-      }
-     }
-    },
-    {
-     "source": "PermissionsWithGrantOption",
-     "target": "PermissionsWithGrantOption",
-     "unrepresentable": {
-      "items": {
-       "rejected_values": [
-        "CREATE_CATALOG",
-        "CREATE_LF_TAG_EXPRESSION",
-        "SUPER_USER"
-       ]
-      }
-     }
-    }
-   ],
-   "operation": "GrantPermissions",
-   "phase": "create",
-   "service": "lakeformation"
-  },
-  {
-   "cfn_type": "AWS::LakeFormation::PrincipalPermissions",
-   "mappings": [
-    {
-     "source": "Permissions",
-     "target": "Permissions",
-     "unrepresentable": {
-      "items": {
-       "rejected_values": [
-        "CREATE_CATALOG",
-        "CREATE_LF_TAG_EXPRESSION",
-        "SUPER_USER"
-       ]
-      }
-     }
-    },
-    {
-     "source": "PermissionsWithGrantOption",
-     "target": "PermissionsWithGrantOption",
-     "unrepresentable": {
-      "items": {
-       "rejected_values": [
-        "CREATE_CATALOG",
-        "CREATE_LF_TAG_EXPRESSION",
-        "SUPER_USER"
-       ]
-      }
-     }
-    }
-   ],
-   "operation": "RevokePermissions",
    "phase": "delete",
    "service": "lakeformation"
   },
@@ -35596,11 +37283,7 @@
      "source": "FunctionName",
      "target": "FunctionName",
      "unrepresentable": {
-      "max_length": 140,
-      "pattern": {
-       "api": "^(?:(arn:(aws[a-zA-Z-]*)?:lambda:)?((eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_\\.]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?)$",
-       "cloudformation": "(arn:(aws[a-zA-Z-]*)?:lambda:)?((eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?"
-      }
+      "max_length": 140
      }
     },
     {
@@ -35792,6 +37475,38 @@
    "service": "lambda"
   },
   {
+   "cfn_type": "AWS::Lambda::Layer",
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "LayerName",
+     "target": "LayerName"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateLayer",
+   "phase": "create",
+   "service": "lambda"
+  },
+  {
+   "cfn_type": "AWS::Lambda::Layer",
+   "mappings": [
+    {
+     "source": "LayerName",
+     "target": "LayerName"
+    }
+   ],
+   "operation": "DeleteLayer",
+   "phase": "delete",
+   "service": "lambda"
+  },
+  {
    "cfn_type": "AWS::Lambda::LayerVersion",
    "mappings": [
     {
@@ -35808,13 +37523,7 @@
     },
     {
      "source": "LayerName",
-     "target": "LayerName",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:(arn:(aws[a-zA-Z-]*)?:lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:layer:[a-zA-Z0-9-_]+)|[a-zA-Z0-9-_]+)$",
-       "cloudformation": "^(arn:(aws[a-zA-Z-]*)?:lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:layer:[a-zA-Z0-9-_]{1,140}|[a-zA-Z0-9-_]{1,140})$"
-      }
-     }
+     "target": "LayerName"
     },
     {
      "source": "LicenseInfo",
@@ -35830,13 +37539,7 @@
    "mappings": [
     {
      "source": "LayerName",
-     "target": "LayerName",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:(arn:(aws[a-zA-Z-]*)?:lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:layer:[a-zA-Z0-9-_]+)|[a-zA-Z0-9-_]+)$",
-       "cloudformation": "^(arn:(aws[a-zA-Z-]*)?:lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:layer:[a-zA-Z0-9-_]{1,140}|[a-zA-Z0-9-_]{1,140})$"
-      }
-     }
+     "target": "LayerName"
     }
    ],
    "operation": "DeleteLayerVersion",
@@ -35905,6 +37608,10 @@
     {
      "source": "egressNetworkConnectors",
      "target": "EgressNetworkConnectors"
+    },
+    {
+     "source": "kmsKeyIdentifier",
+     "target": "KmsKeyIdentifier"
     },
     {
      "source": "name",
@@ -35998,11 +37705,7 @@
      "target": "Principal",
      "unrepresentable": {
       "max_length": 256,
-      "min_length": 1,
-      "pattern": {
-       "api": "^(?:[^\\s]+)$",
-       "cloudformation": "^.*$"
-      }
+      "min_length": 1
      }
     },
     {
@@ -36077,6 +37780,167 @@
    "operation": "DeleteResourcePolicy",
    "phase": "delete",
    "service": "lambda"
+  },
+  {
+   "cfn_type": "AWS::Lambda::Runtime",
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    },
+    {
+     "source": "LicenseInfo",
+     "target": "LicenseInfo",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags",
+     "unrepresentable": {
+      "max_length": 50,
+      "tag_key": {
+       "max_length": 128,
+       "min_length": 1
+      },
+      "tag_value": {
+       "max_length": 256
+      }
+     }
+    }
+   ],
+   "operation": "CreateRuntime",
+   "phase": "create",
+   "service": "lambda-core"
+  },
+  {
+   "cfn_type": "AWS::Lambda::Runtime",
+   "mappings": [],
+   "operation": "DeleteRuntime",
+   "phase": "delete",
+   "service": "lambda-core"
+  },
+  {
+   "cfn_type": "AWS::Lambda::RuntimeAlias",
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "RuntimeName",
+     "target": "RuntimeName",
+     "unrepresentable": {
+      "max_length": 128,
+      "pattern": {
+       "api": "^(?:(arn:(aws[a-zA-Z-]*):lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:runtime/)?[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9])$",
+       "cloudformation": "^[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9]$"
+      }
+     }
+    },
+    {
+     "source": "RuntimeVersion",
+     "target": "RuntimeVersion"
+    }
+   ],
+   "operation": "CreateRuntimeAlias",
+   "phase": "create",
+   "service": "lambda-core"
+  },
+  {
+   "cfn_type": "AWS::Lambda::RuntimeAlias",
+   "mappings": [
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "RuntimeName",
+     "target": "RuntimeName",
+     "unrepresentable": {
+      "max_length": 128,
+      "pattern": {
+       "api": "^(?:(arn:(aws[a-zA-Z-]*):lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:runtime/)?[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9])$",
+       "cloudformation": "^[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9]$"
+      }
+     }
+    }
+   ],
+   "operation": "DeleteRuntimeAlias",
+   "phase": "delete",
+   "service": "lambda-core"
+  },
+  {
+   "cfn_type": "AWS::Lambda::RuntimeVersion",
+   "ignored_inputs": [
+    "DryRun"
+   ],
+   "mappings": [
+    {
+     "source": "ImageUri",
+     "target": "ImageUri"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "ReleaseNotes",
+     "target": "ReleaseNotes"
+    },
+    {
+     "source": "RuntimeName",
+     "target": "RuntimeName",
+     "unrepresentable": {
+      "max_length": 128,
+      "pattern": {
+       "api": "^(?:(arn:(aws[a-zA-Z-]*):lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:runtime/)?[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9])$",
+       "cloudformation": "^[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9]$"
+      }
+     }
+    }
+   ],
+   "operation": "CreateRuntimeVersion",
+   "phase": "create",
+   "service": "lambda-core"
+  },
+  {
+   "cfn_type": "AWS::Lambda::RuntimeVersion",
+   "mappings": [
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "RuntimeName",
+     "target": "RuntimeName",
+     "unrepresentable": {
+      "max_length": 128,
+      "pattern": {
+       "api": "^(?:(arn:(aws[a-zA-Z-]*):lambda:(eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:\\d{12}:runtime/)?[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9])$",
+       "cloudformation": "^[a-z0-9]([a-z0-9_.-]{0,126})?[a-z0-9]$"
+      }
+     }
+    }
+   ],
+   "operation": "DeleteRuntimeVersion",
+   "phase": "delete",
+   "service": "lambda-core"
   },
   {
    "cfn_type": "AWS::Lambda::Url",
@@ -38802,6 +40666,9 @@
   },
   {
    "cfn_type": "AWS::MGN::NetworkMigrationDefinition",
+   "ignored_inputs": [
+    "clientToken"
+   ],
    "mappings": [
     {
      "source": "description",
@@ -39315,7 +41182,7 @@
      "unrepresentable": {
       "pattern": {
        "api": "^(?:(((arn:aws(-[a-z]+)?:kms:[a-z]{2}-[a-z]+-\\d:\\d+:)?key\\/)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|(arn:aws(-[a-z]+)?:kms:[a-z]{2}-[a-z]+-\\d:\\d+:)?alias/.+))$",
-       "cloudformation": "^(((arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:kms:[a-z]{2}-[a-z]+-\\d:\\d+:)?key\\/)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|(arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b|aws[a-z\\-]*):kms:[a-z]{2}-[a-z]+-\\d:\\d+:)?alias/.+)$"
+       "cloudformation": "^(((arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:kms:[a-z]{2}(-[a-z]+)+-\\d:\\d+:)?key\\/)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|(arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b|aws[a-z\\-]*):kms:[a-z]{2}(-[a-z]+)+-\\d:\\d+:)?alias/.+)$"
       }
      }
     },
@@ -41378,7 +43245,12 @@
     },
     {
      "source": "FunctionType",
-     "target": "FunctionType"
+     "target": "FunctionType",
+     "unrepresentable": {
+      "rejected_values": [
+       "HLS_TAG_PROCESSOR"
+      ]
+     }
     },
     {
      "source": "Tags",
@@ -42545,16 +44417,16 @@
      "target": "FirewallPolicyChangeProtection"
     },
     {
-     "source": "NoSourcePreservation",
-     "target": "NoSourcePreservation"
-    },
-    {
      "source": "SubnetChangeProtection",
      "target": "SubnetChangeProtection"
     },
     {
      "source": "TransitGatewayId",
      "target": "TransitGatewayId"
+    },
+    {
+     "source": "TransparentFilteringNatScope",
+     "target": "TransparentFilteringNatScope"
     },
     {
      "source": "VpcId",
@@ -42568,6 +44440,10 @@
   {
    "cfn_type": "AWS::NetworkFirewall::Firewall",
    "mappings": [
+    {
+     "source": "DeleteAssociatedNatGateways",
+     "target": "DeleteAssociatedNatGateways"
+    },
     {
      "source": "FirewallName",
      "target": "FirewallName"
@@ -42637,6 +44513,8 @@
      "target": "Type",
      "unrepresentable": {
       "rejected_values": [
+       "FIREWALL",
+       "IPS",
        "STATEFUL_DOMAIN"
       ]
      }
@@ -42658,6 +44536,8 @@
      "target": "Type",
      "unrepresentable": {
       "rejected_values": [
+       "FIREWALL",
+       "IPS",
        "STATEFUL_DOMAIN"
       ]
      }
@@ -42763,6 +44643,41 @@
     }
    ],
    "operation": "DeleteMonitor",
+   "phase": "delete",
+   "service": "networkflowmonitor"
+  },
+  {
+   "cfn_type": "AWS::NetworkFlowMonitor::PerformanceMonitor",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "monitorName",
+     "target": "MonitorName"
+    },
+    {
+     "source": "scopeArn",
+     "target": "ScopeArn"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreatePerformanceMonitor",
+   "phase": "create",
+   "service": "networkflowmonitor"
+  },
+  {
+   "cfn_type": "AWS::NetworkFlowMonitor::PerformanceMonitor",
+   "mappings": [
+    {
+     "source": "monitorName",
+     "target": "MonitorName"
+    }
+   ],
+   "operation": "DeletePerformanceMonitor",
    "phase": "delete",
    "service": "networkflowmonitor"
   },
@@ -42943,6 +44858,32 @@
     }
    ],
    "operation": "DeleteConnection",
+   "phase": "delete",
+   "service": "networkmanager"
+  },
+  {
+   "cfn_type": "AWS::NetworkManager::ContextStore",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "GlobalNetworkId",
+     "target": "GlobalNetworkId"
+    }
+   ],
+   "operation": "CreateContextStore",
+   "phase": "create",
+   "service": "networkmanager"
+  },
+  {
+   "cfn_type": "AWS::NetworkManager::ContextStore",
+   "mappings": [],
+   "operation": "DeleteContextStore",
    "phase": "delete",
    "service": "networkmanager"
   },
@@ -43297,6 +45238,79 @@
    "service": "networkmanager"
   },
   {
+   "cfn_type": "AWS::NetworkManager::SseConnect",
+   "ignored_inputs": [
+    "ClientToken",
+    "DryRun"
+   ],
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "SseLicenseModel",
+     "target": "SseLicenseModel"
+    },
+    {
+     "source": "SseVendor",
+     "target": "SseVendor",
+     "unrepresentable": {
+      "allowed_values": [
+       "CISCO",
+       "PALO_ALTO",
+       "NETSKOPE",
+       "VERSA",
+       "MOCK"
+      ]
+     }
+    }
+   ],
+   "operation": "CreateSseConnect",
+   "phase": "create",
+   "service": "networkmanager"
+  },
+  {
+   "cfn_type": "AWS::NetworkManager::SseConnect",
+   "ignored_inputs": [
+    "DryRun"
+   ],
+   "mappings": [],
+   "operation": "DeleteSseConnect",
+   "phase": "delete",
+   "service": "networkmanager"
+  },
+  {
+   "cfn_type": "AWS::NetworkManager::SseConnectTransitGatewayAttachment",
+   "ignored_inputs": [
+    "ClientToken",
+    "DryRun"
+   ],
+   "mappings": [
+    {
+     "source": "SseConnectId",
+     "target": "SseConnectId"
+    },
+    {
+     "source": "TransitGatewayArn",
+     "target": "TransitGatewayArn"
+    }
+   ],
+   "operation": "CreateSseConnectTransitGatewayAttachment",
+   "phase": "create",
+   "service": "networkmanager"
+  },
+  {
+   "cfn_type": "AWS::NetworkManager::SseConnectTransitGatewayAttachment",
+   "ignored_inputs": [
+    "DryRun"
+   ],
+   "mappings": [],
+   "operation": "DeleteSseConnectTransitGatewayAttachment",
+   "phase": "delete",
+   "service": "networkmanager"
+  },
+  {
    "cfn_type": "AWS::NetworkManager::TransitGatewayPeering",
    "ignored_inputs": [
     "ClientToken"
@@ -43586,6 +45600,10 @@
     {
      "source": "scopeName",
      "target": "ScopeName"
+    },
+    {
+     "source": "specializedScopeType",
+     "target": "SpecializedScopeType"
     },
     {
      "source": "tags",
@@ -44673,6 +46691,36 @@
    "service": "oam"
   },
   {
+   "cfn_type": "AWS::ObservabilityAdmin::Connector",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "RoleArn",
+     "target": "RoleArn"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateConnector",
+   "phase": "create",
+   "service": "observabilityadmin"
+  },
+  {
+   "cfn_type": "AWS::ObservabilityAdmin::Connector",
+   "mappings": [],
+   "operation": "DeleteConnector",
+   "phase": "delete",
+   "service": "observabilityadmin"
+  },
+  {
    "cfn_type": "AWS::ObservabilityAdmin::DatasetIntegration",
    "mappings": [
     {
@@ -45272,6 +47320,40 @@
    "operation": "DeleteDataSource",
    "phase": "delete",
    "service": "opensearch"
+  },
+  {
+   "cfn_type": "AWS::OpenSearchMemory::Space",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "eventExpiryDays",
+     "target": "EventExpiryDays"
+    },
+    {
+     "source": "extractionModelId",
+     "target": "ExtractionModelId"
+    },
+    {
+     "source": "memoryExpiryDays",
+     "target": "MemoryExpiryDays"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    }
+   ],
+   "operation": "CreateSpace",
+   "phase": "create",
+   "service": "opensearchmemory"
+  },
+  {
+   "cfn_type": "AWS::OpenSearchMemory::Space",
+   "mappings": [],
+   "operation": "DeleteSpace",
+   "phase": "delete",
+   "service": "opensearchmemory"
   },
   {
    "cfn_type": "AWS::OpenSearchServerless::AccessPolicy",
@@ -46018,7 +48100,7 @@
      "target": "ConnectorArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$)$",
+       "api": "^(?:arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
        "cloudformation": "^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector(\\/[\\w-]+)$"
       }
      }
@@ -46028,7 +48110,7 @@
      "target": "DirectoryRegistrationArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:directory-registration\\/d-[0-9a-f]{10}$)$",
+       "api": "^(?:arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:directory-registration\\/d-[0-9a-f]{10})$",
        "cloudformation": "^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:directory-registration(\\/[\\w-]+)$"
       }
      }
@@ -46046,7 +48128,7 @@
      "target": "ConnectorArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$)$",
+       "api": "^(?:arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
        "cloudformation": "^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector(\\/[\\w-]+)$"
       }
      }
@@ -46056,7 +48138,7 @@
      "target": "DirectoryRegistrationArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:directory-registration\\/d-[0-9a-f]{10}$)$",
+       "api": "^(?:arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:directory-registration\\/d-[0-9a-f]{10})$",
        "cloudformation": "^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:directory-registration(\\/[\\w-]+)$"
       }
      }
@@ -46111,7 +48193,7 @@
      "target": "TemplateArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\/template\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$)$",
+       "api": "^(?:arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\/template\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
        "cloudformation": "^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector(\\/[\\w-]+)\\/template(\\/[\\w-]+)$"
       }
      }
@@ -46133,7 +48215,7 @@
      "target": "TemplateArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\/template\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$)$",
+       "api": "^(?:arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\\/template\\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$",
        "cloudformation": "^arn:[\\w-]+:pca-connector-ad:[\\w-]+:[0-9]+:connector(\\/[\\w-]+)\\/template(\\/[\\w-]+)$"
       }
      }
@@ -46237,8 +48319,20 @@
      }
     },
     {
+     "source": "launchTemplateMode",
+     "target": "LaunchTemplateMode"
+    },
+    {
      "source": "purchaseOption",
      "target": "PurchaseOption"
+    },
+    {
+     "source": "securityGroupIds",
+     "target": "SecurityGroupIds"
+    },
+    {
+     "source": "sshKeyName",
+     "target": "SshKeyName"
     },
     {
      "source": "subnetIds",
@@ -47595,7 +49689,14 @@
    "mappings": [
     {
      "source": "Actions",
-     "target": "Actions"
+     "target": "Actions",
+     "unrepresentable": {
+      "items": {
+       "rejected_values": [
+        "PUBLISH"
+       ]
+      }
+     }
     },
     {
      "source": "ApprovalGroups",
@@ -48740,8 +50841,16 @@
      "target": "EnableIAMDatabaseAuthentication"
     },
     {
+     "source": "EnableInternetAccessGateway",
+     "target": "EnableInternetAccessGateway"
+    },
+    {
      "source": "EnableLocalWriteForwarding",
      "target": "EnableLocalWriteForwarding"
+    },
+    {
+     "source": "EnableVPCNetworking",
+     "target": "EnableVPCNetworking"
     },
     {
      "source": "Engine",
@@ -49334,7 +51443,11 @@
     },
     {
      "source": "IdleClientTimeout",
-     "target": "IdleClientTimeout"
+     "target": "IdleClientTimeout",
+     "unrepresentable": {
+      "maximum": 28800.0,
+      "minimum": 1.0
+     }
     },
     {
      "source": "RequireTLS",
@@ -49836,6 +51949,10 @@
     {
      "source": "DataFilter",
      "target": "DataFilter"
+    },
+    {
+     "source": "DataRules",
+     "target": "DataRules"
     },
     {
      "source": "Description",
@@ -51133,7 +53250,7 @@
      "target": "NamespaceName",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^[a-z0-9-]+$)$",
+       "api": "^(?:[a-z0-9-]+)$",
        "cloudformation": "^(?=^[a-z0-9-]+$).{3,64}$"
       }
      }
@@ -51183,7 +53300,7 @@
      "target": "WorkgroupName",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^[a-z0-9-]+$)$",
+       "api": "^(?:[a-z0-9-]+)$",
        "cloudformation": "^(?=^[a-z0-9-]+$).{3,64}$"
       }
      }
@@ -51201,7 +53318,7 @@
      "target": "WorkgroupName",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^[a-z0-9-]+$)$",
+       "api": "^(?:[a-z0-9-]+)$",
        "cloudformation": "^(?=^[a-z0-9-]+$).{3,64}$"
       }
      }
@@ -51867,6 +53984,48 @@
    "service": "resiliencehubv2"
   },
   {
+   "cfn_type": "AWS::ResilienceHubV2::TestTemplate",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "evaluationCriteria",
+     "target": "EvaluationCriteria"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "sharingEnabled",
+     "target": "SharingEnabled"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    },
+    {
+     "source": "testBoundary",
+     "target": "TestBoundary"
+    }
+   ],
+   "operation": "CreateTestTemplate",
+   "phase": "create",
+   "service": "resiliencehubv2"
+  },
+  {
+   "cfn_type": "AWS::ResilienceHubV2::TestTemplate",
+   "mappings": [],
+   "operation": "DeleteTestTemplate",
+   "phase": "delete",
+   "service": "resiliencehubv2"
+  },
+  {
    "cfn_type": "AWS::ResilienceHubV2::UserJourney",
    "ignored_inputs": [
     "clientToken"
@@ -52010,6 +54169,13 @@
    "cfn_type": "AWS::RolesAnywhere::CRL",
    "mappings": [
     {
+     "source": "aliasName",
+     "target": "AliasName",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    },
+    {
      "source": "enabled",
      "target": "Enabled"
     },
@@ -52019,7 +54185,13 @@
     },
     {
      "source": "trustAnchorArn",
-     "target": "TrustAnchorArn"
+     "target": "TrustAnchorArn",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:trust-anchor.*|:alias/trust-anchor/.*))$",
+       "cloudformation": "^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:trust-anchor.*)$"
+      }
+     }
     }
    ],
    "operation": "ImportCrl",
@@ -52039,6 +54211,13 @@
     {
      "source": "acceptRoleSessionName",
      "target": "AcceptRoleSessionName"
+    },
+    {
+     "source": "aliasName",
+     "target": "AliasName",
+     "unrepresentable": {
+      "min_length": 1
+     }
     },
     {
      "source": "durationSeconds",
@@ -52083,6 +54262,17 @@
   {
    "cfn_type": "AWS::RolesAnywhere::TrustAnchor",
    "mappings": [
+    {
+     "source": "aliasName",
+     "target": "AliasName",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    },
+    {
+     "source": "crlDpRevocationEnabled",
+     "target": "CrlDpRevocationEnabled"
+    },
     {
      "source": "enabled",
      "target": "Enabled"
@@ -52150,6 +54340,13 @@
    "cfn_type": "AWS::Route53::HealthCheck",
    "mappings": [],
    "operation": "DeleteHealthCheck",
+   "phase": "delete",
+   "service": "route53"
+  },
+  {
+   "cfn_type": "AWS::Route53::HealthCheckSource",
+   "mappings": [],
+   "operation": "DeleteHealthCheckSource",
    "phase": "delete",
    "service": "route53"
   },
@@ -52270,6 +54467,36 @@
    "service": "route53"
   },
   {
+   "cfn_type": "AWS::Route53::RecordSetProtection",
+   "mappings": [
+    {
+     "source": "HostedZoneId",
+     "target": "HostedZoneId",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    }
+   ],
+   "operation": "CreateResourceRecordSetProtections",
+   "phase": "create",
+   "service": "route53"
+  },
+  {
+   "cfn_type": "AWS::Route53::RecordSetProtection",
+   "mappings": [
+    {
+     "source": "HostedZoneId",
+     "target": "HostedZoneId",
+     "unrepresentable": {
+      "min_length": 1
+     }
+    }
+   ],
+   "operation": "DeleteResourceRecordSetProtections",
+   "phase": "delete",
+   "service": "route53"
+  },
+  {
    "cfn_type": "AWS::Route53::TrafficPolicy",
    "mappings": [
     {
@@ -52356,7 +54583,8 @@
      "source": "cidr",
      "target": "Cidr",
      "unrepresentable": {
-      "max_length": 42
+      "max_length": 42,
+      "min_length": 1
      }
     },
     {
@@ -52364,12 +54592,21 @@
      "target": "ClientToken"
     },
     {
+     "source": "coreNetworkEndpointId",
+     "target": "CoreNetworkEndpointId"
+    },
+    {
      "source": "dnsViewId",
      "target": "DnsViewId"
     },
     {
      "source": "ipAddressType",
-     "target": "IpAddressType"
+     "target": "IpAddressType",
+     "unrepresentable": {
+      "rejected_values": [
+       "NONE"
+      ]
+     }
     },
     {
      "source": "name",
@@ -52384,6 +54621,10 @@
     {
      "source": "protocol",
      "target": "Protocol"
+    },
+    {
+     "source": "segment",
+     "target": "Segment"
     },
     {
      "source": "tags",
@@ -52438,6 +54679,44 @@
    "cfn_type": "AWS::Route53GlobalResolver::AccessToken",
    "mappings": [],
    "operation": "DeleteAccessToken",
+   "phase": "delete",
+   "service": "route53globalresolver"
+  },
+  {
+   "cfn_type": "AWS::Route53GlobalResolver::CoreNetworkEndpoint",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "clientToken",
+     "target": "ClientToken"
+    },
+    {
+     "source": "coreNetworkArn",
+     "target": "CoreNetworkArn"
+    },
+    {
+     "source": "globalResolverId",
+     "target": "GlobalResolverId"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "tags",
+     "target": "Tags"
+    }
+   ],
+   "operation": "CreateCoreNetworkEndpoint",
+   "phase": "create",
+   "service": "route53globalresolver"
+  },
+  {
+   "cfn_type": "AWS::Route53GlobalResolver::CoreNetworkEndpoint",
+   "mappings": [],
+   "operation": "DeleteCoreNetworkEndpoint",
    "phase": "delete",
    "service": "route53globalresolver"
   },
@@ -52663,6 +54942,10 @@
      }
     },
     {
+     "source": "publicIpStatus",
+     "target": "PublicIpStatus"
+    },
+    {
      "source": "regions",
      "target": "Regions",
      "unrepresentable": {
@@ -52760,6 +55043,10 @@
     {
      "source": "Name",
      "target": "Name"
+    },
+    {
+     "source": "Priority",
+     "target": "Priority"
     },
     {
      "source": "ProfileId",
@@ -55293,6 +57580,25 @@
    "service": "ssm"
   },
   {
+   "cfn_type": "AWS::SSM::DefaultHostManagementConfiguration",
+   "mappings": [
+    {
+     "source": "PermissionModel",
+     "target": "PermissionModel"
+    }
+   ],
+   "operation": "RegisterDefaultHostManagementConfiguration",
+   "phase": "create",
+   "service": "ssm"
+  },
+  {
+   "cfn_type": "AWS::SSM::DefaultHostManagementConfiguration",
+   "mappings": [],
+   "operation": "DeregisterDefaultHostManagementConfiguration",
+   "phase": "delete",
+   "service": "ssm"
+  },
+  {
    "cfn_type": "AWS::SSM::Document",
    "mappings": [
     {
@@ -56512,7 +58818,7 @@
       "max_length": 63,
       "min_length": 1,
       "pattern": {
-       "api": "^(?:(arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:cluster/[a-z0-9]{12})|([a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}))$",
+       "api": "^(?:((arn:aws[a-z\\-]*:sagemaker:[a-z0-9\\-]*:[0-9]{12}:cluster/[a-z0-9]{12})|([a-zA-Z0-9](-*[a-zA-Z0-9]){0,62})))$",
        "cloudformation": "^[a-zA-Z0-9](-*[a-zA-Z0-9]){0,62}$"
       }
      }
@@ -56902,6 +59208,13 @@
    "service": "sagemaker"
   },
   {
+   "cfn_type": "AWS::SageMaker::EndpointPolicy",
+   "mappings": [],
+   "operation": "DeleteEndpointPolicy",
+   "phase": "delete",
+   "service": "sagemaker"
+  },
+  {
    "cfn_type": "AWS::SageMaker::Experiment",
    "mappings": [
     {
@@ -56930,6 +59243,51 @@
     }
    ],
    "operation": "DeleteExperiment",
+   "phase": "delete",
+   "service": "sagemaker"
+  },
+  {
+   "cfn_type": "AWS::SageMaker::Extension",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "ClusterArn",
+     "target": "ClusterArn"
+    },
+    {
+     "source": "ConfigurationValues",
+     "target": "ConfigurationValues"
+    },
+    {
+     "source": "ExtensionName",
+     "target": "ExtensionName",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:[a-z]([a-z0-9]|-[a-z0-9])*)$",
+       "cloudformation": "^[a-z][a-z0-9-]*$"
+      }
+     }
+    },
+    {
+     "source": "ExtensionVersion",
+     "target": "ExtensionVersion"
+    }
+   ],
+   "operation": "CreateClusterExtension",
+   "phase": "create",
+   "service": "sagemaker"
+  },
+  {
+   "cfn_type": "AWS::SageMaker::Extension",
+   "mappings": [
+    {
+     "source": "ClusterArn",
+     "target": "ClusterArn"
+    }
+   ],
+   "operation": "DeleteClusterExtension",
    "phase": "delete",
    "service": "sagemaker"
   },
@@ -57297,6 +59655,33 @@
     }
    ],
    "operation": "DeleteInferenceExperiment",
+   "phase": "delete",
+   "service": "sagemaker"
+  },
+  {
+   "cfn_type": "AWS::SageMaker::InferenceRouter",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "InferenceRouterName",
+     "target": "InferenceRouterName"
+    }
+   ],
+   "operation": "CreateInferenceRouter",
+   "phase": "create",
+   "service": "sagemaker"
+  },
+  {
+   "cfn_type": "AWS::SageMaker::InferenceRouter",
+   "mappings": [
+    {
+     "source": "InferenceRouterName",
+     "target": "InferenceRouterName"
+    }
+   ],
+   "operation": "DeleteInferenceRouter",
    "phase": "delete",
    "service": "sagemaker"
   },
@@ -57774,13 +60159,7 @@
     },
     {
      "source": "PlatformIdentifier",
-     "target": "PlatformIdentifier",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:(notebook-al1-v1|notebook-al2-v1|notebook-al2-v2|notebook-al2-v3|notebook-al2023-v1))$",
-       "cloudformation": "^(notebook-al1-v1|notebook-al2-v1|notebook-al2-v2|notebook-al2-v3|notebook-al2023-v1|notebook-al2023-v2)$"
-      }
-     }
+     "target": "PlatformIdentifier"
     },
     {
      "source": "RoleArn",
@@ -58301,13 +60680,7 @@
     },
     {
      "source": "KmsKeyArn",
-     "target": "KmsKeyArn",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:^arn:aws(-[a-z]+)?:kms:[a-z0-9\\-]+:\\d{12}:(key|alias)\\/[0-9a-zA-Z-_]*$)$",
-       "cloudformation": "^arn:aws[a-z-]*:kms:[a-z0-9\\-]+:\\d{12}:(key|alias)\\/[0-9a-zA-Z-_]*$"
-      }
-     }
+     "target": "KmsKeyArn"
     },
     {
      "source": "Name",
@@ -58620,6 +60993,10 @@
     {
      "source": "agentSpaceId",
      "target": "AgentSpaceId"
+    },
+    {
+     "source": "cleanUpStrategy",
+     "target": "CleanUpStrategy"
     },
     {
      "source": "codeRemediationStrategy",
@@ -63364,6 +65741,41 @@
    "service": "wellarchitected"
   },
   {
+   "cfn_type": "AWS::WellArchitected::AgentOrganizationalProfile",
+   "ignored_inputs": [
+    "clientToken"
+   ],
+   "mappings": [
+    {
+     "source": "businessOverview",
+     "target": "BusinessOverview"
+    },
+    {
+     "source": "deletionProtection",
+     "target": "DeletionProtection"
+    },
+    {
+     "source": "description",
+     "target": "Description"
+    },
+    {
+     "source": "displayName",
+     "target": "DisplayName"
+    },
+    {
+     "source": "name",
+     "target": "Name"
+    },
+    {
+     "source": "pillars",
+     "target": "Pillars"
+    }
+   ],
+   "operation": "CreateAgentOrganizationalProfile",
+   "phase": "create",
+   "service": "wellarchitected"
+  },
+  {
    "cfn_type": "AWS::WellArchitected::AgentProfile",
    "ignored_inputs": [
     "clientToken"
@@ -63421,6 +65833,48 @@
    "cfn_type": "AWS::WellArchitected::AgentProfile",
    "mappings": [],
    "operation": "DeleteAgentProfile",
+   "phase": "delete",
+   "service": "wellarchitected"
+  },
+  {
+   "cfn_type": "AWS::WellArchitected::AgentProfilePolicy",
+   "mappings": [
+    {
+     "source": "policy",
+     "target": "Policy"
+    },
+    {
+     "source": "profileArn",
+     "target": "ProfileArn",
+     "unrepresentable": {
+      "min_length": 1,
+      "pattern": {
+       "api": "^(?:arn:aws([a-z0-9-]+)?:wellarchitected:[a-z0-9-]{6,64}:\\d{12}:agent-profile/([a-zA-Z0-9_-]+))$",
+       "cloudformation": "^arn:aws([a-z0-9-]+)?:wellarchitected:[a-z0-9-]{6,64}:[0-9]{12}:agent-profile/[a-zA-Z0-9_-]+$"
+      }
+     }
+    }
+   ],
+   "operation": "PutAgentProfilePolicy",
+   "phase": "create",
+   "service": "wellarchitected"
+  },
+  {
+   "cfn_type": "AWS::WellArchitected::AgentProfilePolicy",
+   "mappings": [
+    {
+     "source": "profileArn",
+     "target": "ProfileArn",
+     "unrepresentable": {
+      "min_length": 1,
+      "pattern": {
+       "api": "^(?:arn:aws([a-z0-9-]+)?:wellarchitected:[a-z0-9-]{6,64}:\\d{12}:agent-profile/([a-zA-Z0-9_-]+))$",
+       "cloudformation": "^arn:aws([a-z0-9-]+)?:wellarchitected:[a-z0-9-]{6,64}:[0-9]{12}:agent-profile/[a-zA-Z0-9_-]+$"
+      }
+     }
+    }
+   ],
+   "operation": "DeleteAgentProfilePolicy",
    "phase": "delete",
    "service": "wellarchitected"
   },
@@ -63622,6 +66076,9 @@
   },
   {
    "cfn_type": "AWS::Wickr::Network",
+   "ignored_inputs": [
+    "clientToken"
+   ],
    "mappings": [
     {
      "source": "accessLevel",
@@ -64458,7 +66915,7 @@
      "target": "DirectoryId",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^(d-[0-9a-f]{8,63}$)|(wsd-[0-9a-z]{8,63}$))$",
+       "api": "^(?:^((d-[0-9a-f]{8,63}$)|(wsd-[0-9a-z]{8,63}$)))$",
        "cloudformation": "^wsd-[0-9a-z]{8,63}$"
       }
      }
@@ -65051,12 +67508,12 @@
  ],
  "format_version": 1,
  "source": {
-  "aws_cli_version": "2.39.3",
-  "botocore_service_count": 435,
+  "aws_cli_version": "2.44.0",
+  "botocore_service_count": 457,
   "botocore_version": "2.0.0dev155",
-  "compiled_schemas_sha256": "34fc0165ed46a96830a9b83ad6e978f71ae581d234398bba04e787bdbb57ae40",
-  "compiled_type_count": 1999,
-  "provider_schemas_sha256": "efe70cf3201cf3db97e74841f8994ed8a4bbe39a4347d9a7a02f722f3beb501e",
-  "provider_type_count": 1997
+  "compiled_schemas_sha256": "3366a03685e994629adb35be2b93ae36ed16ecd91c06d8f98579e642462bee5d",
+  "compiled_type_count": 2002,
+  "provider_schemas_sha256": "73bf5dd933a6110a62137e9e9f870669b32a400ca883139b29409c7eff762917",
+  "provider_type_count": 2000
  }
 }

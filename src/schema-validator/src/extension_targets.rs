@@ -3430,6 +3430,13 @@ mod tests {
                     69,
                     &[]
                 ),
+                finding(
+                    "W3691",
+                    "Properties",
+                    &format!("{instance_lead_in}: 'Engine' is 'postgres' and 'EngineVersion' is '17.6'"),
+                    42,
+                    &[("IsProd", true)]
+                ),
             ]
         );
         assert_eq!(
@@ -3463,8 +3470,8 @@ mod tests {
                 ),
             ]
         );
-        let supported_instance_versions = "Resources:\n  MixedCaseMySql:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: MySQL\n      EngineVersion: '8.0'\n  PostgreSql:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: postgres\n      EngineVersion: '17.6'\n";
-        let supported_cluster_versions = "Resources:\n  AuroraMySql:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: aurora-mysql\n      EngineVersion: '8.0.mysql_aurora.3.08.2'\n  AuroraPostgreSql:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: aurora-postgresql\n      EngineVersion: '17.6'\n";
+        let supported_instance_versions = "Resources:\n  MixedCaseMySql:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: MySQL\n      EngineVersion: '8.0'\n  PostgreSql:\n    Type: AWS::RDS::DBInstance\n    Properties:\n      Engine: postgres\n      EngineVersion: '17.12'\n";
+        let supported_cluster_versions = "Resources:\n  AuroraMySql:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: aurora-mysql\n      EngineVersion: '8.0.mysql_aurora.3.08.2'\n  AuroraPostgreSql:\n    Type: AWS::RDS::DBCluster\n    Properties:\n      Engine: aurora-postgresql\n      EngineVersion: '17.12'\n";
         assert_eq!(findings(&store, supported_instance_versions), Vec::new());
         assert_eq!(findings(&store, supported_cluster_versions), Vec::new());
 

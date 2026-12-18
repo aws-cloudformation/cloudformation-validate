@@ -323,6 +323,11 @@ pub const MAX_REQUIRED_PROPERTY_COMBINATIONS: usize = 256;
 /// pathological list from driving quadratic work and unbounded findings.
 pub const MAX_TRANSITION_PAIR_COMPARISONS: usize = 256;
 
+/// Largest number of cross-condition candidate pairs a duplicate-value rule
+/// may compare within one semantic owner after exact and unconditional matches
+/// have been handled without pairwise work.
+pub const MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS: usize = 256;
+
 /// Per-query budget for a single satisfiability search: the maximum number of
 /// evaluation steps `ConditionModel::is_satisfiable` performs before returning a
 /// conservative `true`. This is the *effective* per-query work bound -

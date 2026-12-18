@@ -2639,6 +2639,12 @@
     ],
     "AWS::DLM::LifecyclePolicy": [
       "Arn",
+      "PolicyDetails.CrossRegionCopyConfiguration",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.Interval",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.IntervalUnit",
+      "PolicyDetails.CrossRegionCopyConfiguration.Destinations",
+      "PolicyDetails.CrossRegionCopyConfiguration.Destinations.*.TargetRegion",
       "PolicyId"
     ],
     "AWS::DMS::Certificate": [
@@ -3125,8 +3131,8 @@
     "AWS::DocDB::DBCluster": [
       "ClusterResourceId",
       "Endpoint",
-      "Id",
       "Port",
+      "PortAsString",
       "ReadEndpoint",
       "ServerlessV2PlatformVersion"
     ],
@@ -3962,7 +3968,8 @@
       "RepositoryUri"
     ],
     "AWS::ECR::PublicRepository": [
-      "Arn"
+      "Arn",
+      "RepositoryUri"
     ],
     "AWS::ECR::RegistryPolicy": [
       "RegistryId"
@@ -4413,6 +4420,8 @@
     ],
     "AWS::ElasticLoadBalancingV2::TargetGroup": [
       "LoadBalancerArns",
+      "QuicCidEncryption.SecretArn",
+      "QuicCidEncryption.SecretStatus",
       "TargetGroupArn",
       "TargetGroupFullName",
       "TargetGroupName"
@@ -4882,12 +4891,6 @@
       "CatalogProperties.DataLakeAccessProperties.ManagedWorkgroupName",
       "CatalogProperties.DataLakeAccessProperties.ManagedWorkgroupStatus",
       "CatalogProperties.DataLakeAccessProperties.RedshiftDatabaseName",
-      "CreateDatabaseDefaultPermissions.*.Permissions",
-      "CreateDatabaseDefaultPermissions.*.Principal",
-      "CreateDatabaseDefaultPermissions.*.Principal.DataLakePrincipalIdentifier",
-      "CreateTableDefaultPermissions.*.Permissions",
-      "CreateTableDefaultPermissions.*.Principal",
-      "CreateTableDefaultPermissions.*.Principal.DataLakePrincipalIdentifier",
       "CreateTime",
       "FederatedCatalog.SyncConfiguration.AssetsSyncConfiguration.ManagedCrawlerDetails",
       "FederatedCatalog.SyncConfiguration.AssetsSyncConfiguration.ManagedCrawlerDetails.CrawlerArn",
@@ -5232,6 +5235,19 @@
     ],
     "AWS::IAM::VirtualMFADevice": [
       "SerialNumber"
+    ],
+    "AWS::IAM::WorkloadIdentityProvider": [
+      "Arn",
+      "OutboundSigners.X509.Signers.*.KeyAlgorithm",
+      "ProviderId",
+      "Verifiers",
+      "Verifiers.JWT.JwksUri",
+      "Verifiers.JWT.OidcDiscoveryUri",
+      "Verifiers.JWT.OidcIssuerUri",
+      "Verifiers.X509.BundleEndpointUrl"
+    ],
+    "AWS::IAM::WorkloadIdentityTemplate": [
+      "Arn"
     ],
     "AWS::IVS::AdConfiguration": [
       "Arn"
@@ -8742,6 +8758,11 @@
       "SystemId",
       "UpdatedAt"
     ],
+    "AWS::ResilienceHubV2::TestTemplate": [
+      "CreatedAt",
+      "TestTemplateArn",
+      "Version"
+    ],
     "AWS::ResilienceHubV2::UserJourney": [
       "CreatedAt",
       "UpdatedAt",
@@ -8987,6 +9008,7 @@
       "Arn",
       "CreationTime",
       "CreatorRequestId",
+      "FirewallRules.*.FirewallRuleType.AutoAllowlist.AutoAllowlistFirewallDomainListId",
       "FirewallRules.*.FirewallThreatProtectionId",
       "FirewallRules.*.Status",
       "Id",
@@ -13724,6 +13746,7 @@
       "KmsKeyArn": "string",
       "Name": "string",
       "PolicyEngineConfiguration": "object",
+      "ProtocolType": "string",
       "RoleArn": "string",
       "Status": "string",
       "StatusReasons": "array",
@@ -14526,7 +14549,6 @@
       "MembershipArn": "string",
       "MembershipIdentifier": "string",
       "Name": "string",
-      "PopulationAnalysisConfiguration": "object",
       "Status": "string",
       "Tags": "array"
     },
@@ -16011,7 +16033,8 @@
       "OrganizationConfigRuleName": "string",
       "OrganizationCustomPolicyRuleMetadata": "object",
       "OrganizationCustomRuleMetadata": "object",
-      "OrganizationManagedRuleMetadata": "object"
+      "OrganizationManagedRuleMetadata": "object",
+      "Tags": "array"
     },
     "AWS::Config::OrganizationConformancePack": {
       "ConformancePackInputParameters": "array",
@@ -16736,13 +16759,20 @@
       "Arn": "string",
       "CopyTags": "boolean",
       "CreateInterval": "integer",
+      "CrossRegionCopyConfiguration": "object",
       "CrossRegionCopyTargets": "array",
       "DefaultPolicy": "string",
       "Description": "string",
       "Exclusions": "object",
       "ExecutionRoleArn": "string",
       "ExtendDeletion": "boolean",
+      "PolicyClass": "string",
       "PolicyDetails": "object",
+      "PolicyDetails.CrossRegionCopyConfiguration": "object",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval": "object",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.Interval": "integer",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.IntervalUnit": "string",
+      "PolicyDetails.CrossRegionCopyConfiguration.Destinations": "array",
       "PolicyId": "string",
       "RetainInterval": "integer",
       "State": "string",
@@ -17945,7 +17975,6 @@
       "Endpoint": "string",
       "EngineVersion": "string",
       "GlobalClusterIdentifier": "string",
-      "Id": "string",
       "KmsKeyId": "string",
       "ManageMasterUserPassword": "boolean",
       "MasterUserPassword": "string",
@@ -17953,6 +17982,7 @@
       "MasterUsername": "string",
       "NetworkType": "string",
       "Port": "string",
+      "PortAsString": "string",
       "PreferredBackupWindow": "string",
       "PreferredMaintenanceWindow": "string",
       "ReadEndpoint": "string",
@@ -19613,6 +19643,7 @@
       "RepositoryCatalogData": "object",
       "RepositoryName": "string",
       "RepositoryPolicyText": "object",
+      "RepositoryUri": "string",
       "Tags": "array"
     },
     "AWS::ECR::PullThroughCacheRule": {
@@ -20614,6 +20645,10 @@
       "Port": "integer",
       "Protocol": "string",
       "ProtocolVersion": "string",
+      "QuicCidEncryption": "object",
+      "QuicCidEncryption.SecretArn": "string",
+      "QuicCidEncryption.SecretStatus": "string",
+      "QuicCidEncryptionEnabled": "boolean",
       "Tags": "array",
       "TargetControlPort": "integer",
       "TargetGroupArn": "string",
@@ -22271,6 +22306,7 @@
       "Description": "string",
       "ManagedPolicyArns": "array",
       "MaxSessionDuration": "integer",
+      "MaxSigninSessionDuration": "integer",
       "Path": "string",
       "PermissionsBoundary": "string",
       "Policies": "array",
@@ -22339,6 +22375,35 @@
       "Tags": "array",
       "Users": "array",
       "VirtualMfaDeviceName": "string"
+    },
+    "AWS::IAM::WorkloadIdentityProvider": {
+      "Arn": "string",
+      "Description": "string",
+      "OutboundSigners": "object",
+      "PolicyDocument": "object",
+      "ProviderId": "string",
+      "ProviderName": "string",
+      "ResourceScope": "string",
+      "Scheme": "string",
+      "Tags": "array",
+      "Verifiers": "object",
+      "Verifiers.JWT.JwksUri": "string",
+      "Verifiers.JWT.OidcDiscoveryUri": "string",
+      "Verifiers.JWT.OidcIssuerUri": "string",
+      "Verifiers.X509.BundleEndpointUrl": "string",
+      "WorkloadIdentityDomain": "string"
+    },
+    "AWS::IAM::WorkloadIdentityTemplate": {
+      "Arn": "string",
+      "AttestationPolicy": "object",
+      "Description": "string",
+      "Name": "string",
+      "PathPattern": "string",
+      "PathPrefix": "string",
+      "ResourceScope": "string",
+      "Tags": "array",
+      "TemplateDefinition": "object",
+      "WorkloadIdentityProviderArn": "string"
     },
     "AWS::IVS::AdConfiguration": {
       "Arn": "string",
@@ -28708,9 +28773,11 @@
       "Arn": "string",
       "IsResourceTypeDefault": "boolean",
       "Name": "string",
+      "PermissionTemplateParameters": "array",
       "PermissionType": "string",
       "PolicyTemplate": "object",
       "ResourceType": "string",
+      "Status": "string",
       "Tags": "array",
       "Version": "string"
     },
@@ -28720,6 +28787,7 @@
       "IsDefault": "boolean",
       "LastUpdatedTime": "string",
       "PermissionArn": "string",
+      "PermissionTemplateParameters": "array",
       "PermissionVersion": "string",
       "Replace": "boolean",
       "ResourceShareArn": "string",
@@ -28752,6 +28820,7 @@
       "Name": "string",
       "OwningAccountId": "string",
       "PermissionArns": "array",
+      "PermissionTemplateParameters": "array",
       "Principals": "array",
       "ResourceArns": "array",
       "ResourceShareConfiguration": "object",
@@ -28833,7 +28902,9 @@
       "EnableGlobalWriteForwarding": "boolean",
       "EnableHttpEndpoint": "boolean",
       "EnableIAMDatabaseAuthentication": "boolean",
+      "EnableInternetAccessGateway": "boolean",
       "EnableLocalWriteForwarding": "boolean",
+      "EnableVPCNetworking": "boolean",
       "Endpoint": "object",
       "Endpoint.Address": "string",
       "Endpoint.Port": "string",
@@ -29783,6 +29854,19 @@
       "Tags": "array",
       "UpdatedAt": "string"
     },
+    "AWS::ResilienceHubV2::TestTemplate": {
+      "Actions": "array",
+      "CreatedAt": "string",
+      "Description": "string",
+      "EvaluationCriteria": "string",
+      "Name": "string",
+      "SharingEnabled": "boolean",
+      "Tags": "array",
+      "TestBoundary": "string",
+      "TestTemplateArn": "string",
+      "Version": "string",
+      "VersionDescription": "string"
+    },
     "AWS::ResilienceHubV2::UserJourney": {
       "CreatedAt": "string",
       "Description": "string",
@@ -30661,6 +30745,7 @@
     "AWS::S3Vectors::VectorBucket": {
       "CreationTime": "string",
       "EncryptionConfiguration": "object",
+      "LoggingConfiguration": "object",
       "Tags": "array",
       "VectorBucketArn": "string",
       "VectorBucketName": "string"

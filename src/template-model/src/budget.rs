@@ -5,8 +5,8 @@
 //! (schema validator, rule engines) through the `SemanticModel`.
 
 use crate::consts::{
-    MAX_COMPLETE_SCENARIO_PRODUCT, MAX_ENUM_EXPANSION, MAX_FINGERPRINT_DEPTH, MAX_PARAM_COMBINATIONS,
-    MAX_REQUIRED_PROPERTY_COMBINATIONS, MAX_RESOLVE_DEPTH, MAX_SAT_ITERATIONS,
+    MAX_COMPLETE_SCENARIO_PRODUCT, MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS, MAX_ENUM_EXPANSION, MAX_FINGERPRINT_DEPTH,
+    MAX_PARAM_COMBINATIONS, MAX_REQUIRED_PROPERTY_COMBINATIONS, MAX_RESOLVE_DEPTH, MAX_SAT_ITERATIONS,
     MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS, MAX_SCENARIO_COMBINATIONS, MAX_SCHEMA_MATCH_DEPTH,
     MAX_SCHEMA_SCENARIO_ASSIGNMENTS, MAX_SCHEMA_SCENARIO_MERGE_ATTEMPTS, MAX_TOTAL_SAT_ITERATIONS,
     MAX_TOTAL_SCENARIO_COMBINATIONS, MAX_TRANSITION_PAIR_COMPARISONS,
@@ -55,6 +55,8 @@ pub enum BudgetKind {
     /// Merge attempts combining one scenario choice from each of several
     /// resources.
     ScenarioChoiceProductMergeAttempts,
+    /// Cross-condition candidate comparisons for one duplicate-value owner.
+    DuplicateScenarioPairComparisons,
 }
 
 impl BudgetKind {
@@ -76,6 +78,7 @@ impl BudgetKind {
             Self::ExpressionFingerprintDepth => MAX_FINGERPRINT_DEPTH as u64,
             Self::TransitionPairComparisons => MAX_TRANSITION_PAIR_COMPARISONS as u64,
             Self::ScenarioChoiceProductMergeAttempts => MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS as u64,
+            Self::DuplicateScenarioPairComparisons => MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS as u64,
         }
     }
 
@@ -104,6 +107,7 @@ impl BudgetKind {
             Self::ExpressionFingerprintDepth => "expressionFingerprintDepth",
             Self::TransitionPairComparisons => "transitionPairComparisons",
             Self::ScenarioChoiceProductMergeAttempts => "scenarioChoiceProductMergeAttempts",
+            Self::DuplicateScenarioPairComparisons => "duplicateScenarioPairComparisons",
         }
     }
 
@@ -151,6 +155,9 @@ impl BudgetKind {
             }
             Self::ScenarioChoiceProductMergeAttempts => {
                 "Combining the conditional scenarios of several resources exceeded the supported number of merge attempts."
+            }
+            Self::DuplicateScenarioPairComparisons => {
+                "Comparing duplicate-value scenarios skipped an owner with more candidate pairs than the supported limit."
             }
         }
     }
@@ -239,6 +246,10 @@ mod tests {
             BudgetKind::ScenarioChoiceProductMergeAttempts.limit(),
             MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS as u64
         );
+        assert_eq!(
+            BudgetKind::DuplicateScenarioPairComparisons.limit(),
+            MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS as u64
+        );
     }
 
     #[test]
@@ -252,6 +263,7 @@ mod tests {
         assert_eq!(BudgetKind::ExpressionFingerprintDepth.as_str(), "expressionFingerprintDepth");
         assert_eq!(BudgetKind::TransitionPairComparisons.as_str(), "transitionPairComparisons");
         assert_eq!(BudgetKind::ScenarioChoiceProductMergeAttempts.as_str(), "scenarioChoiceProductMergeAttempts");
+        assert_eq!(BudgetKind::DuplicateScenarioPairComparisons.as_str(), "duplicateScenarioPairComparisons");
     }
 
     #[test]
@@ -271,6 +283,7 @@ mod tests {
             BudgetKind::ExpressionFingerprintDepth.description(),
             BudgetKind::TransitionPairComparisons.description(),
             BudgetKind::ScenarioChoiceProductMergeAttempts.description(),
+            BudgetKind::DuplicateScenarioPairComparisons.description(),
         ];
 
         assert!(descriptions.iter().all(|description| description.ends_with('.')));

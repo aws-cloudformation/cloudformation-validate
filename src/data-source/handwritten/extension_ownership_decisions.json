@@ -100,7 +100,7 @@
     },
     {
       "fragment": "aws_appstream_fleet/instancetype_enum.json",
-      "sha256": "19677181d62bc86b9187dbc6b5ada04665deb2b1d855e3e9fb725aab5e681c37",
+      "sha256": "65bd5646084871c8f4769f27c1c76c713987802fe3b2739580d3297c1a3c1559",
       "owners": [
         {
           "rule_id": "E3621",
@@ -306,7 +306,7 @@
     },
     {
       "fragment": "aws_ec2_instance/instancetype_enum.json",
-      "sha256": "71e72cb1eabd529446fa4dc0f845a2108ee5f83723843e23eab9a2f8e9db319b",
+      "sha256": "e5941feaf802f2a3a0ef46f3776ca9c3ed8b28e8e373aaea91b8e0e23e3e5bd7",
       "owners": [
         {
           "rule_id": "E3628",
@@ -660,7 +660,7 @@
     },
     {
       "fragment": "aws_elasticloadbalancingv2_targetgroup/protocol_restrictions.json",
-      "sha256": "af987ecaf6c283bc6bfe43f3e7eace38296b806042eb3dea7d3e5a054eaeeae5",
+      "sha256": "6802109fe60e9f02c456e0568ba70655f1062308169b6b44e4fa34bb13202deb",
       "owners": [
         {
           "rule_id": "E3683",
@@ -674,7 +674,7 @@
     },
     {
       "fragment": "aws_elasticloadbalancingv2_targetgroup/targettype_restrictions.json",
-      "sha256": "f657842ece097b2ac714592e14702524f8920b2d1e3ffc028deb576392451f22",
+      "sha256": "93d79fb3980108a8ce466c03a62d0e0a17e940c128dbbe5fb3477c8ff7922a81",
       "owners": [
         {
           "rule_id": "E3681",
@@ -688,7 +688,7 @@
     },
     {
       "fragment": "aws_elasticsearch_domain/elasticsearchclusterconfig_instancetype_enum.json",
-      "sha256": "81a5974b2c8c1a0fa2c0dbbb2d600864e4ab61ed198f8066a12e70899a71f488",
+      "sha256": "9af04bbff14e63ede8b731b693fbc4820daa4441ccde122e030e7005d40db42b",
       "owners": [
         {
           "rule_id": "E3652",
@@ -737,7 +737,7 @@
     },
     {
       "fragment": "aws_gamelift_fleet/ec2instancetype_enum.json",
-      "sha256": "be15e368317086c3e6e9bf73b289e6af988f00b64c2476c0d97ca38275f68f95",
+      "sha256": "4fd38603e943e0669f07754d023dc3100279311f9f0e88398e191941749fd4ee",
       "owners": [
         {
           "rule_id": "E3641",
@@ -967,7 +967,7 @@
     },
     {
       "fragment": "aws_opensearchservice_domain/clusterconfig_instancetype_enum.json",
-      "sha256": "ba42d076f4d45b5bcd22e14ce271fd336b862ee0b7173c4a0963d0a2672ede20",
+      "sha256": "b00c9f47965072a5728b3a66e1a02ae0e95c299708e9520bad1033bcfe60c281",
       "owners": [
         {
           "rule_id": "E3653",
@@ -1023,7 +1023,7 @@
     },
     {
       "fragment": "aws_rds_dbcluster/engine_version.json",
-      "sha256": "50cad89f924ad432de98a3a35a9e3ff60c5e02bb96b708677edf814ca59d72c4",
+      "sha256": "738e772cf27fcefd00177b75ac0545dba7ff0c9e4b3859c9ce4075127914e795",
       "owners": [
         {
           "rule_id": "E3690",
@@ -1037,7 +1037,7 @@
     },
     {
       "fragment": "aws_rds_dbcluster/engine_version_deprecated.json",
-      "sha256": "7113641308be7bbdc6b0cfcc1fee22fec9f04bf55c98a3ed744636ce98c2b4c4",
+      "sha256": "80f2cff42165790ac2257cfeacd380d04a502117e988dc4b6673a8ed19366751",
       "owners": [
         {
           "rule_id": "W3690",
@@ -1169,7 +1169,7 @@
     },
     {
       "fragment": "aws_rds_dbinstance/db_instance_class.json",
-      "sha256": "f66b1d944bf379ffa043d03f4da74692a2866941ffd65dba45db2684011a2824",
+      "sha256": "86207b9258846175a142c3f46257d8850ad66c6fba63b06872b165bc79c8c99d",
       "owners": [
         {
           "rule_id": "E3062",
@@ -1183,7 +1183,7 @@
     },
     {
       "fragment": "aws_rds_dbinstance/dbinstanceclass_enum.json",
-      "sha256": "4df428fb9c2ebefc2af5bbc3f623db0c398724c5dd638bb02d9bd1a46cefe009",
+      "sha256": "34bb0e3258b8c72e14c57280d9eaa302c43abdc6884c69746998f69fb6ed00f8",
       "owners": [
         {
           "rule_id": "E3025",
@@ -1197,7 +1197,7 @@
     },
     {
       "fragment": "aws_rds_dbinstance/engine_version.json",
-      "sha256": "20f6afe266a56f8e89b3a00254ca670d31cd20d8183ce882fbfb38328cff87d1",
+      "sha256": "1d1a326fdbe87ded31a670d04402c48236029986301cc826a3b09497e58aaecb",
       "owners": [
         {
           "rule_id": "E3691",
@@ -1211,7 +1211,7 @@
     },
     {
       "fragment": "aws_rds_dbinstance/engine_version_deprecated.json",
-      "sha256": "8043c58c3c4f88ae0e599c80b837d650344567a6621ff2607ee42ed9a159a67b",
+      "sha256": "9c64f8c20d09d4d1f60bd7c5cf95c950e3b6056125706184bcc9793e5efb2423",
       "owners": [
         {
           "rule_id": "W3691",

@@ -1908,6 +1908,23 @@ violation contains v if {
     }
 
     #[test]
+    fn builtin_duplicate_scenario_group_within_budget_bounds_pairs() {
+        let diags = eval_builtin_policy(
+            r#"
+package builtin_test
+import rego.v1
+violation contains v if {
+    duplicate_scenario_group_within_budget(23)
+    not duplicate_scenario_group_within_budget(24)
+    v := {"rule_id": "B_DPB", "severity": "error", "message": "ok", "resource_id": ""}
+}
+"#,
+            "B_DPB",
+        );
+        assert_eq!(diags.len(), 1, "253 candidate pairs fit the budget and 276 do not");
+    }
+
+    #[test]
     fn builtin_make_diag_produces_diagnostic() {
         let diags = eval_builtin_policy(
             r#"
