@@ -309,6 +309,143 @@ pub struct RuleAssertion {
     pub description: Option<String>,
 }
 
+/// The paths at which one resource references a parameter whose deployment
+/// value is unknown, with the condition contexts each reference applies in.
+#[derive(Default)]
+struct ParameterAnchorIndex {
+    unconditional_at: BTreeSet<String>,
+    unconditional_below: BTreeSet<String>,
+    conditional_at: BTreeMap<String, BTreeSet<String>>,
+    conditional_below: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl ParameterAnchorIndex {
+    fn insert(&mut self, anchor: &str, condition_context: Option<&str>) {
+        match condition_context {
+            Some(context) => {
+                self.conditional_at.entry(anchor.to_string()).or_default().insert(context.to_string());
+            }
+            None => {
+                self.unconditional_at.insert(anchor.to_string());
+            }
+        }
+        let mut prefixes = owned_path_prefixes(anchor);
+        prefixes.pop();
+        for prefix in prefixes {
+            match condition_context {
+                Some(context) => {
+                    self.conditional_below.entry(prefix).or_default().insert(context.to_string());
+                }
+                None => {
+                    self.unconditional_below.insert(prefix);
+                }
+            }
+        }
+    }
+
+    /// Whether `path` or one of its ancestors is an anchor.
+    fn value_uses(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        if Self::is_concrete(path) {
+            self.has_at_or_above(path, conditions)
+        } else {
+            self.any_anchor(conditions, |anchor| anchor_is_at_or_above(anchor, path))
+        }
+    }
+
+    /// Whether an anchor lies strictly below `path`.
+    fn descendant_uses(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        if Self::is_concrete(path) {
+            self.has_below(path, conditions)
+        } else {
+            self.any_anchor(conditions, |anchor| {
+                anchor_is_at_or_below(anchor, path) && path_depth(anchor) > path_depth(path)
+            })
+        }
+    }
+
+    /// Whether an anchor is `path`, one of its ancestors or one of its descendants.
+    fn uses(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        if Self::is_concrete(path) {
+            self.has_at_or_above(path, conditions) || self.has_below(path, conditions)
+        } else {
+            self.any_anchor(conditions, |anchor| {
+                anchor_is_at_or_above(anchor, path) || anchor_is_at_or_below(anchor, path)
+            })
+        }
+    }
+
+    /// Whether every segment of `path` names one member or list index, so the
+    /// keyed lookups answer it. The empty path and a path with a `{}` or an
+    /// empty segment are compared with each anchor instead.
+    fn is_concrete(path: &str) -> bool {
+        path.split('.').all(|segment| !segment.is_empty() && segment != "{}")
+    }
+
+    fn any_anchor(&self, conditions: &HashMap<String, bool>, matches: impl Fn(&str) -> bool) -> bool {
+        self.unconditional_at.iter().any(|anchor| matches(anchor))
+            || self
+                .conditional_at
+                .iter()
+                .any(|(anchor, contexts)| matches(anchor) && Self::conditions_apply(contexts, conditions))
+    }
+
+    fn conditions_apply(contexts: &BTreeSet<String>, conditions: &HashMap<String, bool>) -> bool {
+        contexts.iter().any(|context| SemanticModel::edge_applies_to_scenario(Some(context), conditions))
+    }
+
+    fn has_at(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        self.unconditional_at.contains(path)
+            || self.conditional_at.get(path).is_some_and(|contexts| Self::conditions_apply(contexts, conditions))
+    }
+
+    fn has_at_or_above(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        let mut prefix = path;
+        loop {
+            if self.has_at(prefix, conditions) {
+                return true;
+            }
+            let Some((parent, _)) = prefix.rsplit_once('.') else {
+                return self.has_at("", conditions);
+            };
+            prefix = parent;
+        }
+    }
+
+    fn has_below(&self, path: &str, conditions: &HashMap<String, bool>) -> bool {
+        self.unconditional_below.contains(path)
+            || self.conditional_below.get(path).is_some_and(|contexts| Self::conditions_apply(contexts, conditions))
+    }
+}
+
+/// Whether `anchor` is `path` or one of its ancestors. A `{}` segment of an
+/// anchor is a member the template names that way and matches only itself.
+fn anchor_is_at_or_above(anchor: &str, path: &str) -> bool {
+    if anchor.is_empty() {
+        return true;
+    }
+    let mut path_segments = path.split('.');
+    anchor.split('.').all(|anchor_segment| !anchor_segment.is_empty() && path_segments.next() == Some(anchor_segment))
+}
+
+/// Whether `anchor` is `path` or one of its descendants. A `{}` segment of
+/// `path` stands for any one segment of the anchor.
+fn anchor_is_at_or_below(anchor: &str, path: &str) -> bool {
+    if path.is_empty() {
+        return true;
+    }
+    let mut anchor_segments = anchor.split('.');
+    path.split('.').all(|path_segment| {
+        !path_segment.is_empty()
+            && anchor_segments.next().is_some_and(|anchor_segment| {
+                !anchor_segment.is_empty() && (path_segment == "{}" || path_segment == anchor_segment)
+            })
+    })
+}
+
+fn path_depth(path: &str) -> usize {
+    if path.is_empty() { 0 } else { path.split('.').count() }
+}
+
 pub struct SemanticModel {
     pub arena: Arena,
     /// The template's top-level map in `arena`; the authored view is rendered from it.
@@ -362,6 +499,10 @@ pub struct SemanticModel {
     /// Ordered so a descendant query is one range probe instead of a scan over
     /// every pseudo-parameter path in the resource.
     pseudo_parameter_source_paths: HashMap<String, BTreeSet<String>>,
+    /// Per-resource anchors of the references to parameters whose deployment
+    /// value is unknown, so a provenance query probes an ordered path index
+    /// instead of scanning every outgoing edge of the resource.
+    unresolved_parameter_anchors: HashMap<String, ParameterAnchorIndex>,
     /// (resource_id, property_path) → authored expression retained for opaque
     /// value identity or concrete intrinsic structure inspection.
     value_nodes: HashMap<(String, String), NodeRef>,
@@ -769,8 +910,11 @@ impl SemanticModel {
         }
         let graph = ReferenceGraph::build(all_edges, &resource_ids);
 
+        let parameter_overrides: HashSet<String> = config.parameters.keys().cloned().collect();
         let intrinsic_source_paths = build_intrinsic_source_paths(&resolution_sources, &graph);
         let pseudo_parameter_source_paths = build_pseudo_parameter_source_paths(&ir.arena, &value_nodes);
+        let unresolved_parameter_anchors =
+            build_unresolved_parameter_anchors(&graph, &parameters, &parameter_overrides);
         let conditional_branch_first_descendant_spans = build_conditional_branch_first_descendant_spans(&ir.span_index);
 
         let mut resources_by_type: HashMap<String, Vec<String>> = HashMap::new();
@@ -1207,10 +1351,11 @@ impl SemanticModel {
                 params_referenced_in_definitions,
                 has_dynamic_findinmap_name,
                 resolution_sources,
-                parameter_overrides: config.parameters.keys().cloned().collect(),
+                parameter_overrides,
                 pseudo_parameter_overrides: config.pseudo_parameters.clone(),
                 intrinsic_source_paths,
                 pseudo_parameter_source_paths,
+                unresolved_parameter_anchors,
                 value_nodes,
                 lifecycle_attribute_nodes,
                 lifecycle_attribute_status_cache: Mutex::new(HashMap::new()),
@@ -1617,6 +1762,48 @@ impl SemanticModel {
             .or_else(|| self.resolve_via_properties_if(resource_id, path))
     }
 
+    /// Returns the alternatives of the value at `path` selected by the `Fn::If`
+    /// functions wrapping it, each with the conditions that select it. Conditions
+    /// nested inside an alternative stay unexpanded, so the result is linear in the
+    /// value's own `Fn::If` depth; an alternative no deployment can reach is left
+    /// out. This structural query does not consume scenario budget.
+    #[must_use]
+    pub fn resolve_outer_scenarios(
+        &self,
+        resource_id: &str,
+        path: &str,
+    ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
+        let mut alternatives = Vec::new();
+        if let Some(value) = self.resolve_unexpanded(resource_id, path) {
+            self.collect_outer_scenarios(value, HashMap::new(), &mut alternatives);
+        }
+        alternatives
+    }
+
+    fn collect_outer_scenarios(
+        &self,
+        value: ResolvedValue,
+        assumptions: HashMap<String, bool>,
+        alternatives: &mut Vec<(ResolvedValue, HashMap<String, bool>)>,
+    ) {
+        let ResolvedValue::Conditional { condition, if_true, if_false } = value else {
+            alternatives.push((value, assumptions));
+            return;
+        };
+        for (branch, selected) in [(if_true, true), (if_false, false)] {
+            if assumptions.get(&condition).is_some_and(|known| *known != selected) {
+                continue;
+            }
+            let mut branch_assumptions = assumptions.clone();
+            branch_assumptions.insert(condition.clone(), selected);
+            let branch_assignment: Vec<(String, bool)> =
+                branch_assumptions.iter().map(|(name, value)| (name.clone(), *value)).collect();
+            if self.conditions.is_satisfiable(&branch_assignment) {
+                self.collect_outer_scenarios(*branch, branch_assumptions, alternatives);
+            }
+        }
+    }
+
     /// Returns scenarios for each list member at `path`, expanding every member
     /// independently under conditions that wrap the whole list. Conditions on
     /// sibling members never multiply, and repeated callers share one cached
@@ -1900,6 +2087,73 @@ impl SemanticModel {
             self.budget_tracker.record(BudgetKind::TransitionPairComparisons);
         }
         within_budget
+    }
+
+    /// The deployments of `resource_id` formed by taking one condition
+    /// assignment from each of `choices`, merged where their values agree and
+    /// kept where a deployment of the resource provably satisfies the merge, as
+    /// [`Self::merge_provably_reachable_conditions`] decides. A choice with no
+    /// assignment leaves no deployment, equal assignments and partial merges are
+    /// combined before the next choice, and a choice holding only the empty
+    /// assignment constrains nothing; none of these costs a merge attempt. Choice
+    /// sets are ordered by deduplicated size and then value, so caller order cannot
+    /// change whether the product fits its budget. Satisfiability is searched only
+    /// for the finished merges, so combinations that a later choice discards spend
+    /// none of the shared search budget. When the product needs more than
+    /// [`MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS`] merge attempts it is
+    /// abandoned and recorded as exhausted, and `None` tells the caller its
+    /// deployments are unknown.
+    #[must_use]
+    pub fn provably_reachable_scenario_product(
+        &self,
+        resource_id: &str,
+        choices: &[Vec<HashMap<String, bool>>],
+    ) -> Option<Vec<HashMap<String, bool>>> {
+        let mut canonical_choices: Vec<BTreeSet<BTreeMap<String, bool>>> = choices
+            .iter()
+            .map(|choice| {
+                choice
+                    .iter()
+                    .map(|assignment| assignment.iter().map(|(condition, value)| (condition.clone(), *value)).collect())
+                    .collect()
+            })
+            .collect();
+        if canonical_choices.iter().any(BTreeSet::is_empty) {
+            return Some(Vec::new());
+        }
+        canonical_choices.retain(|assignments| !assignments.iter().all(BTreeMap::is_empty));
+        canonical_choices.sort_by(|left, right| left.len().cmp(&right.len()).then_with(|| left.cmp(right)));
+
+        let mut partial_merges: BTreeSet<BTreeMap<String, bool>> = BTreeSet::from([BTreeMap::new()]);
+        let mut merge_attempts = 0usize;
+        for assignments in &canonical_choices {
+            merge_attempts = merge_attempts.saturating_add(partial_merges.len().saturating_mul(assignments.len()));
+            if merge_attempts > MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS {
+                self.budget_tracker.record(BudgetKind::ScenarioChoiceProductMergeAttempts);
+                return None;
+            }
+            partial_merges = partial_merges
+                .iter()
+                .flat_map(|partial| {
+                    assignments.iter().filter_map(move |assignment| agreeing_merge(partial, assignment))
+                })
+                .collect();
+            if partial_merges.is_empty() {
+                return Some(Vec::new());
+            }
+        }
+        Some(
+            partial_merges
+                .into_iter()
+                .filter_map(|merged| {
+                    self.merge_provably_reachable_conditions(
+                        resource_id,
+                        &merged.into_iter().collect(),
+                        &HashMap::new(),
+                    )
+                })
+                .collect(),
+        )
     }
 
     /// Whether cross-condition comparisons for one duplicate-value owner stay
@@ -2742,6 +2996,40 @@ impl SemanticModel {
             .is_some_and(|candidate_path| candidate_path.starts_with(&descendant_prefix))
     }
 
+    /// Whether the value at `effective_path` is produced by a pseudo parameter at
+    /// that path or one of its ancestors, including through an intrinsic authored
+    /// at the path itself. Pseudo parameters in descendant members do not make
+    /// the value itself unknown.
+    #[must_use]
+    pub fn scenario_value_uses_pseudo_parameter(
+        &self,
+        resource_id: &str,
+        effective_path: &str,
+        conditions: &HashMap<String, bool>,
+    ) -> bool {
+        let Some(source_paths) = self.pseudo_parameter_source_paths.get(resource_id) else {
+            return false;
+        };
+        let source_path = self
+            .scenario_source_path(resource_id, effective_path, conditions)
+            .unwrap_or_else(|| effective_path.to_string());
+        let mut ancestor_or_self = source_path.as_str();
+        loop {
+            if source_paths.contains(ancestor_or_self) {
+                return true;
+            }
+            match ancestor_or_self.rsplit_once('.') {
+                Some((ancestor, _)) => ancestor_or_self = ancestor,
+                None => break,
+            }
+        }
+        let intrinsic_prefix = format!("{source_path}.{FN_PREFIX}");
+        source_paths
+            .range::<str, _>((Bound::Included(intrinsic_prefix.as_str()), Bound::Unbounded))
+            .next()
+            .is_some_and(|candidate_path| candidate_path.starts_with(&intrinsic_prefix))
+    }
+
     /// Whether a scenario depends on a parameter whose final deployment value is
     /// unknown. Ordinary caller overrides are fixed values; overrides for SSM
     /// value parameter types remain lookup names that CloudFormation resolves.
@@ -2752,64 +3040,38 @@ impl SemanticModel {
         effective_path: &str,
         conditions: &HashMap<String, bool>,
     ) -> bool {
-        self.graph.outgoing_edges(resource_id).any(|edge| {
-            self.unresolved_parameter_edge_applies(edge, conditions)
-                && Self::reference_path_overlaps(&edge.source_path, effective_path)
-        })
+        self.unresolved_parameter_anchors
+            .get(resource_id)
+            .is_some_and(|anchors| anchors.uses(effective_path, conditions))
     }
 
     /// Whether the value at `effective_path` is produced by an unresolved
     /// parameter reference at that path or one of its ancestors. References in
     /// descendant siblings do not make the value itself unknown.
-    pub(crate) fn scenario_value_uses_unresolved_parameter(
+    #[must_use]
+    pub fn scenario_value_uses_unresolved_parameter(
         &self,
         resource_id: &str,
         effective_path: &str,
         conditions: &HashMap<String, bool>,
     ) -> bool {
-        self.graph.outgoing_edges(resource_id).any(|edge| {
-            self.unresolved_parameter_edge_applies(edge, conditions)
-                && Self::reference_path_contains_value(&edge.source_path, effective_path)
-        })
+        self.unresolved_parameter_anchors
+            .get(resource_id)
+            .is_some_and(|anchors| anchors.value_uses(effective_path, conditions))
     }
 
-    fn unresolved_parameter_edge_applies(&self, edge: &Edge, conditions: &HashMap<String, bool>) -> bool {
-        self.parameters.get(&edge.target).is_some_and(|parameter| {
-            (!self.parameter_overrides.contains(&edge.target)
-                || parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX))
-                && Self::edge_applies_to_scenario(edge.condition_context.as_deref(), conditions)
-        })
-    }
-
-    fn reference_path_overlaps(source_path: &str, effective_path: &str) -> bool {
-        let Some(reference_anchor) = Self::reference_anchor(source_path) else {
-            return false;
-        };
-        Self::path_is_at_or_below(&reference_anchor, effective_path)
-            || Self::path_is_at_or_below(effective_path, &reference_anchor)
-    }
-
-    fn reference_path_contains_value(source_path: &str, effective_path: &str) -> bool {
-        Self::reference_anchor(source_path)
-            .is_some_and(|reference_anchor| Self::path_is_at_or_below(effective_path, &reference_anchor))
-    }
-
-    fn reference_anchor(source_path: &str) -> Option<String> {
-        let normalized_source = effective_path_from_scenario_source_path(source_path)?;
-        Some(normalized_source.split_once(".Fn::").map_or(normalized_source.as_str(), |(prefix, _)| prefix).to_string())
-    }
-
-    fn path_is_at_or_below(candidate_path: &str, root_path: &str) -> bool {
-        if root_path.is_empty() {
-            return true;
-        }
-        let mut candidate_segments = candidate_path.split('.');
-        root_path.split('.').all(|root_segment| {
-            !root_segment.is_empty()
-                && candidate_segments.next().is_some_and(|candidate_segment| {
-                    !candidate_segment.is_empty() && (root_segment == "{}" || root_segment == candidate_segment)
-                })
-        })
+    /// Whether an unresolved parameter reference appears strictly below
+    /// `effective_path` in this scenario.
+    #[must_use]
+    pub fn scenario_descendant_uses_unresolved_parameter(
+        &self,
+        resource_id: &str,
+        effective_path: &str,
+        conditions: &HashMap<String, bool>,
+    ) -> bool {
+        self.unresolved_parameter_anchors
+            .get(resource_id)
+            .is_some_and(|anchors| anchors.descendant_uses(effective_path, conditions))
     }
 
     fn edge_applies_to_scenario(condition_context: Option<&str>, conditions: &HashMap<String, bool>) -> bool {
@@ -3383,6 +3645,47 @@ fn build_conditional_branch_first_descendant_spans(span_index: &SourceSpanIndex)
 /// the template authors `Properties: !If [...]`; `None` for an ordinary map.
 fn whole_properties_conditional(resource: &ResolvedResource) -> Option<&ResolvedValue> {
     if resource.properties.len() == 1 { resource.properties.get(FN_IF) } else { None }
+}
+
+fn build_unresolved_parameter_anchors(
+    graph: &ReferenceGraph,
+    parameters: &HashMap<String, ParameterInfo>,
+    parameter_overrides: &HashSet<String>,
+) -> HashMap<String, ParameterAnchorIndex> {
+    let mut by_resource: HashMap<String, ParameterAnchorIndex> = HashMap::new();
+    for edge in &graph.edges {
+        let Some(parameter) = parameters.get(&edge.target) else {
+            continue;
+        };
+        if parameter_overrides.contains(&edge.target)
+            && !parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX)
+        {
+            continue;
+        }
+        let Some(anchor) = unresolved_reference_anchor(&edge.source_path) else {
+            continue;
+        };
+        by_resource.entry(edge.source_resource.clone()).or_default().insert(&anchor, edge.condition_context.as_deref());
+    }
+    by_resource
+}
+
+fn unresolved_reference_anchor(source_path: &str) -> Option<String> {
+    let normalized_source = effective_path_from_scenario_source_path(source_path)?;
+    Some(normalized_source.split_once(".Fn::").map_or(normalized_source.as_str(), |(prefix, _)| prefix).to_string())
+}
+
+fn owned_path_prefixes(path: &str) -> Vec<String> {
+    let mut prefixes = Vec::new();
+    let mut prefix = String::new();
+    for segment in path.split('.') {
+        if !prefix.is_empty() {
+            prefix.push('.');
+        }
+        prefix.push_str(segment);
+        prefixes.push(prefix.clone());
+    }
+    prefixes
 }
 
 fn build_pseudo_parameter_source_paths(
@@ -4030,6 +4333,21 @@ fn resolve_output(arena: &Arena, node_ref: NodeRef, resolver: &mut Resolver) -> 
     ResolvedOutput { value, description, condition, export_name }
 }
 
+/// `partial` extended by `assignment`, unless they fix one condition to
+/// different values.
+fn agreeing_merge(
+    partial: &BTreeMap<String, bool>,
+    assignment: &BTreeMap<String, bool>,
+) -> Option<BTreeMap<String, bool>> {
+    let mut merged = partial.clone();
+    for (condition, value) in assignment {
+        if *merged.entry(condition.clone()).or_insert(*value) != *value {
+            return None;
+        }
+    }
+    Some(merged)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4446,6 +4764,52 @@ Resources:
     }
 
     #[test]
+    fn outer_scenarios_select_wrapping_alternatives_without_expanding_nested_conditions() {
+        let input = br#"{
+            "Parameters": {"Stage": {"Type": "String", "AllowedValues": ["dev", "prod"]}},
+            "Conditions": {
+                "IsProd": {"Fn::Equals": [{"Ref": "Stage"}, "prod"]},
+                "IsDev": {"Fn::Equals": [{"Ref": "Stage"}, "dev"]},
+                "Never": {"Fn::Equals": ["always", "never"]}
+            },
+            "Resources": {
+                "Function": {"Type": "AWS::Lambda::Function", "Properties": {
+                    "Environment": {"Variables": {"Fn::If": [
+                        "IsProd",
+                        {"Fn::If": ["IsDev", {"UNREACHABLE": "x"}, {"MODE": "prod", "NESTED": {"Fn::If": ["Never", "a", "b"]}}]},
+                        {"Fn::If": ["Never", {"UNREACHABLE": "y"}, {"MODE": "dev"}]}
+                    ]}}
+                }}
+            }
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+
+        let mut alternatives: Vec<(serde_json::Value, Vec<(String, bool)>)> = model
+            .resolve_outer_scenarios("Function", "Properties.Environment.Variables")
+            .into_iter()
+            .map(|(value, conditions)| {
+                let mut assignment: Vec<(String, bool)> = conditions.into_iter().collect();
+                assignment.sort();
+                (resolved_value_to_json(&value), assignment)
+            })
+            .collect();
+        alternatives.sort_by(|left, right| left.1.cmp(&right.1));
+
+        assert_eq!(
+            alternatives,
+            [
+                (
+                    serde_json::json!({"MODE": "prod", "NESTED": {MARKER_CONDITIONAL: "Never", MARKER_IF_TRUE: "a", MARKER_IF_FALSE: "b"}}),
+                    vec![("IsDev".to_string(), false), ("IsProd".to_string(), true)]
+                ),
+                (serde_json::json!({"MODE": "dev"}), vec![("IsProd".to_string(), false), ("Never".to_string(), false)]),
+            ],
+            "unsatisfiable alternatives are dropped and conditions inside an alternative stay unexpanded"
+        );
+        assert_eq!(model.scenario_combinations_used(), 0, "outer alternatives must not spend scenario budget");
+    }
+
+    #[test]
     fn list_member_scenarios_expand_members_independently_and_reuse_cache() {
         const MEMBER_COUNT: usize = 13;
         let mut parameters = serde_json::Map::new();
@@ -4589,6 +4953,148 @@ Resources:
             Some(unconditional.clone()),
             "an empty assignment needs no search and stays reachable"
         );
+    }
+
+    fn model_with_independent_conditions(condition_count: usize) -> SemanticModel {
+        let parameters: String = (0..condition_count)
+            .map(|index| format!("  P{index}:\n    Type: String\n    AllowedValues: ['on-value', 'off-value']\n"))
+            .collect();
+        let conditions: String =
+            (0..condition_count).map(|index| format!("  C{index}: !Equals [!Ref P{index}, 'on-value']\n")).collect();
+        let template = format!(
+            "Parameters:\n{parameters}Conditions:\n{conditions}Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n  \
+             GatedBucket:\n    Type: AWS::S3::Bucket\n    Condition: C0\n"
+        );
+        SemanticModel::from_bytes(template.as_bytes()).unwrap()
+    }
+
+    fn assignment(conditions: &[(&str, bool)]) -> HashMap<String, bool> {
+        conditions.iter().map(|(condition, value)| (condition.to_string(), *value)).collect()
+    }
+
+    fn independent_condition_choices(condition_count: usize) -> Vec<Vec<HashMap<String, bool>>> {
+        (0..condition_count)
+            .map(|index| {
+                let condition = format!("C{index}");
+                vec![assignment(&[(&condition, true)]), assignment(&[(&condition, false)])]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn scenario_product_merges_agreeing_choices_with_the_resource_condition() {
+        let model = model_with_independent_conditions(2);
+        let choices = vec![
+            vec![assignment(&[("C1", true)]), assignment(&[("C1", false)])],
+            vec![HashMap::new()],
+            vec![assignment(&[("C1", true), ("C0", false)]), assignment(&[("C1", false)])],
+        ];
+
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &choices),
+            Some(vec![assignment(&[("C0", false), ("C1", true)]), assignment(&[("C1", false)])]),
+            "an assignment comes from one agreeing choice of each resource"
+        );
+        assert_eq!(
+            model.provably_reachable_scenario_product("GatedBucket", &choices),
+            Some(vec![assignment(&[("C0", true), ("C1", false)])]),
+            "a merge that keeps the resource out of the deployment is not reachable for it"
+        );
+        assert_eq!(
+            model.provably_reachable_scenario_product("GatedBucket", &[]),
+            Some(vec![assignment(&[("C0", true)])]),
+            "no choice leaves only the resource's own deployment"
+        );
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &[vec![], independent_condition_choices(1)[0].clone()]),
+            Some(Vec::new()),
+            "a resource with no assignment to choose from leaves no deployment"
+        );
+        assert!(model.exhausted_budget_kinds().is_empty());
+    }
+
+    #[test]
+    fn scenario_product_combines_equal_partial_merges_once() {
+        let model = model_with_independent_conditions(1);
+        let repeated_choices = vec![independent_condition_choices(1)[0].clone(); 1_000];
+
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &repeated_choices),
+            Some(vec![assignment(&[("C0", false)]), assignment(&[("C0", true)])]),
+            "a thousand resources choosing on one condition leave its two values"
+        );
+        assert!(model.exhausted_budget_kinds().is_empty(), "equal merges are combined before the next choice");
+    }
+
+    #[test]
+    fn scenario_product_deduplicates_assignments_and_canonicalizes_choice_order() {
+        let model = model_with_independent_conditions(12);
+        let binary_choices = independent_condition_choices(9);
+        let distinct_wide_assignments = vec![
+            assignment(&[("C9", false), ("C10", false), ("C11", false)]),
+            assignment(&[("C9", true), ("C10", false), ("C11", false)]),
+            assignment(&[("C9", false), ("C10", true), ("C11", false)]),
+            assignment(&[("C9", false), ("C10", false), ("C11", true)]),
+            assignment(&[("C9", true), ("C10", true), ("C11", true)]),
+        ];
+        let mut wide_choice_with_duplicates = distinct_wide_assignments.clone();
+        wide_choice_with_duplicates.extend(distinct_wide_assignments);
+        let mut wide_choice_first = vec![wide_choice_with_duplicates.clone()];
+        wide_choice_first.extend(binary_choices.clone());
+        let mut wide_choice_last = binary_choices;
+        wide_choice_last.push(wide_choice_with_duplicates);
+
+        let first_product = model
+            .provably_reachable_scenario_product("Bucket", &wide_choice_first)
+            .expect("deduplicated choices need 3,582 merge attempts");
+        assert_eq!(first_product.len(), 2_560);
+        assert_eq!(
+            model.provably_reachable_scenario_product("Bucket", &wide_choice_last),
+            Some(first_product),
+            "declaration order cannot change the product or whether it fits the budget"
+        );
+        assert!(model.exhausted_budget_kinds().is_empty());
+    }
+
+    #[test]
+    fn scenario_product_is_abandoned_past_its_merge_attempt_budget_without_searching() {
+        let at_limit_count = 11;
+        let at_limit_model = model_with_independent_conditions(at_limit_count);
+        let at_limit_product = at_limit_model
+            .provably_reachable_scenario_product("Bucket", &independent_condition_choices(at_limit_count))
+            .expect("4,094 merge attempts stay within the budget");
+        assert_eq!(at_limit_product.len(), 1 << at_limit_count);
+        assert!(at_limit_model.exhausted_budget_kinds().is_empty());
+
+        let past_limit_count = 12;
+        let past_limit_model = model_with_independent_conditions(past_limit_count);
+        let searches_before = past_limit_model.conditions.sat_iterations_used();
+        assert_eq!(
+            past_limit_model
+                .provably_reachable_scenario_product("Bucket", &independent_condition_choices(past_limit_count)),
+            None,
+            "8,190 merge attempts exceed the budget"
+        );
+        assert_eq!(
+            past_limit_model.exhausted_budget_kinds().into_iter().collect::<Vec<_>>(),
+            [BudgetKind::ScenarioChoiceProductMergeAttempts]
+        );
+        assert!(past_limit_model.budget_analysis_incomplete());
+        assert_eq!(
+            past_limit_model.conditions.sat_iterations_used(),
+            searches_before,
+            "an abandoned product spends none of the shared search budget"
+        );
+
+        let unsatisfiable_model = model_with_independent_conditions(past_limit_count);
+        let mut choices_with_an_empty_one = independent_condition_choices(past_limit_count);
+        choices_with_an_empty_one.push(Vec::new());
+        assert_eq!(
+            unsatisfiable_model.provably_reachable_scenario_product("Bucket", &choices_with_an_empty_one),
+            Some(Vec::new()),
+            "a choice with no assignment empties the product before any merge, wherever it comes"
+        );
+        assert!(unsatisfiable_model.exhausted_budget_kinds().is_empty());
     }
 
     #[test]
@@ -4749,6 +5255,27 @@ Resources:
         assert!(model.scenario_uses_pseudo_parameter("R", "Properties.Config.Account", &no_conditions));
         assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Config.Mode", &no_conditions));
         assert!(!model.scenario_uses_pseudo_parameter("R", "Properties.Missing.Child", &no_conditions));
+    }
+
+    #[test]
+    fn pseudo_parameter_value_use_matches_the_authored_path_and_its_ancestors_only() {
+        let input = br#"{"Resources": {"R": {"Type": "T", "Properties": {
+            "Region": {"Ref": "AWS::Region"},
+            "Config": {"Account": {"Fn::Sub": "${AWS::AccountId}-suffix"}, "Mode": "fixed"},
+            "Joined": {"Fn::Join": ["-", [{"Ref": "AWS::Region"}, "fixed"]]}
+        }}}}"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+        let no_conditions = HashMap::new();
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Region", &no_conditions));
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Region.Child", &no_conditions));
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Config.Account", &no_conditions));
+        assert!(model.scenario_value_uses_pseudo_parameter("R", "Properties.Joined", &no_conditions));
+        assert!(
+            !model.scenario_value_uses_pseudo_parameter("R", "Properties.Config", &no_conditions),
+            "a pseudo parameter in a member does not decide the object holding it"
+        );
+        assert!(!model.scenario_value_uses_pseudo_parameter("R", "Properties", &no_conditions));
+        assert!(!model.scenario_value_uses_pseudo_parameter("R", "Properties.Config.Mode", &no_conditions));
     }
 
     #[test]

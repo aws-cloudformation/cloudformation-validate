@@ -1819,6 +1819,43 @@ violation contains v if {
     }
 
     #[test]
+    fn builtin_reference_scenarios_returns_referenced_resource_per_scenario() {
+        let diags = eval_builtin_policy(
+            r#"
+package builtin_test
+import rego.v1
+violation contains v if {
+    reference_scenarios("MyFunc", "Properties.Code.S3Bucket") == [{"target": "MyBucket", "conditions": {}}]
+    reference_scenarios("MyBucket", "Properties.BucketName") == []
+    v := {"rule_id": "B_REFS", "severity": "error", "message": "ok", "resource_id": "MyFunc"}
+}
+"#,
+            "B_REFS",
+        );
+        assert_eq!(diags.len(), 1, "reference_scenarios should name the referenced resource and skip literals");
+    }
+
+    #[test]
+    fn builtin_outer_scenarios_returns_one_alternative_per_wrapping_branch() {
+        let diags = eval_builtin_policy(
+            r#"
+package builtin_test
+import rego.v1
+violation contains v if {
+    outer_scenarios("MyBucket", "Properties.Tags.0.Value") == [
+        {"value": "production", "conditions": {"IsProd": true}},
+        {"value": "development", "conditions": {"IsProd": false}},
+    ]
+    outer_scenarios("MyBucket", "Properties.BucketName") == [{"value": "my-bucket", "conditions": {}}]
+    v := {"rule_id": "B_OUTER", "severity": "error", "message": "ok", "resource_id": "MyBucket"}
+}
+"#,
+            "B_OUTER",
+        );
+        assert_eq!(diags.len(), 1, "outer_scenarios should return each wrapping branch with its condition");
+    }
+
+    #[test]
     fn builtin_is_satisfiable_with_compatible_assumptions() {
         let diags = eval_builtin_policy(
             r#"

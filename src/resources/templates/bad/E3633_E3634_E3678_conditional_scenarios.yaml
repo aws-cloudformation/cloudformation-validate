@@ -1,0 +1,42 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Conditional deployments that omit StartingPosition from a stream, set it for
+  SQS, or deploy inline ZipFile code without a Runtime.
+Parameters:
+  SourceKind:
+    Type: String
+    Default: stream
+    AllowedValues: [stream, queue]
+  IncludeRuntime:
+    Type: String
+    Default: "yes"
+    AllowedValues: ["yes", "no"]
+Conditions:
+  ReadsStream: !Equals [!Ref SourceKind, stream]
+  HasRuntime: !Equals [!Ref IncludeRuntime, "yes"]
+Resources:
+  ConditionalFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Handler: index.handler
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/lambda-role
+      Runtime: !If
+        - HasRuntime
+        - python3.12
+        - !Ref AWS::NoValue
+      Code:
+        ZipFile: |
+          def handler(event, context):
+              return event
+  ConditionalMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      FunctionName: !Ref ConditionalFunction
+      EventSourceArn: !If
+        - ReadsStream
+        - arn:aws:kinesis:us-east-1:123456789012:stream/orders
+        - arn:aws:sqs:us-east-1:123456789012:orders
+      StartingPosition: !If
+        - ReadsStream
+        - !Ref AWS::NoValue
+        - LATEST

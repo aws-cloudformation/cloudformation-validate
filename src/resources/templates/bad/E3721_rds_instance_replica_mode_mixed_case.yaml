@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  ReplicaMode is matched exactly against its documented values; a value that
+  differs only in letter case is not one of them.
+Resources:
+  MixedCaseReplicaMode:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.m5.large
+      Engine: oracle-ee
+      ReplicaMode: Mounted
+      SourceDBInstanceIdentifier: primary-oracle
+  ExactReplicaMode:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      DBInstanceClass: db.m5.large
+      Engine: oracle-ee
+      ReplicaMode: mounted
+      SourceDBInstanceIdentifier: primary-oracle

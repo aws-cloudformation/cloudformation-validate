@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A network interface that sets PrivateIpAddress cannot also mark an entry of
+  PrivateIpAddresses as the primary address.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+Resources:
+  PrimaryAddressConflict:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref SubnetId
+      PrivateIpAddress: 10.0.0.10
+      PrivateIpAddresses:
+        - PrivateIpAddress: 10.0.0.11
+          Primary: true
+  SecondaryAddressOnly:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref SubnetId
+      PrivateIpAddress: 10.0.0.20
+      PrivateIpAddresses:
+        - PrivateIpAddress: 10.0.0.21
+          Primary: false

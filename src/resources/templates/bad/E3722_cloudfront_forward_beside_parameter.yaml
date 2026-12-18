@@ -1,0 +1,35 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A deployment-decided query-string setting does not hide an invalid literal
+  cookie forwarding mode beside it.
+Parameters:
+  ForwardQueryString:
+    Type: String
+    AllowedValues: ["true", "false"]
+Resources:
+  EdgeDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: Focused cookie forwarding validation
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        Origins:
+          - Id: ApiOrigin
+            DomainName: api.example.com
+            CustomOriginConfig:
+              HTTPSPort: 443
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        DefaultCacheBehavior:
+          TargetOriginId: ApiOrigin
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD, OPTIONS]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          ForwardedValues:
+            QueryString: !Ref ForwardQueryString
+            Headers: [Authorization]
+            Cookies:
+              Forward: bogus

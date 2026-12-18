@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A service runs on Fargate through its cluster's default capacity provider
+  strategy only when it sets neither a launch type nor a non-empty strategy and
+  its cluster is declared in this template with a default that places tasks on
+  Fargate; a default on an Auto Scaling group capacity provider, a launch type or
+  strategy of the service, a cluster from outside the template, or the default
+  cluster leaves the containers free to use any log driver.
+Parameters:
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+  ExternalClusterName:
+    Type: String
+  LaunchTypeName:
+    Type: String
+    Default: EC2
+Resources:
+  AsgDefaultCapacityProvider:
+    Type: AWS::ECS::CapacityProvider
+    Properties:
+      AutoScalingGroupProvider:
+        AutoScalingGroupArn: arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:11111111-2222-3333-4444-555555555555:autoScalingGroupName/default-hosts
+  AsgStrategyCapacityProvider:
+    Type: AWS::ECS::CapacityProvider
+    Properties:
+      AutoScalingGroupProvider:
+        AutoScalingGroupArn: arn:aws:autoscaling:us-east-1:123456789012:autoScalingGroup:66666666-7777-8888-9999-000000000000:autoScalingGroupName/strategy-hosts
+  AsgDefaultCluster:
+    Type: AWS::ECS::Cluster
+  AsgDefaultClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref AsgDefaultCluster
+      CapacityProviders:
+        - !Ref AsgDefaultCapacityProvider
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: !Ref AsgDefaultCapacityProvider
+          Weight: 1
+  FargateDefaultCluster:
+    Type: AWS::ECS::Cluster
+  FargateDefaultClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref FargateDefaultCluster
+      CapacityProviders:
+        - FARGATE
+        - !Ref AsgStrategyCapacityProvider
+      DefaultCapacityProviderStrategy:
+        - CapacityProvider: FARGATE
+          Weight: 1
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      NetworkMode: awsvpc
+      Cpu: "256"
+      Memory: "512"
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/nginx/nginx:latest
+          LogConfiguration:
+            LogDriver: json-file
+  AsgDefaultService:
+    Type: AWS::ECS::Service
+    DependsOn: AsgDefaultClusterProviders
+    Properties:
+      Cluster: !Ref AsgDefaultCluster
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  Ec2LaunchTypeService:
+    Type: AWS::ECS::Service
+    DependsOn: FargateDefaultClusterProviders
+    Properties:
+      Cluster: !Ref FargateDefaultCluster
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      LaunchType: EC2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ParameterLaunchTypeService:
+    Type: AWS::ECS::Service
+    DependsOn: FargateDefaultClusterProviders
+    Properties:
+      Cluster: !Ref FargateDefaultCluster
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      LaunchType: !Ref LaunchTypeName
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  AsgStrategyService:
+    Type: AWS::ECS::Service
+    DependsOn: FargateDefaultClusterProviders
+    Properties:
+      Cluster: !Ref FargateDefaultCluster
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      CapacityProviderStrategy:
+        - CapacityProvider: !Ref AsgStrategyCapacityProvider
+          Weight: 1
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  ExternalClusterService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref ExternalClusterName
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  LiteralClusterService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: production-cluster
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId
+  DefaultClusterService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      DesiredCount: 2
+      NetworkConfiguration:
+        AwsvpcConfiguration:
+          Subnets:
+            - !Ref SubnetId

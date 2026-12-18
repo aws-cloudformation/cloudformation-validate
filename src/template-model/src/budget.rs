@@ -7,9 +7,9 @@
 use crate::consts::{
     MAX_COMPLETE_SCENARIO_PRODUCT, MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS, MAX_ENUM_EXPANSION, MAX_FINGERPRINT_DEPTH,
     MAX_PARAM_COMBINATIONS, MAX_REQUIRED_PROPERTY_COMBINATIONS, MAX_RESOLVE_DEPTH, MAX_SAT_ITERATIONS,
-    MAX_SCENARIO_COMBINATIONS, MAX_SCHEMA_MATCH_DEPTH, MAX_SCHEMA_SCENARIO_ASSIGNMENTS,
-    MAX_SCHEMA_SCENARIO_MERGE_ATTEMPTS, MAX_TOTAL_SAT_ITERATIONS, MAX_TOTAL_SCENARIO_COMBINATIONS,
-    MAX_TRANSITION_PAIR_COMPARISONS,
+    MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS, MAX_SCENARIO_COMBINATIONS, MAX_SCHEMA_MATCH_DEPTH,
+    MAX_SCHEMA_SCENARIO_ASSIGNMENTS, MAX_SCHEMA_SCENARIO_MERGE_ATTEMPTS, MAX_TOTAL_SAT_ITERATIONS,
+    MAX_TOTAL_SCENARIO_COMBINATIONS, MAX_TRANSITION_PAIR_COMPARISONS,
 };
 use std::collections::BTreeSet;
 use std::sync::Mutex;
@@ -52,6 +52,9 @@ pub enum BudgetKind {
     /// Pair comparisons across the transition scenarios of one lifecycle
     /// transition list.
     TransitionPairComparisons,
+    /// Merge attempts combining one scenario choice from each of several
+    /// resources.
+    ScenarioChoiceProductMergeAttempts,
     /// Cross-condition candidate comparisons for one duplicate-value owner.
     DuplicateScenarioPairComparisons,
 }
@@ -74,6 +77,7 @@ impl BudgetKind {
             Self::RequiredPropertyCombinations => MAX_REQUIRED_PROPERTY_COMBINATIONS as u64,
             Self::ExpressionFingerprintDepth => MAX_FINGERPRINT_DEPTH as u64,
             Self::TransitionPairComparisons => MAX_TRANSITION_PAIR_COMPARISONS as u64,
+            Self::ScenarioChoiceProductMergeAttempts => MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS as u64,
             Self::DuplicateScenarioPairComparisons => MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS as u64,
         }
     }
@@ -102,6 +106,7 @@ impl BudgetKind {
             Self::RequiredPropertyCombinations => "requiredPropertyCombinations",
             Self::ExpressionFingerprintDepth => "expressionFingerprintDepth",
             Self::TransitionPairComparisons => "transitionPairComparisons",
+            Self::ScenarioChoiceProductMergeAttempts => "scenarioChoiceProductMergeAttempts",
             Self::DuplicateScenarioPairComparisons => "duplicateScenarioPairComparisons",
         }
     }
@@ -147,6 +152,9 @@ impl BudgetKind {
             }
             Self::TransitionPairComparisons => {
                 "Comparing lifecycle transitions skipped a transition list with more scenario pairs than the supported limit."
+            }
+            Self::ScenarioChoiceProductMergeAttempts => {
+                "Combining the conditional scenarios of several resources exceeded the supported number of merge attempts."
             }
             Self::DuplicateScenarioPairComparisons => {
                 "Comparing duplicate-value scenarios skipped an owner with more candidate pairs than the supported limit."
@@ -235,6 +243,10 @@ mod tests {
         assert_eq!(BudgetKind::ExpressionFingerprintDepth.limit(), MAX_FINGERPRINT_DEPTH as u64);
         assert_eq!(BudgetKind::TransitionPairComparisons.limit(), MAX_TRANSITION_PAIR_COMPARISONS as u64);
         assert_eq!(
+            BudgetKind::ScenarioChoiceProductMergeAttempts.limit(),
+            MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS as u64
+        );
+        assert_eq!(
             BudgetKind::DuplicateScenarioPairComparisons.limit(),
             MAX_DUPLICATE_SCENARIO_PAIR_COMPARISONS as u64
         );
@@ -250,6 +262,7 @@ mod tests {
         assert_eq!(BudgetKind::RequiredPropertyCombinations.as_str(), "requiredPropertyCombinations");
         assert_eq!(BudgetKind::ExpressionFingerprintDepth.as_str(), "expressionFingerprintDepth");
         assert_eq!(BudgetKind::TransitionPairComparisons.as_str(), "transitionPairComparisons");
+        assert_eq!(BudgetKind::ScenarioChoiceProductMergeAttempts.as_str(), "scenarioChoiceProductMergeAttempts");
         assert_eq!(BudgetKind::DuplicateScenarioPairComparisons.as_str(), "duplicateScenarioPairComparisons");
     }
 
@@ -269,6 +282,7 @@ mod tests {
             BudgetKind::RequiredPropertyCombinations.description(),
             BudgetKind::ExpressionFingerprintDepth.description(),
             BudgetKind::TransitionPairComparisons.description(),
+            BudgetKind::ScenarioChoiceProductMergeAttempts.description(),
             BudgetKind::DuplicateScenarioPairComparisons.description(),
         ];
 

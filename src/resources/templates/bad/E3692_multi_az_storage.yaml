@@ -1,0 +1,31 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  A Multi-AZ DB cluster of a non-Aurora engine must allocate storage.
+Resources:
+  MultiAzWithoutStorage:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: mysql
+      DBClusterInstanceClass: db.m5d.large
+      MasterUsername: clusteradmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      StorageType: io1
+      Iops: 1000
+  MultiAzWithStorage:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: mysql
+      DBClusterInstanceClass: db.m5d.large
+      MasterUsername: clusteradmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      StorageType: io1
+      Iops: 1000
+      AllocatedStorage: 100

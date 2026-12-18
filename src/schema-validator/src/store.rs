@@ -1,4 +1,5 @@
 use crate::compiled::CompiledSchema;
+use crate::extension_targets::TargetedExtensionStore;
 use crate::overlay::{self, SchemaOverlayError};
 use crate::shared_base_getatt_data;
 use data_source::embedded::*;
@@ -26,7 +27,7 @@ pub struct CompiledSchemaStore {
     region_types: HashMap<String, HashMap<String, bool>>,
     ref_types: RefTypeStore,
     lifecycle: LifecycleStore,
-    extensions: ExtensionStore,
+    targeted_extensions: TargetedExtensionStore,
     region_enums: RegionEnumStore,
 }
 
@@ -43,8 +44,8 @@ impl CompiledSchemaStore {
         assert!(!schemas.is_empty(), "Embedded compiled schemas must not be empty");
         let ref_types = RefTypeStore::load(&REF_TYPES_BYTES);
         let lifecycle = LifecycleStore::load(&RESOURCE_LIFECYCLE_BYTES, &LAMBDA_RUNTIMES_BYTES);
-        let mut extensions = ExtensionStore::load(&EXTENSIONS_BYTES);
-        extensions.remap_keys(&schemas);
+        let targeted_extensions = TargetedExtensionStore::load(&EXTENSION_APPLICATIONS_BYTES)
+            .unwrap_or_else(|error| panic!("Embedded extension applications must load: {error}"));
         let region_enums =
             RegionEnumStore::load(&REGION_ENUMS_BYTES).expect("Embedded region_enums data must be valid and populated");
         let mut store = CompiledSchemaStore {
@@ -52,7 +53,7 @@ impl CompiledSchemaStore {
             region_types: HashMap::new(),
             ref_types,
             lifecycle,
-            extensions,
+            targeted_extensions,
             region_enums,
         };
         // Load the embedded per-region resource-type map so region-availability
@@ -184,8 +185,8 @@ impl CompiledSchemaStore {
         &self.lifecycle
     }
 
-    pub fn extensions(&self) -> &ExtensionStore {
-        &self.extensions
+    pub(crate) fn targeted_extensions(&self) -> &TargetedExtensionStore {
+        &self.targeted_extensions
     }
 
     pub fn region_enums(&self) -> &RegionEnumStore {
@@ -399,48 +400,6 @@ impl LifecycleStore {
     }
 }
 
-pub struct ExtensionStore {
-    extensions: HashMap<String, Vec<serde_json::Value>>,
-}
-
-impl ExtensionStore {
-    fn load(bytes: &[u8]) -> Self {
-        let json: HashMap<String, serde_json::Value> =
-            serde_json::from_slice(bytes).expect("Embedded extensions must be valid JSON");
-        assert!(!json.is_empty(), "Embedded extensions must not be empty");
-        let mut extensions = HashMap::new();
-        for (type_name, value) in json {
-            let fragments = value.as_array().expect("Embedded extension entries must be arrays");
-            assert!(!fragments.is_empty(), "Embedded extension arrays must not be empty");
-            extensions.insert(type_name, fragments.clone());
-        }
-        ExtensionStore { extensions }
-    }
-
-    /// Remap extension keys to match canonical resource type names.
-    /// Extension source files may produce keys like "Aws::Rds::Dbcluster"
-    /// but the actual type names are "AWS::RDS::DBCluster".
-    pub fn remap_keys(&mut self, known_types: &HashMap<String, CompiledSchema>) {
-        let lowercase_to_canonical: HashMap<String, String> =
-            known_types.keys().map(|k| (k.to_lowercase(), k.clone())).collect();
-        let old_keys: Vec<String> = self.extensions.keys().cloned().collect();
-        for key in old_keys {
-            if known_types.contains_key(&key) {
-                continue;
-            }
-            if let Some(canonical) = lowercase_to_canonical.get(&key.to_lowercase())
-                && let Some(val) = self.extensions.remove(&key)
-            {
-                self.extensions.insert(canonical.clone(), val);
-            }
-        }
-    }
-
-    pub fn get(&self, type_name: &str) -> Option<&[serde_json::Value]> {
-        self.extensions.get(type_name).map(|v| v.as_slice())
-    }
-}
-
 pub struct RegionEnumStore {
     enums: HashMap<String, HashMap<String, Vec<String>>>,
 }
@@ -640,37 +599,6 @@ mod tests {
         let store = CompiledSchemaStore::new();
         let lc = store.lifecycle();
         assert!(!lc.is_runtime_deprecated("python3.12"), "python3.12 should not be deprecated");
-    }
-
-    #[test]
-    fn extension_store_remap_keys() {
-        let mut extensions = ExtensionStore { extensions: HashMap::new() };
-        extensions.extensions.insert("Aws::S3::Bucket".into(), vec![json!({"test": true})]);
-
-        let mut known = HashMap::new();
-        known.insert(
-            "AWS::S3::Bucket".into(),
-            CompiledSchema { type_name: "AWS::S3::Bucket".into(), ..Default::default() },
-        );
-
-        extensions.remap_keys(&known);
-        assert!(extensions.get("AWS::S3::Bucket").is_some(), "expected remapped key");
-        assert!(extensions.get("Aws::S3::Bucket").is_none(), "old key should be removed");
-    }
-
-    #[test]
-    fn extension_store_remap_preserves_canonical_keys() {
-        let mut extensions = ExtensionStore { extensions: HashMap::new() };
-        extensions.extensions.insert("AWS::S3::Bucket".into(), vec![json!({"test": true})]);
-
-        let mut known = HashMap::new();
-        known.insert(
-            "AWS::S3::Bucket".into(),
-            CompiledSchema { type_name: "AWS::S3::Bucket".into(), ..Default::default() },
-        );
-
-        extensions.remap_keys(&known);
-        assert!(extensions.get("AWS::S3::Bucket").is_some(), "canonical key should be preserved");
     }
 
     #[test]

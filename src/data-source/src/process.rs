@@ -105,17 +105,12 @@ fn canonical_number(value: &serde_json::Value) -> serde_json::Value {
     }
 }
 
-/// Process schemas: load the (already-patched) raw schemas, apply extension
-/// fragments, then generate shared metadata files consumed by all engine crates.
-pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<SyncStats> {
-    let mut stats = SyncStats::default();
+/// Loads every downloaded resource provider schema, keyed by its `typeName`.
+pub(crate) fn read_raw_schemas(upstream_dir: &Path) -> anyhow::Result<HashMap<String, serde_json::Value>> {
     let schema_source = crate::schema::schema_dir(upstream_dir);
     if !schema_source.exists() {
         anyhow::bail!("Schema directory not found: {}\nRun sync first.", schema_source.display());
     }
-    let data_dir = generated_dir.join("data");
-    fs::create_dir_all(&data_dir)?;
-
     let mut raw_schemas: HashMap<String, serde_json::Value> = HashMap::new();
     for entry in fs::read_dir(&schema_source)? {
         let entry = entry?;
@@ -136,40 +131,24 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
     }
     anyhow::ensure!(!raw_schemas.is_empty(), "no schemas loaded from {}", schema_source.display());
     info!("Loaded {} raw schemas", raw_schemas.len());
+    Ok(raw_schemas)
+}
+
+/// Process schemas: load the (already-patched) raw schemas, then generate
+/// shared metadata files consumed by all engine crates. Extension fragments
+/// never merge into a schema here: they reach schema validation only through
+/// the reviewed targeted applications derived at build time.
+pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<SyncStats> {
+    let mut stats = SyncStats::default();
+    let mut raw_schemas = read_raw_schemas(upstream_dir)?;
+    let data_dir = generated_dir.join("data");
+    fs::create_dir_all(&data_dir)?;
 
     // The downloaded schemas are already fully patched (provider + extension
     // patches are baked into the enhanced archive), so no patch pass runs here.
-    // The extension fragments below are the separately-synced enum/constraint
-    // documents the engines query at runtime, not schema patches.
-    let extensions_dir = upstream_dir.join("extensions");
-    anyhow::ensure!(extensions_dir.is_dir(), "Required extensions directory not found: {}", extensions_dir.display());
-    let mut ext_count = 0;
-    for (type_name, schema_json) in &mut raw_schemas {
-        let ext_name = type_name.replace("::", "-").to_lowercase();
-        let ext_file = extensions_dir.join(format!("{}.ext.json", ext_name));
-        if !ext_file.exists() {
-            continue;
-        }
-        let fragments: Vec<serde_json::Value> = serde_json::from_str(&fs::read_to_string(&ext_file)?)?;
-        anyhow::ensure!(!fragments.is_empty(), "Required extension file is empty: {}", ext_file.display());
-        if schema_json.get("allOf").is_none() {
-            schema_json["allOf"] = serde_json::Value::Array(Vec::new());
-        }
-        if let Some(all_of) = schema_json["allOf"].as_array_mut() {
-            for fragment in fragments {
-                all_of.push(fragment);
-            }
-        }
-        ext_count += 1;
-    }
-    info!("Applied extensions to {} schemas", ext_count);
-
     let case_insensitive_enums = promote_uppercase_transformed_enums(&mut raw_schemas)?;
     info!("Promoted {} transformed enums to case-insensitive matching", case_insensitive_enums);
 
-    // Run after the extension merge: some dependentExcluded constraints arrive as
-    // extension fragments (the same fragments that back a dedicated engine rule),
-    // so stripping them earlier would miss them and leave a duplicate finding.
     let stripped = strip_superseded_dependent_excluded(&mut raw_schemas, handwritten_dir)?;
     if stripped > 0 {
         info!("Stripped {} dependentExcluded entries superseded by dedicated engine rules", stripped);
@@ -435,7 +414,9 @@ fn generate_getatt_data(
         .unwrap()
 }
 
-fn follow_local_schema_refs(schema: &serde_json::Value, pointer: &str) -> Option<String> {
+/// The JSON pointer reached by following local `$ref`s from `pointer` until a
+/// schema without one, or `None` when a hop dangles or the chain loops.
+pub(crate) fn follow_local_schema_refs(schema: &serde_json::Value, pointer: &str) -> Option<String> {
     let mut current_pointer = pointer.to_string();
     let mut visited = HashSet::new();
     loop {
@@ -1073,7 +1054,6 @@ mod tests {
         // Copy schemas into temp upstream dir
         let tmp_schemas = tmp_upstream.join("schemas");
         copy_dir(&upstream_dir.join("schemas"), &tmp_schemas);
-        copy_dir(&upstream_dir.join("extensions"), &tmp_upstream.join("extensions"));
         let getatt_additions = format!("{GETATT_ADDITIONS_NAME}.json");
         fs::copy(upstream_dir.join(&getatt_additions), tmp_upstream.join(&getatt_additions))
             .expect("required GetAtt additions fixture");

@@ -4,9 +4,16 @@ import rego.v1
 
 # E3671: an EBS block device mapping's Iops must satisfy the per-VolumeType
 # rules - io1/io2 require Iops and bound it, gp3 bounds it without requiring it.
-# This applies to the BlockDeviceMappings[*].Ebs blocks of launch configurations,
-# instances, launch templates, spot fleets, and OpsWorks instances - not to a
-# standalone AWS::EC2::Volume (whose rules are enforced by the resource schema).
+# This applies to the BlockDeviceMappings[*].Ebs blocks of instances and launch
+# configurations only: launch templates and spot fleets are checked at launch
+# time, so their mappings are the warning the schema validator reports from the
+# reviewed extension, and a standalone AWS::EC2::Volume has its rules enforced
+# by the resource schema. The path maps below stay unscoped because the sibling
+# block-device rules read them for every type in the table.
+
+# The block device mapping owners whose Iops rules CloudFormation enforces at
+# stack creation.
+_ebs_iops_error_resource_types := {"AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"}
 
 # Build the resource type → base BDM path map from the table.
 # Paths are of the form "Resources/<type>/Properties/.../BlockDeviceMappings/*/Ebs"
@@ -68,6 +75,7 @@ violation contains make_diag_at("E3671", "ERROR", name,
     sprintf("'Iops' is a required property when 'VolumeType' has a value of '%s'", [vtype])) if {
     cfn_rule_active("E3671")
     some rtype, base_path in _ebs_bdm_paths
+    _ebs_iops_error_resource_types[rtype]
     some name in resources_of_type(rtype)
     bdms := resolve(name, base_path)
     is_array(bdms)
@@ -85,6 +93,7 @@ violation contains make_diag_at("E3671", "ERROR", name,
     sprintf("%d is less than the minimum of %d", [iops, bounds.min])) if {
     cfn_rule_active("E3671")
     some rtype, base_path in _ebs_bdm_paths
+    _ebs_iops_error_resource_types[rtype]
     some name in resources_of_type(rtype)
     bdms := resolve(name, base_path)
     is_array(bdms)
@@ -105,6 +114,7 @@ violation contains make_diag_at("E3671", "ERROR", name,
     sprintf("%d is greater than the maximum of %d", [iops, bounds.max])) if {
     cfn_rule_active("E3671")
     some rtype, base_path in _ebs_bdm_paths
+    _ebs_iops_error_resource_types[rtype]
     some name in resources_of_type(rtype)
     bdms := resolve(name, base_path)
     is_array(bdms)
@@ -112,72 +122,6 @@ violation contains make_diag_at("E3671", "ERROR", name,
     ebs := object.get(bdm, "Ebs", null)
     ebs != null
     iops_path := sprintf("%s.%d.Ebs.Iops", [base_path, i])
-    not is_from_parameter(name, iops_path)
-    not is_from_intrinsic(name, iops_path)
-    bounds := _ebs_iops_bounds[object.get(ebs, "VolumeType", null)]
-    iops := coerce_to_number(object.get(ebs, "Iops", null))
-    iops > bounds.max
-}
-
-# --- Double-wildcard locations (e.g. SpotFleet) ---
-# Resolved from ebs_iops_property_paths without hardcoded type/path literals.
-
-violation contains make_diag_at("E3671", "ERROR", name,
-    sprintf("%s.%d.%s.%d.Ebs.Iops", [info.outer_prefix, s, info.middle_segments, i]),
-    sprintf("'Iops' is a required property when 'VolumeType' has a value of '%s'", [vtype])) if {
-    cfn_rule_active("E3671")
-    some rtype, info in _ebs_double_wildcard
-    some name in resources_of_type(rtype)
-    specs := resolve(name, info.outer_prefix)
-    is_array(specs)
-    some s, spec in specs
-    bdms := object.get(spec, info.middle_path, null)
-    is_array(bdms)
-    some i, bdm in bdms
-    ebs := object.get(bdm, "Ebs", null)
-    ebs != null
-    vtype := object.get(ebs, "VolumeType", null)
-    _ebs_iops_bounds[vtype].required == true
-    object.get(ebs, "Iops", null) == null
-}
-
-violation contains make_diag_at("E3671", "ERROR", name,
-    sprintf("%s.%d.%s.%d.Ebs.Iops", [info.outer_prefix, s, info.middle_segments, i]),
-    sprintf("%d is less than the minimum of %d", [iops, bounds.min])) if {
-    cfn_rule_active("E3671")
-    some rtype, info in _ebs_double_wildcard
-    some name in resources_of_type(rtype)
-    specs := resolve(name, info.outer_prefix)
-    is_array(specs)
-    some s, spec in specs
-    bdms := object.get(spec, info.middle_path, null)
-    is_array(bdms)
-    some i, bdm in bdms
-    ebs := object.get(bdm, "Ebs", null)
-    ebs != null
-    iops_path := sprintf("%s.%d.%s.%d.Ebs.Iops", [info.outer_prefix, s, info.middle_segments, i])
-    not is_from_parameter(name, iops_path)
-    not is_from_intrinsic(name, iops_path)
-    bounds := _ebs_iops_bounds[object.get(ebs, "VolumeType", null)]
-    iops := coerce_to_number(object.get(ebs, "Iops", null))
-    iops < bounds.min
-}
-
-violation contains make_diag_at("E3671", "ERROR", name,
-    sprintf("%s.%d.%s.%d.Ebs.Iops", [info.outer_prefix, s, info.middle_segments, i]),
-    sprintf("%d is greater than the maximum of %d", [iops, bounds.max])) if {
-    cfn_rule_active("E3671")
-    some rtype, info in _ebs_double_wildcard
-    some name in resources_of_type(rtype)
-    specs := resolve(name, info.outer_prefix)
-    is_array(specs)
-    some s, spec in specs
-    bdms := object.get(spec, info.middle_path, null)
-    is_array(bdms)
-    some i, bdm in bdms
-    ebs := object.get(bdm, "Ebs", null)
-    ebs != null
-    iops_path := sprintf("%s.%d.%s.%d.Ebs.Iops", [info.outer_prefix, s, info.middle_segments, i])
     not is_from_parameter(name, iops_path)
     not is_from_intrinsic(name, iops_path)
     bounds := _ebs_iops_bounds[object.get(ebs, "VolumeType", null)]

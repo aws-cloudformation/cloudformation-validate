@@ -1,0 +1,26 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  An Aurora DB cluster manages its own storage and does not accept
+  AllocatedStorage.
+Resources:
+  AuroraWithAllocatedStorage:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-mysql
+      MasterUsername: clusteradmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true
+      AllocatedStorage: 100
+  AuroraWithoutAllocatedStorage:
+    Type: AWS::RDS::DBCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-mysql
+      MasterUsername: clusteradmin
+      ManageMasterUserPassword: true
+      BackupRetentionPeriod: 7
+      StorageEncrypted: true

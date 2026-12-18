@@ -27,10 +27,14 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
+from audit_rule_categorization import compute_rule_origins, is_generic_extension_finding
+
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 SRC_DIR = PROJECT_ROOT / "src"
 REPORTS_ROOT = SRC_DIR / "cfn-validate" / "reports"
+CANONICAL_TEMPLATES = SRC_DIR / "resources" / "templates"
+TEMPLATE_SUFFIXES = (".yaml", ".yml", ".json")
 ENGINE_NAME = "rego"
 ENGINE_REPORTS = SRC_DIR / "cfn-validate" / "reports" / "rego" / "json_detailed"
 CFN_LINT_ROOT = Path(os.environ["CFN_LINT_ROOT"]) if "CFN_LINT_ROOT" in os.environ else None
@@ -59,7 +63,6 @@ def init_rule_origins():
     """Initialize rule classification from audit_rule_categorization (single source of truth)."""
     global ENGINE_EXTRA_RULES, _CFNLINT_TO_ENGINE, _ENGINE_TO_CFNLINT, _RULE_ALIASES
     global _IS_ENGINE_EXTRA_DIAGNOSTIC
-    from audit_rule_categorization import compute_rule_origins
     origins = compute_rule_origins(CFN_LINT_ROOT)
     ENGINE_EXTRA_RULES = origins.engine_extra
     _CFNLINT_TO_ENGINE = origins.cfnlint_to_engine
@@ -184,7 +187,7 @@ def run_bench():
     if SKIP_BUILD:
         _warn_if_benchmark_stale(bench_bin)
 
-    cmd = [str(bench_bin), str(SRC_DIR / "resources" / "templates"), "--engine", ENGINE_NAME, "--format", OUTPUT_FORMAT, "--iterations", str(ITERATIONS)]
+    cmd = [str(bench_bin), str(CANONICAL_TEMPLATES), "--engine", ENGINE_NAME, "--format", OUTPUT_FORMAT, "--iterations", str(ITERATIONS)]
     print(f"=== Running cfn-benchmark (engine={ENGINE_NAME}, format={OUTPUT_FORMAT}) ===")
     result = subprocess.run(cmd, cwd=str(SRC_DIR), capture_output=True, text=True)
     sys.stderr.write(result.stderr)
@@ -265,8 +268,13 @@ def normalize_cfnlint_diags(diags):
     return normalized_diagnostics
 
 
-def _load_cfnlint_result_file(f, prefix, results):
-    """Load a single cfn-lint result JSON file into results dict."""
+def _load_cfnlint_result_file(f, prefix, results, source_templates):
+    """Load a single cfn-lint result JSON file into results dict.
+
+    `source_templates` collects, per key, every template path the loaded results
+    claim to have been produced from (None when a result names no template), so
+    the pairing check can prove the compared bytes are identical.
+    """
     if f.name.startswith("__"):
         return
     try:
@@ -283,42 +291,65 @@ def _load_cfnlint_result_file(f, prefix, results):
     # result filename's base may differ from the real template name (e.g. result
     # "metadata_yaml.json" for template "metdata.yaml"), and the engine report is
     # keyed off the true template path.
-    key = f"{prefix}_{f.stem}"
+    key = f"{prefix}_{f.stem}" if prefix else f.stem
     if data and isinstance(data[0], dict) and data[0].get("Filename"):
         tpl = data[0]["Filename"].replace("test/fixtures/templates/", "")
+        # A legacy-named result (e.g. good/transform_serverless_template.json)
+        # can describe a template whose freshly generated mirrored result
+        # (<dir>/<stem>_<ext>.json) also exists; the two share a key, so the
+        # legacy file must not shadow the fresh snapshot.
+        template = Path(tpl)
+        mirrored = CFN_LINT_RESULTS / template.with_name(f"{template.stem}_{template.suffix.lstrip('.')}.json")
+        if f != mirrored and mirrored.exists():
+            return
         derived = tpl.replace("/", "_").replace(".yaml", "_yaml").replace(".yml", "_yml").replace(".json", "_json")
         if derived:
             key = derived
+        keyed_sources = [(key, CFN_LINT_TEMPLATES / tpl)]
     else:
         # An empty result list (cfn-lint found nothing) carries no `Filename`, so
         # the true template extension cannot be read from the diagnostics. Confirm
         # it instead by locating the mirror template under the templates tree; if
         # none exists the default key (from the result filename) is kept as-is.
-        derived = _derive_key_from_template_path(f)
-        if derived:
-            key = derived
-    results[key] = normalize_cfnlint_diags(data)
+        keyed_sources = _derive_key_from_template_path(f) or [(key, None)]
+    diagnostics = normalize_cfnlint_diags(data)
+    # Every diagnostic names its own template; a result whose diagnostics name
+    # another template, or none, must not pass the pairing check on the strength
+    # of the one that keyed it. Likewise a result that could belong to several
+    # templates is recorded under every candidate key with every candidate, so no
+    # candidate pair proves.
+    named_templates = {source for _, source in keyed_sources}
+    for diag in data:
+        named = diag.get("Filename")
+        named_templates.add(CFN_LINT_TEMPLATES / named.replace("test/fixtures/templates/", "") if named else None)
+    for key, _ in keyed_sources:
+        results[key] = diagnostics
+        source_templates[key].update(named_templates)
 
 
 def _derive_key_from_template_path(result_file):
     """Recover the extension-suffixed key for an empty-result file by locating the
     mirror template under CFN_LINT_TEMPLATES. The result stem now embeds the source
     extension as a suffix (e.g. "foo_yaml.json"), so split that suffix back off, find
-    the matching template, and rebuild the key from its real extension. Returns None
-    if no matching template exists (leaving the caller's default key in place)."""
+    the matching template, and rebuild the key from its real extension. Returns the
+    (key, template path) pair for every matching template, or an empty list if none
+    exists (leaving the caller's default key in place)."""
     relative = result_file.relative_to(CFN_LINT_RESULTS)
     stem = relative.stem  # drops ".json"; still carries the "_yaml"/"_yml"/"_json" suffix
+    keyed_sources = []
     for ext in ("yaml", "yml", "json"):
         base = stem[: -(len(ext) + 1)] if stem.endswith(f"_{ext}") else stem
         template = relative.with_name(f"{base}.{ext}")
         if (CFN_LINT_TEMPLATES / template).exists():
             key_path = str(template.with_suffix("")).replace(os.sep, "_")
-            return f"{key_path}_{ext}"
-    return None
+            keyed_sources.append((f"{key_path}_{ext}", CFN_LINT_TEMPLATES / template))
+    return keyed_sources
 
 
-def load_cfnlint_results_from_files():
+def load_cfnlint_results_from_files(source_templates):
     results = {}
+    for f in sorted(CFN_LINT_RESULTS.glob("*.json")):
+        _load_cfnlint_result_file(f, "", results, source_templates)
     for subdir in ["bad", "cdk", "good", "gh-issues", "integration", "issues", "lsp", "public", "quickstart"]:
         d = CFN_LINT_RESULTS / subdir
         if not d.exists():
@@ -334,11 +365,11 @@ def load_cfnlint_results_from_files():
                 continue
             rel_parents = "_".join(f.relative_to(d).parent.parts)
             prefix = f"{subdir}_{rel_parents}" if rel_parents else subdir
-            _load_cfnlint_result_file(f, prefix, results)
+            _load_cfnlint_result_file(f, prefix, results, source_templates)
     return results
 
 
-def load_cfnlint_inline_results():
+def load_cfnlint_inline_results(source_templates):
     results = {}
     py_file = CFN_LINT_ROOT / "test" / "integration" / "test_good_templates.py"
     if not py_file.exists():
@@ -365,6 +396,7 @@ def load_cfnlint_inline_results():
             rel = filename.replace("test/fixtures/templates/", "")
             key = rel.replace("/", "_").replace(".yaml", "_yaml").replace(".yml", "_yml").replace(".json", "_json")
             results[key] = normalize_cfnlint_diags(scenario.get("results", []))
+            source_templates[key].add(CFN_LINT_TEMPLATES / rel)
     except Exception:
         pass
     return results
@@ -503,7 +535,18 @@ def _match_key(d):
         msg = d.get("message", "")
         if msg.startswith("Error transforming template:"):
             return (rule_id, "", msg)
-    return (rule_id, d["resource_id"], d.get("resource_path", "") or d.get("json_path", ""))
+    return (rule_id, d["resource_id"], _match_path(d))
+
+
+def _match_path(d):
+    return d.get("resource_path", "") or d.get("json_path", "")
+
+
+def _paths_diverge(exp, act):
+    """True when both diagnostics name a property path and the paths differ."""
+    exp_path = _match_path(exp)
+    act_path = _match_path(act)
+    return bool(exp_path) and bool(act_path) and exp_path != act_path
 
 
 def _alias_keys(key):
@@ -564,13 +607,27 @@ def _location_diverges(exp, act):
 
 
 def compare_template(cfnlint_diags, engine_diags):
-    """Return (matched, false_positives, false_negatives).
+    """Return (matched, unmatched_engine, false_negatives, generic_extension,
+    path_divergent).
 
     Match by (rule_id, resource_id, path), then fall back to (rule_id,
     resource_id). Each phase consumes every exact rule-ID match before aliases,
     and alias matching consumes all available buckets as multisets. Remaining
     diagnostics receive the SAM generated-resource matching pass.
+
+    A (rule_id, resource_id) fallback pair stays in matched, but when both
+    sides name different property paths it is also returned in path_divergent:
+    the finding fired on the resource yet possibly on another property.
+
+    Generic extension findings never enter matching. They report a cfn-lint
+    concern under a generic rule ID, so pairing one with a cfn-lint finding -
+    even one translated to the same ID - would credit the concern to a rule
+    that does not own it; the concern stays a false negative until its own
+    rule or an explicit alias reports it.
     """
+    generic_extension = [diagnostic for diagnostic in engine_diags if is_generic_extension_finding(diagnostic)]
+    engine_diags = [diagnostic for diagnostic in engine_diags if not is_generic_extension_finding(diagnostic)]
+
     expected_full = defaultdict(list)
     for diagnostic in cfnlint_diags:
         expected_full[_match_key(diagnostic)].append(diagnostic)
@@ -608,6 +665,7 @@ def compare_template(cfnlint_diags, engine_diags):
     for diagnostic in remaining_actual:
         actual_by_rule_resource[(diagnostic["rule_id"], diagnostic["resource_id"])].append(diagnostic)
 
+    resource_fallback_matches = []
     pending_expected_rule_resource = []
     for key in sorted(expected_by_rule_resource):
         exact_matches, unmatched_expected = _consume_match_buckets(
@@ -615,7 +673,7 @@ def compare_template(cfnlint_diags, engine_diags):
             actual_by_rule_resource,
             [key],
         )
-        matched.extend(exact_matches)
+        resource_fallback_matches.extend(exact_matches)
         pending_expected_rule_resource.append((key, unmatched_expected))
 
     false_negatives = []
@@ -630,8 +688,10 @@ def compare_template(cfnlint_diags, engine_diags):
             actual_by_rule_resource,
             alias_keys,
         )
-        matched.extend(alias_matches)
+        resource_fallback_matches.extend(alias_matches)
         false_negatives.extend(unmatched_expected)
+    matched.extend(resource_fallback_matches)
+    path_divergent = [(exp, act) for exp, act in resource_fallback_matches if _paths_diverge(exp, act)]
 
     remaining_actual = sorted(
         (
@@ -687,7 +747,7 @@ def compare_template(cfnlint_diags, engine_diags):
             continue
         matched.append((expected_diagnostic, remaining_actual.pop(partner_index)))
 
-    return matched, remaining_actual, unmatched_after_sam
+    return matched, remaining_actual, unmatched_after_sam, generic_extension, path_divergent
 
 
 # ── Report ───────────────────────────────────────────────────────────────────
@@ -713,7 +773,7 @@ def fmt_diag(d, template):
             loc += f"-{d['end_line']}"
         parts.append(loc)
     parts.append(f"in `{template}`")
-    msg = d["message"][:200]
+    msg = d["message"][:200].rstrip()
     return f"- {' '.join(parts)}\n  > {msg}"
 
 
@@ -730,8 +790,69 @@ def compute_template_coverage(cfnlint_all, engine_all):
     return matched_keys, cfnlint_only, engine_only
 
 
+def _canonical_templates_by_key():
+    """Index every canonical template by the report key cfn-benchmark derives from
+    its relative path. The derivation is lossy (directory separators and the
+    extension both become underscores), so one key can map to several templates."""
+    by_key = defaultdict(list)
+    for template in sorted(CANONICAL_TEMPLATES.rglob("*")):
+        if not template.is_file() or template.suffix not in TEMPLATE_SUFFIXES:
+            continue
+        relative = template.relative_to(CANONICAL_TEMPLATES).as_posix()
+        key = f"{relative[: -len(template.suffix)]}_{template.suffix[1:]}".replace("/", "_")
+        by_key[key].append(template)
+    return by_key
+
+
+def verify_template_pairing(matched_keys, cfnlint_source_templates):
+    """Prove every matched key compares reports produced from identical template bytes.
+
+    A cfn-lint snapshot is comparable with the engine report of the same key only
+    when the template cfn-lint ran on is byte-for-byte the canonical template the
+    engine ran on; otherwise every FP/FN/location tally is wrong. Returns one line
+    per pair that is not, or cannot be proven, identical, naming both sides. A key
+    that several canonical templates derive fails whether or not it is matched,
+    because cfn-benchmark keeps only one report for it.
+    """
+    canonical_by_key = _canonical_templates_by_key()
+    matched = set(matched_keys)
+    failures = []
+    for key in sorted(set(canonical_by_key) | matched):
+        canonicals = canonical_by_key.get(key, [])
+        if len(canonicals) != 1:
+            named = ", ".join(str(p) for p in canonicals) or "none"
+            failures.append(f"{key}: key maps to {len(canonicals)} canonical templates: {named}")
+            continue
+        if key not in matched:
+            continue
+        canonical = canonicals[0]
+        sources = cfnlint_source_templates[key]
+        if None in sources:
+            failures.append(f"{key}: a cfn-lint result records no template file name; canonical {canonical}")
+            continue
+        if len(sources) != 1:
+            named = ", ".join(sorted(str(p) for p in sources))
+            failures.append(f"{key}: cfn-lint results name {len(sources)} different templates: {named}; canonical {canonical}")
+            continue
+        source = next(iter(sources))
+        if not source.is_file():
+            failures.append(f"{key}: cfn-lint-side template missing: {source}; canonical {canonical}")
+            continue
+        if (not source.is_relative_to(CFN_LINT_TEMPLATES)
+                or source.relative_to(CFN_LINT_TEMPLATES) != canonical.relative_to(CANONICAL_TEMPLATES)):
+            failures.append(f"{key}: cfn-lint result names {source}, which does not mirror canonical {canonical}")
+            continue
+        if source.read_bytes() != canonical.read_bytes():
+            failures.append(f"{key}: template bytes differ: {canonical} vs {source}")
+    return failures
+
+
 def run_single():
-    cfnlint_all = {**load_cfnlint_inline_results(), **load_cfnlint_results_from_files()}
+    cfnlint_source_templates = defaultdict(set)
+    cfnlint_all = {
+        **load_cfnlint_inline_results(cfnlint_source_templates),
+        **load_cfnlint_results_from_files(cfnlint_source_templates),
+    }
     engine_all = load_engine_results()
 
     # Sort diagnostics within each template for deterministic comparison/output
@@ -742,15 +863,23 @@ def run_single():
 
     matched_keys, cfnlint_only, engine_only = compute_template_coverage(cfnlint_all, engine_all)
 
+    pairing_failures = verify_template_pairing(matched_keys, cfnlint_source_templates)
+    if pairing_failures:
+        print(f"error: {len(pairing_failures)} template pairing failure(s) listed below; "
+              f"{len(matched_keys)} matched pair(s) checked; no report written", file=sys.stderr)
+        for failure in pairing_failures:
+            print(f"  {failure}", file=sys.stderr)
+        sys.exit(1)
+
     # Aggregate per-template comparison
-    total_tp = total_fp = total_fn = total_ee = 0
+    total_tp = total_fp = total_fn = total_ee = total_gx = 0
     perfect_templates = 0
-    # per-template: key -> {"tp": int, "fp": [...], "ee": [...], "fn": [...]}
+    # per-template: key -> {"tp": int, "fp": [...], "ee": [...], "gx": [...], "fn": [...]}
     tpl_stats = {}
     # rule_id -> { "severity", "description", "source_url",
-    #              "tp": [...], "fp": [...], "ee": [...], "fn": [...] }
+    #              "tp": [...], "fp": [...], "ee": [...], "gx": [...], "fn": [...] }
     rules = defaultdict(lambda: {"severity": "", "description": "", "source_url": "",
-                                  "tp": [], "fp": [], "ee": [], "fn": []})
+                                  "tp": [], "fp": [], "ee": [], "gx": [], "fn": []})
 
     # Matched-pair divergence the (rule_id, resource_id, path) key cannot see:
     # a pair whose start line differs is a wrong-location divergence - the
@@ -758,9 +887,11 @@ def run_single():
     # compared: the engine deliberately re-severities some split rules and is
     # free to word diagnostics differently, so neither is a defect.
     location_mismatches = []  # (key, exp, act)
+    path_divergent_matches = []  # (key, exp, act)
 
     for key in matched_keys:
-        m, fp_all, fn = compare_template(cfnlint_all[key], engine_all[key])
+        m, fp_all, fn, gx, path_divergent = compare_template(cfnlint_all[key], engine_all[key])
+        path_divergent_matches.extend((key, exp, act) for exp, act in path_divergent)
         # If cfn-lint reported a parse error (F0000/E0000), it stopped further
         # validation. Engine findings beyond what cfn-lint reports are engine-extra.
         cfnlint_has_parse_error = any(
@@ -794,13 +925,15 @@ def run_single():
         total_tp += len(m)
         total_fp += len(fp)
         total_ee += len(ee)
+        total_gx += len(gx)
         total_fn += len(fn)
-        if not fp and not fn:
+        if not fp and not gx and not fn:
             perfect_templates += 1
         tpl_stats[key] = {
             "tp": len(m),
             "fp": [(d["rule_id"], d) for d in fp],
             "ee": [(d["rule_id"], d) for d in ee],
+            "gx": [(d["rule_id"], d) for d in gx],
             "fn": [(d["rule_id"], d) for d in fn],
         }
         for exp, act in m:
@@ -822,6 +955,10 @@ def run_single():
             rid = d["rule_id"]
             rules[rid]["ee"].append((key, d))
             rules[rid]["severity"] = rules[rid]["severity"] or d["severity"]
+        for d in gx:
+            rid = d["rule_id"]
+            rules[rid]["gx"].append((key, d))
+            rules[rid]["severity"] = rules[rid]["severity"] or d["severity"]
         for d in fn:
             rid = d["rule_id"]
             rules[rid]["fn"].append((key, d))
@@ -829,7 +966,8 @@ def run_single():
             rules[rid]["description"] = rules[rid]["description"] or d.get("rule_description", "")
             rules[rid]["source_url"] = rules[rid]["source_url"] or d.get("rule_source", "")
 
-    precision = total_tp / (total_tp + total_fp) * 100 if (total_tp + total_fp) else 0
+    total_fp_equivalent = total_fp + total_gx
+    precision = total_tp / (total_tp + total_fp_equivalent) * 100 if (total_tp + total_fp_equivalent) else 0
     recall = total_tp / (total_tp + total_fn) * 100 if (total_tp + total_fn) else 0
     f1 = 2 * precision * recall / (precision + recall) if (precision + recall) else 0
 
@@ -844,6 +982,7 @@ def run_single():
     w(f"> Detail level: **{OUTPUT_FORMAT}**")
     w("> Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback")
     w(f"> Templates compared: **{len(matched_keys)}**")
+    w(f"> Template pairs verified byte-identical (canonical vs cfn-lint-side): **{len(matched_keys)}**")
     w("")
 
     # ── Glossary ─────────────────────────────────────────────────────────
@@ -854,8 +993,9 @@ def run_single():
     w("| **TP** (True Positive) | Engine and cfn-lint agree - correct finding |")
     w("| **FP** (False Positive) | Engine reports it, cfn-lint doesn't - noise or engine bug |")
     w("| **EE** (Engine Extra) | Correct engine finding that cfn-lint does not cover |")
+    w("| **GX** (Generic Extension) | Finding the generic extension path reports for a cfn-lint concern under a generic ID - never matched, never coverage, counted as a false positive in precision and mismatches |")
     w("| **FN** (False Negative) | cfn-lint expects it, engine misses it - gap in coverage |")
-    w("| **Precision** | TP/(TP+FP) - excludes Engine Extra from noise count |")
+    w("| **Precision** | TP/(TP+FP+GX) - excludes Engine Extra from noise count |")
     w("| **Recall** | TP/(TP+FN) - how much of what cfn-lint expects the engine catches |")
     w("| **F1** | Harmonic mean of Precision and Recall - single quality score |")
     w("")
@@ -868,6 +1008,7 @@ def run_single():
     w(f"| True Positives | {total_tp} |")
     w(f"| False Positives (engine bugs) | {total_fp} |")
     w(f"| Engine Extra (correct, cfn-lint gap) | {total_ee} |")
+    w(f"| Generic Extension (no canonical owner) | {total_gx} |")
     w(f"| False Negatives (engine misses) | {total_fn} |")
     w(f"| Precision | {precision:.2f}% |")
     w(f"| Recall | {recall:.2f}% |")
@@ -875,26 +1016,28 @@ def run_single():
     w(f"| Unique rules detected | {len(rules)} |")
     w(f"| Perfect templates | {perfect_templates}/{len(matched_keys)} |")
     w(f"| Location mismatches (matched pairs) | {len(location_mismatches)} |")
+    w(f"| Path-divergent fallback matches (counted as TP) | {len(path_divergent_matches)} |")
     w("")
 
     # ── Per-severity summary ─────────────────────────────────────────────
-    sev_stats = defaultdict(lambda: [0, 0, 0, 0])  # tp, fp, fn, ee
+    sev_stats = defaultdict(lambda: [0, 0, 0, 0, 0])  # tp, fp, fn, ee, gx
     for rid, r in rules.items():
         sev = r["severity"] or "Unknown"
         sev_stats[sev][0] += len(r["tp"])
         sev_stats[sev][1] += len(r["fp"])
         sev_stats[sev][2] += len(r["fn"])
         sev_stats[sev][3] += len(r["ee"])
+        sev_stats[sev][4] += len(r["gx"])
 
     w("### By Severity")
     w("")
-    w("| Severity | TP | FP | EE | FN | Precision | Recall |")
-    w("|----------|---:|---:|---:|---:|----------:|-------:|")
+    w("| Severity | TP | FP | EE | GX | FN | Precision | Recall |")
+    w("|----------|---:|---:|---:|---:|---:|----------:|-------:|")
     for sev in ["Fatal", "Error", "Warning", "Info"]:
-        tp, fp_s, fn_s, ee_s = sev_stats.get(sev, [0, 0, 0, 0])
-        p = tp / (tp + fp_s) * 100 if (tp + fp_s) else 0
+        tp, fp_s, fn_s, ee_s, gx_s = sev_stats.get(sev, [0, 0, 0, 0, 0])
+        p = tp / (tp + fp_s + gx_s) * 100 if (tp + fp_s + gx_s) else 0
         rc = tp / (tp + fn_s) * 100 if (tp + fn_s) else 0
-        w(f"| {sev} | {tp} | {fp_s} | {ee_s} | {fn_s} | {p:.2f}% | {rc:.2f}% |")
+        w(f"| {sev} | {tp} | {fp_s} | {ee_s} | {gx_s} | {fn_s} | {p:.2f}% | {rc:.2f}% |")
     w("")
 
     # ── False Negatives (grouped by rule) ────────────────────────────────
@@ -966,15 +1109,39 @@ def run_single():
                 w(fmt_diag(d, tpl))
         w("")
 
+    # ── Generic Extension (grouped by rule) ──────────────────────────────
+    gx_rules = {rid: r for rid, r in rules.items() if r["gx"]}
+    w(f"## Generic Extension - {total_gx} findings across {len(gx_rules)} rules")
+    w("")
+    w("These findings come from the schema validator's generic extension path, which")
+    w("reports a cfn-lint concern under a generic rule ID when no rule owns it. They")
+    w("are never coverage: the concern they render stays a false negative until its")
+    w("own rule or an explicit alias reports it. Each one counts as a false positive")
+    w("in precision, per-template mismatches and perfect-template status.")
+    w("")
+
+    for rid in sorted(gx_rules, key=lambda r: (-len(gx_rules[r]["gx"]), r)):
+        r = gx_rules[rid]
+        w(f"### {rid} - {len(r['gx'])} findings")
+        w("")
+
+        by_tpl = defaultdict(list)
+        for tpl, d in r["gx"]:
+            by_tpl[tpl].append(d)
+        for tpl in sorted(by_tpl):
+            for d in sorted(by_tpl[tpl], key=_diag_sort_key):
+                w(fmt_diag(d, tpl))
+        w("")
+
     # ── Per-Template Breakdown ───────────────────────────────────────────
-    imperfect = [(k, s) for k, s in tpl_stats.items() if s["fp"] or s["fn"]]
-    imperfect.sort(key=lambda x: (-(len(x[1]["fp"]) + len(x[1]["fn"])), x[0]))
+    imperfect = [(k, s) for k, s in tpl_stats.items() if s["fp"] or s["gx"] or s["fn"]]
+    imperfect.sort(key=lambda x: (-(len(x[1]["fp"]) + len(x[1]["gx"]) + len(x[1]["fn"])), x[0]))
 
     w(f"## Per-Template Breakdown - {len(imperfect)} templates with mismatches")
     w("")
     for key, s in imperfect:
-        total_mis = len(s["fp"]) + len(s["fn"])
-        w(f"### `{key}` - {total_mis} mismatches ({s['tp']} TP, {len(s['fp'])} FP, {len(s['ee'])} EE, {len(s['fn'])} FN)")
+        total_mis = len(s["fp"]) + len(s["gx"]) + len(s["fn"])
+        w(f"### `{key}` - {total_mis} mismatches ({s['tp']} TP, {len(s['fp'])} FP, {len(s['ee'])} EE, {len(s['gx'])} GX, {len(s['fn'])} FN)")
         w("")
         if s["fn"]:
             fn_rules_t = defaultdict(int)
@@ -991,6 +1158,11 @@ def run_single():
             for rid, _ in s["ee"]:
                 ee_rules_t[rid] += 1
             w(f"- EE: {', '.join(f'`{r}` ×{n}' if n > 1 else f'`{r}`' for r, n in sorted(ee_rules_t.items(), key=lambda x: (-x[1], x[0])))}")
+        if s["gx"]:
+            gx_rules_t = defaultdict(int)
+            for rid, _ in s["gx"]:
+                gx_rules_t[rid] += 1
+            w(f"- GX: {', '.join(f'`{r}` ×{n}' if n > 1 else f'`{r}`' for r, n in sorted(gx_rules_t.items(), key=lambda x: (-x[1], x[0])))}")
         w("")
 
     # ── Inputs Excluded from Parity Comparison ─────────────────────────────
@@ -1134,13 +1306,35 @@ def run_single():
               f"reference L{exp.get('line','?')} vs engine L{act.get('line','?')}")
         w("")
 
+    # The (rule_id, resource_id) fallback credits these as TP; listing them
+    # keeps a finding that moved to another property on the same resource from
+    # passing silently as a match.
+    if path_divergent_matches:
+        w(f"## Path-Divergent Fallback Matches - {len(path_divergent_matches)} pairs matched on resource only")
+        w("")
+        w("Same rule (or alias) and resource, but the engine and the reference name")
+        w("different property paths. They count as TP; review each for a finding")
+        w("that fired on the wrong property.")
+        w("")
+        for key, exp, act in sorted(path_divergent_matches, key=lambda x: (
+            x[1]["rule_id"], x[0], x[1].get("resource_id", ""),
+            _match_path(x[1]), _match_path(x[2]), x[2]["rule_id"],
+            x[1].get("line", 0), x[2].get("line", 0),
+        )):
+            engine_rule = "" if act["rule_id"] == exp["rule_id"] else f" (engine {act['rule_id']})"
+            w(f"- **{exp['rule_id']}**{engine_rule} `{exp.get('resource_id','')}` in `{key}`: "
+              f"reference `{_match_path(exp)}` L{exp.get('line','?')} vs "
+              f"engine `{_match_path(act)}` L{act.get('line','?')}")
+        w("")
+
     # ── Write ────────────────────────────────────────────────────────────
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text("\n".join(lines) + "\n")
     print(f"\nReport written to {OUTPUT_PATH} ({len(lines)} lines)")
     print(f"  Precision: {precision:.2f}%  Recall: {recall:.2f}%  F1: {f1:.2f}%")
-    print(f"  TP={total_tp}  FP={total_fp}  EE={total_ee}  FN={total_fn}")
-    print(f"  LocationMismatch={len(location_mismatches)}")
+    print(f"  TP={total_tp}  FP={total_fp}  EE={total_ee}  GX={total_gx}  FN={total_fn}")
+    print(f"  LocationMismatch={len(location_mismatches)}  PathDivergentFallback={len(path_divergent_matches)}")
+    print(f"  Template pairs verified byte-identical: {len(matched_keys)}")
     print(f"  Unmatched: {len(cfnlint_only)} cfn-lint-only, {len(engine_only)} engine-only (excluded from comparison)")
 
 

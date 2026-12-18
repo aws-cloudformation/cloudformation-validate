@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use template_model::resolver::ResolvedValue;
-use template_model::{ParseConfig, SemanticModel, SpanProvider};
+use template_model::{ParseConfig, PseudoParameterOverrides, SemanticModel, SpanProvider};
 
 const TEMPLATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../resources/templates");
 
@@ -24,6 +24,38 @@ fn model_rego_input_valid_json() {
     assert!(json.get("resources").is_some(), "expected 'resources' in diagnostic JSON");
     assert!(json.get("parameters").is_some(), "expected 'parameters' in diagnostic JSON");
     assert!(json.get("edges").is_some(), "expected 'edges' in diagnostic JSON");
+}
+
+#[test]
+fn partition_and_url_suffix_resolve_for_a_configured_isolated_region() {
+    let template = br#"{"Resources":{"Bucket":{"Type":"AWS::S3::Bucket","Properties":{
+        "Partition":{"Ref":"AWS::Partition"},
+        "UrlSuffix":{"Ref":"AWS::URLSuffix"},
+        "Endpoint":{"Fn::Sub":"https://s3.${AWS::Region}.${AWS::URLSuffix}/${AWS::Partition}"}}}}}"#;
+    for (region, partition, url_suffix) in [
+        ("us-iso-east-1", "aws-iso", "c2s.ic.gov"),
+        ("us-isob-east-1", "aws-iso-b", "sc2s.sgov.gov"),
+        ("eu-isoe-west-1", "aws-iso-e", "cloud.adc-e.uk"),
+        ("us-isof-south-1", "aws-iso-f", "csp.hci.ic.gov"),
+        ("eusc-de-east-1", "aws-eusc", "amazonaws.eu"),
+    ] {
+        let config = ParseConfig {
+            parameters: HashMap::new(),
+            pseudo_parameters: PseudoParameterOverrides { region: Some(region.to_string()), ..Default::default() },
+        };
+        let model = SemanticModel::parse(template, config).expect("template parses").model;
+        let concrete_string = |path: &str| match model.resolve("Bucket", path) {
+            Some(ResolvedValue::Concrete { value }) => value.as_str().map(str::to_string),
+            _ => None,
+        };
+        assert_eq!(concrete_string("Properties.Partition").as_deref(), Some(partition), "AWS::Partition in {region}");
+        assert_eq!(concrete_string("Properties.UrlSuffix").as_deref(), Some(url_suffix), "AWS::URLSuffix in {region}");
+        assert_eq!(
+            concrete_string("Properties.Endpoint"),
+            Some(format!("https://s3.{region}.{url_suffix}/{partition}")),
+            "Fn::Sub of the pseudo parameters in {region}"
+        );
+    }
 }
 
 #[test]
@@ -775,6 +807,169 @@ fn scenario_unresolved_parameter_provenance_excludes_only_supplied_overrides() {
                 "{path} must retain the parameter that was not overridden"
             );
         }
+    }
+}
+
+/// The answers of the three unresolved-parameter predicates for one path, as
+/// `(uses, value, descendant)`.
+fn unresolved_parameter_answers(
+    model: &SemanticModel,
+    resource_id: &str,
+    path: &str,
+    conditions: &HashMap<String, bool>,
+) -> (bool, bool, bool) {
+    (
+        model.scenario_uses_unresolved_parameter(resource_id, path, conditions),
+        model.scenario_value_uses_unresolved_parameter(resource_id, path, conditions),
+        model.scenario_descendant_uses_unresolved_parameter(resource_id, path, conditions),
+    )
+}
+
+#[test]
+fn unresolved_parameter_is_found_through_a_member_whose_name_contains_braces() {
+    let input = r#"
+Parameters:
+  P: {Type: String}
+Resources:
+  R:
+    Type: T
+    Properties:
+      List:
+        - "x{}y": !Ref P
+          "{}x": !Ref P
+          "x{}": !Ref P
+          Other: literal
+"#;
+    let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+    let no_conditions = HashMap::new();
+
+    for member in ["x{}y", "{}x", "x{}"] {
+        for (path, expected) in [
+            (format!("Properties.List.0.{member}"), (true, true, false)),
+            (format!("Properties.List.0.{member}.Child"), (true, true, false)),
+        ] {
+            assert_eq!(unresolved_parameter_answers(&model, "R", &path, &no_conditions), expected, "{path}");
+        }
+    }
+    assert_eq!(unresolved_parameter_answers(&model, "R", "Properties.List.0", &no_conditions), (true, false, true));
+    assert_eq!(
+        unresolved_parameter_answers(&model, "R", "Properties.List.0.Other", &no_conditions),
+        (false, false, false)
+    );
+}
+
+#[test]
+fn member_named_as_a_wildcard_does_not_mark_its_literal_sibling() {
+    let input = r#"
+Parameters:
+  P: {Type: String}
+Resources:
+  R:
+    Type: T
+    Properties:
+      Map:
+        "{}": !Ref P
+        Other: literal
+"#;
+    let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+    let no_conditions = HashMap::new();
+
+    for (path, expected) in [
+        ("Properties.Map.Other", (false, false, false)),
+        ("Properties.Map.Other.Child", (false, false, false)),
+        ("Properties.Map.{}", (true, true, false)),
+        ("Properties.Map", (true, false, true)),
+    ] {
+        assert_eq!(unresolved_parameter_answers(&model, "R", path, &no_conditions), expected, "{path}");
+    }
+}
+
+#[test]
+fn unresolved_parameter_queries_with_a_wildcard_segment_or_the_empty_path_compare_segment_by_segment() {
+    let input = r#"
+Parameters:
+  P: {Type: String}
+Resources:
+  Variables:
+    Type: T
+    Properties:
+      Variables:
+        Stage: !Ref P
+        Other: literal
+  Rules:
+    Type: T
+    Properties:
+      Rules:
+        - Items: [literal, !Ref P]
+  List:
+    Type: T
+    Properties:
+      List: [!Ref P, literal]
+  Name:
+    Type: T
+    Properties:
+      Name: !Ref P
+"#;
+    let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+    let no_conditions = HashMap::new();
+
+    for (resource_id, path, expected) in [
+        ("Variables", "Properties.Variables.{}", (true, false, false)),
+        ("Variables", "Properties.{}", (true, false, true)),
+        ("Variables", "Properties.{}.Stage", (true, false, false)),
+        ("Variables", "Properties.{}.Other", (false, false, false)),
+        ("Rules", "Properties.Rules.0.Items.{}", (true, false, false)),
+        ("Rules", "Properties.Rules.{}.Items.1", (true, false, false)),
+        ("Rules", "Properties.Rules.{}.Items.{}", (true, false, false)),
+        ("Rules", "Properties.Rules.{}", (true, false, true)),
+        ("List", "Properties.List.{}", (true, false, false)),
+        ("List", "Properties.List.{}.Child", (false, false, false)),
+        ("Name", "", (true, false, true)),
+        ("Name", "Properties.", (false, false, false)),
+        ("Name", "Properties..Name", (false, false, false)),
+    ] {
+        assert_eq!(
+            unresolved_parameter_answers(&model, resource_id, path, &no_conditions),
+            expected,
+            "{resource_id} at {path:?}"
+        );
+    }
+}
+
+#[test]
+fn unresolved_parameter_value_and_descendant_follow_the_condition_of_the_reference() {
+    let input = r#"
+Parameters:
+  P: {Type: String}
+Conditions:
+  IsProd: !Equals [!Ref AWS::Region, us-east-1]
+Resources:
+  R:
+    Type: T
+    Properties:
+      Settings:
+        Mode: !If [IsProd, !Ref P, literal]
+        Other: literal
+"#;
+    let model = SemanticModel::from_bytes(input.as_bytes()).unwrap();
+    let is_prod = HashMap::from([("IsProd".to_string(), true)]);
+    let not_prod = HashMap::from([("IsProd".to_string(), false)]);
+
+    for (path, expected_when_referenced) in [
+        ("Properties.Settings.Mode", (true, true, false)),
+        ("Properties.Settings.Mode.Child", (true, true, false)),
+        ("Properties.Settings", (true, false, true)),
+        ("Properties", (true, false, true)),
+        ("Properties.Settings.Other", (false, false, false)),
+    ] {
+        for conditions in [&HashMap::new(), &is_prod] {
+            assert_eq!(
+                unresolved_parameter_answers(&model, "R", path, conditions),
+                expected_when_referenced,
+                "{path} under {conditions:?}"
+            );
+        }
+        assert_eq!(unresolved_parameter_answers(&model, "R", path, &not_prod), (false, false, false), "{path}");
     }
 }
 

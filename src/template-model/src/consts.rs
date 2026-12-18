@@ -301,6 +301,13 @@ pub const MAX_SCHEMA_SCENARIO_ASSIGNMENTS: usize = 256;
 /// schema-validator to bound the pairwise merge pass.
 pub const MAX_SCHEMA_SCENARIO_MERGE_ATTEMPTS: usize = 4_096;
 
+/// Merge attempts one product of per-resource scenario choices may make. Each
+/// attempt yields at most one assignment, so the cap also bounds the distinct
+/// assignments kept and the satisfiability checks run on the product. Real
+/// templates need a handful of attempts; independently conditional resources
+/// would otherwise double the work with each resource added.
+pub const MAX_SCENARIO_CHOICE_PRODUCT_MERGE_ATTEMPTS: usize = 4_096;
+
 /// Schema recursive match depth. Used in the schema-validator to bound
 /// recursive schema property traversal.
 pub const MAX_SCHEMA_MATCH_DEPTH: usize = 16;

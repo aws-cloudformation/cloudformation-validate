@@ -18,6 +18,12 @@ const EXTRACTED_FILES: &[&str] =
 /// lives alongside the other raw synced sources rather than in `generated/`.
 pub const GETATT_ADDITIONS_NAME: &str = "getatt_additions";
 
+/// File stem of the extension owner inventory the extractor writes into the
+/// upstream directory: every extension fragment's content digest and the
+/// cfn-lint rules that load it. Like [`GETATT_ADDITIONS_NAME`] it is a raw
+/// intermediate; the sync checks it against the reviewed ownership decisions.
+pub const EXTENSION_OWNERS_NAME: &str = "cfnlint_extension_owners";
+
 /// Read the version exported by the exact cfn-lint checkout used for extraction.
 fn extract_cfn_lint_version(rule_source_dir: &Path) -> anyhow::Result<String> {
     let source_dir = rule_source_dir.join("src");
@@ -48,7 +54,7 @@ fn parse_cfn_lint_version(stdout: &[u8]) -> anyhow::Result<String> {
 
 /// Run `scripts/sync_cfnlint_data.py` to extract data tables embedded in
 /// cfn-lint's Python rule code. Embedded tables go to `data_output_dir`; the raw
-/// GetAtt additions intermediate goes to `upstream_dir`.
+/// GetAtt additions and extension owner intermediates go to `upstream_dir`.
 pub fn sync_cfnlint_tables(
     rule_source_dir: &Path,
     data_output_dir: &Path,
@@ -90,13 +96,11 @@ pub fn sync_cfnlint_tables(
         anyhow::ensure!(path.exists(), "extractor did not produce expected file: {}", path.display());
         stats.files_written += 1;
     }
-    let getatt_additions = upstream_dir.join(format!("{GETATT_ADDITIONS_NAME}.json"));
-    anyhow::ensure!(
-        getatt_additions.exists(),
-        "extractor did not produce expected file: {}",
-        getatt_additions.display()
-    );
-    stats.files_written += 1;
+    for upstream_name in [GETATT_ADDITIONS_NAME, EXTENSION_OWNERS_NAME] {
+        let path = upstream_dir.join(format!("{upstream_name}.json"));
+        anyhow::ensure!(path.exists(), "extractor did not produce expected file: {}", path.display());
+        stats.files_written += 1;
+    }
 
     info!("Extracted {} cfn-lint data tables", stats.files_written);
     Ok((stats, cfn_lint_version))

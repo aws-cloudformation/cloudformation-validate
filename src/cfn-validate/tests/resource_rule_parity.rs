@@ -1,11 +1,13 @@
 use cel_engine::CelEngine;
+use composite_engine::CompositeEngine;
 use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
-use rules::{FilterConfig, RuleFilterConfig};
+use rules::{FilterConfig, RuleFilterConfig, Severity};
 use schema_validator::SchemaValidator;
 use std::collections::HashMap;
-use template_model::PseudoParameterOverrides;
-use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
+use std::sync::Arc;
+use template_model::{PseudoParameterOverrides, SemanticModel};
+use validation_engine::{CompositeEngineConfig, EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
 fn selected_findings(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
     selected_findings_with_config(engine, template, rule_ids, ValidateConfig::default())
@@ -72,6 +74,32 @@ fn selected_finding_anchors(engine: &dyn ValidationEngine, template: &str, rule_
         .collect();
     anchors.sort();
     anchors
+}
+
+/// Each finding as `resource|property path|condition=value,...`, sorted; a finding
+/// that holds in every deployment renders its scenario as `-`.
+fn selected_finding_scenarios(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let mut scenarios: Vec<String> =
+        selected_diagnostics_with_config(engine, template, rule_ids, ValidateConfig::default())
+            .iter()
+            .map(|diagnostic| {
+                let mut assignment: Vec<String> = diagnostic
+                    .condition_scenario
+                    .iter()
+                    .flatten()
+                    .map(|(condition, value)| format!("{condition}={value}"))
+                    .collect();
+                assignment.sort();
+                format!(
+                    "{}|{}|{}",
+                    diagnostic.resource_logical_id().unwrap_or(""),
+                    diagnostic.property_path.as_deref().unwrap_or(""),
+                    if assignment.is_empty() { "-".to_string() } else { assignment.join(",") }
+                )
+            })
+            .collect();
+    scenarios.sort();
+    scenarios
 }
 
 fn diagnostic_identity(diagnostic: &Diagnostic) -> String {
@@ -3911,7 +3939,8 @@ fn conditional_value_constraints_report_under_their_owning_rules() {
         rego_findings.iter().any(|finding| {
             finding.starts_with("E3718|")
                 && finding.contains("|TokenAuthorizerTtlTooLong|Properties.AuthorizerResultTtlInSeconds|")
-                && finding.contains("4000 exceeds maximum 3600 for a TOKEN or REQUEST authorizer")
+                && finding
+                    .contains("4000 is greater than the maximum of 3600 when 'Type' is one of ['TOKEN', 'REQUEST']")
         }),
         "{rego_findings:?}"
     );
@@ -3945,7 +3974,11 @@ fn conditional_value_constraints_stay_silent_within_limits_and_outside_their_con
     let rego_findings = selected_findings(&rego, template, &rule_ids);
     let cel_findings = selected_findings(&cel, template, &rule_ids);
     assert_eq!(rego_findings, cel_findings);
-    assert!(rego_findings.is_empty(), "values within the conditional limits must not be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.is_empty(),
+        "values within the conditional limits must not be reported, and a cluster member's retention period is \
+         ignored rather than rejected: {rego_findings:?}"
+    );
 }
 
 #[test]
@@ -5423,6 +5456,3031 @@ Resources:
         rego_findings.iter().all(|finding| !finding.contains("UseManagedInstances")),
         "capacity-provider conditions do not affect text log-format validation: {rego_findings:?}"
     );
+}
+
+/// Asserts that all engine selectors report identical findings, source spans
+/// and condition scenarios included, and returns each finding's identity.
+fn findings_identical_across_engines(template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let rego_findings = selected_findings_with_spans(&rego, template, rule_ids);
+    let cel_findings = selected_findings_with_spans(&cel, template, rule_ids);
+    let composite_findings = selected_findings_with_spans(&composite, template, rule_ids);
+    assert_eq!(rego_findings, cel_findings, "{rule_ids:?} diagnostics must be identical across engines");
+    assert_eq!(cel_findings, composite_findings, "{rule_ids:?} diagnostics must be identical across engines");
+    let rego_scenarios = selected_finding_scenarios(&rego, template, rule_ids);
+    let cel_scenarios = selected_finding_scenarios(&cel, template, rule_ids);
+    let composite_scenarios = selected_finding_scenarios(&composite, template, rule_ids);
+    assert_eq!(rego_scenarios, cel_scenarios, "{rule_ids:?} condition scenarios must be identical across engines");
+    assert_eq!(cel_scenarios, composite_scenarios, "{rule_ids:?} condition scenarios must be identical across engines");
+    selected_findings(&rego, template, rule_ids)
+}
+
+fn finding_anchors(template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let (rego, _) = engines();
+    selected_finding_anchors(&rego, template, rule_ids)
+}
+
+fn finding_scenarios(template: &str, rule_ids: &[&str]) -> Vec<String> {
+    let (rego, _) = engines();
+    selected_finding_scenarios(&rego, template, rule_ids)
+}
+
+#[test]
+fn guardduty_detectors_setting_data_sources_and_features_are_reported_per_reachable_deployment() {
+    let template = include_str!("../../resources/templates/bad/E3063_guardduty_detector_datasources_and_features.yaml");
+    let findings = findings_identical_across_engines(template, &["E3063"]);
+
+    let expected: Vec<String> = ["BothConfigured", "ConditionalDataSources", "ConditionalProperties"]
+        .iter()
+        .map(|detector| {
+            format!(
+                "E3063|Error|{detector}|Properties|'DataSources' and 'Features' cannot both be specified|\
+                 Remove 'DataSources' and configure the detector with 'Features'"
+            )
+        })
+        .collect();
+    assert_eq!(findings, expected);
+    assert_eq!(
+        finding_anchors(template, &["E3063"]),
+        [
+            "BothConfigured|Properties|14:5",
+            "ConditionalDataSources|Properties|24:5",
+            "ConditionalProperties|Properties|38:9",
+        ],
+        "a conflict inside a conditional Properties block is anchored at the branch that sets both"
+    );
+}
+
+#[test]
+fn guardduty_detectors_with_one_configuration_per_deployment_are_not_reported() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  UseLegacyDataSources: !Equals [!Ref Environment, development]
+Resources:
+  Detector:
+    Type: AWS::GuardDuty::Detector
+    Properties:
+      Enable: true
+      DataSources: !If [UseLegacyDataSources, {S3Logs: {Enable: true}}, !Ref AWS::NoValue]
+      Features: !If
+        - UseLegacyDataSources
+        - !Ref AWS::NoValue
+        - [{Name: S3_DATA_EVENTS, Status: ENABLED}]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3063"]);
+    assert!(findings.is_empty(), "no reachable deployment sets both properties: {findings:?}");
+}
+
+#[test]
+fn acm_validation_domains_that_are_not_parent_domains_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3503_acm_validation_domain_not_superdomain.yaml");
+    let findings = findings_identical_across_engines(template, &["E3503"]);
+
+    let fix = "Set ValidationDomain to the DomainName or one of its parent domains";
+    assert_eq!(
+        findings,
+        [
+            format!(
+                "E3503|Error|Certificate|Properties.DomainValidationOptions.0.DomainName|ValidationDomain \
+                 'example.org' must be DomainName 'www.example.com' or a superdomain of it|{fix}"
+            ),
+            format!(
+                "E3503|Error|Certificate|Properties.DomainValidationOptions.2.DomainName|ValidationDomain \
+                 'bar.com' must be DomainName 'foobar.com' or a superdomain of it|{fix}"
+            ),
+            format!(
+                "E3503|Error|Certificate|Properties.DomainValidationOptions.3.DomainName|ValidationDomain \
+                 'example.org' must be DomainName 'shop.example.net' or a superdomain of it|{fix}"
+            ),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3503"]),
+        [
+            "Certificate|Properties.DomainValidationOptions.0.DomainName|24:11",
+            "Certificate|Properties.DomainValidationOptions.2.DomainName|28:11",
+            "Certificate|Properties.DomainValidationOptions.3.DomainName|30:11",
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3503"]),
+        [
+            "Certificate|Properties.DomainValidationOptions.0.DomainName|-",
+            "Certificate|Properties.DomainValidationOptions.2.DomainName|-",
+            "Certificate|Properties.DomainValidationOptions.3.DomainName|IsProduction=true",
+        ],
+        "a ValidationDomain selected by a condition is reported for the deployment that selects it"
+    );
+}
+
+#[test]
+fn acm_validation_domains_that_are_parent_domains_or_unknown_are_not_reported() {
+    let template = r#"
+Parameters:
+  ValidationDomain: {Type: String}
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.Example.com
+      SubjectAlternativeNames: [api.example.com]
+      ValidationMethod: EMAIL
+      DomainValidationOptions:
+        - {DomainName: www.Example.com, ValidationDomain: EXAMPLE.COM}
+        - {DomainName: api.example.com, ValidationDomain: !Ref ValidationDomain}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3503"]);
+    assert!(
+        findings.is_empty(),
+        "every reachable literal ValidationDomain contains its DomainName, an unreachable branch and a parameter \
+         branch are not judged: {findings:?}"
+    );
+}
+
+#[test]
+fn lambda_environment_variables_are_measured_as_compact_utf8_json() {
+    let template = include_str!("../../resources/templates/bad/E3697_lambda_environment_exceeds_4kb.yaml");
+    let findings = findings_identical_across_engines(template, &["E3697"]);
+
+    let expected: Vec<String> = [
+        ("ConditionalVariables", 4223),
+        ("MultibyteCharactersCount", 4156),
+        ("ServerlessFunction", 4105),
+        ("StructuralCharactersCount", 4105),
+        ("UnknownValuesNotCounted", 4105),
+        ("WideCharactersCount", 4123),
+    ]
+    .iter()
+    .map(|(function, size)| {
+        format!(
+            "E3697|Error|{function}|Properties.Environment.Variables|Environment variables total {size} bytes, \
+             which exceeds the 4 KB (4096 bytes) limit|Reduce the environment variables, for example by storing \
+             large values in Parameter Store"
+        )
+    })
+    .collect();
+    assert_eq!(findings, expected);
+    assert_eq!(
+        finding_anchors(template, &["E3697"]),
+        [
+            "ConditionalVariables|Properties.Environment.Variables|120:13",
+            "MultibyteCharactersCount|Properties.Environment.Variables|55:9",
+            "ServerlessFunction|Properties.Environment.Variables|100:9",
+            "StructuralCharactersCount|Properties.Environment.Variables|37:9",
+            "UnknownValuesNotCounted|Properties.Environment.Variables|80:9",
+            "WideCharactersCount|Properties.Environment.Variables|69:9",
+        ],
+        "a conditional variable map is anchored at the branch that exceeds the limit"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3697"]),
+        [
+            "ConditionalVariables|Properties.Environment.Variables|IsProduction=true",
+            "MultibyteCharactersCount|Properties.Environment.Variables|-",
+            "ServerlessFunction|Properties.Environment.Variables|-",
+            "StructuralCharactersCount|Properties.Environment.Variables|-",
+            "UnknownValuesNotCounted|Properties.Environment.Variables|-",
+            "WideCharactersCount|Properties.Environment.Variables|-",
+        ]
+    );
+}
+
+#[test]
+fn lambda_environment_variables_at_the_limit_or_unknown_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3697_lambda_environment_within_4kb.yaml");
+    let findings = findings_identical_across_engines(template, &["E3697"]);
+    assert!(
+        findings.is_empty(),
+        "no reachable literal variable set is larger than 4096 bytes, an unreachable branch and a parameter \
+         branch are not counted: {findings:?}"
+    );
+}
+
+fn layer_arn_too_long(partition: &str, region: &str) -> String {
+    format!("arn:{partition}:lambda:{region}:123456789012:layer:{}:1", "a".repeat(143))
+}
+
+fn layer_arn_length_finding(function: &str, layer_index: usize, arn: &str, max_length: usize, region: &str) -> String {
+    format!(
+        "E3716|Error|{function}|Properties.Layers.{layer_index}|'{arn}' is longer than {max_length} in '{region}'|\
+         Use a layer version ARN of at most {max_length} characters"
+    )
+}
+
+fn assert_single_layer_arn_finding(
+    template: &str,
+    function: &str,
+    layer_index: usize,
+    arn: &str,
+    max_length: usize,
+    region: &str,
+    anchor: &str,
+    scenario: &str,
+) {
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3716"]),
+        [layer_arn_length_finding(function, layer_index, arn, max_length, region)]
+    );
+    assert_eq!(finding_anchors(template, &["E3716"]), [anchor]);
+    assert_eq!(finding_scenarios(template, &["E3716"]), [scenario]);
+}
+
+#[test]
+fn literal_lambda_layer_arn_keeps_its_rule_path_and_span() {
+    let arn = layer_arn_too_long("aws", "us-east-1");
+    let template = format!(
+        "Resources:\n  LiteralFunction:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers:\n        - {arn}\n"
+    );
+    assert_single_layer_arn_finding(
+        &template,
+        "LiteralFunction",
+        0,
+        &arn,
+        188,
+        "us-east-1",
+        "LiteralFunction|Properties.Layers.0|6:11",
+        "LiteralFunction|Properties.Layers.0|-",
+    );
+}
+
+#[test]
+fn govcloud_lambda_layer_arn_keeps_its_partition_limit() {
+    let arn = layer_arn_too_long("aws-us-gov", "us-gov-west-1");
+    let template = format!(
+        "Resources:\n  GovCloudFunction:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers:\n        - {arn}\n"
+    );
+    assert_single_layer_arn_finding(
+        &template,
+        "GovCloudFunction",
+        0,
+        &arn,
+        199,
+        "us-gov-west-1",
+        "GovCloudFunction|Properties.Layers.0|6:11",
+        "GovCloudFunction|Properties.Layers.0|-",
+    );
+}
+
+#[test]
+fn second_lambda_layer_member_keeps_its_index_and_span() {
+    let arn = layer_arn_too_long("aws", "us-east-1");
+    let template = format!(
+        "Resources:\n  SecondLayerFunction:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers:\n        - arn:aws:lambda:us-east-1:123456789012:layer:short:1\n        - {arn}\n"
+    );
+    assert_single_layer_arn_finding(
+        &template,
+        "SecondLayerFunction",
+        1,
+        &arn,
+        188,
+        "us-east-1",
+        "SecondLayerFunction|Properties.Layers.1|7:11",
+        "SecondLayerFunction|Properties.Layers.1|-",
+    );
+}
+
+#[test]
+fn conditional_lambda_layer_branch_keeps_its_scenario_and_span() {
+    let arn = layer_arn_too_long("aws", "us-east-1");
+    let template = format!(
+        "Parameters:\n  Environment: {{Type: String, AllowedValues: [development, production]}}\nConditions:\n  UseLong: !Equals [!Ref Environment, production]\nResources:\n  ConditionalFunction:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers:\n        - !If [UseLong, '{arn}', arn:aws:lambda:us-east-1:123456789012:layer:short:1]\n"
+    );
+    assert_single_layer_arn_finding(
+        &template,
+        "ConditionalFunction",
+        0,
+        &arn,
+        188,
+        "us-east-1",
+        "ConditionalFunction|Properties.Layers.0|10:25",
+        "ConditionalFunction|Properties.Layers.0|UseLong=true",
+    );
+}
+
+#[test]
+fn serverless_lambda_layer_arn_keeps_rule_specific_parity() {
+    let arn = layer_arn_too_long("aws", "us-east-1");
+    let template = format!(
+        "Transform: AWS::Serverless-2016-10-31\nResources:\n  ServerlessFunction:\n    Type: AWS::Serverless::Function\n    Properties:\n      Runtime: python3.12\n      Handler: index.handler\n      CodeUri: s3://example-bucket/function.zip\n      Layers:\n        - {arn}\n"
+    );
+    assert_single_layer_arn_finding(
+        &template,
+        "ServerlessFunction",
+        0,
+        &arn,
+        188,
+        "us-east-1",
+        "ServerlessFunction|Properties.Layers.0|10:11",
+        "ServerlessFunction|Properties.Layers.0|-",
+    );
+}
+
+#[test]
+fn lambda_layer_arns_are_limited_by_the_partition_and_region_they_name() {
+    let template = layer_arn_limit_boundary_template("aws", "us-east-1");
+    let past_limit_arn = layer_arn_too_long("aws", "us-east-1");
+    let findings = findings_identical_across_engines(&template, &["E3716"]);
+
+    assert_eq!(findings, [layer_arn_length_finding("PastLimit", 0, &past_limit_arn, 188, "us-east-1")]);
+    assert_eq!(finding_anchors(&template, &["E3716"]), ["PastLimit|Properties.Layers.0|17:16"]);
+    assert_eq!(finding_scenarios(&template, &["E3716"]), ["PastLimit|Properties.Layers.0|-"]);
+}
+
+fn region_config(region: Option<&str>) -> ValidateConfig {
+    ValidateConfig {
+        pseudo_parameter_overrides: PseudoParameterOverrides {
+            region: region.map(str::to_string),
+            ..Default::default()
+        },
+        ..Default::default()
+    }
+}
+
+/// The E3716 findings for `template` with `region` configured, identical across
+/// engines in rule, severity, location, message and condition scenario.
+fn layer_arn_findings_in_region(template: &str, region: Option<&str>) -> Vec<String> {
+    let (rego, cel) = engines();
+    let findings_with_scenarios = |engine: &dyn ValidationEngine| {
+        let mut findings: Vec<String> =
+            selected_diagnostics_with_config(engine, template, &["E3716"], region_config(region))
+                .iter()
+                .map(|diagnostic| {
+                    format!(
+                        "{}|{:?}|{:?}",
+                        diagnostic_identity(diagnostic),
+                        diagnostic.location,
+                        diagnostic.condition_scenario
+                    )
+                })
+                .collect();
+        findings.sort();
+        findings
+    };
+    assert_eq!(
+        findings_with_scenarios(&rego),
+        findings_with_scenarios(&cel),
+        "layer ARN diagnostics must be identical in {region:?}"
+    );
+    selected_findings_with_config(&rego, template, &["E3716"], region_config(region))
+}
+
+#[test]
+fn lambda_layer_arn_length_is_judged_against_the_configured_region_for_every_layer() {
+    let template = layer_arn_limit_boundary_template("aws-us-gov", "us-gov-west-1");
+    let at_limit_arn = layer_arn_at_limit("aws-us-gov", "us-gov-west-1");
+    let past_limit_arn = layer_arn_too_long("aws-us-gov", "us-gov-west-1");
+    let both_layers_in = |max_length: usize, region: &str| {
+        vec![
+            layer_arn_length_finding("AtLimit", 0, &at_limit_arn, max_length, region),
+            layer_arn_length_finding("PastLimit", 0, &past_limit_arn, max_length, region),
+        ]
+    };
+    for (region, expected_findings) in [
+        ("us-gov-west-1", vec![layer_arn_length_finding("PastLimit", 0, &past_limit_arn, 199, "us-gov-west-1")]),
+        ("us-east-1", both_layers_in(188, "us-east-1")),
+        ("eu-west-1", both_layers_in(188, "eu-west-1")),
+    ] {
+        assert_eq!(
+            layer_arn_findings_in_region(&template, Some(region)),
+            expected_findings,
+            "a configured Region measures every layer against its own limit, whatever Region the layer names"
+        );
+    }
+}
+
+#[test]
+fn lambda_layer_arn_partition_boundaries_follow_the_configured_region_or_the_arn() {
+    let template = layer_arn_limit_boundary_template("aws-cn", "cn-north-1");
+    let at_limit_arn = layer_arn_at_limit("aws-cn", "cn-north-1");
+    let past_limit_arn = layer_arn_too_long("aws-cn", "cn-north-1");
+
+    assert_eq!(
+        layer_arn_findings_in_region(&template, None),
+        [layer_arn_length_finding("PastLimit", 0, &past_limit_arn, 192, "cn-north-1")],
+        "with no Region configured each ARN is judged at the limit of the partition and Region it names"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("eu-west-1")),
+        [
+            layer_arn_length_finding("AtLimit", 0, &at_limit_arn, 188, "eu-west-1"),
+            layer_arn_length_finding("PastLimit", 0, &past_limit_arn, 188, "eu-west-1"),
+        ],
+        "a commercial Region allows 188 characters to every layer"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("us-gov-west-1")),
+        Vec::<String>::new(),
+        "a GovCloud Region allows 199 characters to every layer"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("cn-north-1")),
+        [layer_arn_length_finding("PastLimit", 0, &past_limit_arn, 192, "cn-north-1")],
+        "a China Region allows 192 characters to every layer"
+    );
+}
+
+const PARTITION_REGIONS: [(&str, &str); 11] = [
+    ("aws", "ap-southeast-1"),
+    ("aws", "me-west-1"),
+    ("aws", "sa-west-1"),
+    ("aws-cn", "cn-northwest-1"),
+    ("aws-us-gov", "us-gov-east-1"),
+    ("aws-iso", "us-iso-east-1"),
+    ("aws-iso-b", "us-isob-west-1"),
+    ("aws-iso-e", "eu-isoe-west-1"),
+    ("aws-iso-f", "us-isof-south-1"),
+    ("aws-eusc", "eusc-de-east-1"),
+    ("aws", "us-east-1"),
+];
+
+fn layer_arn_with_length(partition: &str, region: &str, length: usize) -> String {
+    let prefix = format!("arn:{partition}:lambda:{region}:123456789012:layer:");
+    let suffix = ":1";
+    assert!(prefix.len() + suffix.len() <= length, "requested layer ARN length is too short");
+    format!("{prefix}{}{suffix}", "a".repeat(length - prefix.len() - suffix.len()))
+}
+
+fn layer_arn_at_limit(partition: &str, region: &str) -> String {
+    layer_arn_with_length(partition, region, 176 + partition.len() + region.len())
+}
+
+/// One stack in `region` whose two functions use a layer ARN of that partition
+/// and Region at its limit and one character past it.
+fn layer_arn_limit_boundary_template(partition: &str, region: &str) -> String {
+    let function = |name: &str, layer_arn: &str| {
+        format!(
+            "  {name}:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !Sub arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:role/lambda
+      Code: {{S3Bucket: example-bucket, S3Key: function.zip}}
+      Layers: ['{layer_arn}']
+"
+        )
+    };
+    format!(
+        "Resources:\n{}{}",
+        function("AtLimit", &layer_arn_at_limit(partition, region)),
+        function("PastLimit", &layer_arn_too_long(partition, region))
+    )
+}
+
+#[test]
+fn layer_arns_are_limited_by_the_configured_region_in_every_partition() {
+    for (partition, region) in PARTITION_REGIONS {
+        let template = layer_arn_limit_boundary_template(partition, region);
+        let max_length = 176 + partition.len() + region.len();
+        assert_eq!(
+            layer_arn_findings_in_region(&template, Some(region)),
+            [layer_arn_length_finding("PastLimit", 0, &layer_arn_too_long(partition, region), max_length, region)],
+            "a stack in {region} accepts {max_length} characters and rejects one more"
+        );
+    }
+}
+
+#[test]
+fn without_a_configured_region_each_layer_arn_is_limited_by_the_partition_and_region_it_names() {
+    for (partition, region) in PARTITION_REGIONS {
+        let template = layer_arn_limit_boundary_template(partition, region);
+        let max_length = 176 + partition.len() + region.len();
+        assert_eq!(
+            layer_arn_findings_in_region(&template, None),
+            [layer_arn_length_finding("PastLimit", 0, &layer_arn_too_long(partition, region), max_length, region)],
+            "a function can use only a layer in its own Region, so with no Region configured the {region} ARN \
+             names the deployment Region"
+        );
+    }
+}
+
+#[test]
+fn no_region_uses_known_region_partitions_and_a_safe_limit_for_unknown_regions() {
+    let mismatched_gov = layer_arn_with_length("aws-us-gov", "us-east-1", 190);
+    let mismatched_iso = layer_arn_with_length("aws-iso-f", "us-east-1", 190);
+    let inflated_partition = layer_arn_with_length(&format!("aws-{}", "p".repeat(30)), "us-east-1", 217);
+    let inflated_region_name = format!("us-east-1-{}", "x".repeat(30));
+    let inflated_region = layer_arn_with_length("aws", &inflated_region_name, 217);
+    let unknown_region = "future-north-1";
+    let unknown_at_limit = layer_arn_with_length("aws", unknown_region, 200);
+    let unknown_past_limit = layer_arn_with_length("aws", unknown_region, 201);
+    let function = |name: &str, arn: &str| {
+        format!("  {name}:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers: ['{arn}']\n")
+    };
+    let template = format!(
+        "Resources:\n{}{}{}{}{}{}",
+        function("MismatchedGov", &mismatched_gov),
+        function("MismatchedIso", &mismatched_iso),
+        function("InflatedPartition", &inflated_partition),
+        function("InflatedRegion", &inflated_region),
+        function("UnknownAtLimit", &unknown_at_limit),
+        function("UnknownPastLimit", &unknown_past_limit),
+    );
+
+    assert_eq!(
+        layer_arn_findings_in_region(&template, None),
+        [
+            layer_arn_length_finding("InflatedPartition", 0, &inflated_partition, 188, "us-east-1"),
+            layer_arn_length_finding("InflatedRegion", 0, &inflated_region, 200, &inflated_region_name),
+            layer_arn_length_finding("MismatchedGov", 0, &mismatched_gov, 188, "us-east-1"),
+            layer_arn_length_finding("MismatchedIso", 0, &mismatched_iso, 188, "us-east-1"),
+            layer_arn_length_finding("UnknownPastLimit", 0, &unknown_past_limit, 200, unknown_region),
+        ],
+        "a known ARN Region selects its real partition, and an unknown Region cannot raise the limit above every \
+         deployable Region"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("us-isof-south-1")),
+        [
+            layer_arn_length_finding("InflatedPartition", 0, &inflated_partition, 200, "us-isof-south-1"),
+            layer_arn_length_finding("InflatedRegion", 0, &inflated_region, 200, "us-isof-south-1"),
+            layer_arn_length_finding("UnknownPastLimit", 0, &unknown_past_limit, 200, "us-isof-south-1"),
+        ],
+        "a configured Region overrides every partition and Region field authored in a layer ARN"
+    );
+}
+
+#[test]
+fn a_configured_isolated_region_limits_layer_arns_that_name_another_partition() {
+    let template = layer_arn_limit_boundary_template("aws-iso-e", "eu-isoe-west-1");
+    let at_limit_arn = layer_arn_at_limit("aws-iso-e", "eu-isoe-west-1");
+    let past_limit_arn = layer_arn_too_long("aws-iso-e", "eu-isoe-west-1");
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("us-iso-east-1")),
+        [
+            layer_arn_length_finding("AtLimit", 0, &at_limit_arn, 196, "us-iso-east-1"),
+            layer_arn_length_finding("PastLimit", 0, &past_limit_arn, 196, "us-iso-east-1"),
+        ],
+        "an aws-iso stack in us-iso-east-1 allows 196 characters to every layer"
+    );
+}
+
+#[test]
+fn layer_arns_at_the_limit_of_a_longer_region_are_not_reported_without_a_region() {
+    let at_limit_arn = layer_arn_at_limit("aws", "ap-southeast-1");
+    let template = format!(
+        "Resources:
+  LongerRegionAtLimit:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !Sub arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:role/lambda
+      Code: {{S3Bucket: example-bucket, S3Key: function.zip}}
+      Layers: ['{at_limit_arn}']
+"
+    );
+    assert!(
+        layer_arn_findings_in_region(&template, None).is_empty(),
+        "an ARN at the limit of the Region it names is accepted when the deployment Region is not configured"
+    );
+    assert!(
+        layer_arn_findings_in_region(&template, Some("ap-southeast-1")).is_empty(),
+        "the stack's own Region accepts it"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("us-east-1")),
+        [layer_arn_length_finding("LongerRegionAtLimit", 0, &at_limit_arn, 188, "us-east-1")],
+        "the ARN is longer than the us-east-1 limit once that Region is configured"
+    );
+}
+
+#[test]
+fn configured_region_judges_a_layer_value_that_is_not_an_arn() {
+    let template = format!(
+        "Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Layers:
+        - layer-{}
+",
+        "a".repeat(190)
+    );
+    assert!(
+        layer_arn_findings_in_region(&template, None).is_empty(),
+        "a value without an ARN Region is not judged when no Region is configured"
+    );
+    assert_eq!(
+        layer_arn_findings_in_region(&template, Some("us-east-1")),
+        [layer_arn_length_finding("Function", 0, &format!("layer-{}", "a".repeat(190)), 188, "us-east-1")],
+        "the configured Region sets the limit for every literal layer value"
+    );
+}
+
+#[test]
+fn lambda_layer_arns_at_their_limit_or_unknown_are_not_reported() {
+    let template = include_str!("../../resources/templates/good/E3716_layer_arns_within_the_us_east_1_limit.yaml");
+    let findings = findings_identical_across_engines(template, &["E3716"]);
+    assert!(
+        findings.is_empty(),
+        "no reachable literal layer ARN is longer than its limit, and a parameter branch is not judged: \
+         {findings:?}"
+    );
+}
+
+#[test]
+fn layer_arns_too_long_only_in_an_unreachable_branch_are_not_reported() {
+    let template = format!(
+        "Conditions:
+  Never: !Equals [always, never]
+Resources:
+  UnreachableLongLayer:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.12
+      Handler: index.handler
+      Role: !Sub arn:${{AWS::Partition}}:iam::${{AWS::AccountId}}:role/lambda
+      Code: {{S3Bucket: example-bucket, S3Key: function.zip}}
+      Layers:
+        - !If [Never, '{}', arn:aws:lambda:us-east-1:123456789012:layer:short:1]
+",
+        layer_arn_too_long("aws", "us-east-1")
+    );
+    assert!(layer_arn_findings_in_region(&template, None).is_empty(), "no deployment selects the long branch");
+    assert!(layer_arn_findings_in_region(&template, Some("us-east-1")).is_empty());
+}
+
+fn assert_encrypted_instance_mismatch(template: &str, instance: &str, cluster: &str, anchor: &str, scenario: &str) {
+    let fix = "Remove StorageEncrypted from the DB instance or set it to match its DB cluster";
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3709"]),
+        [format!(
+            "E3709|Error|{instance}|Properties.StorageEncrypted|StorageEncrypted true does not match DBCluster \
+             '{cluster}', which is not encrypted|{fix}"
+        )]
+    );
+    assert_eq!(finding_anchors(template, &["E3709"]), [anchor]);
+    assert_eq!(finding_scenarios(template, &["E3709"]), [scenario]);
+}
+
+#[test]
+fn rds_cluster_else_novalue_keeps_its_deployment_witness() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+Resources:
+  ElseNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]
+  EncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ElseNoValueCluster
+      Engine: aurora-mysql
+      StorageEncrypted: true
+"#;
+    assert_encrypted_instance_mismatch(
+        template,
+        "EncryptedInstance",
+        "ElseNoValueCluster",
+        "EncryptedInstance|Properties.StorageEncrypted|16:7",
+        "EncryptedInstance|Properties.StorageEncrypted|Encrypted=false",
+    );
+}
+
+#[test]
+fn rds_cluster_then_novalue_keeps_its_deployment_witness() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+Resources:
+  ThenNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, !Ref AWS::NoValue, true]
+  EncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ThenNoValueCluster
+      Engine: aurora-mysql
+      StorageEncrypted: true
+"#;
+    assert_encrypted_instance_mismatch(
+        template,
+        "EncryptedInstance",
+        "ThenNoValueCluster",
+        "EncryptedInstance|Properties.StorageEncrypted|16:7",
+        "EncryptedInstance|Properties.StorageEncrypted|Encrypted=true",
+    );
+}
+
+#[test]
+fn rds_cluster_nested_novalue_keeps_its_joint_deployment_witness() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  NestedNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !If [IsProduction, !If [Encrypted, true, !Ref AWS::NoValue], true]
+  EncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref NestedNoValueCluster
+      Engine: aurora-mysql
+      StorageEncrypted: true
+"#;
+    assert_encrypted_instance_mismatch(
+        template,
+        "EncryptedInstance",
+        "NestedNoValueCluster",
+        "EncryptedInstance|Properties.StorageEncrypted|18:7",
+        "EncryptedInstance|Properties.StorageEncrypted|Encrypted=false,IsProduction=true",
+    );
+}
+
+#[test]
+fn rds_cluster_false_or_novalue_keeps_its_deployment_witness() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+Resources:
+  FalseOrNoValueCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, false, !Ref AWS::NoValue]
+  EncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref FalseOrNoValueCluster
+      Engine: aurora-mysql
+      StorageEncrypted: true
+"#;
+    assert_encrypted_instance_mismatch(
+        template,
+        "EncryptedInstance",
+        "FalseOrNoValueCluster",
+        "EncryptedInstance|Properties.StorageEncrypted|16:7",
+        "EncryptedInstance|Properties.StorageEncrypted|Encrypted=false",
+    );
+}
+
+#[test]
+fn rds_cluster_whole_properties_branch_keeps_its_deployment_witness() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+Resources:
+  ConditionalPropertiesCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: !If
+      - Encrypted
+      - Engine: aurora-mysql
+        StorageEncrypted: true
+      - Engine: aurora-mysql
+  EncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ConditionalPropertiesCluster
+      Engine: aurora-mysql
+      StorageEncrypted: true
+"#;
+    assert_encrypted_instance_mismatch(
+        template,
+        "EncryptedInstance",
+        "ConditionalPropertiesCluster",
+        "EncryptedInstance|Properties.StorageEncrypted|18:7",
+        "EncryptedInstance|Properties.StorageEncrypted|Encrypted=false",
+    );
+}
+
+#[test]
+fn rds_instances_whose_storage_encryption_disagrees_with_their_cluster_are_reported() {
+    let template =
+        include_str!("../../resources/templates/bad/E3709_rds_instance_cluster_storage_encryption_mismatch.yaml");
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+
+    let fix = "Remove StorageEncrypted from the DB instance or set it to match its DB cluster";
+    let unencrypted_on_encrypted_cluster = |instance: &str| {
+        format!(
+            "E3709|Error|{instance}|Properties.StorageEncrypted|StorageEncrypted false does not match DBCluster \
+             'EncryptedCluster', which is encrypted|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unencrypted_on_encrypted_cluster("ConditionalClusterInstance"),
+            unencrypted_on_encrypted_cluster("ConditionalInstance"),
+            format!(
+                "E3709|Error|EncryptedInstanceOnDefaultCluster|Properties.StorageEncrypted|StorageEncrypted true \
+                 does not match DBCluster 'DefaultCluster', which is not encrypted|{fix}"
+            ),
+            format!(
+                "E3709|Error|StringUnencryptedInstance|Properties.StorageEncrypted|StorageEncrypted false does not \
+                 match DBCluster 'StringEncryptedCluster', which is encrypted|{fix}"
+            ),
+            unencrypted_on_encrypted_cluster("UnencryptedInstance"),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3709"]),
+        [
+            "ConditionalClusterInstance|Properties.StorageEncrypted|68:7",
+            "ConditionalInstance|Properties.StorageEncrypted|61:44",
+            "EncryptedInstanceOnDefaultCluster|Properties.StorageEncrypted|47:7",
+            "StringUnencryptedInstance|Properties.StorageEncrypted|54:7",
+            "UnencryptedInstance|Properties.StorageEncrypted|40:7",
+        ],
+        "a conditional StorageEncrypted is anchored at the branch that disagrees with the cluster"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3709"]),
+        [
+            "ConditionalClusterInstance|Properties.StorageEncrypted|IsProduction=true",
+            "ConditionalInstance|Properties.StorageEncrypted|IsProduction=true",
+            "EncryptedInstanceOnDefaultCluster|Properties.StorageEncrypted|-",
+            "StringUnencryptedInstance|Properties.StorageEncrypted|-",
+            "UnencryptedInstance|Properties.StorageEncrypted|-",
+        ],
+        "a condition selecting the value or the cluster is reported for the deployment it selects"
+    );
+}
+
+#[test]
+fn rds_instances_matching_or_inheriting_cluster_encryption_are_not_reported() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  EncryptedCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {Engine: aurora-mysql, StorageEncrypted: true}
+  DefaultCluster:
+    Type: AWS::RDS::DBCluster
+    Properties: {Engine: aurora-mysql}
+  MatchingEncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref EncryptedCluster, Engine: aurora-mysql, StorageEncrypted: true}
+  MatchingDefaultInstance:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref DefaultCluster, Engine: aurora-mysql, StorageEncrypted: false}
+  OmittedEncryptionInstance:
+    Type: AWS::RDS::DBInstance
+    Properties: {DBClusterIdentifier: !Ref DefaultCluster, Engine: aurora-mysql}
+  ConditionalInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !If [IsProduction, !Ref EncryptedCluster, !Ref DefaultCluster]
+      Engine: aurora-mysql
+      StorageEncrypted: !If [IsProduction, true, false]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+    assert!(
+        findings.is_empty(),
+        "no instance provably disagrees with its cluster in a reachable deployment, and an unreachable branch or a \
+         parameter branch is not judged: {findings:?}"
+    );
+}
+
+#[test]
+fn rds_clusters_whose_storage_encryption_a_condition_removes_are_unencrypted_in_that_deployment() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+Resources:
+  ConditionalCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]
+  EncryptedInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ConditionalCluster
+      Engine: aurora-mysql
+      StorageEncrypted: true
+"#;
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+
+    let fix = "Remove StorageEncrypted from the DB instance or set it to match its DB cluster";
+    assert_eq!(
+        findings,
+        [format!(
+            "E3709|Error|EncryptedInstance|Properties.StorageEncrypted|StorageEncrypted true does not match DBCluster \
+             'ConditionalCluster', which is not encrypted|{fix}"
+        )],
+        "AWS::NoValue leaves the cluster unencrypted in that deployment"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3709"]),
+        ["EncryptedInstance|Properties.StorageEncrypted|Encrypted=false"],
+        "the deployment that removes StorageEncrypted is the reported witness"
+    );
+}
+
+#[test]
+fn rds_instances_agreeing_with_a_conditionally_removed_cluster_encryption_are_not_reported() {
+    let template = r#"Parameters:
+  Encryption: {Type: String, AllowedValues: [enabled, disabled]}
+  Deployment: {Type: String, AllowedValues: [fresh, restore]}
+Conditions:
+  Encrypted: !Equals [!Ref Encryption, enabled]
+  Restore: !Equals [!Ref Deployment, restore]
+Resources:
+  ConditionalCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, true, !Ref AWS::NoValue]
+  FollowingInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref ConditionalCluster
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Encrypted, true, false]
+  RestoreOrFreshCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      SnapshotIdentifier: !If [Restore, snapshot-id, !Ref AWS::NoValue]
+      StorageEncrypted: !If [Restore, !Ref AWS::NoValue, false]
+  RestoreOrFreshInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref RestoreOrFreshCluster
+      Engine: aurora-mysql
+      StorageEncrypted: !If [Restore, true, false]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+    assert!(
+        findings.is_empty(),
+        "an omitted, following, or condition-scoped instance value, a snapshot present where the property is removed, \
+         and a parameter value are not reported: {findings:?}"
+    );
+}
+
+#[test]
+fn geneve_target_groups_behind_listener_rules_are_reported_once_per_target_group() {
+    let template = include_str!("../../resources/templates/bad/E3711_listener_rule_geneve_target_group.yaml");
+    let findings = findings_identical_across_engines(template, &["E3711"]);
+
+    let expected: Vec<String> = [
+        "ConditionalGeneveTargetGroup",
+        "ConditionalProtocolTargetGroup",
+        "GeneveTargetGroup",
+        "WeightedGeneveTargetGroup",
+    ]
+    .iter()
+    .map(|target_group| {
+        format!(
+            "E3711|Error|{target_group}|Properties.Protocol|Listener rules cannot forward to this target group \
+             because only Gateway Load Balancers support the GENEVE protocol|Forward the listener rule to a \
+             target group whose protocol its load balancer supports"
+        )
+    })
+    .collect();
+    assert_eq!(findings, expected, "a target group named by several rules or a ForwardConfig is reported once");
+    assert_eq!(
+        finding_anchors(template, &["E3711"]),
+        [
+            "ConditionalGeneveTargetGroup|Properties.Protocol|39:7",
+            "ConditionalProtocolTargetGroup|Properties.Protocol|45:36",
+            "GeneveTargetGroup|Properties.Protocol|21:7",
+            "WeightedGeneveTargetGroup|Properties.Protocol|27:7",
+        ],
+        "a conditional protocol is anchored at the GENEVE branch"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3711"]),
+        [
+            "ConditionalGeneveTargetGroup|Properties.Protocol|IsProduction=true",
+            "ConditionalProtocolTargetGroup|Properties.Protocol|IsProduction=true",
+            "GeneveTargetGroup|Properties.Protocol|-",
+            "WeightedGeneveTargetGroup|Properties.Protocol|-",
+        ],
+        "a condition selecting the target group or its protocol is reported for the deployment it selects"
+    );
+}
+
+#[test]
+fn listener_rules_forwarding_to_supported_or_unknown_target_groups_are_not_reported() {
+    let template = r#"Parameters:
+  ListenerArn: {Type: String}
+  GatewayLoadBalancerArn: {Type: String}
+  TargetGroupProtocol: {Type: String}
+Resources:
+  HttpTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties: {Protocol: HTTP, Port: 80}
+  LambdaTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties: {TargetType: lambda}
+  UnknownTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties: {Protocol: !Ref TargetGroupProtocol, Port: 80}
+  GeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties: {Protocol: GENEVE, Port: 6081}
+  HttpAndLambdaRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 1
+      Conditions: [{Field: path-pattern, Values: ['/*']}]
+      Actions:
+        - Type: forward
+          ForwardConfig:
+            TargetGroups:
+              - {TargetGroupArn: !Ref HttpTargetGroup, Weight: 1}
+              - {TargetGroupArn: !Ref LambdaTargetGroup, Weight: 1}
+  UnknownProtocolRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 2
+      Conditions: [{Field: path-pattern, Values: ['/unknown/*']}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref UnknownTargetGroup}]
+  GatewayListener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref GatewayLoadBalancerArn
+      DefaultActions: [{Type: forward, TargetGroupArn: !Ref GeneveTargetGroup}]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3711"]);
+    assert!(
+        findings.is_empty(),
+        "no listener rule provably forwards to a GENEVE target group in a reachable deployment: {findings:?}"
+    );
+}
+
+#[test]
+fn target_tracking_policies_on_fixed_size_groups_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3712_target_tracking_fixed_size_group.yaml");
+    let findings = findings_identical_across_engines(template, &["E3712"]);
+
+    let expected: Vec<String> = [("ConditionalSizedGroup", 1), ("FixedSizeGroup", 1), ("IntegerFixedSizeGroup", 2)]
+        .iter()
+        .map(|(group, size)| {
+            format!(
+                "E3712|Error|{group}|Properties.MaxSize|MaxSize {size} must be greater than MinSize {size} for a \
+                 TargetTrackingScaling policy to scale the group|Set MaxSize greater than MinSize so the target \
+                 tracking policy can scale the group"
+            )
+        })
+        .collect();
+    assert_eq!(findings, expected);
+    assert_eq!(
+        finding_anchors(template, &["E3712"]),
+        [
+            "ConditionalSizedGroup|Properties.MaxSize|62:35",
+            "FixedSizeGroup|Properties.MaxSize|24:7",
+            "IntegerFixedSizeGroup|Properties.MaxSize|34:7",
+        ],
+        "a conditional MaxSize is anchored at the branch that cannot scale"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3712"]),
+        [
+            "ConditionalSizedGroup|Properties.MaxSize|IsProduction=true",
+            "FixedSizeGroup|Properties.MaxSize|-",
+            "IntegerFixedSizeGroup|Properties.MaxSize|-",
+        ]
+    );
+}
+
+#[test]
+fn target_tracking_policies_on_scalable_or_unknown_groups_are_not_reported() {
+    let template = r#"Parameters:
+  MaxSize: {Type: Number}
+Resources:
+  ScalableGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties: {MinSize: '1', MaxSize: '2'}
+  FixedGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties: {MinSize: '1', MaxSize: '1'}
+  UnknownGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties: {MinSize: '1', MaxSize: !Ref MaxSize}
+  ScalableTargetTracking:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref ScalableGroup
+      PolicyType: TargetTrackingScaling
+  FixedStepScaling:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref FixedGroup
+      PolicyType: StepScaling
+  UnknownTargetTracking:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref UnknownGroup
+      PolicyType: TargetTrackingScaling
+"#;
+    let findings = findings_identical_across_engines(template, &["E3712"]);
+    assert!(
+        findings.is_empty(),
+        "no target tracking policy provably targets a fixed-size group in a reachable deployment: {findings:?}"
+    );
+}
+
+#[test]
+fn fargate_services_report_unsupported_task_definition_log_drivers() {
+    let template = include_str!("../../resources/templates/bad/E3713_fargate_service_unsupported_log_driver.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+
+    let fix = "Use 'awslogs', 'splunk', or 'awsfirelens'";
+    let unsupported_driver = |task_definition: &str, container_index: usize, log_driver: &str| {
+        format!(
+            "E3713|Error|{task_definition}|Properties.ContainerDefinitions.{container_index}.LogConfiguration.\
+             LogDriver|Log driver '{log_driver}' is not supported for tasks that run on Fargate|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unsupported_driver("ConditionalDriverTaskDefinition", 0, "json-file"),
+            unsupported_driver("JournaldTaskDefinition", 0, "journald"),
+            unsupported_driver("SyslogTaskDefinition", 0, "syslog"),
+            unsupported_driver("TaskDefinition", 1, "json-file"),
+        ]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3713"]),
+        [
+            "ConditionalDriverTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|76:43",
+            "JournaldTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|101:13",
+            "SyslogTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|45:13",
+            "TaskDefinition|Properties.ContainerDefinitions.1.LogConfiguration.LogDriver|34:13",
+        ],
+        "a conditional log driver is anchored at the unsupported branch"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ConditionalDriverTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "JournaldTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true",
+            "SyslogTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "TaskDefinition|Properties.ContainerDefinitions.1.LogConfiguration.LogDriver|-",
+        ],
+        "a condition selecting the log driver or the Fargate launch type is reported for the deployment it selects"
+    );
+}
+
+#[test]
+fn fargate_services_with_supported_or_unknown_log_drivers_are_not_reported() {
+    let template = r#"Parameters:
+  LaunchType: {Type: String, AllowedValues: [EC2, FARGATE]}
+Resources:
+  SupportedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: awslogs}}]
+  UnsupportedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  SupportedService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: FARGATE, TaskDefinition: !Ref SupportedTaskDefinition}
+  Ec2Service:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: EC2, TaskDefinition: !Ref UnsupportedTaskDefinition}
+  UnknownLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties: {LaunchType: !Ref LaunchType, TaskDefinition: !Ref UnsupportedTaskDefinition}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "no Fargate service provably runs an unsupported log driver in a reachable deployment: {findings:?}"
+    );
+}
+
+const FARGATE_CAPACITY_PROVIDER_PLACEMENT_TEMPLATE: &str = r#"
+Resources:
+  BaseTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  WeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}]
+  SharedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: journald}}]
+  BaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1, Base: 2}]
+  WeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref WeightTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Weight: 1}]
+  SharedServiceOne:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SharedTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  SharedServiceTwo:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref SharedTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Weight: 1}]
+"#;
+
+#[test]
+fn fargate_capacity_provider_entries_that_place_tasks_report_unsupported_log_drivers() {
+    let findings = findings_identical_across_engines(FARGATE_CAPACITY_PROVIDER_PLACEMENT_TEMPLATE, &["E3713"]);
+
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("BaseTaskDefinition", "json-file"),
+            unsupported_fargate_log_driver_finding("SharedTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("WeightTaskDefinition", "syslog"),
+        ],
+        "a positive Fargate weight or base places tasks, and a task used by two Fargate services is reported once"
+    );
+    assert_eq!(
+        finding_scenarios(FARGATE_CAPACITY_PROVIDER_PLACEMENT_TEMPLATE, &["E3713"]),
+        [
+            "BaseTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "SharedTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "WeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ]
+    );
+}
+
+fn suppressed_count(engine: &dyn ValidationEngine, template: &str) -> u32 {
+    let validator = SchemaValidator::default();
+    validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap().metadata.suppressed
+}
+
+#[test]
+fn fargate_services_sharing_a_task_definition_leave_the_suppressed_count_equal_across_engines() {
+    let template = FARGATE_CAPACITY_PROVIDER_PLACEMENT_TEMPLATE;
+    let (rego, cel) = engines();
+    assert_eq!(
+        suppressed_count(&cel, template),
+        suppressed_count(&rego, template),
+        "a finding two services lead to is handed over once, so no engine counts a dropped copy"
+    );
+}
+
+#[test]
+fn findings_placed_on_a_resource_several_others_reference_leave_the_suppressed_count_equal_across_engines() {
+    let template = r#"
+Resources:
+  TaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: awslogs}}
+  ServiceOne:
+    Type: AWS::ECS::Service
+    Properties: {TaskDefinition: !Ref TaskDefinition, LaunchType: FARGATE}
+  ServiceTwo:
+    Type: AWS::ECS::Service
+    Properties: {TaskDefinition: !Ref TaskDefinition, LaunchType: FARGATE}
+  FixedGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties: {MinSize: "2", MaxSize: "2", AvailabilityZones: [us-east-1a], LaunchConfigurationName: hosts}
+  PolicyOne:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties: {AutoScalingGroupName: !Ref FixedGroup, PolicyType: TargetTrackingScaling}
+  PolicyTwo:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties: {AutoScalingGroupName: !Ref FixedGroup, PolicyType: TargetTrackingScaling}
+  ApiOne: {Type: AWS::ApiGateway::RestApi, Properties: {Name: one}}
+  ApiTwo: {Type: AWS::ApiGateway::RestApi, Properties: {Name: two}}
+  Authorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties: {Name: cognito, RestApiId: !Ref ApiTwo, Type: COGNITO_USER_POOLS}
+  MethodOne:
+    Type: AWS::ApiGateway::Method
+    Properties: {RestApiId: !Ref ApiOne, HttpMethod: GET, AuthorizationType: CUSTOM, AuthorizerId: !Ref Authorizer}
+  MethodTwo:
+    Type: AWS::ApiGateway::Method
+    Properties: {RestApiId: !Ref ApiOne, HttpMethod: POST, AuthorizationType: CUSTOM, AuthorizerId: !Ref Authorizer}
+  Deployment: {Type: AWS::ApiGateway::Deployment, Properties: {RestApiId: !Ref ApiTwo}}
+  StageOne:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref ApiOne, DeploymentId: !Ref Deployment, StageName: one}
+  StageTwo:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref ApiOne, DeploymentId: !Ref Deployment, StageName: two}
+"#;
+    let shared_target_rules = ["E3054", "E3698", "E3699", "E3708", "E3712"];
+    let findings = findings_identical_across_engines(template, &shared_target_rules);
+    assert_eq!(
+        findings.len(),
+        shared_target_rules.len(),
+        "each rule reports its shared target once however many resources reference it: {findings:?}"
+    );
+    let (rego, cel) = engines();
+    assert_eq!(
+        suppressed_count(&cel, template),
+        suppressed_count(&rego, template),
+        "no engine hands over a second copy of a finding for the next resource that references the target"
+    );
+    let model = Arc::new(SemanticModel::from_bytes(template.as_bytes()).unwrap());
+    let handed_over = |engine: &dyn ValidationEngine| {
+        let diagnostics = engine.evaluate_rules(&model, &ValidateConfig::default()).unwrap();
+        diagnostics.iter().filter(|diagnostic| shared_target_rules.contains(&diagnostic.rule_id.as_str())).count()
+    };
+    assert_eq!(
+        (handed_over(&rego), handed_over(&cel)),
+        (shared_target_rules.len(), shared_target_rules.len()),
+        "each engine hands over one finding per rule before any repeat is dropped"
+    );
+}
+
+#[test]
+fn a_resource_named_as_deployment_and_as_authorizer_keeps_the_finding_of_each_rule() {
+    let template = r#"
+Resources:
+  AuthorizerApi: {Type: AWS::ApiGateway::RestApi, Properties: {Name: authorizer}}
+  ConsumerApi: {Type: AWS::ApiGateway::RestApi, Properties: {Name: consumer}}
+  Shared:
+    Type: AWS::ApiGateway::Authorizer
+    Properties: {Name: shared, RestApiId: !Ref AuthorizerApi, Type: TOKEN}
+  Stage:
+    Type: AWS::ApiGateway::Stage
+    Properties: {RestApiId: !Ref ConsumerApi, DeploymentId: !Ref Shared, StageName: live}
+  Method:
+    Type: AWS::ApiGateway::Method
+    Properties: {RestApiId: !Ref ConsumerApi, HttpMethod: GET, AuthorizationType: CUSTOM, AuthorizerId: !Ref Shared}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3698", "E3699"]);
+    assert_eq!(
+        findings,
+        [
+            "E3698|Error|Shared|Properties.RestApiId|{'Ref': 'ConsumerApi'} was expected|",
+            "E3699|Error|Shared|Properties.RestApiId|{'Ref': 'ConsumerApi'} was expected|",
+        ],
+        "the stage rule and the method rule each report the resource both of them reach"
+    );
+}
+
+#[test]
+fn fargate_entries_left_alone_without_a_positive_count_are_not_reported() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  Tier: {Type: String, AllowedValues: [gold, silver]}
+  Colour: {Type: String, AllowedValues: [blue, green]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  IsGold: !Equals [!Ref Tier, gold]
+  IsBlue: !Equals [!Ref Colour, blue]
+Resources:
+  AsgProvider: {Type: AWS::ECS::CapacityProvider}
+  TwoSiblingsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}
+  ThreeSiblingsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}
+  TwoSiblingsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref TwoSiblingsTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+        - !If [IsGold, {CapacityProvider: !Ref AsgProvider, Weight: 2}, !Ref AWS::NoValue]
+  ThreeSiblingsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ThreeSiblingsTaskDefinition
+      CapacityProviderStrategy:
+        - !If [IsProduction, {CapacityProvider: !Ref AsgProvider, Weight: 1}, !Ref AWS::NoValue]
+        - !If [IsGold, {CapacityProvider: !Ref AsgProvider, Weight: 2}, !Ref AWS::NoValue]
+        - {CapacityProvider: FARGATE_SPOT, Weight: 0, Base: 0}
+        - !If [IsBlue, {CapacityProvider: !Ref AsgProvider, Weight: 3}, !Ref AWS::NoValue]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "an entry left alone where every conditional sibling is removed places no task without a positive weight \
+         or base: {findings:?}"
+    );
+}
+
+#[test]
+fn lone_fargate_capacity_provider_entries_without_a_positive_count_are_not_reported() {
+    let template = r#"
+Parameters:
+  ZeroCount: {Type: Number, Default: 0}
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ProductionLogsTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - {Name: app, Image: nginx, LogConfiguration: {LogDriver: !If [IsProduction, awslogs, json-file], Options: {awslogs-group: /ecs/app, awslogs-region: us-east-1, awslogs-stream-prefix: app}}}
+  OmittedCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE}]
+  ZeroCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 0, Base: 0}]
+  StringZeroCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Weight: "0", Base: "0"}]
+  DefaultZeroCountsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: !Ref ZeroCount, Base: !Ref ZeroCount}]
+  AlwaysRemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !Ref AWS::NoValue
+  ConditionallyRemovedSiblingService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ProductionLogsTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - !If [IsProduction, {CapacityProvider: FARGATE_SPOT, Weight: 1}, !Ref AWS::NoValue]
+  ConditionalStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ProductionLogsTaskDefinition
+      CapacityProviderStrategy: !If
+        - IsProduction
+        - - {CapacityProvider: FARGATE_SPOT, Weight: 1}
+        - - {CapacityProvider: FARGATE}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "ECS rejects a lone entry whose weight is zero, a string zero, omitted, or a parameter defaulting to zero, \
+         so it places no task, also when a sibling is removed with AWS::NoValue or a whole list is selected by a \
+         condition: {findings:?}"
+    );
+
+    let validator = SchemaValidator::default();
+    let warn_or_higher = |engine: &dyn ValidationEngine| {
+        let mut diagnostics: Vec<String> =
+            validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default())
+                .unwrap()
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.severity >= Severity::Warn)
+                .map(|diagnostic| {
+                    format!(
+                        "{}|{}|{}",
+                        diagnostic.rule_id,
+                        diagnostic.resource_logical_id().unwrap_or(""),
+                        diagnostic.property_path.as_deref().unwrap_or("")
+                    )
+                })
+                .collect();
+        diagnostics.sort();
+        diagnostics
+    };
+    let expected = [
+        "W9003|StringZeroCountsService|Properties.CapacityProviderStrategy.0.Base",
+        "W9003|StringZeroCountsService|Properties.CapacityProviderStrategy.0.Weight",
+    ];
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    assert_eq!(warn_or_higher(&rego), expected);
+    assert_eq!(warn_or_higher(&cel), expected);
+    assert_eq!(warn_or_higher(&composite), expected);
+}
+
+#[test]
+fn lone_fargate_capacity_provider_entries_with_a_positive_count_are_reported() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  WeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ConditionalWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}]
+  WeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref WeightTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  ConditionalWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref ConditionalWeightTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Weight: !If [IsProduction, 1, !Ref AWS::NoValue]}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+
+    let fix = "Use 'awslogs', 'splunk', or 'awsfirelens'";
+    let unsupported_driver = |task_definition: &str, log_driver: &str| {
+        format!(
+            "E3713|Error|{task_definition}|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|Log driver \
+             '{log_driver}' is not supported for tasks that run on Fargate|{fix}"
+        )
+    };
+    assert_eq!(
+        findings,
+        [
+            unsupported_driver("ConditionalWeightTaskDefinition", "syslog"),
+            unsupported_driver("WeightTaskDefinition", "json-file"),
+        ],
+        "a lone entry with a positive weight runs the task on Fargate"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ConditionalWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "WeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ],
+        "a weight removed with AWS::NoValue places no task, so only the deployment keeping it is reported"
+    );
+}
+
+#[test]
+fn fargate_capacity_provider_entries_that_place_no_task_are_not_reported() {
+    let template = r#"
+Parameters:
+  FargateWeight: {Type: Number}
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  AsgProvider: {Type: AWS::ECS::CapacityProvider}
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ZeroWeightZeroBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 0}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  SpotZeroWeightZeroBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Weight: 0, Base: 0}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  OmittedWeightAndBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  StringZeroWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: "0", Base: "0"}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  ParameterWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !Ref FargateWeight}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+  ConditionallyRemovedWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: !If [IsProduction, 0, !Ref AWS::NoValue]}
+        - {CapacityProvider: !Ref AsgProvider, Weight: 1}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "a Fargate entry beside another provider with zero, omitted, removed, or unknown weight and base places no \
+         task: {findings:?}"
+    );
+}
+
+fn unsupported_fargate_log_driver_finding(task_definition: &str, log_driver: &str) -> String {
+    format!(
+        "E3713|Error|{task_definition}|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|Log driver \
+         '{log_driver}' is not supported for tasks that run on Fargate|Use 'awslogs', 'splunk', or 'awsfirelens'"
+    )
+}
+
+#[test]
+fn fargate_entries_in_a_strategy_with_a_positive_weight_report_unsupported_log_drivers() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  WeightBesideZeroWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  BaseBesideConditionalWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}]
+  BaseBesideStringWeightTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: journald}}]
+  WeightBesideZeroWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref WeightBesideZeroWeightTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 1}
+        - {CapacityProvider: FARGATE_SPOT, Weight: 0}
+  BaseBesideConditionalWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseBesideConditionalWeightTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 2}
+        - {CapacityProvider: FARGATE_SPOT, Weight: !If [IsProduction, 1, 0]}
+  BaseBesideStringWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref BaseBesideStringWeightTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Weight: 0, Base: 1}
+        - {CapacityProvider: FARGATE, Weight: '3'}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("BaseBesideConditionalWeightTaskDefinition", "syslog"),
+            unsupported_fargate_log_driver_finding("BaseBesideStringWeightTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("WeightBesideZeroWeightTaskDefinition", "json-file"),
+        ],
+        "a positive Fargate weight beside a zero weight, and a Fargate base beside a positive weight, place tasks"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "BaseBesideConditionalWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "BaseBesideStringWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "WeightBesideZeroWeightTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ],
+        "a Fargate base places tasks only in the deployment that keeps the sibling's positive weight"
+    );
+}
+
+#[test]
+fn fargate_entries_in_a_strategy_without_a_positive_weight_are_not_reported() {
+    let template = r#"
+Parameters:
+  AsgProviderName: {Type: String}
+  AsgWeight: {Type: Number}
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  AllZeroWeightsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: 0}
+  StringZeroWeightsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Weight: "0", Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: "0"}
+  OmittedWeightsService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName}
+  RemovedWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !If [IsProduction, !Ref AWS::NoValue, 0]}
+  ParameterWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !Ref AsgWeight}
+  LoneBaseService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 0, Base: 2}]
+  LoneBaseOmittedWeightService:
+    Type: AWS::ECS::Service
+    Properties:
+      TaskDefinition: !Ref JsonFileTaskDefinition
+      CapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Base: 2}]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "ECS rejects a strategy without a positive weight, so a Fargate base places no task when every weight is \
+         zero, a string zero, omitted, removed, or a parameter, also when the Fargate entry is alone: {findings:?}"
+    );
+}
+
+#[test]
+fn services_placed_by_a_fargate_cluster_default_strategy_report_unsupported_log_drivers() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  AsgProviderName: {Type: String}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  OwnDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  ConditionalDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: !If [IsProduction, [{CapacityProvider: FARGATE_SPOT, Weight: 1}], [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]]
+  AssociatedCluster: {Type: AWS::ECS::Cluster}
+  Association:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  OwnDefaultTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - Name: app
+          Image: nginx
+          LogConfiguration:
+            LogDriver: json-file
+  ConditionalDefaultTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - Name: app
+          Image: nginx
+          LogConfiguration:
+            LogDriver: journald
+  AssociationDefaultTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - Name: app
+          Image: nginx
+          LogConfiguration:
+            LogDriver: fluentd
+  OwnDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref OwnDefaultCluster, TaskDefinition: !Ref OwnDefaultTaskDefinition}
+  ConditionalDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ConditionalDefaultCluster, TaskDefinition: !Ref ConditionalDefaultTaskDefinition}
+  AssociationDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref AssociatedCluster, TaskDefinition: !Ref AssociationDefaultTaskDefinition}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("AssociationDefaultTaskDefinition", "fluentd"),
+            unsupported_fargate_log_driver_finding("ConditionalDefaultTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("OwnDefaultTaskDefinition", "json-file"),
+        ],
+        "a service without its own placement uses the Fargate default of its cluster or one association"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "AssociationDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+            "ConditionalDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "OwnDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|-",
+        ],
+        "a conditional default is reported only for the deployment that selects Fargate"
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3713"]),
+        [
+            "AssociationDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|44:13",
+            "ConditionalDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|36:13",
+            "OwnDefaultTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|28:13",
+        ]
+    );
+}
+
+#[test]
+fn cluster_default_strategy_findings_merge_service_cluster_and_association_conditions() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  Tier: {Type: String, AllowedValues: [gold, silver]}
+  AsgProviderName: {Type: String}
+  ClusterName: {Type: String}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  HasCluster: !Equals [!Ref Tier, gold]
+Resources:
+  FargateCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  GatedCluster:
+    Type: AWS::ECS::Cluster
+    Condition: HasCluster
+    Properties:
+      DefaultCapacityProviderStrategy:
+        - {CapacityProvider: FARGATE_SPOT, Base: 1}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: !If [IsProduction, 1, 0]}
+  AssociatedCluster: {Type: AWS::ECS::Cluster}
+  AssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Condition: IsProduction
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  TwiceAssociatedCluster: {Type: AWS::ECS::Cluster}
+  FirstTwiceAssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  SecondTwiceAssociatedClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Weight: 1}]
+  TwiceAssociatedTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: fluentd}}]
+  TwiceAssociatedService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref TwiceAssociatedCluster
+      TaskDefinition: !Ref TwiceAssociatedTaskDefinition
+  RemovedLaunchTypeTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ConditionalEmptyStrategyTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}]
+  GatedClusterTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: journald}}]
+  ConditionalAssociationTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: gelf}}]
+  RemovedLaunchTypeService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref FargateCluster
+      TaskDefinition: !Ref RemovedLaunchTypeTaskDefinition
+      LaunchType: !If [IsProduction, !Ref AWS::NoValue, EC2]
+  ConditionalEmptyStrategyService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref FargateCluster
+      TaskDefinition: !Ref ConditionalEmptyStrategyTaskDefinition
+      CapacityProviderStrategy: !If [IsProduction, [], [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]]
+  GatedClusterService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !If [HasCluster, !Ref GatedCluster, !Ref ClusterName]
+      TaskDefinition: !Ref GatedClusterTaskDefinition
+  ConditionalAssociationService:
+    Type: AWS::ECS::Service
+    Properties:
+      Cluster: !Ref AssociatedCluster
+      TaskDefinition: !Ref ConditionalAssociationTaskDefinition
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("ConditionalAssociationTaskDefinition", "gelf"),
+            unsupported_fargate_log_driver_finding("ConditionalEmptyStrategyTaskDefinition", "syslog"),
+            unsupported_fargate_log_driver_finding("GatedClusterTaskDefinition", "journald"),
+            unsupported_fargate_log_driver_finding("RemovedLaunchTypeTaskDefinition", "json-file"),
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ConditionalAssociationTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "ConditionalEmptyStrategyTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+            "GatedClusterTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             HasCluster=true,IsProduction=true",
+            "RemovedLaunchTypeTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|\
+             IsProduction=true",
+        ],
+        "each finding holds only where the service, its cluster, the default source and a positive weight all \
+         apply, and a cluster two associations name has no known default"
+    );
+}
+
+#[test]
+fn cluster_own_defaults_are_reported_only_where_no_partly_attributed_association_can_redefine_them() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  AsgProviderName: {Type: String}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  OtherCluster: {Type: AWS::ECS::Cluster}
+  TargetCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: shared-name
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  Association:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [IsProduction, !Ref OtherCluster, shared-name]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]
+  TargetTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  TargetService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref TargetCluster, TaskDefinition: !Ref TargetTaskDefinition}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(findings, [unsupported_fargate_log_driver_finding("TargetTaskDefinition", "json-file")]);
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        ["TargetTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true"],
+        "the association may redefine the target default when it names the target by ClusterName, so only the \
+         deployment where it names the other cluster is reported"
+    );
+}
+
+#[test]
+fn association_defaults_are_reported_under_the_deployments_that_select_each_cluster() {
+    let template = include_str!("../../resources/templates/bad/E3713_conditional_association_cluster_reference.yaml");
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert_eq!(
+        findings,
+        [
+            unsupported_fargate_log_driver_finding("ProductionTaskDefinition", "json-file"),
+            unsupported_fargate_log_driver_finding("StagingTaskDefinition", "syslog"),
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ProductionTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true",
+            "StagingTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=false",
+        ],
+        "the association sets each cluster's default only in the deployment whose Cluster branch names it"
+    );
+}
+
+#[test]
+fn a_partly_attributed_association_leaves_another_cluster_default_known_only_where_it_names_a_declared_cluster() {
+    let template_with_association_cluster = |association_cluster: &str| {
+        format!(
+            "
+Parameters:
+  Environment: {{Type: String, AllowedValues: [development, production]}}
+  AsgProviderName: {{Type: String}}
+  ExistingCluster: {{Type: String}}
+Conditions:
+  A: !Equals [!Ref Environment, production]
+Resources:
+  TdB:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{{Name: app, Image: nginx, LogConfiguration: {{LogDriver: json-file}}}}]
+  ClusterX: {{Type: AWS::ECS::Cluster}}
+  ClusterB:
+    Type: AWS::ECS::Cluster
+    Properties:
+      ClusterName: shared-name
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: FARGATE, Weight: 1}}]
+  Association:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: {association_cluster}
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: !Ref AsgProviderName, Weight: 1}}]
+  ServiceB:
+    Type: AWS::ECS::Service
+    Properties: {{Cluster: !Ref ClusterB, TaskDefinition: !Ref TdB}}
+"
+        )
+    };
+    let cluster_b_finding = "TdB|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|A=true";
+    for (association_cluster, expected_scenarios) in [
+        ("!If [A, !Ref ClusterX, shared-name]", vec![cluster_b_finding]),
+        ("!If [A, !Ref ClusterX, !Ref ExistingCluster]", vec![cluster_b_finding]),
+        ("!Ref ExistingCluster", vec![]),
+    ] {
+        let template = template_with_association_cluster(association_cluster);
+        findings_identical_across_engines(&template, &["E3713"]);
+        assert_eq!(
+            finding_scenarios(&template, &["E3713"]),
+            expected_scenarios,
+            "ClusterB's own default is known only where the association names {association_cluster} as ClusterX"
+        );
+    }
+}
+
+#[test]
+fn associations_sparing_a_cluster_under_opposite_condition_values_leave_its_default_unknown_in_every_engine() {
+    let template = r#"
+Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+  AsgProviderName: {Type: String}
+Conditions:
+  A: !Equals [!Ref Environment, production]
+Resources:
+  TdB:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ClusterX: {Type: AWS::ECS::Cluster}
+  ClusterB:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  FirstAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, !Ref ClusterX, some-name]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]
+  SecondAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !If [A, other-name, !Ref ClusterX]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: !Ref AsgProviderName, Weight: 1}]
+  ServiceB:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ClusterB, TaskDefinition: !Ref TdB}
+"#;
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel), ("composite", &composite)] {
+        assert_eq!(
+            selected_findings_with_spans(engine, template, &["E3713"]),
+            Vec::<String>::new(),
+            "{engine_name}: in every deployment one association may name ClusterB, so its default is unknown"
+        );
+    }
+}
+
+/// `Parameters` and `Conditions` declaring `Elsewhere` and each of
+/// `condition_names` on its own two-valued parameter, so every assignment of
+/// them is a reachable deployment.
+fn independent_conditions_sections(condition_names: &[String]) -> String {
+    let declared: Vec<&str> = std::iter::once("Elsewhere").chain(condition_names.iter().map(String::as_str)).collect();
+    let parameters: String = declared
+        .iter()
+        .map(|condition| format!("  {condition}Value: {{Type: String, AllowedValues: ['on-value', 'off-value']}}\n"))
+        .collect();
+    let conditions: String = declared
+        .iter()
+        .map(|condition| format!("  {condition}: !Equals [!Ref {condition}Value, 'on-value']\n"))
+        .collect();
+    format!("Parameters:\n{parameters}Conditions:\n{conditions}")
+}
+
+/// A capacity provider association deployed under `condition` that names
+/// `cluster` and sets a Fargate Spot default strategy there.
+fn fargate_spot_default_association(name: &str, condition: &str, cluster: &str) -> String {
+    format!(
+        "  {name}:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Condition: {condition}
+    Properties:
+      Cluster: {cluster}
+      CapacityProviders: [FARGATE_SPOT]
+      DefaultCapacityProviderStrategy: [{{CapacityProvider: FARGATE_SPOT, Weight: 1}}]
+"
+    )
+}
+
+/// The clusters `Other` and `Another` and a service whose `syslog` containers run
+/// with the default strategy of cluster `Target`.
+const SYSLOG_SERVICE_IN_TARGET_RESOURCES: &str = "  Other: {Type: AWS::ECS::Cluster}
+  Another: {Type: AWS::ECS::Cluster}
+  SyslogTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: syslog}}]
+  Service:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref Target, TaskDefinition: !Ref SyslogTaskDefinition}
+";
+
+const ASSOCIATION_NAMING_TARGET_UNLESS_ELSEWHERE: &str = "!If [Elsewhere, !Ref Other, !Ref Target]";
+
+/// The syslog service in `Target` beside `target_capable` associations that name
+/// `Target` unless `Elsewhere` holds and `other_naming` associations that name
+/// `Other` or `Another`, each deployed under its own independent condition. The
+/// Fargate default is set on `Target` itself, or else only by the associations.
+fn independent_association_product_template(
+    target_capable: usize,
+    other_naming: usize,
+    default_on_cluster: bool,
+) -> String {
+    let condition_names: Vec<String> = (1..=target_capable + other_naming).map(|index| format!("C{index}")).collect();
+    let associations: String = condition_names
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            let cluster = if index < target_capable {
+                ASSOCIATION_NAMING_TARGET_UNLESS_ELSEWHERE
+            } else {
+                "!If [Elsewhere, !Ref Other, !Ref Another]"
+            };
+            fargate_spot_default_association(&format!("A{}", index + 1), condition, cluster)
+        })
+        .collect();
+    let target = if default_on_cluster {
+        "  Target:\n    Type: AWS::ECS::Cluster\n    Properties:\n      \
+         DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]\n"
+    } else {
+        "  Target: {Type: AWS::ECS::Cluster}\n"
+    };
+    format!(
+        "{}Resources:\n{target}{SYSLOG_SERVICE_IN_TARGET_RESOURCES}{associations}",
+        independent_conditions_sections(&condition_names)
+    )
+}
+
+/// The E3713 findings with their condition scenarios and the exhausted budget
+/// kinds for `template`, identical in every engine.
+fn fargate_log_driver_findings_and_budget_kinds(template: &str) -> (Vec<String>, Vec<String>) {
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let validator = SchemaValidator::default();
+    let outcomes: Vec<(Vec<String>, Vec<String>)> = [&rego as &dyn ValidationEngine, &cel, &composite]
+        .into_iter()
+        .map(|engine| {
+            let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+            let budget_kinds =
+                report.metadata.budget_exhaustions.iter().flatten().map(|record| record.kind.clone()).collect();
+            (selected_finding_scenarios(engine, template, &["E3713", "W9052"]), budget_kinds)
+        })
+        .collect();
+    assert_eq!(outcomes[0], outcomes[1], "rego and cel must agree");
+    assert_eq!(outcomes[1], outcomes[2], "cel and composite must agree");
+    outcomes[0].clone()
+}
+
+/// The selected findings, including source location and condition scenario, and
+/// exhausted budget kinds for `template`, identical in every engine.
+fn rule_findings_and_budget_kinds(template: &str, rule_ids: &[&str]) -> (Vec<String>, Vec<String>) {
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let validator = SchemaValidator::default();
+    let outcomes: Vec<(Vec<String>, Vec<String>)> = [&rego as &dyn ValidationEngine, &cel, &composite]
+        .into_iter()
+        .map(|engine| {
+            let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+            let mut findings: Vec<String> = report
+                .diagnostics
+                .iter()
+                .filter(|diagnostic| rule_ids.contains(&diagnostic.rule_id.as_str()))
+                .map(|diagnostic| {
+                    let mut conditions: Vec<String> = diagnostic
+                        .condition_scenario
+                        .iter()
+                        .flatten()
+                        .map(|(condition, value)| format!("{condition}={value}"))
+                        .collect();
+                    conditions.sort();
+                    format!("{}|{:?}|{}", diagnostic_identity(diagnostic), diagnostic.location, conditions.join(","))
+                })
+                .collect();
+            findings.sort();
+            let budget_kinds =
+                report.metadata.budget_exhaustions.iter().flatten().map(|record| record.kind.clone()).collect();
+            (findings, budget_kinds)
+        })
+        .collect();
+    assert_eq!(outcomes[0], outcomes[1], "rego and cel must agree");
+    assert_eq!(outcomes[1], outcomes[2], "cel and composite must agree");
+    outcomes[0].clone()
+}
+
+const SYSLOG_FINDING_ON_EVERY_SPARING_DEPLOYMENT: &str =
+    "SyslogTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|";
+
+#[test]
+fn cluster_defaults_are_judged_while_their_association_product_stays_within_the_merge_budget() {
+    for (target_capable, default_on_cluster) in [(3, true), (11, true), (3, false), (10, false)] {
+        let template = independent_association_product_template(target_capable, 0, default_on_cluster);
+        let (findings, budget_kinds) = fargate_log_driver_findings_and_budget_kinds(&template);
+        assert!(
+            !findings.is_empty()
+                && findings.iter().all(|finding| finding.starts_with(SYSLOG_FINDING_ON_EVERY_SPARING_DEPLOYMENT)),
+            "{target_capable} independent associations keep the Fargate default where each spares the cluster: \
+             {findings:?}"
+        );
+        assert!(budget_kinds.is_empty(), "{target_capable} associations: {budget_kinds:?}");
+    }
+}
+
+#[test]
+fn cluster_defaults_past_the_association_merge_budget_report_the_budget_and_are_not_judged() {
+    for (target_capable, default_on_cluster) in [(12, true), (20, true), (24, true), (20, false)] {
+        let template = independent_association_product_template(target_capable, 0, default_on_cluster);
+        let (findings, budget_kinds) = fargate_log_driver_findings_and_budget_kinds(&template);
+        assert_eq!(
+            findings,
+            ["||-"],
+            "{target_capable} independent associations (default on cluster: {default_on_cluster}) leave the \
+             default unknown and report only the budget"
+        );
+        assert_eq!(budget_kinds, ["scenarioChoiceProductMergeAttempts"], "{target_capable} associations");
+    }
+}
+
+#[test]
+fn a_cluster_default_is_not_judged_when_one_association_naming_the_cluster_exceeds_the_merge_budget() {
+    let capable_conditions: Vec<String> = (1..=9).map(|index| format!("C{index}")).collect();
+    let branch_conditions: Vec<String> = (1..=6).map(|index| format!("D{index}")).collect();
+    let condition_names: Vec<String> = capable_conditions
+        .iter()
+        .chain(&branch_conditions)
+        .cloned()
+        .chain(["CX".to_string(), "CY".to_string()])
+        .collect();
+    let capable_associations: String = capable_conditions
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            fargate_spot_default_association(
+                &format!("A{}", index + 1),
+                condition,
+                ASSOCIATION_NAMING_TARGET_UNLESS_ELSEWHERE,
+            )
+        })
+        .collect();
+    let mostly_other_cluster = branch_conditions
+        .iter()
+        .fold("!Ref Target".to_string(), |inner, condition| format!("!If [{condition}, !Ref Other, {inner}]"));
+    let template = format!(
+        "{}Resources:\n  Target: {{Type: AWS::ECS::Cluster}}\n{SYSLOG_SERVICE_IN_TARGET_RESOURCES}{capable_associations}{}{}",
+        independent_conditions_sections(&condition_names),
+        fargate_spot_default_association("X", "CX", "!Ref Target"),
+        fargate_spot_default_association("Y", "CY", &mostly_other_cluster),
+    );
+    let (findings, budget_kinds) = fargate_log_driver_findings_and_budget_kinds(&template);
+    assert_eq!(
+        findings,
+        ["||-"],
+        "combining the deployments in which X alone may set the default takes 4,606 merge attempts while the \
+         products for every other association naming Target stay within the budget, and no default of Target is \
+         judged"
+    );
+    assert_eq!(budget_kinds, ["scenarioChoiceProductMergeAttempts"]);
+}
+
+#[test]
+fn associations_that_never_name_the_cluster_cost_its_default_no_merge_attempts() {
+    let template = independent_association_product_template(11, 30, true);
+    let (findings, budget_kinds) = fargate_log_driver_findings_and_budget_kinds(&template);
+    assert!(
+        !findings.is_empty()
+            && findings.iter().all(|finding| finding.starts_with(SYSLOG_FINDING_ON_EVERY_SPARING_DEPLOYMENT)),
+        "eleven associations that can name the cluster use 4,094 of the 4,096 merge attempts, so thirty that \
+         never name it must add none: {findings:?}"
+    );
+    assert!(budget_kinds.is_empty(), "{budget_kinds:?}");
+}
+
+fn ecs_services(prefix: &str, count: usize, launch_type: Option<&str>) -> String {
+    (1..=count)
+        .map(|index| {
+            let launch_type_property =
+                launch_type.map(|value| format!(", LaunchType: {value}")).unwrap_or_default();
+            format!(
+                "  {prefix}{index}:\n    Type: AWS::ECS::Service\n    Properties: {{Cluster: !Ref Target, TaskDefinition: !Ref SupportedTaskDefinition{launch_type_property}}}\n"
+            )
+        })
+        .collect()
+}
+
+fn repeated_cluster_default_product_template(ec2_service_count: usize, default_service_count: usize) -> String {
+    let condition_names: Vec<String> = (1..=11).map(|index| format!("C{index}")).collect();
+    let associations: String = condition_names
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            fargate_spot_default_association(
+                &format!("A{}", index + 1),
+                condition,
+                ASSOCIATION_NAMING_TARGET_UNLESS_ELSEWHERE,
+            )
+        })
+        .collect();
+    let long_layer_arn = layer_arn_too_long("aws", "us-east-1");
+    format!(
+        "{}Resources:\n  Target:\n    Type: AWS::ECS::Cluster\n    Properties:\n      DefaultCapacityProviderStrategy: [{{CapacityProvider: FARGATE, Weight: 1}}]\n  Other: {{Type: AWS::ECS::Cluster}}\n  SupportedTaskDefinition:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      ContainerDefinitions: [{{Name: app, Image: nginx, LogConfiguration: {{LogDriver: awslogs}}}}]\n{}{}{}  UnrelatedFunction:\n    Type: AWS::Lambda::Function\n    Properties:\n      Layers: [!If [C1, '{long_layer_arn}', 'arn:aws:lambda:us-east-1:123456789012:layer:short:1']]\n",
+        independent_conditions_sections(&condition_names),
+        ecs_services("Ec2Service", ec2_service_count, Some("EC2")),
+        ecs_services("DefaultService", default_service_count, None),
+        associations,
+    )
+}
+
+#[test]
+fn cluster_default_product_is_computed_once_after_services_are_known_to_use_it() {
+    for (ec2_service_count, default_service_count) in [(60, 0), (60, 30)] {
+        let template = repeated_cluster_default_product_template(ec2_service_count, default_service_count);
+        let (findings, budget_kinds) = rule_findings_and_budget_kinds(&template, &["E3713", "E3716", "W9052"]);
+        assert_eq!(findings.len(), 1, "only the unrelated layer ARN is invalid: {findings:?}");
+        assert!(findings[0].starts_with("E3716|Error|UnrelatedFunction|"), "{findings:?}");
+        assert!(
+            !budget_kinds.iter().any(|kind| kind == "conditionSatIterationsTotal"),
+            "services cannot spend the shared condition budget by repeating one cluster product: {budget_kinds:?}"
+        );
+        assert!(
+            !budget_kinds.iter().any(|kind| kind == "scenarioChoiceProductMergeAttempts"),
+            "eleven association choices fit the product budget once: {budget_kinds:?}"
+        );
+    }
+}
+
+fn mixed_width_association_product_template(wide_association_first: bool) -> String {
+    let ordinary_condition_names: Vec<String> = (1..=9).map(|index| format!("C{index}")).collect();
+    let mut condition_names = ordinary_condition_names.clone();
+    condition_names.extend(["Wide", "D1", "D2", "D3", "D4"].map(str::to_string));
+    let ordinary_associations: String = ordinary_condition_names
+        .iter()
+        .enumerate()
+        .map(|(index, condition)| {
+            fargate_spot_default_association(
+                &format!("A{}", index + 1),
+                condition,
+                ASSOCIATION_NAMING_TARGET_UNLESS_ELSEWHERE,
+            )
+        })
+        .collect();
+    let wide_association = fargate_spot_default_association(
+        "WideAssociation",
+        "Wide",
+        "!If [D1, !Ref Other, !If [D2, !Ref Other, !If [D3, !Ref Other, !If [D4, !Ref Other, !Ref Target]]]]",
+    );
+    let ordered_associations = if wide_association_first {
+        format!("{wide_association}{ordinary_associations}")
+    } else {
+        format!("{ordinary_associations}{wide_association}")
+    };
+    format!(
+        "{}  ReportUnsupported: !And [!Condition C1, !Condition C2, !Condition C3, !Condition C4, !Condition C5, !Condition C6, !Condition C7, !Condition C8, !Condition C9]\nResources:\n  Target:\n    Type: AWS::ECS::Cluster\n    Properties:\n      DefaultCapacityProviderStrategy: [{{CapacityProvider: FARGATE, Weight: 1}}]\n  Other: {{Type: AWS::ECS::Cluster}}\n  SyslogTaskDefinition:\n    Type: AWS::ECS::TaskDefinition\n    Properties:\n      ContainerDefinitions:\n        - Name: app\n          Image: nginx\n          LogConfiguration:\n            LogDriver: !If [ReportUnsupported, syslog, awslogs]\n  Service:\n    Type: AWS::ECS::Service\n    Properties: {{Cluster: !Ref Target, TaskDefinition: !Ref SyslogTaskDefinition}}\n{ordered_associations}",
+        independent_conditions_sections(&condition_names),
+    )
+}
+
+#[test]
+fn association_declaration_order_does_not_change_product_cutoff_or_findings() {
+    let (wide_first_findings, wide_first_budget) =
+        rule_findings_and_budget_kinds(&mixed_width_association_product_template(true), &["E3713", "W9052"]);
+    let (wide_last_findings, wide_last_budget) =
+        rule_findings_and_budget_kinds(&mixed_width_association_product_template(false), &["E3713", "W9052"]);
+
+    assert_eq!(wide_first_findings, wide_last_findings, "association declaration order cannot change witnesses");
+    assert!(!wide_first_findings.is_empty(), "the below-limit product must still be judged");
+    assert!(wide_first_findings.iter().all(|finding| finding.starts_with("E3713|")));
+    assert!(wide_first_budget.is_empty(), "the canonical product stays within its budget: {wide_first_budget:?}");
+    assert_eq!(wide_first_budget, wide_last_budget);
+}
+
+#[test]
+fn cluster_defaults_that_place_no_fargate_task_or_are_set_twice_are_not_reported() {
+    let template = r#"
+Parameters:
+  AsgProviderName: {Type: String}
+Resources:
+  ZeroWeightFargateDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 0}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: 1}
+  AllZeroDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy:
+        - {CapacityProvider: FARGATE, Weight: 0, Base: 2}
+        - {CapacityProvider: !Ref AsgProviderName, Weight: 0}
+  DualSourceCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      CapacityProviders: [FARGATE]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  DualSourceClusterProviders:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref DualSourceCluster
+      CapacityProviders: [FARGATE]
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  ZeroWeightFargateDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref ZeroWeightFargateDefaultCluster, TaskDefinition: !Ref JsonFileTaskDefinition}
+  AllZeroDefaultService:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref AllZeroDefaultCluster, TaskDefinition: !Ref JsonFileTaskDefinition}
+  DualSourceService:
+    Type: AWS::ECS::Service
+    DependsOn: DualSourceClusterProviders
+    Properties: {Cluster: !Ref DualSourceCluster, TaskDefinition: !Ref JsonFileTaskDefinition}
+"#;
+    let findings = findings_identical_across_engines(template, &["E3713"]);
+    assert!(
+        findings.is_empty(),
+        "a zero-weight Fargate default entry, a default without a positive weight, and a cluster whose default is \
+         set both on it and by an association place no known Fargate task: {findings:?}"
+    );
+}
+
+#[test]
+fn services_whose_cluster_default_strategy_is_not_a_known_fargate_placement_are_not_reported() {
+    for template in [
+        include_str!("../../resources/templates/good/E3713_cluster_default_strategy_without_fargate_placement.yaml"),
+        r#"Parameters:
+  AssociatedClusterName: {Type: String}
+Resources:
+  FargateDefaultCluster:
+    Type: AWS::ECS::Cluster
+    Properties:
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE, Weight: 1}]
+  UnattributedAssociation:
+    Type: AWS::ECS::ClusterCapacityProviderAssociations
+    Properties:
+      Cluster: !Ref AssociatedClusterName
+      DefaultCapacityProviderStrategy: [{CapacityProvider: FARGATE_SPOT, Weight: 1}]
+  JsonFileTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: [{Name: app, Image: nginx, LogConfiguration: {LogDriver: json-file}}]
+  Service:
+    Type: AWS::ECS::Service
+    Properties: {Cluster: !Ref FargateDefaultCluster, TaskDefinition: !Ref JsonFileTaskDefinition}
+"#,
+    ] {
+        let findings = findings_identical_across_engines(template, &["E3713"]);
+        assert!(
+            findings.is_empty(),
+            "a default without a Fargate placement, a launch type or strategy of the service, an external or default \
+             cluster, or an unattributed association places no known Fargate task: {findings:?}"
+        );
+    }
+}
+
+#[test]
+fn launch_template_security_groups_outside_every_subnet_vpc_are_reported() {
+    let template = include_str!("../../resources/templates/bad/E3714_launch_template_interface_groups_other_vpc.yaml");
+    let findings = findings_identical_across_engines(template, &["E3714"]);
+
+    let expected: Vec<String> = [
+        "ConditionalInterfaceSecurityGroupB",
+        "ConditionalMemberSecurityGroupB",
+        "GetAttSecurityGroupB",
+        "InstanceLevelSecurityGroupB",
+        "ProductionSecurityGroupB",
+        "SecondInterfaceSecurityGroupB",
+        "SecurityGroupB",
+    ]
+    .iter()
+    .map(|security_group| {
+        format!(
+            "E3714|Error|{security_group}|Properties.VpcId|Security group VPC 'VpcB' does not match VPC 'VpcA' of a \
+             subnet in the same launch template|Use security groups and subnets from the same VPC"
+        )
+    })
+    .collect();
+    assert_eq!(findings, expected, "each interface group is compared only with that interface's subnet");
+    assert_eq!(
+        finding_anchors(template, &["E3714"]),
+        [
+            "ConditionalInterfaceSecurityGroupB|Properties.VpcId|72:7",
+            "ConditionalMemberSecurityGroupB|Properties.VpcId|67:7",
+            "GetAttSecurityGroupB|Properties.VpcId|57:7",
+            "InstanceLevelSecurityGroupB|Properties.VpcId|77:7",
+            "ProductionSecurityGroupB|Properties.VpcId|62:7",
+            "SecondInterfaceSecurityGroupB|Properties.VpcId|52:7",
+            "SecurityGroupB|Properties.VpcId|47:7",
+        ]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3714"]),
+        [
+            "ConditionalInterfaceSecurityGroupB|Properties.VpcId|IsProduction=true",
+            "ConditionalMemberSecurityGroupB|Properties.VpcId|IsProduction=true",
+            "GetAttSecurityGroupB|Properties.VpcId|-",
+            "InstanceLevelSecurityGroupB|Properties.VpcId|-",
+            "ProductionSecurityGroupB|Properties.VpcId|IsProduction=true",
+            "SecondInterfaceSecurityGroupB|Properties.VpcId|-",
+            "SecurityGroupB|Properties.VpcId|-",
+        ]
+    );
+}
+
+#[test]
+fn launch_template_security_groups_in_the_subnet_vpc_or_uncomparable_are_not_reported() {
+    let template = r#"Parameters:
+  ExistingSecurityGroupId: {Type: AWS::EC2::SecurityGroup::Id}
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties: {CidrBlock: 10.0.0.0/16}
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties: {VpcId: !Ref Vpc, CidrBlock: 10.0.1.0/24}
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties: {GroupDescription: same VPC, VpcId: !Ref Vpc}
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: [!Ref SecurityGroup, !Ref ExistingSecurityGroupId]
+        NetworkInterfaces: [{DeviceIndex: 0, SubnetId: !Ref Subnet}]
+"#;
+    let findings = findings_identical_across_engines(template, &["E3714"]);
+    assert!(
+        findings.is_empty(),
+        "no security group is provably outside its subnet's VPC in a reachable deployment, and mutually exclusive \
+         branches are never paired: {findings:?}"
+    );
+}
+
+#[test]
+fn acm_whole_domain_validation_options_list_keeps_rule_specific_parity() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: www.example.com
+      ValidationMethod: EMAIL
+      DomainValidationOptions: !If
+        - IsProduction
+        - - DomainName: www.example.com
+            ValidationDomain: example.org
+        - !Ref AWS::NoValue
+"#;
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3503"]),
+        ["E3503|Error|Certificate|Properties.DomainValidationOptions.0.DomainName|ValidationDomain 'example.org' \
+         must be DomainName 'www.example.com' or a superdomain of it|Set ValidationDomain to the DomainName or one \
+         of its parent domains"]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3503"]),
+        ["Certificate|Properties.DomainValidationOptions.0.DomainName|13:13"]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3503"]),
+        ["Certificate|Properties.DomainValidationOptions.0.DomainName|IsProduction=true"]
+    );
+}
+
+#[test]
+fn listener_rule_whole_actions_list_keeps_rule_specific_parity() {
+    let template = r#"Parameters:
+  ListenerArn: {Type: String}
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  GeneveTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: GENEVE
+      Port: 6081
+  ConditionalActionsRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 1
+      Conditions: [{Field: path-pattern, Values: ['/*']}]
+      Actions: !If
+        - IsProduction
+        - - {Type: forward, TargetGroupArn: !Ref GeneveTargetGroup}
+        - - {Type: redirect, RedirectConfig: {Protocol: HTTPS, Port: '443', StatusCode: HTTP_301}}
+"#;
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3711"]),
+        ["E3711|Error|GeneveTargetGroup|Properties.Protocol|Listener rules cannot forward to this target group \
+         because only Gateway Load Balancers support the GENEVE protocol|Forward the listener rule to a target \
+         group whose protocol its load balancer supports"]
+    );
+    assert_eq!(finding_anchors(template, &["E3711"]), ["GeneveTargetGroup|Properties.Protocol|10:7"]);
+    assert_eq!(finding_scenarios(template, &["E3711"]), ["GeneveTargetGroup|Properties.Protocol|IsProduction=true"]);
+}
+
+#[test]
+fn fargate_whole_container_definitions_list_keeps_rule_specific_parity() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  ConditionalContainersTaskDefinition:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions: !If
+        - IsProduction
+        - - Name: app
+            Image: nginx
+            LogConfiguration:
+              LogDriver: json-file
+        - - Name: app
+            Image: nginx
+            LogConfiguration:
+              LogDriver: awslogs
+  FargateService:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref ConditionalContainersTaskDefinition
+"#;
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3713"]),
+        [unsupported_fargate_log_driver_finding("ConditionalContainersTaskDefinition", "json-file")]
+    );
+    assert_eq!(
+        finding_anchors(template, &["E3713"]),
+        ["ConditionalContainersTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|14:15"]
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3713"]),
+        [
+            "ConditionalContainersTaskDefinition|Properties.ContainerDefinitions.0.LogConfiguration.LogDriver|IsProduction=true"
+        ]
+    );
+}
+
+#[test]
+fn launch_template_whole_security_group_ids_list_keeps_rule_specific_parity() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  VpcA:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  VpcB:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.1.0/24
+  SecurityGroupA:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: VPC A
+      VpcId: !Ref VpcA
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: VPC B
+      VpcId: !Ref VpcB
+  ConditionalGroupsLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: !If
+          - IsProduction
+          - - !Ref SecurityGroupB
+          - - !Ref SecurityGroupA
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+"#;
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3714"]).len(),
+        1,
+        "only the production whole-list branch mismatches"
+    );
+    assert_eq!(finding_anchors(template, &["E3714"]), ["SecurityGroupB|Properties.VpcId|28:7"]);
+    assert_eq!(finding_scenarios(template, &["E3714"]), ["SecurityGroupB|Properties.VpcId|IsProduction=true"]);
+}
+
+#[test]
+fn launch_template_whole_network_interfaces_list_keeps_rule_specific_parity() {
+    let template = r#"Parameters:
+  Environment: {Type: String, AllowedValues: [development, production]}
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+Resources:
+  VpcA:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  VpcB:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.1.0/24
+  SubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcB
+      CidrBlock: 10.1.1.0/24
+  SecurityGroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: VPC B
+      VpcId: !Ref VpcB
+  ConditionalInterfacesLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        SecurityGroupIds: [!Ref SecurityGroupB]
+        NetworkInterfaces: !If
+          - IsProduction
+          - - DeviceIndex: 0
+              SubnetId: !Ref SubnetA
+          - - DeviceIndex: 0
+              SubnetId: !Ref SubnetB
+"#;
+    assert_eq!(
+        findings_identical_across_engines(template, &["E3714"]).len(),
+        1,
+        "only the production whole-list branch mismatches"
+    );
+    assert_eq!(finding_anchors(template, &["E3714"]), ["SecurityGroupB|Properties.VpcId|28:7"]);
+    assert_eq!(finding_scenarios(template, &["E3714"]), ["SecurityGroupB|Properties.VpcId|IsProduction=true"]);
+}
+
+#[test]
+fn scenario_aware_rules_carry_the_resource_condition_and_never_pair_contradicting_branches() {
+    let template = r#"
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [development, production]
+Conditions:
+  IsProduction: !Equals [!Ref Environment, production]
+  IsDevelopment: !Equals [!Ref Environment, development]
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      ManageMasterUserPassword: true
+      MasterUsername: admin
+      StorageEncrypted: !If [IsProduction, true, false]
+  AgreeingInstance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: !If [IsDevelopment, false, true]
+  ProductionOnlyInstance:
+    Type: AWS::RDS::DBInstance
+    Condition: IsProduction
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      StorageEncrypted: false
+"#;
+    let findings = findings_identical_across_engines(template, &["E3709"]);
+    assert_eq!(
+        findings,
+        ["E3709|Error|ProductionOnlyInstance|Properties.StorageEncrypted|StorageEncrypted false does not match \
+             DBCluster 'Cluster', which is encrypted|Remove StorageEncrypted from the DB instance or set it to \
+             match its DB cluster"],
+        "an instance that agrees with the cluster under every satisfiable assignment is not reported"
+    );
+    assert_eq!(
+        finding_scenarios(template, &["E3709"]),
+        ["ProductionOnlyInstance|Properties.StorageEncrypted|IsProduction=true"],
+        "the resource condition is part of the deployment witness"
+    );
+}
+
+#[test]
+fn an_unselected_e3720_branch_does_not_consume_the_schema_scenario_budget() {
+    let independent_conditions = 9;
+    let parameters: String =
+        (0..independent_conditions).map(|index| format!("  Choice{index}:\n    Type: String\n")).collect();
+    let conditions: String = (0..independent_conditions)
+        .map(|index| format!("  Use{index}: !Equals [!Ref Choice{index}, enabled]\n"))
+        .collect();
+    let encrypted_values: String =
+        (0..independent_conditions).map(|index| format!("        - !If [Use{index}, true, false]\n")).collect();
+    let template = format!(
+        "Parameters:\n{parameters}Conditions:\n{conditions}Resources:\n  Db:\n    Type: AWS::RDS::DBInstance\n    \
+         Properties:\n      Engine: mysql\n      DBInstanceClass: db.t3.micro\n      AllocatedStorage: 20\n      \
+         StorageEncrypted:\n{encrypted_values}"
+    );
+
+    let (findings, budget_kinds) = rule_findings_and_budget_kinds(&template, &["E3720", "W9052"]);
+
+    assert!(findings.is_empty(), "the false branch must report neither E3720 nor W9052: {findings:?}");
+    assert!(
+        budget_kinds.iter().all(|kind| kind != "schemaScenarioAssignments"),
+        "the unselected StorageEncrypted branch must not exhaust the schema assignment budget: {budget_kinds:?}"
+    );
+}
+
+#[test]
+fn cross_resource_rules_do_not_add_generic_gather_findings() {
+    let templates = [
+        include_str!("../../resources/templates/bad/E3709_rds_instance_cluster_storage_encryption_mismatch.yaml"),
+        include_str!("../../resources/templates/bad/E3711_listener_rule_geneve_target_group.yaml"),
+        include_str!("../../resources/templates/bad/E3712_target_tracking_fixed_size_group.yaml"),
+        include_str!("../../resources/templates/bad/E3713_fargate_service_unsupported_log_driver.yaml"),
+        include_str!("../../resources/templates/bad/E3714_launch_template_interface_groups_other_vpc.yaml"),
+    ];
+    for template in templates {
+        let findings = findings_identical_across_engines(template, &["E3048", "E3720"]);
+        assert!(findings.is_empty(), "a dedicated cross-resource finding must not be duplicated: {findings:?}");
+    }
+}
+
+#[test]
+fn alarm_period_rule_reports_only_periods_cloudwatch_rejects() {
+    let invalid = include_str!("../../resources/templates/bad/E3615_alarm_period.yaml");
+    let (rego, cel) = engines();
+
+    let rego_findings = selected_findings(&rego, invalid, &["E3615"]);
+    let cel_findings = selected_findings(&cel, invalid, &["E3615"]);
+    assert_eq!(rego_findings, cel_findings, "alarm period diagnostics must be identical");
+    assert_eq!(
+        rego_findings,
+        ["E3615|Error|PeriodNotAllowed|Properties.Period|50 is not one of [10, 20, 30, 60] or a multiple of 60|Set \
+          Period to 10, 20, 30, 60 or a multiple of 60 seconds"],
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().all(|finding| !finding.contains("|PeriodAllowed|")),
+        "the accepted 120-second period in the retained fixture must not be reported"
+    );
+    assert!(cel_findings.iter().all(|finding| !finding.contains("|PeriodAllowed|")));
+}
+
+#[test]
+fn ebs_iops_rules_are_owned_once_per_resource_type() {
+    let template = r#"
+Resources:
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-12345678
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: io1
+  LaunchConfiguration:
+    Type: AWS::AutoScaling::LaunchConfiguration
+    Properties:
+      ImageId: ami-12345678
+      InstanceType: t3.micro
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: io2
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeType: io1
+  Fleet:
+    Type: AWS::EC2::SpotFleet
+    Properties:
+      SpotFleetRequestConfigData:
+        IamFleetRole: arn:aws:iam::123456789012:role/fleet
+        TargetCapacity: 1
+        LaunchSpecifications:
+          - ImageId: ami-12345678
+            InstanceType: t3.micro
+            BlockDeviceMappings:
+              - DeviceName: /dev/sda1
+                Ebs:
+                  VolumeType: gp3
+                  Iops: 90000
+"#;
+    let (rego, cel) = engines();
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E3671", "W3672"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E3671", "W3672"]);
+
+    assert_eq!(rego_findings, cel_findings, "EBS Iops diagnostics must be identical, spans included");
+    let owners: Vec<&str> = rego_findings
+        .iter()
+        .map(|finding| finding.split('|').next().expect("a finding starts with its rule id"))
+        .collect();
+    assert_eq!(
+        rego_findings.len(),
+        4,
+        "each mapping is reported once, by the rule its resource type belongs to: {rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("E3671|") && finding.contains("|Instance|")),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("E3671|") && finding.contains("|LaunchConfiguration|")),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("W3672|") && finding.contains("|LaunchTemplate|")),
+        "{rego_findings:?}"
+    );
+    assert!(
+        rego_findings.iter().any(|finding| finding.starts_with("W3672|") && finding.contains("|Fleet|")),
+        "{rego_findings:?}"
+    );
+    assert_eq!(owners.iter().filter(|owner| **owner == "E3671").count(), 2, "{rego_findings:?}");
 }
 
 #[test]

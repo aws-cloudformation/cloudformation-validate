@@ -89,6 +89,9 @@ pub(crate) fn register_all(
     register_make_diag_related(rego);
     register_make_diag_conditional(rego);
     register_resolve_scenarios(rego);
+    register_rendered_scenarios(rego);
+    register_reference_scenarios(rego);
+    register_outer_scenarios(rego);
     register_has_unresolved_scenario(rego);
     register_scenario_source_path(rego);
     register_scenario_uses_unresolved_parameter(rego);
@@ -129,6 +132,8 @@ pub(crate) fn register_all(
     register_ensure_list(rego);
     register_input_region(rego);
     register_is_valid_region(rego);
+    register_partition_for_region(rego);
+    register_provably_reachable_scenario_product(rego);
     register_region_flat_invalid(rego);
     register_region_conditional_invalid(rego);
     register_render_list(rego);
@@ -668,6 +673,103 @@ fn register_resolve_scenarios(rego: &mut regorus::Engine) {
                     }
                     Value::from_json_str(&serde_json::json!({"value": v_json, "conditions": conds_map}).to_string())
                         .ok()
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+/// `rendered_scenarios(rid, path) -> [{"value": v, "conditions": {...}}]`
+/// The value at `path` in each satisfiable deployment, with every nested `Fn::If`
+/// expanded, rendered as JSON in which references and values unknown before
+/// deployment appear as marker objects rather than being dropped, so a rule can
+/// judge the literal parts of a value that also carries dynamic ones.
+fn register_rendered_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "rendered_scenarios".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let results: Vec<Value> = model
+                .resolve_scenarios_shared(rid, path)
+                .iter()
+                .filter(|(_, conditions)| {
+                    let assumptions: Vec<(String, bool)> =
+                        conditions.iter().map(|(condition, value)| (condition.clone(), *value)).collect();
+                    assumptions.is_empty() || model.conditions.is_satisfiable(&assumptions)
+                })
+                .map(|(value, conditions)| {
+                    json_to_value(&serde_json::json!({
+                        "value": resolved_value_to_json_static(value),
+                        "conditions": conditions,
+                    }))
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+/// `reference_scenarios(rid, path) -> [{"target": id, "conditions": {...}}]`
+/// The template resource that the value at `path` references with a `Ref` or
+/// `Fn::GetAtt` in each scenario, with the conditions that select it. A scenario
+/// whose value is not a resource reference is left out.
+fn register_reference_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "reference_scenarios".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let results: Vec<Value> = model
+                .resolve_scenarios_shared(rid, path)
+                .iter()
+                .filter_map(|(resolved, conditions)| {
+                    let ResolvedValue::Reference { target, .. } = resolved else {
+                        return None;
+                    };
+                    model
+                        .resources
+                        .contains_key(target)
+                        .then(|| json_to_value(&serde_json::json!({"target": target, "conditions": conditions})))
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+/// `outer_scenarios(rid, path) -> [{"value": v, "conditions": {...}}]`
+/// The alternatives of the value at `path` selected by the `Fn::If` functions
+/// wrapping it, each with the conditions that select it. Conditions nested inside
+/// an alternative stay unexpanded and render as marker objects, as do references
+/// and values unknown before deployment.
+fn register_outer_scenarios(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "outer_scenarios".into(),
+        2,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let rid = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let results: Vec<Value> = model
+                .resolve_outer_scenarios(rid, path)
+                .iter()
+                .map(|(resolved, conditions)| {
+                    json_to_value(&serde_json::json!({
+                        "value": resolved_value_to_json(resolved),
+                        "conditions": conditions,
+                    }))
                 })
                 .collect();
             Ok(Value::from(results))
@@ -2005,6 +2107,53 @@ fn register_is_valid_region(rego: &mut regorus::Engine) {
         Box::new(|params: Vec<Value>| {
             let region = params[0].as_string()?;
             Ok(Value::from(template_model::is_known_region(region.as_ref())))
+        }),
+    );
+}
+
+/// Registers `provably_reachable_scenario_product(name, choices)`: the
+/// deployments of resource `name` formed by taking one condition assignment from
+/// each array in `choices`, merged where they agree and kept where a deployment
+/// of the resource provably satisfies the merge, from the shared
+/// `template_model` product. Undefined when the product exceeds its merge
+/// budget, which the model records, so a rule judges none of those deployments.
+fn register_provably_reachable_scenario_product(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "provably_reachable_scenario_product".into(),
+        2,
+        Box::new(|params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let choices: Vec<Vec<HashMap<String, bool>>> = params[1]
+                .as_array()?
+                .iter()
+                .map(|choice| {
+                    Ok(choice
+                        .as_array()?
+                        .iter()
+                        .map(|assignment| condition_assumptions(assignment).into_iter().collect())
+                        .collect())
+                })
+                .collect::<anyhow::Result<_>>()?;
+            let Some(scenarios) = model.provably_reachable_scenario_product(resource_id.as_ref(), &choices) else {
+                return Ok(Value::Undefined);
+            };
+            Ok(json_to_value(&serde_json::json!(scenarios)))
+        }),
+    );
+}
+
+/// Registers `partition_for_region(region)`: the partition `region` belongs to,
+/// from the shared `template_model` region table.
+fn register_partition_for_region(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "partition_for_region".into(),
+        1,
+        Box::new(|params: Vec<Value>| {
+            let region = params[0].as_string()?;
+            Ok(Value::from(template_model::partition_for_region(region.as_ref())))
         }),
     );
 }
@@ -3850,6 +3999,33 @@ mod tests {
     fn cfn_type_compatible_bool_to_string() {
         let v = eval_builtin(r#"cfn_type_compatible(true, "string")"#);
         assert_eq!(v, Value::from(false));
+    }
+
+    #[test]
+    fn partition_for_region_names_the_partition_of_each_region_family() {
+        let partitions = [
+            eval_builtin(r#"partition_for_region("eu-west-1")"#),
+            eval_builtin(r#"partition_for_region("cn-north-1")"#),
+            eval_builtin(r#"partition_for_region("us-gov-west-1")"#),
+        ];
+        assert_eq!(partitions, [Value::from("aws"), Value::from("aws-cn"), Value::from("aws-us-gov")]);
+        let isolated_partitions = [
+            eval_builtin(r#"partition_for_region("us-iso-east-1")"#),
+            eval_builtin(r#"partition_for_region("us-isob-east-1")"#),
+            eval_builtin(r#"partition_for_region("eu-isoe-west-1")"#),
+            eval_builtin(r#"partition_for_region("us-isof-south-1")"#),
+            eval_builtin(r#"partition_for_region("eusc-de-east-1")"#),
+        ];
+        assert_eq!(
+            isolated_partitions,
+            [
+                Value::from("aws-iso"),
+                Value::from("aws-iso-b"),
+                Value::from("aws-iso-e"),
+                Value::from("aws-iso-f"),
+                Value::from("aws-eusc")
+            ]
+        );
     }
 
     #[test]

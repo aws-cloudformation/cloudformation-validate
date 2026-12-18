@@ -37,7 +37,7 @@ fn patterns_from(bytes: &[u8]) -> Vec<String> {
 #[test]
 fn every_shipped_schema_pattern_compiles() {
     let mut patterns = patterns_from(&data_source::embedded::COMPILED_SCHEMAS_BYTES);
-    patterns.extend(patterns_from(&data_source::embedded::EXTENSIONS_BYTES));
+    patterns.extend(patterns_from(&data_source::embedded::EXTENSION_APPLICATIONS_BYTES));
     assert!(!patterns.is_empty(), "expected to find schema patterns to check");
 
     let uncompilable: Vec<&String> = patterns.iter().filter(|pattern| compile_pattern(pattern).is_none()).collect();
