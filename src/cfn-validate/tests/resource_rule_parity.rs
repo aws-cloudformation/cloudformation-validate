@@ -1,11 +1,12 @@
 use cel_engine::CelEngine;
+use composite_engine::CompositeEngine;
 use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
 use rules::{FilterConfig, RuleFilterConfig};
 use schema_validator::SchemaValidator;
 use std::collections::HashMap;
 use template_model::PseudoParameterOverrides;
-use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
+use validation_engine::{CompositeEngineConfig, EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
 fn selected_findings(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
     selected_findings_with_config(engine, template, rule_ids, ValidateConfig::default())
@@ -88,6 +89,142 @@ fn diagnostic_identity(diagnostic: &Diagnostic) -> String {
 
 fn engines() -> (RegoEngine, CelEngine) {
     (RegoEngine::new(EngineConfig::default()).unwrap(), CelEngine::new(EngineConfig::default()).unwrap())
+}
+
+#[test]
+fn ecs_daemon_scheduling_is_scenario_aware_in_every_engine() {
+    let template = r#"
+Parameters:
+  LaunchToggle:
+    Type: String
+  StrategyToggle:
+    Type: String
+  ControllerToggle:
+    Type: String
+Conditions:
+  UseFargate: !Equals [!Ref LaunchToggle, fargate]
+  UseDaemon: !Equals [!Ref StrategyToggle, daemon]
+  UseController: !Equals [!Ref ControllerToggle, controller]
+Resources:
+  FargateDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: DAEMON
+  CodeDeployDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: CODE_DEPLOY
+      SchedulingStrategy: DAEMON
+  ExternalDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: EXTERNAL
+      SchedulingStrategy: DAEMON
+  ConditionalFargate:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [UseFargate, FARGATE, EC2]
+      SchedulingStrategy: !If [UseDaemon, DAEMON, REPLICA]
+  ConditionalNoValue:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !If [UseDaemon, DAEMON, !Ref AWS::NoValue]
+  ConditionalController:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: !If [UseController, CODE_DEPLOY, ECS]
+      SchedulingStrategy: DAEMON
+  FargateReplica:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: REPLICA
+  EcsDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: ECS
+      SchedulingStrategy: DAEMON
+  NoValueStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !Ref AWS::NoValue
+"#;
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let engine_diagnostics: Vec<(&str, Vec<Diagnostic>)> = [
+        ("rego", &rego as &dyn ValidationEngine),
+        ("cel", &cel as &dyn ValidationEngine),
+        ("composite", &composite as &dyn ValidationEngine),
+    ]
+    .into_iter()
+    .map(|(name, engine)| {
+        (name, selected_diagnostics_with_config(engine, template, &["E3044", "F3030"], ValidateConfig::default()))
+    })
+    .collect();
+
+    let identities = |diagnostics: &[Diagnostic]| {
+        let mut identities: Vec<String> = diagnostics.iter().map(diagnostic_identity).collect();
+        identities.sort();
+        identities
+    };
+    assert_eq!(identities(&engine_diagnostics[0].1), identities(&engine_diagnostics[1].1));
+    assert_eq!(identities(&engine_diagnostics[1].1), identities(&engine_diagnostics[2].1));
+    let locations = |diagnostics: &[Diagnostic]| {
+        let mut locations: Vec<(String, String)> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (diagnostic.resource_logical_id().unwrap_or_default().to_string(), format!("{:?}", diagnostic.location))
+            })
+            .collect();
+        locations.sort();
+        locations
+    };
+    assert_eq!(locations(&engine_diagnostics[0].1), locations(&engine_diagnostics[1].1));
+    assert_eq!(locations(&engine_diagnostics[1].1), locations(&engine_diagnostics[2].1));
+    for (engine_name, diagnostics) in &engine_diagnostics {
+        assert!(
+            diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3044"),
+            "{engine_name} must not duplicate the dedicated rule with F3030: {diagnostics:?}"
+        );
+        let resources: std::collections::BTreeSet<&str> =
+            diagnostics.iter().filter_map(Diagnostic::resource_logical_id).collect();
+        assert_eq!(
+            resources,
+            std::collections::BTreeSet::from([
+                "CodeDeployDaemon",
+                "ConditionalController",
+                "ConditionalFargate",
+                "ConditionalNoValue",
+                "ExternalDaemon",
+                "FargateDaemon",
+            ]),
+            "{engine_name}: {diagnostics:?}"
+        );
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.property_path.as_deref() == Some("Properties.SchedulingStrategy")
+                && diagnostic.message
+                    == "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL"
+        }));
+        for (resource_id, expected_conditions) in [
+            ("ConditionalFargate", HashMap::from([("UseDaemon".to_string(), true), ("UseFargate".to_string(), true)])),
+            ("ConditionalNoValue", HashMap::from([("UseDaemon".to_string(), true)])),
+            ("ConditionalController", HashMap::from([("UseController".to_string(), true)])),
+        ] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.resource_logical_id() == Some(resource_id))
+                .unwrap_or_else(|| panic!("{engine_name} missing {resource_id}: {diagnostics:?}"));
+            assert_eq!(diagnostic.condition_scenario, Some(expected_conditions), "{engine_name}: {resource_id}");
+        }
+    }
 }
 
 #[test]
@@ -1076,10 +1213,14 @@ Resources:
         - {ReadCapacityUnits: 5, WriteCapacityUnits: 5}
 "#;
     let (rego, cel) = engines();
-    let rego_findings = selected_findings(&rego, template, &["E3639"]);
-    let cel_findings = selected_findings(&cel, template, &["E3639"]);
+    let rego_findings = selected_findings(&rego, template, &["E3639", "F3003"]);
+    let cel_findings = selected_findings(&cel, template, &["E3639", "F3003"]);
     assert_eq!(rego_findings, cel_findings);
     assert_eq!(rego_findings.len(), 4, "every reachable missing-throughput branch must be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.iter().all(|finding| finding.starts_with("E3639|")),
+        "the explicit semantic required owner must suppress generic F3003: {rego_findings:?}"
+    );
     assert_eq!(rego_findings.iter().filter(|finding| finding.contains("defaults")).count(), 2);
     assert_eq!(rego_findings.iter().filter(|finding| !finding.contains("defaults")).count(), 2);
 }
@@ -4338,10 +4479,14 @@ fn route53_record_checks_expand_members_independently() {
 fn route53_cname_record_count_reports_each_invalid_branch() {
     let template = include_str!("../../resources/templates/bad/E3023_cname_conditional_record_counts.yaml");
     let (rego, cel) = engines();
-    let rego_findings = selected_findings_with_spans(&rego, template, &["E3023"]);
-    let cel_findings = selected_findings_with_spans(&cel, template, &["E3023"]);
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E3023", "F3032"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E3023", "F3032"]);
 
     assert_eq!(rego_findings, cel_findings, "conditional CNAME count diagnostics must match, spans included");
+    assert!(
+        rego_findings.iter().all(|finding| finding.starts_with("E3023|")),
+        "E3023 must be the sole owner of CNAME cardinality: {rego_findings:?}"
+    );
     assert_eq!(
         rego_findings.len(),
         3,

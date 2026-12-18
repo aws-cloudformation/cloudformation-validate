@@ -25,9 +25,14 @@ merged into the schema for its type; a type name with no bundled schema is regis
 
 Key semantics:
 
-- **Composition support:** `allOf`, `anyOf`, `oneOf`, and conditional `if`/`then`/`else` in `allOf` entries are fully
-  represented. Composition branches may state any representable constraint (required, properties, type, enum, numeric
-  bounds, lengths, etc.). `multipleOf` and `dependencies` (array-form property dependencies) are also supported.
+- **Composition support:** `allOf`, `anyOf`, and `oneOf` are represented throughout. Caller-supplied overlays may
+  place `if`/`then`/`else` in `allOf`; bundled schemas additionally compile direct resource-root and nested
+  conditionals. Composition branches may state constraints accepted by preflight, including required properties,
+  lengths, `multipleOf`, and `dependencies` (array-form property dependencies). Bundled provider conditionals are
+  projected to their exact standard-rule atoms; build-time generation rejects conditional branch `format`,
+  `minProperties`, and `maxProperties` constraints because no exact generic diagnostic mapping exists for them.
+  Unsupported conditional predicate or branch keywords are rejected recursively at every schema position. Positive enum
+  constraints retain the validator's existing open-world handling instead of becoming new conditional-schema errors.
 - **`$ref` siblings:** Constraint siblings beside a `$ref` are accepted when they have a compiled representation.
   They are merged at validation time via `PropSchema::resolve`, keeping the reference live.
 - **Authoritative `required` replacement:** An overlay that explicitly states `required` (even as `[]`) replaces the

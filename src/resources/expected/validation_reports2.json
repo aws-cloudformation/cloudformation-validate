@@ -3135,7 +3135,7 @@
     "metadata": {
       "resourcesScanned": 1,
       "counts": {
-        "fatal": 1,
+        "fatal": 0,
         "errors": 1,
         "warnings": 0,
         "informational": 5,
@@ -3146,26 +3146,6 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'ProvisionedThroughput' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "DDBTable",
-          "entityType": "Resource",
-          "resourceType": "AWS::DynamoDB::Table"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'ProvisionedThroughput'",
-        "category": "Schema",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
       {
         "ruleId": "E3639",
         "severity": "ERROR",
@@ -4473,7 +4453,7 @@
       {
         "ruleId": "E3044",
         "severity": "ERROR",
-        "message": "Fargate launch type does not support DAEMON scheduling strategy",
+        "message": "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "FargateDaemon",
@@ -4481,13 +4461,13 @@
           "resourceType": "AWS::ECS::Service"
         },
         "propertyPath": "Properties.SchedulingStrategy",
-        "suggestedFix": "Use REPLICA scheduling strategy with Fargate",
+        "suggestedFix": "Use REPLICA scheduling strategy",
         "category": "Resource",
         "startLine": 7,
         "startColumn": 7,
         "endLine": 7,
         "endColumn": 25,
-        "ruleDescription": "ECS service using FARGATE or EXTERNAL cannot use DAEMON scheduling",
+        "ruleDescription": "ECS service using FARGATE, CODE_DEPLOY, or EXTERNAL cannot use DAEMON scheduling",
         "phase": "LINT",
         "context": {
           "extra": {

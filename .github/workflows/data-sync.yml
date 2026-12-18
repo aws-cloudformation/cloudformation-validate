@@ -54,8 +54,8 @@ jobs:
           fi
           latest_index=$((${#production_tags[@]} - 1))
           release_tag="${production_tags[$latest_index]}"
-          if ! git diff --quiet "$release_tag" HEAD -- .github/workflows; then
-            echo "The latest production tag $release_tag does not contain the current workflows; waiting for the next production release."
+          if ! git diff --quiet "$release_tag" HEAD -- .github/workflows .github/actions .github/versions.env; then
+            echo "The latest production tag $release_tag does not contain the current automation files; waiting for the next production release."
             exit 0
           fi
           successful_release_count="$(
@@ -97,8 +97,8 @@ jobs:
           fi
           git fetch --no-tags origin refs/heads/main
           main_commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          if ! git diff --quiet "$GITHUB_SHA" "$main_commit" -- .github/workflows; then
-            echo "::error::Production tag $GITHUB_REF_NAME no longer contains the current workflows; wait for the next production release."
+          if ! git diff --quiet "$GITHUB_SHA" "$main_commit" -- .github/workflows .github/actions .github/versions.env; then
+            echo "::error::Production tag $GITHUB_REF_NAME no longer contains the current automation files; wait for the next production release."
             exit 1
           fi
 
@@ -221,19 +221,23 @@ jobs:
         run: |
           set -euo pipefail
           source_versions_file='src/data-source/generated/data/source_versions.json'
+          cfn_lint_source="$(jq -er '.cfn_lint_version' "$source_versions_file")"
+          aws_cli_source="$(jq -er '.aws_cli_version' "$source_versions_file")"
           cfn_lint_version="$(
-            jq -er \
-              '.cfn_lint_version | capture("^https://github\\.com/aws-cloudformation/cfn-lint@(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version' \
-              "$source_versions_file"
+            jq -ern \
+              --arg source "$cfn_lint_source" \
+              '$source | capture("^https://github\\.com/aws-cloudformation/cfn-lint@(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version'
           )"
           aws_cli_version="$(
-            jq -er \
-              '.aws_cli_version | capture("^https://github\\.com/aws/aws-cli@(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version' \
-              "$source_versions_file"
+            jq -ern \
+              --arg source "$aws_cli_source" \
+              '$source | capture("^https://github\\.com/aws/aws-cli@(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version'
           )"
           {
             echo "cfn-lint-ref=refs/tags/v$cfn_lint_version"
+            echo "cfn-lint-source=$cfn_lint_source"
             echo "aws-cli-ref=refs/tags/$aws_cli_version"
+            echo "aws-cli-source=$aws_cli_source"
           } >> "$GITHUB_OUTPUT"
 
       - name: Check out pinned cfn-lint
@@ -297,16 +301,75 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
-          cargo run --locked \
-            -p cloudformation-validate-data-source \
-            --features maintenance \
-            --example sync \
-            -- \
-            --cfn-lint-root "$GITHUB_WORKSPACE/external/cfn-lint" \
-            --aws-cli-root "$GITHUB_WORKSPACE/external/aws-cli"
+          max_attempts=3
+          base_retry_delay_seconds=10
+          for attempt in $(seq 1 "$max_attempts"); do
+            echo "attempt $attempt/$max_attempts: synchronizing schema data"
+            if cargo run --locked \
+              -p cloudformation-validate-data-source \
+              --features maintenance \
+              --example sync \
+              -- \
+              --cfn-lint-root "$GITHUB_WORKSPACE/external/cfn-lint" \
+              --aws-cli-root "$GITHUB_WORKSPACE/external/aws-cli"
+            then
+              break
+            else
+              sync_status=$?
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              echo "::error::Schema synchronization failed after $max_attempts attempts (exit $sync_status)."
+              exit "$sync_status"
+            fi
+            sleep "$((base_retry_delay_seconds * attempt))"
+          done
 
       - name: Remove external source checkouts
         run: rm -rf external
+
+      - name: Verify schema-only synchronization
+        env:
+          PINNED_AWS_CLI_SOURCE: ${{ steps.source-versions.outputs.aws-cli-source }}
+          PINNED_CFN_LINT_SOURCE: ${{ steps.source-versions.outputs.cfn-lint-source }}
+        run: |
+          set -euo pipefail
+          source_versions_file='src/data-source/generated/data/source_versions.json'
+          if ! jq -e \
+            --arg aws_cli_source "$PINNED_AWS_CLI_SOURCE" \
+            --arg cfn_lint_source "$PINNED_CFN_LINT_SOURCE" \
+            '
+              keys == ["aws_cli_version", "cfn_lint_version", "resource_schema_version"]
+              and .aws_cli_version == $aws_cli_source
+              and .cfn_lint_version == $cfn_lint_source
+              and (.resource_schema_version | test("^https://github\\.com/aws-cloudformation/resource-provider-enhanced-schemas@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
+            ' \
+            "$source_versions_file" >/dev/null
+          then
+            echo '::error::Data synchronization changed a pinned source or produced an invalid source manifest.'
+            exit 1
+          fi
+
+          while IFS= read -r changed_path; do
+            case "$changed_path" in
+              src/data-source/generated/data/aws_cli_operation_catalog.json|\
+              src/data-source/generated/data/getatt_attributes.json|\
+              src/data-source/generated/data/known_resource_types.json|\
+              src/data-source/generated/data/primary_identifiers.json|\
+              src/data-source/generated/data/region_resource_types.json|\
+              src/data-source/generated/data/resource_lifecycle.json|\
+              src/data-source/generated/data/schema_metadata.json|\
+              src/data-source/generated/data/source_versions.json|\
+              src/data-source/generated/schema-validator/compiled_schemas.json|\
+              src/data-source/generated/schema-validator/extensions.json|\
+              src/data-source/generated/schema-validator/ref_types.json|\
+              src/data-source/generated/schema-validator/region_enums.json)
+                ;;
+              *)
+                echo "::error::Data synchronization changed a non-schema-derived path: $changed_path"
+                exit 1
+                ;;
+            esac
+          done < <(git status --short | cut -c4-)
 
       - name: Detect generated changes
         id: generated
@@ -462,8 +525,8 @@ jobs:
             exit 1
           fi
           git fetch --no-tags origin refs/heads/main
-          if ! git diff --quiet "$BASE_SHA" FETCH_HEAD -- .github/workflows; then
-            echo '::error::The production tag workflows no longer match main; wait for the next production release.'
+          if ! git diff --quiet "$BASE_SHA" FETCH_HEAD -- .github/workflows .github/actions .github/versions.env; then
+            echo '::error::The production tag automation files no longer match main; wait for the next production release.'
             exit 1
           fi
           branch_sha="$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH" | awk '{print $1}')"

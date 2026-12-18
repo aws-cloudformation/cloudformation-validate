@@ -23,20 +23,25 @@ generates all outputs. `generate` reruns code generation from the existing upstr
 
 ## Automated sync and patch release
 
-`.github/workflows/data-sync.yml` runs daily at 08:00 UTC. The default-branch run dispatches the workflow from
-the latest production tag after confirming that the tag contains the current workflow definitions and completed its
-production release successfully. The tagged run skips synchronization when an `automated/data-sync-*` PR is open;
-otherwise, it checks out current cfn-lint and AWS CLI `v2`, then runs the full sync against that production release
-line. A changed sync receives the next patch version, builds every release artifact, opens one published PR containing
-the data, snapshots, and artifacts, and directly validates the completed PR head through the reusable validation
-workflow. If a run fails after opening its PR, rerun only the failed jobs so it reuses the immutable candidate. Changes
-to this automation take effect for tagged runs after the next successful production release includes the same workflow
-definitions.
+`.github/workflows/data-sync.yml` runs every Monday and Thursday at 08:00 UTC. The default-branch run dispatches
+from the latest production tag after confirming that the tag contains the current workflows, local actions, and build
+version configuration and completed its production release successfully. The tagged run skips synchronization when an
+`automated/data-sync-*` PR is open; otherwise, it reads the source-qualified cfn-lint and AWS CLI versions from
+`generated/data/source_versions.json`, checks out those exact tags, and runs the full sync against that production
+release line. The workflow fails closed if either pinned source changes during sync or if the pre-release generated diff
+contains anything other than outputs derived from refreshed provider/SAM schemas. The AWS CLI operation catalog is the
+one mixed-source output: the AWS CLI tag remains pinned while refreshed provider handler metadata can change which
+CloudFormation resource and property each operation maps to. A changed sync
+receives the next patch version, builds every release artifact, opens one published PR containing the data, snapshots,
+and artifacts, and directly validates the completed PR head through the reusable validation workflow. If a run fails
+after opening its PR, rerun only the failed jobs so it reuses the immutable candidate. Changes to this automation take
+effect for tagged runs after the next successful production release includes the same automation definitions.
 
-After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It verifies the immutable candidate and
-validated PR head recorded by the originating Data Sync run, then dispatches the Release workflow from protected
-`main` with the exact release-branch merge commit pinned as its source once every release precondition passes. Beta
-releases are excluded, and unreleased minor-version work on `main` is unaffected.
+After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It verifies the immutable candidate,
+validated PR head, merge tree, and current release-branch head recorded by the originating Data Sync run, then releases
+the validated schema-derived artifacts by dispatching the Release workflow from protected `main` with the exact
+release-branch merge commit pinned as its source once every release precondition passes. Beta releases are excluded,
+and unreleased minor-version work on `main` is unaffected.
 
 `--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. A successful sync records
 its source-qualified versions only after all source processing succeeds.
@@ -45,9 +50,12 @@ its source-qualified versions only after all source processing succeeds.
 
 `generated/data/aws_cli_operation_catalog.json` is the adapter catalog that maps AWS CLI operations to CloudFormation
 resource types for `validateAwsCliCommand`. It derives from AWS CLI botocore service models plus CloudFormation
-provider handler metadata, so `sync` produces it as its final step, after the provider schemas and compiled schemas
-exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose `awscli/` supplies botocore), `sync` runs
-`scripts/generate_aws_cli_catalog.py` and records the AWS CLI release it used as `aws_cli_version` in
+provider handler metadata. Automated schema sync keeps the AWS CLI tag fixed and permits this file to change because
+refreshed handler metadata can add, remove, or reclassify the resource-property side of a mapping; retaining the old
+catalog would leave `validateAwsCliCommand` inconsistent with the compiled schemas. `sync` produces it as its final
+step, after the provider schemas and compiled schemas exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose
+`awscli/` supplies botocore), `sync` runs `scripts/generate_aws_cli_catalog.py` and records the AWS CLI release it used
+as `aws_cli_version` in
 `generated/data/source_versions.json`. Without it, `sync` keeps the committed catalog and re-verifies its mappings
 against the refreshed compiled schemas, failing with a request for `--aws-cli-root` if any mapped property no longer
 exists or became read-only. A repository that has never generated a catalog must pass `--aws-cli-root`, because the

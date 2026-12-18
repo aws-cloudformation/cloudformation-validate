@@ -66,16 +66,15 @@ pub struct IfThenElse {
     pub then_schema: Option<SubSchema>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub else_schema: Option<SubSchema>,
-    /// Whether the selected branch is enforced in full (required,
-    /// additionalProperties, value constraints) rather than dependencies-only.
+    /// Whether the selected branch uses full branch validation rather than the
+    /// bundled-schema path that reports each representable constraint under its
+    /// standard rule ID or an explicit semantic override.
     ///
     /// Set for conditionals an overlay supplies: the overlay author states the
     /// conditional deliberately and no dedicated rule covers it. Bundled
-    /// conditionals stay dependencies-only, because their richer semantics are
-    /// owned by dedicated resource-specific rules (with their own IDs and
-    /// severities) and enforcing them generically would double-report. Never
-    /// serialized - the committed artifact stays unchanged and deserializes to
-    /// dependencies-only.
+    /// conditionals keep this false so native-rule ownership exclusions remain
+    /// effective. Never serialized; existing artifacts deserialize into the
+    /// bundled-schema path.
     #[serde(skip)]
     pub enforce_full_branch: bool,
 }
