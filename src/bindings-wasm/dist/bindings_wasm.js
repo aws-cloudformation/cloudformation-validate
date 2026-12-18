@@ -602,7 +602,7 @@ function __wbg_get_imports() {
                 return ret;
             }, arguments);
         },
-        __wbg_call_f0c63100f4793f6d: function () {
+        __wbg_call_9d35617efbbca8c6: function () {
             return handleError(function (arg0, arg1, arg2, arg3) {
                 const ret = arg0.call(arg1, getStringFromWasm0(arg2, arg3));
                 return ret;
