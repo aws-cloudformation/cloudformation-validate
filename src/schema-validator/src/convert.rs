@@ -54,8 +54,8 @@ impl From<build::IfThenElse> for IfThenElse {
             then_schema: then_schema.map(Into::into),
             else_schema: else_schema.map(Into::into),
             // The overlay layer marks its conditionals for full branch
-            // enforcement after conversion; anything else stays
-            // dependencies-only (see `IfThenElse::enforce_full_branch`).
+            // enforcement after conversion; bundled conditionals use the
+            // standard-rule projection path.
             enforce_full_branch: false,
         }
     }

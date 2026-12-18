@@ -899,7 +899,7 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
     RuleDefinition {
         id: "E3044",
         category: Category::Resource,
-        description: "ECS service using FARGATE or EXTERNAL cannot use DAEMON scheduling",
+        description: "ECS service using FARGATE, CODE_DEPLOY, or EXTERNAL cannot use DAEMON scheduling",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {

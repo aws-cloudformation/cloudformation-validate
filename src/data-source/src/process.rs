@@ -559,11 +559,23 @@ fn strip_superseded_dependent_excluded(
 
     let mut removed = 0;
     for (type_name, triggers) in &parsed.remove_dependent_excluded {
-        let Some(schema) = raw_schemas.get_mut(type_name) else {
-            continue;
-        };
+        let schema = raw_schemas.get_mut(type_name).ok_or_else(|| {
+            anyhow::anyhow!(
+                "{}: dependentExcluded override resource type '{}' does not exist",
+                path.display(),
+                type_name
+            )
+        })?;
         for trigger in triggers {
-            removed += remove_dependent_excluded_trigger(schema, trigger);
+            let trigger_removals = remove_dependent_excluded_trigger(schema, trigger);
+            anyhow::ensure!(
+                trigger_removals > 0,
+                "{}: dependentExcluded override '{}.{}' matched no constraints",
+                path.display(),
+                type_name,
+                trigger
+            );
+            removed += trigger_removals;
         }
     }
     Ok(removed)
@@ -1055,6 +1067,32 @@ mod tests {
             }),
             "every typed top-level property and nested readOnly path, with the override applied"
         );
+    }
+
+    #[test]
+    fn dependent_exclusion_overrides_must_match_current_schema_structure() {
+        let directory = unique_tempdir("dependent_exclusion_overrides");
+        fs::write(
+            directory.join("schema_dependent_excluded_overrides.json"),
+            r#"{"remove_dependent_excluded":{"AWS::Test::Resource":["Mode"]}}"#,
+        )
+        .unwrap();
+        let schema = json!({"dependentExcluded":{"Mode":["Other"]}});
+        let mut schemas = HashMap::from([("AWS::Test::Resource".to_string(), schema)]);
+
+        assert_eq!(strip_superseded_dependent_excluded(&mut schemas, &directory).unwrap(), 1);
+        assert!(schemas["AWS::Test::Resource"]["dependentExcluded"].get("Mode").is_none());
+
+        let missing_trigger = strip_superseded_dependent_excluded(&mut schemas, &directory).unwrap_err();
+        assert!(missing_trigger.to_string().contains("matched no constraints"));
+
+        fs::write(
+            directory.join("schema_dependent_excluded_overrides.json"),
+            r#"{"remove_dependent_excluded":{"AWS::Test::Missing":["Mode"]}}"#,
+        )
+        .unwrap();
+        let missing_type = strip_superseded_dependent_excluded(&mut schemas, &directory).unwrap_err();
+        assert!(missing_type.to_string().contains("does not exist"));
     }
 
     /// End-to-end: process_schemas on the real generated data.

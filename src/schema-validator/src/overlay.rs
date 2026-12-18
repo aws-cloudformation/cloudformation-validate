@@ -1084,31 +1084,12 @@ pub(crate) fn validate_schema(schema: &CompiledSchema) -> Result<(), SchemaOverl
         }
         None => {}
     }
-    // Collect all conflicting-enum paths, including from composition property
-    // maps, then sort deterministically before reporting the first one.
-    let mut conflicts: Vec<String> = Vec::new();
-    for (name, prop) in schema.properties.iter().chain(schema.definitions.iter()) {
-        collect_conflicting_enums(name, prop, &mut conflicts);
-    }
-    // Traverse composition/condition property maps too.
-    for sub in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
-        for (name, prop) in &sub.properties {
-            collect_conflicting_enums(&format!("allOf.{name}"), prop, &mut conflicts);
+    let mut conflicts = Vec::new();
+    walk_compiled_schema(schema, &mut |path, property| {
+        if !property.enum_values.is_empty() && !property.enum_case_insensitive.is_empty() {
+            conflicts.push(path.to_string());
         }
-    }
-    for ite in &schema.if_then_else {
-        collect_conflicting_enums_in_condition("if", &ite.condition, &mut conflicts);
-        if let Some(then_sub) = &ite.then_schema {
-            for (name, prop) in &then_sub.properties {
-                collect_conflicting_enums(&format!("then.{name}"), prop, &mut conflicts);
-            }
-        }
-        if let Some(else_sub) = &ite.else_schema {
-            for (name, prop) in &else_sub.properties {
-                collect_conflicting_enums(&format!("else.{name}"), prop, &mut conflicts);
-            }
-        }
-    }
+    });
     conflicts.sort();
     if let Some(first) = conflicts.into_iter().next() {
         return Err(SchemaOverlayError::ConflictingEnums { type_name: schema.type_name.clone(), property: first });
@@ -1250,78 +1231,85 @@ pub(crate) fn warn_dangling_refs(schema: &CompiledSchema) {
 /// rejected - a property referencing nothing validates nothing, which is the
 /// silent weakening this module exists to prevent.
 pub(crate) fn find_dangling_refs(schema: &CompiledSchema) -> Vec<(String, String)> {
-    let mut dangling: Vec<(String, String)> = Vec::new();
-    let mut stack: Vec<(String, &PropSchema)> =
-        schema.properties.iter().chain(schema.definitions.iter()).map(|(name, prop)| (name.clone(), prop)).collect();
-    // Also traverse composition/condition property maps.
-    for sub in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
-        for (name, prop) in &sub.properties {
-            stack.push((format!("allOf.{name}"), prop));
-        }
-    }
-    for ite in &schema.if_then_else {
-        push_condition_props("if", &ite.condition, &mut stack);
-        if let Some(then_sub) = &ite.then_schema {
-            for (name, prop) in &then_sub.properties {
-                stack.push((format!("then.{name}"), prop));
-            }
-        }
-        if let Some(else_sub) = &ite.else_schema {
-            for (name, prop) in &else_sub.properties {
-                stack.push((format!("else.{name}"), prop));
-            }
-        }
-    }
-    while let Some((path, current)) = stack.pop() {
+    let mut dangling = Vec::new();
+    walk_compiled_schema(schema, &mut |path, current| {
         if let Some(target) = &current.ref_name
             && !schema.definitions.contains_key(target)
         {
-            dangling.push((path.clone(), target.clone()));
+            dangling.push((path.to_string(), target.clone()));
         }
-        for (name, child) in current.properties.iter().chain(current.pattern_properties.iter()) {
-            stack.push((format!("{path}.{name}"), child));
-        }
-        if let Some(items) = &current.items {
-            stack.push((format!("{path}[]"), items));
-        }
-    }
+    });
     dangling.sort();
     dangling
 }
 
-/// Helper: push condition schema properties onto the traversal stack.
-fn push_condition_props<'a>(prefix: &str, cond: &'a ConditionSchema, stack: &mut Vec<(String, &'a PropSchema)>) {
-    for (name, prop) in &cond.properties {
-        stack.push((format!("{prefix}.{name}"), prop));
+fn walk_compiled_schema(schema: &CompiledSchema, visitor: &mut impl FnMut(&str, &PropSchema)) {
+    for (name, property) in &schema.properties {
+        walk_prop_schema(name, property, visitor);
     }
-    for (i, sub_cond) in cond.any_of.iter().enumerate() {
-        push_condition_props(&format!("{prefix}.anyOf[{i}]"), sub_cond, stack);
+    for (name, definition) in &schema.definitions {
+        walk_prop_schema(name, definition, visitor);
     }
-}
-
-/// Collect all conflicting-enum paths into the `out` vec (does not short-circuit).
-fn collect_conflicting_enums(name: &str, prop: &PropSchema, out: &mut Vec<String>) {
-    let mut stack = vec![(name.to_string(), prop)];
-    while let Some((path, current)) = stack.pop() {
-        if !current.enum_values.is_empty() && !current.enum_case_insensitive.is_empty() {
-            out.push(path.clone());
+    walk_composition_branches("allOf", &schema.all_of, visitor);
+    walk_composition_branches("anyOf", &schema.any_of, visitor);
+    walk_composition_branches("oneOf", &schema.one_of, visitor);
+    for (index, conditional) in schema.if_then_else.iter().enumerate() {
+        walk_condition_schema(&format!("ifThenElse[{index}].if"), &conditional.condition, visitor);
+        if let Some(branch) = &conditional.then_schema {
+            walk_prop_schema(&format!("ifThenElse[{index}].then"), branch, visitor);
         }
-        for (child_name, child) in current.properties.iter().chain(current.pattern_properties.iter()) {
-            stack.push((format!("{path}.{child_name}"), child));
-        }
-        if let Some(items) = current.items.as_deref() {
-            stack.push((format!("{path}[]"), items));
+        if let Some(branch) = &conditional.else_schema {
+            walk_prop_schema(&format!("ifThenElse[{index}].else"), branch, visitor);
         }
     }
 }
 
-/// Collect conflicting enums from a condition schema.
-fn collect_conflicting_enums_in_condition(prefix: &str, cond: &ConditionSchema, out: &mut Vec<String>) {
-    for (name, prop) in &cond.properties {
-        collect_conflicting_enums(&format!("{prefix}.{name}"), prop, out);
+fn walk_prop_schema(path: &str, schema: &PropSchema, visitor: &mut impl FnMut(&str, &PropSchema)) {
+    visitor(path, schema);
+    for (name, property) in &schema.properties {
+        walk_prop_schema(&format!("{path}.{name}"), property, visitor);
     }
-    for (i, sub_cond) in cond.any_of.iter().enumerate() {
-        collect_conflicting_enums_in_condition(&format!("{prefix}.anyOf[{i}]"), sub_cond, out);
+    for (pattern, property) in &schema.pattern_properties {
+        walk_prop_schema(&format!("{path}.{pattern}"), property, visitor);
+    }
+    if let Some(items) = &schema.items {
+        walk_prop_schema(&format!("{path}[]"), items, visitor);
+    }
+    walk_composition_branches(&format!("{path}.allOf"), &schema.all_of, visitor);
+    walk_composition_branches(&format!("{path}.anyOf"), &schema.any_of, visitor);
+    walk_composition_branches(&format!("{path}.oneOf"), &schema.one_of, visitor);
+    for (index, conditional) in schema.if_then_else.iter().enumerate() {
+        walk_condition_schema(&format!("{path}.ifThenElse[{index}].if"), &conditional.condition, visitor);
+        if let Some(branch) = &conditional.then_schema {
+            walk_prop_schema(&format!("{path}.ifThenElse[{index}].then"), branch, visitor);
+        }
+        if let Some(branch) = &conditional.else_schema {
+            walk_prop_schema(&format!("{path}.ifThenElse[{index}].else"), branch, visitor);
+        }
+    }
+}
+
+fn walk_composition_branches(path: &str, branches: &[PropSchema], visitor: &mut impl FnMut(&str, &PropSchema)) {
+    for (index, branch) in branches.iter().enumerate() {
+        walk_prop_schema(&format!("{path}[{index}]"), branch, visitor);
+    }
+}
+
+fn walk_condition_schema(path: &str, condition: &ConditionSchema, visitor: &mut impl FnMut(&str, &PropSchema)) {
+    for (name, property) in &condition.properties {
+        walk_prop_schema(&format!("{path}.{name}"), property, visitor);
+    }
+    for (keyword, conditions) in [
+        ("allOf", condition.all_of.as_slice()),
+        ("anyOf", condition.any_of.as_slice()),
+        ("oneOf", condition.one_of.as_slice()),
+    ] {
+        for (index, nested) in conditions.iter().enumerate() {
+            walk_condition_schema(&format!("{path}.{keyword}[{index}]"), nested, visitor);
+        }
+    }
+    if let Some(negated) = &condition.not {
+        walk_condition_schema(&format!("{path}.not"), negated, visitor);
     }
 }
 
@@ -1620,6 +1608,69 @@ mod tests {
 
     fn compiled(raw: Value) -> CompiledSchema {
         compile("AWS::Test::T", &raw).expect("test schema must compile")
+    }
+
+    #[test]
+    fn validation_traverses_branch_root_and_condition_references() {
+        let missing_branch = PropSchema { ref_name: Some("MissingBranch".to_string()), ..Default::default() };
+        let missing_condition = PropSchema { ref_name: Some("MissingCondition".to_string()), ..Default::default() };
+        let schema = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            all_of: vec![missing_branch],
+            if_then_else: vec![crate::compiled::IfThenElse {
+                condition: ConditionSchema {
+                    all_of: vec![ConditionSchema {
+                        properties: HashMap::from([("Selector".to_string(), missing_condition)]),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                then_schema: None,
+                else_schema: None,
+                enforce_full_branch: true,
+            }],
+            ..Default::default()
+        };
+
+        let dangling = find_dangling_refs(&schema);
+        assert!(dangling.iter().any(|(_, target)| target == "MissingBranch"), "{dangling:?}");
+        assert!(dangling.iter().any(|(_, target)| target == "MissingCondition"), "{dangling:?}");
+    }
+
+    #[test]
+    fn validation_rejects_conflicting_enums_in_composition_and_condition_branches() {
+        let conflicting = PropSchema {
+            enum_values: vec![json!("exact")],
+            enum_case_insensitive: vec![json!("insensitive")],
+            ..Default::default()
+        };
+        let composition_schema = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            any_of: vec![PropSchema {
+                properties: HashMap::from([("Value".to_string(), conflicting.clone())]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(matches!(validate_schema(&composition_schema), Err(SchemaOverlayError::ConflictingEnums { .. })));
+
+        let condition_schema = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            if_then_else: vec![crate::compiled::IfThenElse {
+                condition: ConditionSchema {
+                    not: Some(Box::new(ConditionSchema {
+                        properties: HashMap::from([("Value".to_string(), conflicting)]),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+                then_schema: None,
+                else_schema: None,
+                enforce_full_branch: true,
+            }],
+            ..Default::default()
+        };
+        assert!(matches!(validate_schema(&condition_schema), Err(SchemaOverlayError::ConflictingEnums { .. })));
     }
 
     #[test]

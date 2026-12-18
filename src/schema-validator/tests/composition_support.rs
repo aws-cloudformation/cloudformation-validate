@@ -685,8 +685,8 @@ fn any_of_with_conditional_allof_constraint() {
 // ─── dangling ref non-match ─────────────────────────────────────────────────
 
 #[test]
-fn any_of_dangling_ref_marks_branch_non_matching() {
-    let sv = validator(vec![(
+fn any_of_dangling_ref_is_rejected_before_validation() {
+    let error = SchemaValidator::try_with_additional_schemas(vec![(
         "AWS::Test::DanglingRef",
         json!({
             "properties": {
@@ -699,22 +699,16 @@ fn any_of_dangling_ref_marks_branch_non_matching() {
             ],
             "additionalProperties": false
         }),
-    )]);
-    // Name is "valid" - second branch matches despite first being dangling
-    let template = "Resources:\n  R:\n    Type: AWS::Test::DanglingRef\n    Properties:\n      Name: valid\n";
-    let diags = validate(&sv, template);
-    // The dangling-reference branch emits its own finding, so the second branch
-    // being valid means anyOf passes overall.
-    assert!(
-        !mentions(&diags, "F3017", ""),
-        "expected no F3017 when at least one non-dangling branch matches: {:?}",
-        diags.iter().map(|d| (&d.rule_id, &d.message)).collect::<Vec<_>>()
-    );
+    )])
+    .err()
+    .expect("a dangling composition reference must be rejected");
+
+    assert!(matches!(error, SchemaOverlayError::DanglingRef { target, .. } if target == "NonExistent"));
 }
 
 #[test]
-fn any_of_all_branches_dangling_ref_fails() {
-    let sv = validator(vec![(
+fn all_dangling_any_of_branches_are_rejected_before_validation() {
+    let error = SchemaValidator::try_with_additional_schemas(vec![(
         "AWS::Test::AllDangling",
         json!({
             "properties": {
@@ -727,14 +721,11 @@ fn any_of_all_branches_dangling_ref_fails() {
             ],
             "additionalProperties": false
         }),
-    )]);
-    let template = "Resources:\n  R:\n    Type: AWS::Test::AllDangling\n    Properties:\n      Name: anything\n";
-    let diags = validate(&sv, template);
-    assert!(
-        mentions(&diags, "F3017", "not valid under any"),
-        "expected F3017 when all branches have dangling refs: {:?}",
-        diags.iter().map(|d| (&d.rule_id, &d.message)).collect::<Vec<_>>()
-    );
+    )])
+    .err()
+    .expect("dangling composition references must be rejected");
+
+    assert!(matches!(error, SchemaOverlayError::DanglingRef { .. }));
 }
 
 // ─── overlay acceptance gate ────────────────────────────────────────────────

@@ -360,21 +360,33 @@ jobs:
             exit 0
           fi
 
-          if [ -z "$release_tag_commit" ]; then
-            release_workflows="$(gh api \
-              --method GET \
-              "repos/$GITHUB_REPOSITORY/contents/.github/workflows" \
-              -f ref="$MERGE_COMMIT" \
-              | jq -c 'sort_by(.name) | map([.name, .sha, .type])')"
-            main_workflows="$(gh api \
-              --method GET \
-              "repos/$GITHUB_REPOSITORY/contents/.github/workflows" \
-              -f ref=main \
-              | jq -c 'sort_by(.name) | map([.name, .sha, .type])')"
-            if [ "$release_workflows" != "$main_workflows" ]; then
-              echo "::warning::Release $release_version is waiting because its workflow definitions no longer match main."
-              exit 0
-            fi
+          automation_manifest() {
+            local ref="$1"
+            for path in .github/workflows .github/actions .github/versions.env; do
+              gh api \
+                --method GET \
+                "repos/$GITHUB_REPOSITORY/contents/$path" \
+                -f ref="$ref" \
+                | jq -r 'if type == "array" then .[] else . end | [.path, .sha, .type] | @tsv'
+            done | LC_ALL=C sort
+          }
+          release_automation="$(automation_manifest "$MERGE_COMMIT")"
+          main_automation="$(automation_manifest main)"
+          if [ "$release_automation" != "$main_automation" ]; then
+            echo "::warning::Release $release_version is waiting because its automation files no longer match main."
+            exit 0
+          fi
+
+          release_branch_commit="$(
+            git ls-remote \
+              --heads \
+              "https://github.com/$GITHUB_REPOSITORY.git" \
+              "refs/heads/$BASE_BRANCH" \
+              | awk '{print $1}'
+          )"
+          if [ "$release_branch_commit" != "$MERGE_COMMIT" ]; then
+            echo "::error::$BASE_BRANCH is at ${release_branch_commit:-missing}, not reviewed merge $MERGE_COMMIT."
+            exit 1
           fi
 
           gh workflow run release.yml \

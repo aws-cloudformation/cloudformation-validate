@@ -1725,6 +1725,60 @@ fn omni_dashboard_body_diagnostics(model: &SemanticModel) -> Vec<Diagnostic> {
     diagnostics
 }
 
+fn ecs_scheduling_strategy_diagnostics(model: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for resource_id in model.resources_of_type("AWS::ECS::Service") {
+        let launch_type_scenarios = model.resolve_scenarios_json_shared(resource_id, "Properties.LaunchType");
+        let controller_type_scenarios =
+            model.resolve_scenarios_json_shared(resource_id, "Properties.DeploymentController.Type");
+        let scheduling_scenarios = model.resolve_scenarios_json_shared(resource_id, "Properties.SchedulingStrategy");
+        let mut violating_worlds = BTreeMap::new();
+        for (strategy, strategy_conditions) in scheduling_scenarios.iter() {
+            if strategy.as_str() != Some("DAEMON") {
+                continue;
+            }
+            let triggers = launch_type_scenarios
+                .iter()
+                .filter(|(launch_type, _)| launch_type.as_str() == Some("FARGATE"))
+                .map(|(_, conditions)| conditions)
+                .chain(
+                    controller_type_scenarios
+                        .iter()
+                        .filter(|(controller_type, _)| {
+                            matches!(controller_type.as_str(), Some("CODE_DEPLOY" | "EXTERNAL"))
+                        })
+                        .map(|(_, conditions)| conditions),
+                );
+            for trigger_conditions in triggers {
+                if let Some(conditions) =
+                    merge_reachable_scenario_conditions(model, resource_id, strategy_conditions, trigger_conditions)
+                {
+                    let mut identity: Vec<(String, bool)> =
+                        conditions.iter().map(|(name, value)| (name.clone(), *value)).collect();
+                    identity.sort();
+                    violating_worlds.entry(identity).or_insert(conditions);
+                }
+            }
+        }
+        for conditions in violating_worlds.into_values() {
+            let source_path =
+                scenario_source_path_or_effective(model, resource_id, "Properties.SchedulingStrategy", &conditions);
+            let mut diagnostic = make_resource_diagnostic_at_source(
+                "E3044",
+                "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL",
+                model,
+                resource_id,
+                "Properties.SchedulingStrategy",
+                &source_path,
+                Some("Use REPLICA scheduling strategy"),
+            );
+            diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+            diagnostics.push(diagnostic);
+        }
+    }
+    diagnostics
+}
+
 pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     let mut out = Vec::new();
     let m = ctx.model;
@@ -1792,21 +1846,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::ECS::Service") {
-        if resolve_concrete(m, name, "Properties.LaunchType").as_ref().and_then(|v| v.as_str()) == Some("FARGATE")
-            && resolve_concrete(m, name, "Properties.SchedulingStrategy").as_ref().and_then(|v| v.as_str())
-                == Some("DAEMON")
-        {
-            out.push(make_resource_diagnostic(
-                "E3044",
-                "Fargate launch type does not support DAEMON scheduling strategy",
-                m,
-                name,
-                "Properties.SchedulingStrategy",
-                Some("Use REPLICA scheduling strategy with Fargate"),
-            ));
-        }
-    }
+    out.extend(ecs_scheduling_strategy_diagnostics(m));
 
     for name in m.resources_of_type("AWS::EC2::SecurityGroup") {
         // Raw properties are used so that rule arrays containing dynamic Refs

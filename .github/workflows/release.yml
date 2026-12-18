@@ -166,13 +166,13 @@ jobs:
             echo 'has-missing=false' >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify release workflows match main
-        if: steps.check-tags.outputs.has-missing == 'true'
+      - name: Verify release automation matches main
+        if: inputs.source-branch != '' || steps.check-tags.outputs.has-missing == 'true'
         run: |
           set -euo pipefail
           git fetch --no-tags origin refs/heads/main
-          if ! git diff --quiet HEAD FETCH_HEAD -- .github/workflows; then
-            echo '::error::Release source workflows differ from main; wait for the next production release before creating tags with GITHUB_TOKEN.'
+          if ! git diff --quiet HEAD FETCH_HEAD -- .github/workflows .github/actions .github/versions.env; then
+            echo '::error::Release source automation differs from main; wait for the next production release before creating tags with GITHUB_TOKEN.'
             exit 1
           fi
 
