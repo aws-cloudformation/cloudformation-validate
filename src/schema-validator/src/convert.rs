@@ -66,6 +66,7 @@ impl From<build::IfThenElse> for IfThenElse {
 impl From<build::PropSchema> for PropSchema {
     fn from(source: build::PropSchema) -> Self {
         let build::PropSchema {
+            boolean_schema,
             ref_name,
             prop_type,
             enum_values,
@@ -101,6 +102,7 @@ impl From<build::PropSchema> for PropSchema {
             required_xor,
         } = source;
         PropSchema {
+            boolean_schema,
             ref_name,
             prop_type: prop_type.map(Into::into),
             enum_values,
@@ -170,6 +172,8 @@ impl From<build::CompiledSchema> for CompiledSchema {
             properties: props(properties),
             definitions: props(definitions),
             required,
+            all_of_present: false,
+            direct_condition_present: false,
             required_present: false,
             additional_properties,
             read_only_properties,
@@ -213,6 +217,7 @@ mod tests {
                 },
                 "Items": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
                 "Relaxed": { "type": "array", "uniqueItems": false },
+                "Disabled": false,
                 "Cfg": { "$ref": "#/definitions/Config" }
             },
             "definitions": {
@@ -262,6 +267,7 @@ mod tests {
             vec!["Left".to_string(), "Right".to_string()],
             "nested definition requiredXor must survive conversion"
         );
+        assert_eq!(compiled.properties["Disabled"].boolean_schema, Some(false));
         assert_eq!(compiled.properties["Cfg"].ref_name.as_deref(), Some("Config"));
 
         let name = &compiled.properties["Name"];

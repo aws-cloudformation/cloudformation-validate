@@ -25,11 +25,12 @@ merged into the schema for its type; a type name with no bundled schema is regis
 
 Key semantics:
 
-- **Composition support:** `allOf`, `anyOf`, and `oneOf` are represented throughout. Caller-supplied overlays may
-  place `if`/`then`/`else` in `allOf`; bundled schemas additionally compile direct resource-root and nested
-  conditionals. Composition branches may state constraints accepted by preflight, including required properties,
-  lengths, `multipleOf`, and `dependencies` (array-form property dependencies). Bundled provider conditionals are
-  projected to their exact standard-rule atoms; build-time generation rejects conditional branch `format`,
+- **Composition support:** `allOf`, `anyOf`, and `oneOf` are represented throughout, including boolean `true` and
+  `false` schema branches. Caller-supplied overlays and bundled schemas compile direct resource-root, nested, and
+  `allOf`-contained `if`/`then`/`else` conditionals. Composition branches may state constraints accepted by preflight,
+  including required properties, lengths, `multipleOf`, and `dependencies` (array-form property dependencies).
+  Bundled provider conditionals are projected to their exact standard-rule atoms; build-time generation rejects
+  conditional branch `format`,
   `minProperties`, and `maxProperties` constraints because no exact generic diagnostic mapping exists for them.
   Unsupported conditional predicate or branch keywords are rejected recursively at every schema position. Positive enum
   constraints retain the validator's existing open-world handling instead of becoming new conditional-schema errors.

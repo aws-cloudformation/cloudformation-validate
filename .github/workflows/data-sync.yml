@@ -301,15 +301,16 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
+          cargo build --locked \
+            -p cloudformation-validate-data-source \
+            --features maintenance \
+            --example sync
+          sync_binary="$PWD/target/debug/examples/sync"
           max_attempts=3
           base_retry_delay_seconds=10
           for attempt in $(seq 1 "$max_attempts"); do
             echo "attempt $attempt/$max_attempts: synchronizing schema data"
-            if cargo run --locked \
-              -p cloudformation-validate-data-source \
-              --features maintenance \
-              --example sync \
-              -- \
+            if "$sync_binary" \
               --cfn-lint-root "$GITHUB_WORKSPACE/external/cfn-lint" \
               --aws-cli-root "$GITHUB_WORKSPACE/external/aws-cli"
             then

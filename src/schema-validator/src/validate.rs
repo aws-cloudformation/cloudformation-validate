@@ -1160,6 +1160,42 @@ fn required_group_scenario_assignments(
 const MAX_GROUP_PROPERTY_SCENARIOS: usize = MAX_GROUP_SCENARIO_ASSIGNMENTS + 1;
 const MAX_GROUP_WITNESS_MERGE_ATTEMPTS: usize = MAX_GROUP_SCENARIO_MERGE_ATTEMPTS;
 
+fn merge_scenario_assignments(
+    model: &Arc<SemanticModel>,
+    current: &[HashMap<String, bool>],
+    alternatives: &[HashMap<String, bool>],
+) -> Option<Vec<HashMap<String, bool>>> {
+    if alternatives.is_empty() {
+        return Some(current.to_vec());
+    }
+    let mut merged_assignments = Vec::new();
+    let mut seen_assignments = HashSet::new();
+    let mut merge_attempts = 0;
+    for existing in current {
+        for alternative in alternatives {
+            merge_attempts += 1;
+            if merge_attempts > MAX_GROUP_SCENARIO_MERGE_ATTEMPTS {
+                model.record_budget_exhaustion(BudgetKind::SchemaScenarioMergeAttempts);
+                return None;
+            }
+            let Some(merged) = try_merge_assignments(existing, alternative) else {
+                continue;
+            };
+            if !is_satisfiable(model, &merged) || !scenario_consistent_with_filter(model, &merged) {
+                continue;
+            }
+            if seen_assignments.insert(canonical_assignment(&merged)) {
+                if merged_assignments.len() == MAX_GROUP_SCENARIO_ASSIGNMENTS {
+                    model.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
+                    return None;
+                }
+                merged_assignments.push(merged);
+            }
+        }
+    }
+    Some(if merged_assignments.is_empty() { current.to_vec() } else { merged_assignments })
+}
+
 /// Computes the distinct satisfiable condition assignments under which a group
 /// of property paths must be evaluated.
 ///
@@ -1212,37 +1248,38 @@ fn property_scenario_assignments(
             continue;
         }
 
-        let mut next_assignments = Vec::new();
-        let mut seen_assignments = HashSet::new();
-        let mut merge_attempts = 0;
-        for existing in &assignments {
-            for alternative in &property_assignments {
-                merge_attempts += 1;
-                if merge_attempts > MAX_GROUP_SCENARIO_MERGE_ATTEMPTS {
-                    m.record_budget_exhaustion(BudgetKind::SchemaScenarioMergeAttempts);
-                    return None;
-                }
-                let Some(merged) = try_merge_assignments(existing, alternative) else {
-                    continue;
-                };
-                if !is_satisfiable(m, &merged) || !scenario_consistent_with_filter(m, &merged) {
-                    continue;
-                }
-                if seen_assignments.insert(canonical_assignment(&merged)) {
-                    if next_assignments.len() == MAX_GROUP_SCENARIO_ASSIGNMENTS {
-                        m.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
-                        return None;
-                    }
-                    next_assignments.push(merged);
-                }
-            }
-        }
-
-        if !next_assignments.is_empty() {
-            assignments = next_assignments;
-        }
+        assignments = merge_scenario_assignments(m, &assignments, &property_assignments)?;
     }
 
+    Some(if assignments.is_empty() { vec![seed] } else { assignments })
+}
+
+fn outer_property_scenario_assignments(
+    model: &Arc<SemanticModel>,
+    resource_id: &str,
+    property_paths: &[&str],
+) -> Option<Vec<HashMap<String, bool>>> {
+    let Some(seed) = active_scenario_filter(model, resource_id) else {
+        return Some(Vec::new());
+    };
+    let mut assignments = vec![seed.clone()];
+    for property_path in property_paths {
+        let mut property_assignments = Vec::new();
+        let mut seen_property_assignments = HashSet::new();
+        for (_, conditions) in outer_resolved_scenarios(model, resource_id, property_path) {
+            if !is_satisfiable(model, &conditions) || !scenario_consistent_with_filter(model, &conditions) {
+                continue;
+            }
+            if seen_property_assignments.insert(canonical_assignment(&conditions)) {
+                if property_assignments.len() == MAX_GROUP_SCENARIO_ASSIGNMENTS {
+                    model.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
+                    return None;
+                }
+                property_assignments.push(conditions);
+            }
+        }
+        assignments = merge_scenario_assignments(model, &assignments, &property_assignments)?;
+    }
     Some(if assignments.is_empty() { vec![seed] } else { assignments })
 }
 
@@ -1454,7 +1491,7 @@ fn validate_object_keys_inner(
     let group_assignments = if any_of.is_empty() && one_of.is_empty() {
         Some(Vec::new())
     } else {
-        branch_scenario_assignments(m, rid, any_of.iter().chain(one_of.iter()), defs, base_path)
+        branch_scenario_assignments(m, rid, any_of.iter().chain(one_of.iter()), defs, actual_keys, base_path)
     }
     .unwrap_or_default();
 
@@ -1708,6 +1745,20 @@ fn validate_sub(
         sub
     };
 
+    if let Some(boolean_schema) = effective_sub.boolean_schema {
+        if !boolean_schema {
+            out.push(build_diagnostic(
+                "F3017",
+                "Value is rejected by a false composition branch",
+                m,
+                rid,
+                base_path,
+                None,
+            ));
+        }
+        return;
+    }
+
     for req in &effective_sub.required {
         if !actual_keys.contains(req) {
             out.push(build_diagnostic(
@@ -1724,7 +1775,7 @@ fn validate_sub(
     }
 
     // additionalProperties on the branch
-    if effective_sub.additional_properties == Some(false) && !effective_sub.properties.is_empty() {
+    if effective_sub.additional_properties == Some(false) {
         let known: std::collections::HashSet<&str> = effective_sub.properties.keys().map(|s| s.as_str()).collect();
         let pattern_matchers: Vec<Option<std::sync::Arc<CompiledPattern>>> =
             effective_sub.pattern_properties.keys().map(|p| compile_pattern(p)).collect();
@@ -1763,7 +1814,7 @@ fn validate_sub(
     // Value-level matching: check each property constraint in the branch against
     // the concrete resolved values at base_path. This allows anyOf/oneOf branches
     // to discriminate by type, enum, const, numeric bounds, pattern, etc.
-    validate_sub_value_constraints(out, m, rid, effective_sub, defs, base_path);
+    validate_sub_value_constraints(out, m, rid, actual_keys, effective_sub, defs, base_path);
 
     if !effective_sub.if_then_else.is_empty() {
         let mut conditional_key_scenarios = object_key_scenarios(m, rid, base_path);
@@ -1864,6 +1915,12 @@ fn schema_value_failure_reasons(
     };
 
     let mut reasons = Vec::new();
+    if let Some(boolean_schema) = effective.boolean_schema {
+        if !boolean_schema {
+            reasons.push(CompositionFailureReason::new("Value is rejected by a false schema", property_path));
+        }
+        return reasons;
+    }
     if let Some(ref expected_type) = effective.prop_type
         && !type_matches(value, expected_type)
         && coercible_allowed_type(value, expected_type).is_none()
@@ -2110,9 +2167,7 @@ fn schema_value_failure_reasons(
                 ));
             }
         }
-        if effective.additional_properties == Some(false)
-            && (!effective.properties.is_empty() || !effective.pattern_properties.is_empty())
-        {
+        if effective.additional_properties == Some(false) {
             let pattern_matchers: Vec<Option<Arc<CompiledPattern>>> =
                 effective.pattern_properties.keys().map(|pattern| compile_pattern(pattern)).collect();
             for (property, property_value) in object {
@@ -2197,24 +2252,15 @@ fn schema_value_failure_reasons(
         }
     }
     for conditional in effective.if_then_else.iter().filter(|conditional| conditional.enforce_full_branch) {
-        if let Some(object) = value.as_object() {
-            let object_keys: Vec<String> = object
-                .iter()
-                .filter(|(_, candidate)| !candidate.is_null())
-                .map(|(property, _)| property.clone())
-                .collect();
-            let branch =
-                match condition_schema_value_match_state(&conditional.condition, object, &object_keys, defs, depth + 1)
-                {
-                    ConditionMatchState::ProvenTrue => &conditional.then_schema,
-                    ConditionMatchState::ProvenFalse => &conditional.else_schema,
-                    ConditionMatchState::Unknown => continue,
-                };
-            if let Some(branch_schema) = branch {
-                let branch_reasons = schema_value_failure_reasons(value, branch_schema, defs, depth + 1, property_path);
-                if !branch_reasons.is_empty() {
-                    reasons.extend(branch_reasons);
-                }
+        let branch = match condition_schema_value_match_state(&conditional.condition, value, defs, depth + 1) {
+            ConditionMatchState::ProvenTrue => &conditional.then_schema,
+            ConditionMatchState::ProvenFalse => &conditional.else_schema,
+            ConditionMatchState::Unknown => continue,
+        };
+        if let Some(branch_schema) = branch {
+            let branch_reasons = schema_value_failure_reasons(value, branch_schema, defs, depth + 1, property_path);
+            if !branch_reasons.is_empty() {
+                reasons.extend(branch_reasons);
             }
         }
     }
@@ -2325,6 +2371,7 @@ impl ConditionMatchState {
 
 fn condition_property_requires_concrete_value(schema: &PropSchema) -> bool {
     let PropSchema {
+        boolean_schema,
         ref_name: _,
         prop_type,
         enum_values,
@@ -2365,7 +2412,8 @@ fn condition_property_requires_concrete_value(schema: &PropSchema) -> bool {
         names == ["object"]
     });
     let constrained_children = properties.values().any(PropSchema::constrains_value);
-    prop_type.is_some() && !object_type_only
+    boolean_schema == &Some(false)
+        || prop_type.is_some() && !object_type_only
         || !enum_values.is_empty()
         || !enum_case_insensitive.is_empty()
         || !not_enum.is_empty()
@@ -2399,10 +2447,9 @@ fn condition_property_requires_concrete_value(schema: &PropSchema) -> bool {
 }
 
 fn condition_schema_value_match_state(
-    cond: &ConditionSchema,
-    obj: &serde_json::Map<String, serde_json::Value>,
-    obj_keys: &[String],
-    defs: &HashMap<String, PropSchema>,
+    condition: &ConditionSchema,
+    value: &serde_json::Value,
+    definitions: &HashMap<String, PropSchema>,
     depth: usize,
 ) -> ConditionMatchState {
     if depth > MAX_MATCH_DEPTH {
@@ -2411,24 +2458,30 @@ fn condition_schema_value_match_state(
     }
 
     let mut states = Vec::new();
-    if let Some(constant) = cond.constant {
+    if let Some(constant) = condition.constant {
         states.push(if constant { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse });
     }
     states.push(ConditionMatchState::all(
-        cond.all_of.iter().map(|sub| condition_schema_value_match_state(sub, obj, obj_keys, defs, depth + 1)),
+        condition.all_of.iter().map(|nested| condition_schema_value_match_state(nested, value, definitions, depth + 1)),
     ));
-    if !cond.any_of.is_empty() {
+    if !condition.any_of.is_empty() {
         states.push(ConditionMatchState::any(
-            cond.any_of.iter().map(|sub| condition_schema_value_match_state(sub, obj, obj_keys, defs, depth + 1)),
+            condition
+                .any_of
+                .iter()
+                .map(|nested| condition_schema_value_match_state(nested, value, definitions, depth + 1)),
         ));
     }
-    if !cond.one_of.is_empty() {
+    if !condition.one_of.is_empty() {
         states.push(ConditionMatchState::exactly_one(
-            cond.one_of.iter().map(|sub| condition_schema_value_match_state(sub, obj, obj_keys, defs, depth + 1)),
+            condition
+                .one_of
+                .iter()
+                .map(|nested| condition_schema_value_match_state(nested, value, definitions, depth + 1)),
         ));
     }
-    if let Some(negated) = &cond.not {
-        states.push(condition_schema_value_match_state(negated, obj, obj_keys, defs, depth + 1).negate());
+    if let Some(negated) = &condition.not {
+        states.push(condition_schema_value_match_state(negated, value, definitions, depth + 1).negate());
     }
 
     let composition_state = ConditionMatchState::all(states);
@@ -2437,35 +2490,40 @@ fn condition_schema_value_match_state(
     }
     let mut has_unknown = composition_state == ConditionMatchState::Unknown;
 
-    if let Some(ref required_type) = cond.prop_type
-        && !required_type.names().any(|name| name == "object")
-    {
-        return ConditionMatchState::ProvenFalse;
-    }
-    if cond.required.iter().any(|required| !obj_keys.iter().any(|key| key == required))
-        || cond.absent.iter().any(|absent| obj_keys.iter().any(|key| key == absent))
+    if let Some(required_type) = &condition.prop_type
+        && !type_matches(value, required_type)
     {
         return ConditionMatchState::ProvenFalse;
     }
 
-    for (property_name, property_schema) in &cond.properties {
-        if !obj_keys.iter().any(|key| key == property_name) {
+    let Some(object) = value.as_object() else {
+        if json_contains_markers(value) {
+            return ConditionMatchState::Unknown;
+        }
+        return if has_unknown { ConditionMatchState::Unknown } else { ConditionMatchState::ProvenTrue };
+    };
+    let object_keys: Vec<&str> = object
+        .iter()
+        .filter(|(_, property_value)| !property_value.is_null())
+        .map(|(property_name, _)| property_name.as_str())
+        .collect();
+    if condition.required.iter().any(|required| !object_keys.contains(&required.as_str()))
+        || condition.absent.iter().any(|absent| object_keys.contains(&absent.as_str()))
+    {
+        return ConditionMatchState::ProvenFalse;
+    }
+
+    for (property_name, property_schema) in &condition.properties {
+        if !object_keys.contains(&property_name.as_str()) {
             continue;
         }
-        let resolved = property_schema.resolve(defs);
-        let Some(property_value) = obj.get(property_name) else {
+        let resolved = property_schema.resolve(definitions);
+        let Some(property_value) = object.get(property_name) else {
             continue;
         };
         if is_unresolved_intrinsic(property_value) {
             has_unknown = true;
             continue;
-        }
-        let requires_object = resolved.prop_type.as_ref().is_some_and(|property_type| {
-            let names: Vec<&str> = property_type.names().collect();
-            names == ["object"]
-        });
-        if requires_object && !property_value.is_object() {
-            return ConditionMatchState::ProvenFalse;
         }
         if let Some(properties) = property_value.as_object()
             && resolved.required.iter().any(|required| properties.get(required).is_none_or(serde_json::Value::is_null))
@@ -2477,7 +2535,7 @@ fn condition_schema_value_match_state(
         }
         if property_value.is_null() || json_contains_markers(property_value) {
             has_unknown = true;
-        } else if !schema_value_matches(property_value, &resolved, defs, depth + 1) {
+        } else if !schema_value_matches(property_value, &resolved, definitions, depth + 1) {
             return ConditionMatchState::ProvenFalse;
         }
     }
@@ -2494,77 +2552,120 @@ fn condition_schema_value_match_state(
 /// structural failures are not duplicated: if structural checks already failed,
 /// this function still runs to add value mismatches but only emits them if the
 /// branch has property-level constraints that go beyond structure.
+#[allow(clippy::too_many_arguments)]
+fn validate_sub_property_constraint(
+    out: &mut Vec<Diagnostic>,
+    model: &Arc<SemanticModel>,
+    resource_id: &str,
+    property_name: &str,
+    property_path: &str,
+    property_schema: &PropSchema,
+    definitions: &HashMap<String, PropSchema>,
+) {
+    let resolved = property_schema.resolve(definitions);
+    let shared_scenarios = model.resolve_scenarios_json_shared(resource_id, property_path);
+    let scenarios: Vec<_> =
+        shared_scenarios.iter().filter(|(_, conditions)| scenario_consistent_with_filter(model, conditions)).collect();
+    if scenarios.is_empty() {
+        return;
+    }
+
+    let has_active_scenario_filter = SCENARIO_FILTER.with(|filter| filter.borrow().is_some());
+    if !has_active_scenario_filter {
+        for (value, conditions) in &scenarios {
+            if !is_satisfiable(model, conditions)
+                || value.is_null()
+                || defer_value_constraints(model, resource_id, property_path, value, conditions)
+            {
+                continue;
+            }
+            let reasons = schema_value_failure_reasons(value, &resolved, definitions, 0, property_path);
+            if reasons.is_empty() {
+                continue;
+            }
+            let failure_detail = render_composition_reasons(&reasons, property_path);
+            out.push(build_diagnostic_conditional(
+                "F3017",
+                &format!(
+                    "{} at '{property_name}' does not satisfy the composition branch constraint ({}): {failure_detail}",
+                    format_value(value),
+                    describe_prop_constraints(&resolved)
+                ),
+                model,
+                resource_id,
+                property_path,
+                None,
+                condition_map(conditions),
+            ));
+        }
+        return;
+    }
+
+    let has_matching_scenario = scenarios.iter().any(|(value, conditions)| {
+        if !is_satisfiable(model, conditions)
+            || value.is_null()
+            || defer_value_constraints(model, resource_id, property_path, value, conditions)
+        {
+            return true;
+        }
+        schema_value_matches(value, &resolved, definitions, 0)
+    });
+    if has_matching_scenario {
+        return;
+    }
+
+    let (offending_value, failure_detail) = scenarios
+        .iter()
+        .find(|(value, conditions)| {
+            is_satisfiable(model, conditions)
+                && !value.is_null()
+                && !defer_value_constraints(model, resource_id, property_path, value, conditions)
+        })
+        .map(|(value, _)| {
+            let reasons = schema_value_failure_reasons(value, &resolved, definitions, 0, property_path);
+            (format_value(value), render_composition_reasons(&reasons, property_path))
+        })
+        .unwrap_or_else(|| ("Value".to_string(), describe_prop_constraints(&resolved)));
+    out.push(build_diagnostic(
+        "F3017",
+        &format!(
+            "{offending_value} at '{property_name}' does not satisfy the composition branch constraint ({}): {failure_detail}",
+            describe_prop_constraints(&resolved)
+        ),
+        model,
+        resource_id,
+        property_path,
+        None,
+    ));
+}
+
 fn validate_sub_value_constraints(
     out: &mut Vec<Diagnostic>,
     m: &Arc<SemanticModel>,
     rid: &str,
+    actual_keys: &[String],
     sub: &SubSchema,
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
 ) {
-    // Only check if the branch has property constraints with value-level fields.
-    // Branches that only define required/additionalProperties at the branch
-    // level are already fully covered by the structural checks above. The
-    // per-field predicate is exhaustive (`PropSchema::constrains_value`), so a
-    // constraint field can never be silently skipped here.
-    let has_value_constraints =
-        sub.properties.values().any(|ps| ps.resolve(defs).constrains_value()) || sub_self_constrains_value(sub);
+    let has_value_constraints = sub.properties.values().any(|schema| schema.resolve(defs).constrains_value())
+        || sub.pattern_properties.values().any(|schema| schema.resolve(defs).constrains_value())
+        || sub_self_constrains_value(sub);
     if !has_value_constraints {
         return;
     }
 
-    // Check per-property value constraints in the branch
-    for (prop_name, prop_schema) in &sub.properties {
-        let resolved = prop_schema.resolve(defs);
-        let prop_path = format!("{}.{}", base_path, prop_name);
-        // Only scenarios consistent with the active group assignment (if any)
-        // participate: a value from a mutually exclusive `Fn::If` branch must
-        // not decide this assignment's branch match.
-        let shared_scenarios = m.resolve_scenarios_json_shared(rid, &prop_path);
-        let scenarios: Vec<_> =
-            shared_scenarios.iter().filter(|(_, conds)| scenario_consistent_with_filter(m, conds)).collect();
-
-        // When the property is absent from the template and not required, it
-        // does not contribute a mismatch - the constraint is vacuously true.
-        if scenarios.is_empty() {
+    for (property_name, property_schema) in &sub.properties {
+        let property_path = format!("{base_path}.{property_name}");
+        validate_sub_property_constraint(out, m, rid, property_name, &property_path, property_schema, defs);
+    }
+    for (pattern, property_schema) in &sub.pattern_properties {
+        let Some(compiled_pattern) = compile_pattern(pattern) else {
             continue;
-        }
-
-        // Check if ANY satisfiable scenario matches the branch constraint
-        let any_scenario_matches = scenarios.iter().any(|(val, conds)| {
-            if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, &prop_path, val, conds) {
-                return true; // conservative: unresolved scenarios do not cause a mismatch
-            }
-            schema_value_matches(val, &resolved, defs, 0)
-        });
-
-        if !any_scenario_matches {
-            // This diagnostic remains internal to an anyOf/oneOf decision and is
-            // surfaced directly only for allOf. Preserve the concrete constraint
-            // failure so the primary composition finding can explain this branch.
-            let (offending, failure_detail) = scenarios
-                .iter()
-                .find(|(val, conds)| {
-                    is_satisfiable(m, conds)
-                        && !val.is_null()
-                        && !defer_value_constraints(m, rid, &prop_path, val, conds)
-                })
-                .map(|(val, _)| {
-                    let reasons = schema_value_failure_reasons(val, &resolved, defs, 0, &prop_path);
-                    (format_value(val), render_composition_reasons(&reasons, &prop_path))
-                })
-                .unwrap_or_else(|| ("Value".to_string(), describe_prop_constraints(&resolved)));
-            out.push(build_diagnostic(
-                "F3017",
-                &format!(
-                    "{offending} at '{prop_name}' does not satisfy the composition branch constraint ({}): {failure_detail}",
-                    describe_prop_constraints(&resolved)
-                ),
-                m,
-                rid,
-                &prop_path,
-                None,
-            ));
+        };
+        for property_name in actual_keys.iter().filter(|name| compiled_pattern.is_match(name)) {
+            let property_path = format!("{base_path}.{property_name}");
+            validate_sub_property_constraint(out, m, rid, property_name, &property_path, property_schema, defs);
         }
     }
 
@@ -2614,27 +2715,49 @@ fn validate_sub_value_constraints(
 }
 
 /// The distinct template-condition assignments under which an `anyOf`/`oneOf`
-/// group must be decided. Delegates to the generic `property_scenario_assignments`
-/// helper with the union of property paths referenced by all branches.
+/// group must be decided. Pattern-property branches include only authored keys
+/// that the pattern can constrain.
 fn branch_scenario_assignments<'a>(
-    m: &Arc<SemanticModel>,
-    rid: &str,
+    model: &Arc<SemanticModel>,
+    resource_id: &str,
     branches: impl Iterator<Item = &'a SubSchema>,
-    defs: &HashMap<String, PropSchema>,
+    definitions: &HashMap<String, PropSchema>,
+    actual_keys: &[String],
     base_path: &str,
 ) -> Option<Vec<HashMap<String, bool>>> {
     let mut property_names = BTreeSet::new();
+    let mut presence_property_names = BTreeSet::new();
     for branch in branches {
-        let effective_branch = branch.resolve(defs);
-        property_names.extend(effective_branch.properties.keys().cloned());
-        property_names.extend(effective_branch.required.iter().cloned());
-        property_names.extend(effective_branch.required_or.iter().cloned());
-        property_names.extend(effective_branch.required_xor.iter().cloned());
+        let resolved = branch.resolve(definitions);
+        property_names.extend(resolved.properties.keys().cloned());
+        property_names.extend(resolved.required.iter().cloned());
+        property_names.extend(resolved.required_or.iter().cloned());
+        property_names.extend(resolved.required_xor.iter().cloned());
+        if resolved.additional_properties == Some(false)
+            || resolved.min_properties.is_some()
+            || resolved.max_properties.is_some()
+        {
+            presence_property_names.extend(actual_keys.iter().cloned());
+        }
+        for pattern in resolved.pattern_properties.keys() {
+            let Some(compiled_pattern) = compile_pattern(pattern) else {
+                continue;
+            };
+            property_names.extend(actual_keys.iter().filter(|name| compiled_pattern.is_match(name)).cloned());
+        }
     }
 
-    let paths: Vec<String> = property_names.into_iter().map(|name| format!("{}.{}", base_path, name)).collect();
-    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
-    property_scenario_assignments(m, rid, &refs)
+    let property_paths: Vec<String> =
+        property_names.into_iter().map(|property_name| format!("{base_path}.{property_name}")).collect();
+    let property_path_refs: Vec<&str> = property_paths.iter().map(String::as_str).collect();
+    let value_assignments = property_scenario_assignments(model, resource_id, &property_path_refs)?;
+
+    let presence_paths: Vec<String> =
+        presence_property_names.into_iter().map(|property_name| format!("{base_path}.{property_name}")).collect();
+    let presence_path_refs: Vec<&str> = presence_paths.iter().map(String::as_str).collect();
+    let presence_assignments = outer_property_scenario_assignments(model, resource_id, &presence_path_refs)?;
+
+    merge_scenario_assignments(model, &value_assignments, &presence_assignments)
 }
 
 /// The scenario tag for a group diagnostic: `None` for the unconditional
@@ -3133,13 +3256,14 @@ fn scenario_consistent_with_filter(m: &Arc<SemanticModel>, conds: &HashMap<Strin
 /// itself (rather than on named properties). Destructured exhaustively so a
 /// newly added constraint field cannot be silently skipped.
 ///
-/// Structural fields - `properties`, `required`, `additional_properties`,
-/// `pattern_properties`, and the dependency maps - are deliberately excluded:
-/// `validate_sub` enforces them directly with their own rule IDs, and running
-/// the value matcher for them here would double-report. `ref_name` is excluded
-/// because the caller resolves the branch before the self-check.
+/// Structural fields enforced directly by `validate_sub` are excluded so the
+/// value matcher does not double-report them. Pattern-property value constraints
+/// are evaluated against their concrete matching keys before this self-check.
+/// `ref_name` is excluded because the caller resolves the branch before the
+/// self-check.
 fn sub_self_constrains_value(sub: &PropSchema) -> bool {
     let PropSchema {
+        boolean_schema,
         ref_name: _,
         prop_type,
         enum_values,
@@ -3175,7 +3299,8 @@ fn sub_self_constrains_value(sub: &PropSchema) -> bool {
         required_or: _,
         required_xor: _,
     } = sub;
-    prop_type.is_some()
+    boolean_schema == &Some(false)
+        || prop_type.is_some()
         || !enum_values.is_empty()
         || !enum_case_insensitive.is_empty()
         || !not_enum.is_empty()
@@ -3349,7 +3474,7 @@ struct ConditionalConstraintRule {
     resource_type: &'static str,
     property_name: &'static str,
     value_rule_id: &'static str,
-    value_constraints: &'static [StandardConditionalConstraint],
+    owned_values: &'static [(StandardConditionalConstraint, DedicatedConstraintValue)],
     required_rule_id: Option<&'static str>,
     context: Option<&'static str>,
 }
@@ -3359,7 +3484,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::Batch::ComputeEnvironment",
         property_name: "ServiceRole",
         value_rule_id: "F3033",
-        value_constraints: &[StandardConditionalConstraint::MinLength],
+        owned_values: &[(StandardConditionalConstraint::MinLength, DedicatedConstraintValue::MinLength(1))],
         required_rule_id: Some("F3003"),
         context: Some("for an unmanaged compute environment"),
     },
@@ -3367,7 +3492,18 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::Cognito::UserPoolDomain",
         property_name: "Domain",
         value_rule_id: "E3031",
-        value_constraints: &[StandardConditionalConstraint::Pattern],
+        owned_values: &[
+            (
+                StandardConditionalConstraint::Pattern,
+                DedicatedConstraintValue::Pattern(
+                    "^[a-z0-9](?:[a-z0-9\\-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9\\-]*[a-z0-9])?)+$",
+                ),
+            ),
+            (
+                StandardConditionalConstraint::Pattern,
+                DedicatedConstraintValue::Pattern("^[a-z0-9](?:[a-z0-9\\-]{0,61}[a-z0-9])?$"),
+            ),
+        ],
         required_rule_id: None,
         context: None,
     },
@@ -3375,7 +3511,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::DynamoDB::GlobalTable",
         property_name: "AttributeDefinitions",
         value_rule_id: "E3032",
-        value_constraints: &[StandardConditionalConstraint::MinItems],
+        owned_values: &[(StandardConditionalConstraint::MinItems, DedicatedConstraintValue::MinItems(2))],
         required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
@@ -3383,7 +3519,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::DynamoDB::GlobalTable",
         property_name: "KeySchema",
         value_rule_id: "E3032",
-        value_constraints: &[StandardConditionalConstraint::MinItems],
+        owned_values: &[(StandardConditionalConstraint::MinItems, DedicatedConstraintValue::MinItems(2))],
         required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
@@ -3391,7 +3527,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::DynamoDB::Table",
         property_name: "AttributeDefinitions",
         value_rule_id: "E3032",
-        value_constraints: &[StandardConditionalConstraint::MinItems],
+        owned_values: &[(StandardConditionalConstraint::MinItems, DedicatedConstraintValue::MinItems(2))],
         required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
@@ -3399,7 +3535,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::DynamoDB::Table",
         property_name: "KeySchema",
         value_rule_id: "E3032",
-        value_constraints: &[StandardConditionalConstraint::MinItems],
+        owned_values: &[(StandardConditionalConstraint::MinItems, DedicatedConstraintValue::MinItems(2))],
         required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
@@ -3407,7 +3543,10 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::ApiGateway::Authorizer",
         property_name: "AuthorizerResultTtlInSeconds",
         value_rule_id: "E3718",
-        value_constraints: &[StandardConditionalConstraint::Minimum, StandardConditionalConstraint::Maximum],
+        owned_values: &[
+            (StandardConditionalConstraint::Minimum, DedicatedConstraintValue::Minimum(0.0)),
+            (StandardConditionalConstraint::Maximum, DedicatedConstraintValue::Maximum(3600.0)),
+        ],
         required_rule_id: None,
         context: Some("for a TOKEN or REQUEST authorizer"),
     },
@@ -3415,7 +3554,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::RDS::DBCluster",
         property_name: "MasterUsername",
         value_rule_id: "E3002",
-        value_constraints: &[StandardConditionalConstraint::NotEnum],
+        owned_values: &[(StandardConditionalConstraint::NotEnum, DedicatedConstraintValue::NotEnum("admin"))],
         required_rule_id: None,
         context: Some("for a PostgreSQL-compatible engine, where it is a reserved word"),
     },
@@ -3423,7 +3562,7 @@ const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
         resource_type: "AWS::RDS::DBInstance",
         property_name: "BackupRetentionPeriod",
         value_rule_id: "E3719",
-        value_constraints: &[StandardConditionalConstraint::Maximum],
+        owned_values: &[(StandardConditionalConstraint::Maximum, DedicatedConstraintValue::Maximum(35.0))],
         required_rule_id: None,
         context: Some("for a non-Aurora engine"),
     },
@@ -3433,6 +3572,40 @@ struct DedicatedConditionalConstraint {
     resource_type: &'static str,
     property_name: &'static str,
     constraint: StandardConditionalConstraint,
+    expected_value: DedicatedConstraintValue,
+}
+
+#[derive(Clone, Copy)]
+enum DedicatedConstraintValue {
+    Const(&'static str),
+    Pattern(&'static str),
+    Minimum(f64),
+    Maximum(f64),
+    ExclusiveMinimum(f64),
+    MinLength(u64),
+    MinItems(u64),
+    MaxItems(u64),
+    NotEnum(&'static str),
+}
+
+impl DedicatedConstraintValue {
+    fn matches(self, schema: &PropSchema) -> bool {
+        match self {
+            Self::Const(expected) => schema.const_value.as_ref().and_then(serde_json::Value::as_str) == Some(expected),
+            Self::Pattern(expected) => schema.pattern.as_deref() == Some(expected),
+            Self::Minimum(expected) => schema.minimum == Some(expected),
+            Self::Maximum(expected) => schema.maximum == Some(expected),
+            Self::ExclusiveMinimum(expected) => schema.exclusive_minimum == Some(expected),
+            Self::MinLength(expected) => schema.min_length == Some(expected),
+            Self::MinItems(expected) => schema.min_items == Some(expected),
+            Self::MaxItems(expected) => schema.max_items == Some(expected),
+            Self::NotEnum(expected) => schema.not_enum.iter().any(|value| value.as_str() == Some(expected)),
+        }
+    }
+
+    fn matches_not_enum_value(self, value: &serde_json::Value) -> bool {
+        matches!(self, Self::NotEnum(expected) if value.as_str() == Some(expected))
+    }
 }
 
 const BUNDLED_CONDITIONAL_CONSTRAINTS_OWNED_BY_DEDICATED_RULES: [DedicatedConditionalConstraint; 9] = [
@@ -3440,46 +3613,55 @@ const BUNDLED_CONDITIONAL_CONSTRAINTS_OWNED_BY_DEDICATED_RULES: [DedicatedCondit
         resource_type: "AWS::ApiGateway::Stage",
         property_name: "ResourcePath",
         constraint: StandardConditionalConstraint::Pattern,
+        expected_value: DedicatedConstraintValue::Pattern("^/.*$"),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::EC2::Instance",
         property_name: "VirtualName",
         constraint: StandardConditionalConstraint::Pattern,
+        expected_value: DedicatedConstraintValue::Pattern("^ephemeral([0-9]|[1][0-9]|[2][0-3])$"),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::ECS::Service",
         property_name: "SchedulingStrategy",
         constraint: StandardConditionalConstraint::Const,
+        expected_value: DedicatedConstraintValue::Const("REPLICA"),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::ElasticLoadBalancingV2::LoadBalancer",
         property_name: "SubnetMappings",
         constraint: StandardConditionalConstraint::MinItems,
+        expected_value: DedicatedConstraintValue::MinItems(2),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::ElasticLoadBalancingV2::LoadBalancer",
         property_name: "Subnets",
         constraint: StandardConditionalConstraint::MinItems,
+        expected_value: DedicatedConstraintValue::MinItems(2),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::Lambda::Function",
         property_name: "Runtime",
         constraint: StandardConditionalConstraint::Pattern,
+        expected_value: DedicatedConstraintValue::Pattern("^(nodejs.*|python.*)$"),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::Lambda::Function",
         property_name: "Timeout",
         constraint: StandardConditionalConstraint::Maximum,
+        expected_value: DedicatedConstraintValue::Maximum(1800.0),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::Route53::RecordSet",
         property_name: "ResourceRecords",
         constraint: StandardConditionalConstraint::MaxItems,
+        expected_value: DedicatedConstraintValue::MaxItems(1),
     },
     DedicatedConditionalConstraint {
         resource_type: "AWS::RDS::DBCluster",
         property_name: "MonitoringInterval",
         constraint: StandardConditionalConstraint::ExclusiveMinimum,
+        expected_value: DedicatedConstraintValue::ExclusiveMinimum(0.0),
     },
 ];
 
@@ -3487,33 +3669,25 @@ const BUNDLED_CONDITIONAL_CONSTRAINTS_OWNED_BY_DEDICATED_RULES: [DedicatedCondit
 /// than provider-rejected structural requirements. Some have dedicated native
 /// or extension owners; applying the generic required rule would reject
 /// otherwise accepted templates.
-const BUNDLED_CONDITIONAL_REQUIRED_CONSTRAINT_OVERRIDES: &[(&str, &str)] = &[
-    ("AWS::ApiGateway::RestApi", "Name"),
-    ("AWS::CodeBuild::Project", "Location"),
-    ("AWS::DynamoDB::Table", "ProvisionedThroughput"),
-    ("AWS::EC2::FlowLog", "DeliverLogsPermissionArn"),
-    ("AWS::EC2::FlowLog", "LogDestination"),
-    ("AWS::EC2::NatGateway", "AllocationId"),
-    ("AWS::EC2::SecurityGroup", "FromPort"),
-    ("AWS::EC2::SecurityGroup", "ToPort"),
-    ("AWS::ECS::TaskDefinition", "Options"),
-    ("AWS::ElastiCache::ReplicationGroup", "TransitEncryptionEnabled"),
-    ("AWS::ElasticLoadBalancing::LoadBalancer", "SSLCertificateId"),
-    ("AWS::ElasticLoadBalancingV2::Listener", "Certificates"),
-    ("AWS::ElasticLoadBalancingV2::Listener", "DefaultActions"),
-    ("AWS::ElasticLoadBalancingV2::Listener", "Port"),
-    ("AWS::ElasticLoadBalancingV2::ListenerRule", "Actions"),
-    ("AWS::ElasticLoadBalancingV2::TargetGroup", "TargetGroupAttributes"),
-    ("AWS::Lambda::EventSourceMapping", "StartingPosition"),
-    ("AWS::Lambda::Function", "Runtime"),
-    ("AWS::RDS::DBCluster", "DBClusterInstanceClass"),
-    ("AWS::RDS::DBCluster", "MasterUsername"),
-    ("AWS::RDS::DBCluster", "MonitoringInterval"),
-    ("AWS::RDS::DBInstance", "BackupRetentionPeriod"),
-    ("AWS::RDS::DBInstance", "StorageEncrypted"),
-    ("AWS::RDS::DBProxy", "RequireTLS"),
-    ("AWS::Route53::HealthCheck", "AlarmIdentifier"),
-    ("AWS::S3::Bucket", "OwnershipControls"),
+const BUNDLED_CONDITIONAL_REQUIRED_CONSTRAINT_OVERRIDES: &[(&str, &str, usize)] = &[
+    ("AWS::ApiGateway::RestApi", "Name", 1),
+    ("AWS::CodeBuild::Project", "Location", 1),
+    ("AWS::DynamoDB::Table", "ProvisionedThroughput", 1),
+    ("AWS::EC2::SecurityGroup", "FromPort", 2),
+    ("AWS::EC2::SecurityGroup", "ToPort", 3),
+    ("AWS::ECS::TaskDefinition", "Options", 2),
+    ("AWS::ElastiCache::ReplicationGroup", "TransitEncryptionEnabled", 1),
+    ("AWS::ElasticLoadBalancing::LoadBalancer", "SSLCertificateId", 1),
+    ("AWS::ElasticLoadBalancingV2::Listener", "Certificates", 1),
+    ("AWS::Lambda::EventSourceMapping", "StartingPosition", 1),
+    ("AWS::Lambda::Function", "Runtime", 1),
+    ("AWS::RDS::DBCluster", "DBClusterInstanceClass", 1),
+    ("AWS::RDS::DBCluster", "MasterUsername", 1),
+    ("AWS::RDS::DBCluster", "MonitoringInterval", 1),
+    ("AWS::RDS::DBInstance", "BackupRetentionPeriod", 1),
+    ("AWS::RDS::DBInstance", "StorageEncrypted", 1),
+    ("AWS::Route53::HealthCheck", "AlarmIdentifier", 1),
+    ("AWS::S3::Bucket", "OwnershipControls", 2),
 ];
 
 /// Listener action order is service-defaulted when only one action exists, so
@@ -3540,29 +3714,76 @@ fn remove_defaulted_listener_order_requirement(
     }
 }
 
+fn bundled_conditional_required_has_override(resource_type: &str, property_name: &str) -> bool {
+    BUNDLED_CONDITIONAL_REQUIRED_CONSTRAINT_OVERRIDES.iter().any(|(owned_resource_type, owned_property_name, _)| {
+        *owned_resource_type == resource_type && *owned_property_name == property_name
+    })
+}
+
+#[cfg(test)]
 fn bundled_conditional_constraint_has_dedicated_rule(
     resource_type: &str,
     property_name: &str,
     constraint: StandardConditionalConstraint,
+    schema: &PropSchema,
 ) -> bool {
-    (constraint == StandardConditionalConstraint::Required
-        && BUNDLED_CONDITIONAL_REQUIRED_CONSTRAINT_OVERRIDES.contains(&(resource_type, property_name)))
-        || BUNDLED_CONDITIONAL_CONSTRAINTS_OWNED_BY_DEDICATED_RULES.iter().any(|owner| {
-            owner.resource_type == resource_type
-                && owner.property_name == property_name
-                && owner.constraint == constraint
-        })
+    BUNDLED_CONDITIONAL_CONSTRAINTS_OWNED_BY_DEDICATED_RULES.iter().any(|owner| {
+        owner.resource_type == resource_type
+            && owner.property_name == property_name
+            && owner.constraint == constraint
+            && owner.expected_value.matches(schema)
+    })
 }
 
+fn semantic_owned_constraint_values(
+    resource_type: &str,
+    property_name: &str,
+    constraint: StandardConditionalConstraint,
+) -> Vec<DedicatedConstraintValue> {
+    let mut values = Vec::new();
+    for rule in CONDITIONAL_CONSTRAINT_RULES
+        .iter()
+        .filter(|rule| rule.resource_type == resource_type && rule.property_name == property_name)
+    {
+        values.extend(
+            rule.owned_values
+                .iter()
+                .filter_map(|(owned_constraint, value)| (*owned_constraint == constraint).then_some(*value)),
+        );
+    }
+    values
+}
+
+fn native_owned_constraint_values(
+    resource_type: &str,
+    property_name: &str,
+    constraint: StandardConditionalConstraint,
+) -> Vec<DedicatedConstraintValue> {
+    BUNDLED_CONDITIONAL_CONSTRAINTS_OWNED_BY_DEDICATED_RULES
+        .iter()
+        .filter_map(|owner| {
+            (owner.resource_type == resource_type
+                && owner.property_name == property_name
+                && owner.constraint == constraint)
+                .then_some(owner.expected_value)
+        })
+        .collect()
+}
+
+#[cfg(test)]
 fn conditional_constraint_rule(
     resource_type: &str,
     property_name: &str,
     constraint: StandardConditionalConstraint,
+    schema: &PropSchema,
 ) -> Option<&'static ConditionalConstraintRule> {
     CONDITIONAL_CONSTRAINT_RULES.iter().find(|rule| {
         rule.resource_type == resource_type
             && rule.property_name == property_name
-            && rule.value_constraints.contains(&constraint)
+            && rule
+                .owned_values
+                .iter()
+                .any(|(owned_constraint, expected)| *owned_constraint == constraint && expected.matches(schema))
     })
 }
 
@@ -3697,6 +3918,7 @@ fn collect_direct_conditional_constraint_atoms(
     atoms: &mut BTreeSet<StandardConditionalConstraint>,
 ) {
     let PropSchema {
+        boolean_schema: _,
         ref_name: _,
         prop_type,
         enum_values: _,
@@ -3791,11 +4013,53 @@ fn collect_conditional_constraint_atoms(
     }
 }
 
+#[derive(Clone, Copy)]
+enum ConditionalConstraintProjection<'a> {
+    Excluding { current: &'a [DedicatedConstraintValue], nested: &'a [DedicatedConstraintValue] },
+    Only(DedicatedConstraintValue),
+}
+
+impl ConditionalConstraintProjection<'_> {
+    fn nested(self) -> Self {
+        match self {
+            Self::Excluding { nested, .. } => Self::Excluding { current: nested, nested },
+            Self::Only(expected) => Self::Only(expected),
+        }
+    }
+}
+
+fn projected_direct_conditional_constraint(
+    resolved: &PropSchema,
+    constraint: StandardConditionalConstraint,
+    projection: ConditionalConstraintProjection<'_>,
+) -> PropSchema {
+    let mut projected = direct_conditional_constraint(resolved, constraint);
+    if constraint == StandardConditionalConstraint::NotEnum {
+        match projection {
+            ConditionalConstraintProjection::Excluding { current, .. } => {
+                projected.not_enum.retain(|value| !current.iter().any(|owner| owner.matches_not_enum_value(value)));
+            }
+            ConditionalConstraintProjection::Only(expected) => {
+                projected.not_enum.retain(|value| expected.matches_not_enum_value(value));
+            }
+        }
+        return projected;
+    }
+    let include = match projection {
+        ConditionalConstraintProjection::Excluding { current, .. } => {
+            !current.iter().any(|expected| expected.matches(resolved))
+        }
+        ConditionalConstraintProjection::Only(expected) => expected.matches(resolved),
+    };
+    if include { projected } else { PropSchema::default() }
+}
+
 fn project_conditional_constraint(
     schema: &PropSchema,
     defs: &HashMap<String, PropSchema>,
     constraint: StandardConditionalConstraint,
     include_direct_constraint: bool,
+    projection: ConditionalConstraintProjection<'_>,
     depth: usize,
     model: &SemanticModel,
 ) -> Option<PropSchema> {
@@ -3805,46 +4069,57 @@ fn project_conditional_constraint(
     }
     let resolved = schema.resolve(defs);
     let mut projected = if include_direct_constraint {
-        direct_conditional_constraint(&resolved, constraint)
+        projected_direct_conditional_constraint(&resolved, constraint, projection)
     } else {
         PropSchema::default()
     };
 
     for (property_name, property_schema) in &resolved.properties {
-        if let Some(property_projection) =
-            project_conditional_constraint(property_schema, defs, constraint, true, depth + 1, model)
-        {
+        if let Some(property_projection) = project_conditional_constraint(
+            property_schema,
+            defs,
+            constraint,
+            true,
+            projection.nested(),
+            depth + 1,
+            model,
+        ) {
             projected.properties.insert(property_name.clone(), property_projection);
         }
     }
     for (pattern, property_schema) in &resolved.pattern_properties {
-        if let Some(property_projection) =
-            project_conditional_constraint(property_schema, defs, constraint, true, depth + 1, model)
-        {
+        if let Some(property_projection) = project_conditional_constraint(
+            property_schema,
+            defs,
+            constraint,
+            true,
+            projection.nested(),
+            depth + 1,
+            model,
+        ) {
             projected.pattern_properties.insert(pattern.clone(), property_projection);
         }
     }
     if let Some(items) = &resolved.items
-        && let Some(item_projection) = project_conditional_constraint(items, defs, constraint, true, depth + 1, model)
+        && let Some(item_projection) =
+            project_conditional_constraint(items, defs, constraint, true, projection.nested(), depth + 1, model)
     {
         projected.items = Some(Box::new(item_projection));
     }
     for branch in &resolved.all_of {
         if let Some(branch_projection) =
-            project_conditional_constraint(branch, defs, constraint, include_direct_constraint, depth + 1, model)
+            project_conditional_constraint(branch, defs, constraint, true, projection.nested(), depth + 1, model)
         {
             projected.all_of.push(branch_projection);
         }
     }
     for conditional in &resolved.if_then_else {
-        let then_schema = conditional
-            .then_schema
-            .as_ref()
-            .and_then(|branch| project_conditional_constraint(branch, defs, constraint, true, depth + 1, model));
-        let else_schema = conditional
-            .else_schema
-            .as_ref()
-            .and_then(|branch| project_conditional_constraint(branch, defs, constraint, true, depth + 1, model));
+        let then_schema = conditional.then_schema.as_ref().and_then(|branch| {
+            project_conditional_constraint(branch, defs, constraint, true, projection.nested(), depth + 1, model)
+        });
+        let else_schema = conditional.else_schema.as_ref().and_then(|branch| {
+            project_conditional_constraint(branch, defs, constraint, true, projection.nested(), depth + 1, model)
+        });
         if then_schema.is_some() || else_schema.is_some() {
             projected.if_then_else.push(IfThenElse {
                 condition: conditional.condition.clone(),
@@ -3930,16 +4205,26 @@ fn validate_bundled_conditional_constraints(
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
 ) {
+    if let Some(boolean_schema) = branch.boolean_schema {
+        if !boolean_schema {
+            out.push(build_diagnostic(
+                "F3017",
+                "Value is rejected by a false conditional branch",
+                m,
+                rid,
+                base_path,
+                None,
+            ));
+        }
+        return;
+    }
+
     let generic_required: Vec<String> = branch
         .required
         .iter()
         .filter(|property_name| {
             conditional_required_rule(resource_type, property_name).is_none()
-                && !bundled_conditional_constraint_has_dedicated_rule(
-                    resource_type,
-                    property_name,
-                    StandardConditionalConstraint::Required,
-                )
+                && !bundled_conditional_required_has_override(resource_type, property_name)
         })
         .cloned()
         .collect();
@@ -3976,9 +4261,12 @@ fn validate_bundled_conditional_constraints(
         let mut present_constraints = BTreeSet::new();
         collect_conditional_constraint_atoms(property_schema, defs, 0, m, &mut present_constraints);
         for constraint in present_constraints {
-            let mut include_direct_constraint = conditional_constraint_rule(resource_type, property_name, constraint)
-                .is_none()
-                && !bundled_conditional_constraint_has_dedicated_rule(resource_type, property_name, constraint);
+            let semantic_owned_values = semantic_owned_constraint_values(resource_type, property_name, constraint);
+            let native_owned_values = native_owned_constraint_values(resource_type, property_name, constraint);
+            let mut direct_owned_values = semantic_owned_values.clone();
+            direct_owned_values.extend(&native_owned_values);
+            let direct_is_owned = direct_owned_values.iter().any(|expected| expected.matches(&resolved_property));
+            let mut include_direct_constraint = !direct_is_owned;
             if include_direct_constraint
                 && matches!(
                     constraint,
@@ -3993,9 +4281,19 @@ fn validate_bundled_conditional_constraints(
                     include_direct_constraint = false;
                 }
             }
-            let Some(mut projected) =
-                project_conditional_constraint(property_schema, defs, constraint, include_direct_constraint, 0, m)
-            else {
+            let projection = ConditionalConstraintProjection::Excluding {
+                current: &direct_owned_values,
+                nested: &semantic_owned_values,
+            };
+            let Some(mut projected) = project_conditional_constraint(
+                property_schema,
+                defs,
+                constraint,
+                include_direct_constraint,
+                projection,
+                0,
+                m,
+            ) else {
                 continue;
             };
             remove_defaulted_listener_order_requirement(resource_type, property_name, constraint, &mut projected);
@@ -4046,8 +4344,10 @@ fn validate_owned_conditional_constraints(
         let property_path = format!("{base_path}.{property_name}");
         let shared_scenarios = m.resolve_scenarios_json_shared(rid, &property_path);
         let reusable_scenarios = (!shared_scenarios.is_empty()).then_some(shared_scenarios.as_slice());
-        for value_constraint in rule.value_constraints {
-            let Some(constraint) = project_conditional_constraint(property_schema, defs, *value_constraint, true, 0, m)
+        for (value_constraint, expected_value) in rule.owned_values {
+            let projection = ConditionalConstraintProjection::Only(*expected_value);
+            let Some(constraint) =
+                project_conditional_constraint(property_schema, defs, *value_constraint, true, projection, 0, m)
             else {
                 continue;
             };
@@ -4350,24 +4650,14 @@ fn collect_conditional_type_coercions(
             collect_conditional_type_coercions(value, branch, definitions, property_path, depth + 1, coercions);
         }
     }
-    if let Some(object) = value.as_object() {
-        let object_keys: Vec<String> =
-            object.iter().filter(|(_, candidate)| !candidate.is_null()).map(|(name, _)| name.clone()).collect();
-        for conditional in &resolved.if_then_else {
-            let branch = match condition_schema_value_match_state(
-                &conditional.condition,
-                object,
-                &object_keys,
-                definitions,
-                depth + 1,
-            ) {
-                ConditionMatchState::ProvenTrue => &conditional.then_schema,
-                ConditionMatchState::ProvenFalse => &conditional.else_schema,
-                ConditionMatchState::Unknown => continue,
-            };
-            if let Some(branch) = branch {
-                collect_conditional_type_coercions(value, branch, definitions, property_path, depth + 1, coercions);
-            }
+    for conditional in &resolved.if_then_else {
+        let branch = match condition_schema_value_match_state(&conditional.condition, value, definitions, depth + 1) {
+            ConditionMatchState::ProvenTrue => &conditional.then_schema,
+            ConditionMatchState::ProvenFalse => &conditional.else_schema,
+            ConditionMatchState::Unknown => continue,
+        };
+        if let Some(branch) = branch {
+            collect_conditional_type_coercions(value, branch, definitions, property_path, depth + 1, coercions);
         }
     }
 }
@@ -4623,6 +4913,29 @@ fn validate_prop(
     region: Option<&str>,
 ) {
     let scenarios = validation_scenarios(m, rid, prop_path, schema);
+
+    if let Some(boolean_schema) = schema.boolean_schema {
+        if !boolean_schema {
+            if scenarios.is_empty() {
+                out.push(build_diagnostic("F3017", "Property is rejected by a false schema", m, rid, prop_path, None));
+            } else {
+                for (value, conditions) in &scenarios {
+                    if is_satisfiable(m, conditions) && !value.is_null() {
+                        out.push(build_diagnostic_conditional(
+                            "F3017",
+                            "Property is rejected by a false schema",
+                            m,
+                            rid,
+                            prop_path,
+                            None,
+                            condition_map(conditions),
+                        ));
+                    }
+                }
+            }
+        }
+        return;
+    }
 
     let is_type_exempt = TYPE_CHECK_EXEMPT_PATHS.iter().any(|(rt, pp)| *rt == rtype && *pp == prop_path);
 
@@ -6395,28 +6708,10 @@ fn validate_prop_composition(
             {
                 continue;
             }
-            let branch = if let Some(object) = value.as_object() {
-                let object_keys: Vec<String> = object
-                    .iter()
-                    .filter(|(_, candidate)| !candidate.is_null())
-                    .map(|(property, _)| property.clone())
-                    .collect();
-                match condition_schema_value_match_state(&conditional.condition, object, &object_keys, defs, 0) {
-                    ConditionMatchState::ProvenTrue => &conditional.then_schema,
-                    ConditionMatchState::ProvenFalse => &conditional.else_schema,
-                    ConditionMatchState::Unknown => continue,
-                }
-            } else if conditional
-                .condition
-                .prop_type
-                .as_ref()
-                .is_some_and(|expected_type| type_matches(value, expected_type))
-            {
-                &conditional.then_schema
-            } else if conditional.condition.prop_type.is_some() {
-                &conditional.else_schema
-            } else {
-                continue;
+            let branch = match condition_schema_value_match_state(&conditional.condition, value, defs, 0) {
+                ConditionMatchState::ProvenTrue => &conditional.then_schema,
+                ConditionMatchState::ProvenFalse => &conditional.else_schema,
+                ConditionMatchState::Unknown => continue,
             };
             let Some(branch_schema) = branch else {
                 continue;
@@ -8311,6 +8606,34 @@ mod tests {
     }
 
     #[test]
+    fn bundled_false_conditional_branch_rejects_the_selected_world() {
+        let schema = json!({
+            "typeName": "AWS::Test::FalseConditional",
+            "properties": { "Mode": { "type": "string" } },
+            "if": true,
+            "then": false
+        });
+        let template = json!({
+            "Resources": {
+                "Resource": {
+                    "Type": "AWS::Test::FalseConditional",
+                    "Properties": { "Mode": "value" }
+                }
+            }
+        });
+
+        let diagnostics =
+            diagnostics_for_template(&store_with_bundled_schema("AWS::Test::FalseConditional", schema), template);
+
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3017" && diagnostic.message.contains("false conditional branch")
+            }),
+            "selected false branch must reject the resource: {diagnostics:?}"
+        );
+    }
+
+    #[test]
     fn boolean_conditions_select_the_correct_branch() {
         let schema = json!({
             "typeName": "AWS::Test::BooleanConditional",
@@ -9003,6 +9326,74 @@ mod tests {
     }
 
     #[test]
+    fn conditional_ownership_requires_the_exact_constraint_value() {
+        let ecs_replica = PropSchema { const_value: Some(json!("REPLICA")), ..Default::default() };
+        let ecs_daemon = PropSchema { const_value: Some(json!("DAEMON")), ..Default::default() };
+        assert!(bundled_conditional_constraint_has_dedicated_rule(
+            "AWS::ECS::Service",
+            "SchedulingStrategy",
+            StandardConditionalConstraint::Const,
+            &ecs_replica,
+        ));
+        assert!(!bundled_conditional_constraint_has_dedicated_rule(
+            "AWS::ECS::Service",
+            "SchedulingStrategy",
+            StandardConditionalConstraint::Const,
+            &ecs_daemon,
+        ));
+
+        let current_retention = PropSchema { maximum: Some(35.0), ..Default::default() };
+        let future_retention = PropSchema { maximum: Some(90.0), ..Default::default() };
+        assert!(
+            conditional_constraint_rule(
+                "AWS::RDS::DBInstance",
+                "BackupRetentionPeriod",
+                StandardConditionalConstraint::Maximum,
+                &current_retention,
+            )
+            .is_some()
+        );
+        assert!(
+            conditional_constraint_rule(
+                "AWS::RDS::DBInstance",
+                "BackupRetentionPeriod",
+                StandardConditionalConstraint::Maximum,
+                &future_retention,
+            )
+            .is_none()
+        );
+
+        let mixed_exclusions =
+            PropSchema { not_enum: vec![json!("admin"), json!("future-reserved-name")], ..Default::default() };
+        let definitions = HashMap::new();
+        let model = SemanticModel::from_bytes(b"Resources: {}").unwrap();
+        let excluded_values = [DedicatedConstraintValue::NotEnum("admin")];
+        let generic = project_conditional_constraint(
+            &mixed_exclusions,
+            &definitions,
+            StandardConditionalConstraint::NotEnum,
+            true,
+            ConditionalConstraintProjection::Excluding { current: &excluded_values, nested: &excluded_values },
+            0,
+            &model,
+        )
+        .expect("the unowned exclusion must remain");
+        assert_eq!(generic.not_enum, [json!("future-reserved-name")]);
+
+        let owned = project_conditional_constraint(
+            &mixed_exclusions,
+            &definitions,
+            StandardConditionalConstraint::NotEnum,
+            true,
+            ConditionalConstraintProjection::Only(DedicatedConstraintValue::NotEnum("admin")),
+            0,
+            &model,
+        )
+        .expect("the owned exclusion must be projected");
+        assert_eq!(owned.not_enum, [json!("admin")]);
+    }
+
+    #[test]
     fn bundled_constraint_ownership_matches_one_schema_atom() {
         let store = CompiledSchemaStore::new();
         let model = SemanticModel::from_bytes(b"Resources: {}").unwrap();
@@ -9038,7 +9429,8 @@ mod tests {
                 owner.resource_type, owner.property_name, owner.constraint
             );
         }
-        for (resource_type, property_name) in BUNDLED_CONDITIONAL_REQUIRED_CONSTRAINT_OVERRIDES {
+        let mut required_ownership_mismatches = Vec::new();
+        for (resource_type, property_name, expected_occurrences) in BUNDLED_CONDITIONAL_REQUIRED_CONSTRAINT_OVERRIDES {
             let schema = store.get(resource_type).unwrap_or_else(|| panic!("missing {resource_type}"));
             let root = PropSchema {
                 properties: schema.properties.clone(),
@@ -9056,18 +9448,16 @@ mod tests {
                 0,
                 &model,
             );
-            let expected_maximum = match (*resource_type, *property_name) {
-                ("AWS::EC2::SecurityGroup", "FromPort")
-                | ("AWS::ECS::TaskDefinition", "Options")
-                | ("AWS::S3::Bucket", "OwnershipControls") => 2,
-                ("AWS::EC2::SecurityGroup", "ToPort") => 3,
-                _ => 1,
-            };
-            assert!(
-                count <= expected_maximum,
-                "{resource_type}.{property_name} required ownership matches {count} constraints, maximum {expected_maximum}"
-            );
+            if count != *expected_occurrences {
+                required_ownership_mismatches
+                    .push(format!("{resource_type}.{property_name}: expected {expected_occurrences}, found {count}"));
+            }
         }
+        assert!(
+            required_ownership_mismatches.is_empty(),
+            "conditional required ownership changed:\n{}",
+            required_ownership_mismatches.join("\n")
+        );
     }
 
     #[test]
@@ -9565,11 +9955,9 @@ mod tests {
             ..Default::default()
         };
         let object = json!({ "Selector": { "Ref": "Config" } });
-        let properties = object.as_object().expect("test object");
-        let keys = vec!["Selector".to_string()];
 
         assert_eq!(
-            condition_schema_value_match_state(&condition, properties, &keys, &HashMap::new(), 0),
+            condition_schema_value_match_state(&condition, &object, &HashMap::new(), 0),
             ConditionMatchState::Unknown
         );
     }

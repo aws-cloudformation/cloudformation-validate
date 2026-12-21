@@ -13,6 +13,10 @@ pub struct CompiledSchema {
     pub definitions: HashMap<String, PropSchema>,
     #[serde(default)]
     pub required: Vec<String>,
+    #[serde(default, skip_serializing, skip_deserializing)]
+    pub(crate) all_of_present: bool,
+    #[serde(default, skip_serializing, skip_deserializing)]
+    pub(crate) direct_condition_present: bool,
     /// Whether root-level `required` was explicitly stated in the source that
     /// produced this schema. When `true`, merging replaces the base's root
     /// required list (even if the list is empty, which clears it); when `false`,
@@ -134,6 +138,8 @@ impl ConditionSchema {
 /// `$ref` is stored as `ref_name` and resolved at validation time against the parent schema's `definitions`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PropSchema {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boolean_schema: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ref_name: Option<String>,
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
@@ -336,6 +342,7 @@ impl PropSchema {
     /// A `ref_name` counts because a dangling reference makes matching fail.
     pub(crate) fn constrains_value(&self) -> bool {
         let PropSchema {
+            boolean_schema,
             ref_name,
             prop_type,
             enum_values,
@@ -371,7 +378,8 @@ impl PropSchema {
             required_or,
             required_xor,
         } = self;
-        ref_name.is_some()
+        boolean_schema == &Some(false)
+            || ref_name.is_some()
             || prop_type.is_some()
             || !enum_values.is_empty()
             || !enum_case_insensitive.is_empty()
@@ -408,6 +416,7 @@ impl PropSchema {
 
     fn has_own_constraints(&self) -> bool {
         let PropSchema {
+            boolean_schema,
             ref_name: _,
             prop_type,
             enum_values,
@@ -443,7 +452,8 @@ impl PropSchema {
             required_or,
             required_xor,
         } = self;
-        prop_type.is_some()
+        boolean_schema.is_some()
+            || prop_type.is_some()
             || !enum_values.is_empty()
             || !enum_case_insensitive.is_empty()
             || !not_enum.is_empty()

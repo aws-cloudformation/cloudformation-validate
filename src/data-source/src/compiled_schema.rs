@@ -346,6 +346,8 @@ pub struct ConditionSchema {
 #[derive(Serialize, Deserialize, Default)]
 pub struct PropSchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boolean_schema: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ref_name: Option<String>,
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub prop_type: Option<PropType>,
@@ -795,16 +797,15 @@ fn audit_prop_schema_members(
             keywords::PATTERN_PROPERTIES | keywords::PROPERTIES if !value.is_object() => {
                 findings.push(format!("{location}.{keyword} must be an object"));
             }
-            keywords::ITEMS if !value.is_object() && value != &serde_json::Value::Bool(true) => {
-                findings.push(format!("{location}.items must be a schema object or true"));
+            keywords::ITEMS if !value.is_object() && !value.is_boolean() => {
+                findings.push(format!("{location}.items must be a schema object or boolean"));
             }
             keywords::ALL_OF | keywords::ANY_OF | keywords::ONE_OF
                 if value.as_array().is_none_or(|entries| {
-                    entries.is_empty()
-                        || entries.iter().any(|entry| !entry.is_object() && entry != &serde_json::Value::Bool(true))
+                    entries.is_empty() || entries.iter().any(|entry| !entry.is_object() && !entry.is_boolean())
                 }) =>
             {
-                findings.push(format!("{location}.{keyword} must contain only schema objects or true"));
+                findings.push(format!("{location}.{keyword} must contain only schema objects or booleans"));
             }
             keywords::REQUIRED | keywords::REQUIRED_OR | keywords::REQUIRED_XOR
                 if value.as_array().is_none_or(|entries| {
@@ -970,9 +971,6 @@ fn audit_conditional_references(
         return;
     }
     let Some(members) = schema.as_object() else {
-        if schema == &serde_json::Value::Bool(false) && context != ConditionalReferenceContext::Normal {
-            findings.push(format!("{location} references an unsupported false schema"));
-        }
         return;
     };
 
@@ -1114,11 +1112,7 @@ fn audit_schema_conditionals(
 ) {
     let members = match schema {
         serde_json::Value::Object(members) => members,
-        serde_json::Value::Bool(true) => return,
-        serde_json::Value::Bool(false) if is_conditional_branch => {
-            findings.push(format!("{location} uses unsupported false schema"));
-            return;
-        }
+        serde_json::Value::Bool(_) => return,
         _ if is_conditional_branch => {
             findings.push(format!("{location} must be a schema object or boolean"));
             return;
@@ -1279,9 +1273,12 @@ fn compile_prop_type(raw: &serde_json::Value) -> PropType {
 }
 
 fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> PropSchema {
-    let obj = match raw.as_object() {
-        Some(o) => o,
-        None => return PropSchema::default(),
+    let obj = match raw {
+        serde_json::Value::Bool(boolean_schema) => {
+            return PropSchema { boolean_schema: Some(*boolean_schema), ..Default::default() };
+        }
+        serde_json::Value::Object(object) => object,
+        _ => return PropSchema::default(),
     };
     // When a $ref is present, compile it as the ref_name. Under
     // [`RefSiblings::Enforce`], represented sibling constraints beside the
@@ -1380,6 +1377,7 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
         .unwrap_or_default();
 
     PropSchema {
+        boolean_schema: None,
         ref_name,
         prop_type,
         enum_values: obj.get(keywords::ENUM).and_then(|v| v.as_array()).cloned().unwrap_or_default(),
@@ -1918,6 +1916,26 @@ mod tests {
     }
 
     #[test]
+    fn ordinary_composition_preserves_boolean_schema_branches() {
+        let schema = json!({
+            "definitions": { "Disabled": false },
+            "properties": { "Direct": false },
+            "allOf": [false],
+            "anyOf": [true, false],
+            "oneOf": [false, { "required": ["Nested"] }]
+        });
+
+        let compiled = compile_schema("AWS::Test::T", &schema);
+
+        assert_eq!(compiled.definitions["Disabled"].boolean_schema, Some(false));
+        assert_eq!(compiled.properties["Direct"].boolean_schema, Some(false));
+        assert_eq!(compiled.all_of[0].boolean_schema, Some(false));
+        assert_eq!(compiled.any_of[0].boolean_schema, Some(true));
+        assert_eq!(compiled.any_of[1].boolean_schema, Some(false));
+        assert_eq!(compiled.one_of[0].boolean_schema, Some(false));
+    }
+
+    #[test]
     fn conditional_audit_recurses_through_every_schema_container() {
         let schema = json!({
             "if": { "required": ["Root"] },
@@ -2051,8 +2069,7 @@ mod tests {
         let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
 
         for expected in [
-            "properties.Disabled uses unsupported false schema",
-            "items must be a schema object or true",
+            "items must be a schema object or boolean",
             "dependencies must contain only array-form",
             "not must contain exactly one const or non-empty unique enum exclusion",
             "keyword the compiler does not represent: 'contains'",
@@ -2142,7 +2159,7 @@ mod tests {
                         "Excluded": { "not": { "enum": "bad" } }
                     },
                     "additionalProperties": { "type": "string" },
-                    "allOf": [false]
+                    "allOf": [42]
                 },
                 "else": 42
             }]
@@ -2157,7 +2174,7 @@ mod tests {
             "properties.Multiple.multipleOf must be a positive number",
             "properties.Excluded.not must contain exactly one const or non-empty unique enum exclusion",
             "additionalProperties must be a boolean",
-            "allOf must contain only schema objects or true",
+            "allOf must contain only schema objects or booleans",
             "else must be a schema object or boolean",
         ] {
             assert!(findings.iter().any(|finding| finding.contains(expected)), "missing {expected}: {findings:?}");
@@ -2165,30 +2182,22 @@ mod tests {
     }
 
     #[test]
-    fn conditional_audit_accepts_true_schemas_without_weakening_false_schemas() {
-        let accepted = json!({
-            "allOf": [{
-                "if": { "required": ["Mode"] },
-                "then": {
-                    "properties": { "Anything": true },
-                    "items": true,
-                    "allOf": [true]
-                }
-            }]
-        });
-        assert!(unsupported_root_conditionals("AWS::Test::Accepted", &accepted).is_empty());
+    fn conditional_audit_accepts_boolean_schemas() {
+        for branch_value in [true, false] {
+            let schema = json!({
+                "allOf": [{
+                    "if": { "required": ["Mode"] },
+                    "then": {
+                        "properties": { "Value": branch_value },
+                        "items": branch_value,
+                        "allOf": [branch_value]
+                    }
+                }]
+            });
 
-        let rejected = json!({
-            "allOf": [{
-                "if": { "required": ["Mode"] },
-                "then": { "properties": { "Never": false }, "items": false, "allOf": [false] }
-            }]
-        });
-        let findings = unsupported_root_conditionals("AWS::Test::Rejected", &rejected);
-        for expected in ["properties.Never", ".items", ".allOf[0]"] {
             assert!(
-                findings.iter().any(|finding| finding.contains(expected) && finding.contains("unsupported false")),
-                "missing {expected}: {findings:?}"
+                unsupported_root_conditionals("AWS::Test::Boolean", &schema).is_empty(),
+                "boolean schema {branch_value} must be represented"
             );
         }
     }

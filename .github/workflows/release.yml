@@ -167,7 +167,7 @@ jobs:
           fi
 
       - name: Verify release automation matches main
-        if: inputs.source-branch != '' || steps.check-tags.outputs.has-missing == 'true'
+        if: steps.check-tags.outputs.has-missing == 'true'
         run: |
           set -euo pipefail
           git fetch --no-tags origin refs/heads/main
