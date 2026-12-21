@@ -81,6 +81,10 @@ pub struct IfThenElse {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ConditionSchema {
+    /// A boolean JSON Schema condition. `true` always selects `then`; `false`
+    /// always selects `else`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constant: Option<bool>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub properties: HashMap<String, PropSchema>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -114,8 +118,9 @@ impl ConditionSchema {
     /// compiled `allOf`/`not`/`oneOf` conditions this way), and evaluating it as
     /// always-true would apply its branch to every resource of the type.
     pub fn states_nothing(&self) -> bool {
-        let ConditionSchema { properties, required, absent, prop_type, all_of, any_of, one_of, not } = self;
-        properties.is_empty()
+        let ConditionSchema { constant, properties, required, absent, prop_type, all_of, any_of, one_of, not } = self;
+        constant.is_none()
+            && properties.is_empty()
             && required.is_empty()
             && absent.is_empty()
             && prop_type.is_none()
@@ -226,6 +231,18 @@ pub type SubSchema = PropSchema;
 /// unbounded.
 pub(crate) const MAX_REF_CHAIN: usize = 64;
 
+fn clear_condition_required_replacement_flags(condition: &mut ConditionSchema) {
+    for property in condition.properties.values_mut() {
+        property.clear_required_replacement_flags();
+    }
+    for nested in condition.all_of.iter_mut().chain(condition.any_of.iter_mut()).chain(condition.one_of.iter_mut()) {
+        clear_condition_required_replacement_flags(nested);
+    }
+    if let Some(negated) = condition.not.as_mut() {
+        clear_condition_required_replacement_flags(negated);
+    }
+}
+
 impl PropSchema {
     /// The schema that actually applies to this property: the terminal target of
     /// its `$ref` chain, with any fields stated alongside the reference merged on
@@ -283,9 +300,29 @@ impl PropSchema {
             }
             let mut own = (*hop).clone();
             own.ref_name = None;
+            own.clear_required_replacement_flags();
             crate::overlay::merge_prop(&mut effective, own);
         }
         Cow::Owned(effective)
+    }
+
+    fn clear_required_replacement_flags(&mut self) {
+        self.required_present = false;
+        for property in self.properties.values_mut().chain(self.pattern_properties.values_mut()) {
+            property.clear_required_replacement_flags();
+        }
+        if let Some(items) = self.items.as_mut() {
+            items.clear_required_replacement_flags();
+        }
+        for branch in self.all_of.iter_mut().chain(self.any_of.iter_mut()).chain(self.one_of.iter_mut()) {
+            branch.clear_required_replacement_flags();
+        }
+        for conditional in &mut self.if_then_else {
+            clear_condition_required_replacement_flags(&mut conditional.condition);
+            for branch in conditional.then_schema.iter_mut().chain(conditional.else_schema.iter_mut()) {
+                branch.clear_required_replacement_flags();
+            }
+        }
     }
 
     /// Whether this property states anything of its own beside a `$ref`.
@@ -519,6 +556,26 @@ mod tests {
         let schema = PropSchema { ref_name: Some("MyDef".into()), ..Default::default() };
         let resolved = schema.resolve(&defs);
         assert_eq!(resolved.prop_type.as_ref().unwrap().primary(), Some("integer"));
+    }
+
+    #[test]
+    fn resolve_unions_required_constraints_beside_refs() {
+        let schema = PropSchema {
+            ref_name: Some("Definition".to_string()),
+            required: vec!["SiblingRequired".to_string()],
+            required_present: true,
+            ..Default::default()
+        };
+        let definitions = HashMap::from([(
+            "Definition".to_string(),
+            PropSchema { required: vec!["DefinitionRequired".to_string()], ..Default::default() },
+        )]);
+
+        let resolved = schema.resolve(&definitions);
+        assert_eq!(
+            resolved.required.iter().cloned().collect::<std::collections::BTreeSet<_>>(),
+            std::collections::BTreeSet::from(["DefinitionRequired".to_string(), "SiblingRequired".to_string()])
+        );
     }
 
     #[test]

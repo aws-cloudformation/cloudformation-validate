@@ -141,8 +141,12 @@ jobs:
               --slurp \
               "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
               | jq -c \
-                --arg prefix "Release $release_version " \
-                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix))] | sort_by(.created_at)'
+                --arg prefix "Release $release_version from $BASE_BRANCH by " \
+                '[.[] | .workflow_runs[]
+                  | select(.display_title | startswith($prefix))
+                  | select(.actor.login == "github-actions[bot]")
+                  | select(.head_branch == "main")]
+                 | sort_by(.created_at)'
           )"
           latest_release_run="$(jq -cr 'last // empty' <<< "$release_runs")"
           successful_release_run="$(jq -cr '[.[] | select(.status == "completed" and .conclusion == "success")] | last // empty' <<< "$release_runs")"

@@ -312,6 +312,10 @@ pub struct IfThenElse {
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct ConditionSchema {
+    /// A boolean JSON Schema condition. `true` always selects `then`; `false`
+    /// always selects `else`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constant: Option<bool>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, PropSchema>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -646,9 +650,12 @@ fn compile_conditional_siblings(raw: &serde_json::Value, ref_siblings: RefSiblin
 /// Callers choose how `$ref` siblings are handled because bundled schemas use
 /// draft-07 semantics while caller-provided overlays enforce their siblings.
 pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblings) -> ConditionSchema {
-    let obj = match raw.as_object() {
-        Some(o) => o,
-        None => return ConditionSchema::default(),
+    let obj = match raw {
+        serde_json::Value::Bool(constant) => {
+            return ConditionSchema { constant: Some(*constant), ..Default::default() };
+        }
+        serde_json::Value::Object(object) => object,
+        _ => return ConditionSchema::default(),
     };
     let mut props = BTreeMap::new();
     let mut absent = Vec::new();
@@ -669,6 +676,7 @@ pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblin
     };
     let prop_type = obj.get(keywords::TYPE).map(compile_prop_type);
     ConditionSchema {
+        constant: None,
         properties: props,
         required: str_arr(obj.get(keywords::REQUIRED)),
         absent,
@@ -693,6 +701,8 @@ pub fn unsupported_root_conditionals(type_name: &str, raw: &serde_json::Value) -
         ConditionalReferenceContext::Normal,
         definitions,
         &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+        0,
         &mut findings,
     );
     findings.sort();
@@ -883,14 +893,82 @@ enum ConditionalReferenceContext {
     PredicateProperty,
 }
 
+fn audit_condition_references(
+    condition: &serde_json::Value,
+    location: &str,
+    definitions: Option<&serde_json::Map<String, serde_json::Value>>,
+    active_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    completed_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    depth: usize,
+    findings: &mut Vec<String>,
+) {
+    if depth > MAX_CONDITIONAL_REFERENCE_DEPTH {
+        findings.push(format!("{location} exceeds conditional reference depth {MAX_CONDITIONAL_REFERENCE_DEPTH}"));
+        return;
+    }
+    let Some(members) = condition.as_object() else {
+        return;
+    };
+    if let Some(properties) = members.get(keywords::PROPERTIES).and_then(serde_json::Value::as_object) {
+        for (name, property_schema) in properties {
+            if property_schema != &serde_json::Value::Bool(false) {
+                audit_conditional_references(
+                    property_schema,
+                    &format!("{location}.properties.{name}"),
+                    ConditionalReferenceContext::PredicateProperty,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        if let Some(conditions) = members.get(keyword).and_then(serde_json::Value::as_array) {
+            for (index, nested) in conditions.iter().enumerate() {
+                audit_condition_references(
+                    nested,
+                    &format!("{location}.{keyword}[{index}]"),
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+    if let Some(negated) = members.get(keywords::NOT) {
+        audit_condition_references(
+            negated,
+            &format!("{location}.not"),
+            definitions,
+            active_references,
+            completed_references,
+            depth + 1,
+            findings,
+        );
+    }
+}
+
+const MAX_CONDITIONAL_REFERENCE_DEPTH: usize = 64;
+
 fn audit_conditional_references(
     schema: &serde_json::Value,
     location: &str,
     context: ConditionalReferenceContext,
     definitions: Option<&serde_json::Map<String, serde_json::Value>>,
     active_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    completed_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    depth: usize,
     findings: &mut Vec<String>,
 ) {
+    if depth > MAX_CONDITIONAL_REFERENCE_DEPTH {
+        findings.push(format!("{location} exceeds conditional reference depth {MAX_CONDITIONAL_REFERENCE_DEPTH}"));
+        return;
+    }
     let Some(members) = schema.as_object() else {
         if schema == &serde_json::Value::Bool(false) && context != ConditionalReferenceContext::Normal {
             findings.push(format!("{location} references an unsupported false schema"));
@@ -906,6 +984,9 @@ fn audit_conditional_references(
             return;
         };
         let reference_key = (context, name.to_string());
+        if completed_references.contains(&reference_key) {
+            return;
+        }
         if !active_references.insert(reference_key.clone()) {
             return;
         }
@@ -931,30 +1012,28 @@ fn audit_conditional_references(
                     context,
                     definitions,
                     active_references,
+                    completed_references,
+                    depth + 1,
                     findings,
                 );
             }
             None => findings.push(format!("{location} references missing definition '{name}'")),
         }
         active_references.remove(&reference_key);
+        completed_references.insert(reference_key);
         return;
     }
 
     if let Some(condition) = members.get(keywords::IF) {
-        if let Some(condition_properties) = condition.get(keywords::PROPERTIES).and_then(serde_json::Value::as_object) {
-            for (name, property_schema) in condition_properties {
-                if property_schema != &serde_json::Value::Bool(false) {
-                    audit_conditional_references(
-                        property_schema,
-                        &format!("{location}.if.properties.{name}"),
-                        ConditionalReferenceContext::PredicateProperty,
-                        definitions,
-                        active_references,
-                        findings,
-                    );
-                }
-            }
-        }
+        audit_condition_references(
+            condition,
+            &format!("{location}.if"),
+            definitions,
+            active_references,
+            completed_references,
+            depth + 1,
+            findings,
+        );
         for keyword in [keywords::THEN, keywords::ELSE] {
             if let Some(branch) = members.get(keyword) {
                 audit_conditional_references(
@@ -963,6 +1042,8 @@ fn audit_conditional_references(
                     ConditionalReferenceContext::Branch,
                     definitions,
                     active_references,
+                    completed_references,
+                    depth + 1,
                     findings,
                 );
             }
@@ -978,6 +1059,8 @@ fn audit_conditional_references(
                     context,
                     definitions,
                     active_references,
+                    completed_references,
+                    depth + 1,
                     findings,
                 );
             }
@@ -990,6 +1073,8 @@ fn audit_conditional_references(
             context,
             definitions,
             active_references,
+            completed_references,
+            depth + 1,
             findings,
         );
     }
@@ -1002,6 +1087,8 @@ fn audit_conditional_references(
                     context,
                     definitions,
                     active_references,
+                    completed_references,
+                    depth + 1,
                     findings,
                 );
             }
@@ -1064,7 +1151,7 @@ fn audit_schema_conditionals(
         audit_prop_schema_members(members, location, false, findings);
     }
     if let Some(condition) = members.get(keywords::IF) {
-        audit_condition(condition, &format!("{location}.if"), findings);
+        audit_condition(condition, &format!("{location}.if"), 0, findings);
         for keyword in [keywords::THEN, keywords::ELSE] {
             if let Some(branch) = members.get(keyword) {
                 audit_schema_conditionals(branch, &format!("{location}.{keyword}"), true, findings);
@@ -1100,10 +1187,18 @@ fn audit_schema_conditionals(
     }
 }
 
-fn audit_condition(condition: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
-    let Some(members) = condition.as_object() else {
-        findings.push(format!("{location} must be a JSON object"));
+fn audit_condition(condition: &serde_json::Value, location: &str, depth: usize, findings: &mut Vec<String>) {
+    if depth > MAX_CONDITIONAL_REFERENCE_DEPTH {
+        findings.push(format!("{location} exceeds conditional audit depth {MAX_CONDITIONAL_REFERENCE_DEPTH}"));
         return;
+    }
+    let members = match condition {
+        serde_json::Value::Bool(_) => return,
+        serde_json::Value::Object(members) => members,
+        _ => {
+            findings.push(format!("{location} must be a JSON object or boolean"));
+            return;
+        }
     };
     let unsupported: Vec<&str> = members
         .keys()
@@ -1160,7 +1255,7 @@ fn audit_condition(condition: &serde_json::Value, location: &str, findings: &mut
             }
             Some(serde_json::Value::Array(sub_conditions)) => {
                 for (index, sub_condition) in sub_conditions.iter().enumerate() {
-                    audit_condition(sub_condition, &format!("{location}.{keyword}[{index}]"), findings);
+                    audit_condition(sub_condition, &format!("{location}.{keyword}[{index}]"), depth + 1, findings);
                 }
             }
             Some(_) => findings.push(format!("{location}.{keyword} must be an array")),
@@ -1168,7 +1263,7 @@ fn audit_condition(condition: &serde_json::Value, location: &str, findings: &mut
         }
     }
     if let Some(negated) = members.get(keywords::NOT) {
-        audit_condition(negated, &format!("{location}.not"), findings);
+        audit_condition(negated, &format!("{location}.not"), depth + 1, findings);
     }
 }
 
@@ -1748,7 +1843,8 @@ mod tests {
     fn conditional_audit_rejects_unsupported_missing_and_unsafe_references() {
         let schema = json!({
             "definitions": {
-                "Unsupported": { "format": "uri" }
+                "Unsupported": { "format": "uri" },
+                "UnsupportedPredicate": { "contains": { "const": "x" } }
             },
             "allOf": [
                 {
@@ -1762,14 +1858,63 @@ mod tests {
                 {
                     "if": { "required": ["Mode"] },
                     "then": { "properties": { "Value": { "$ref": "#/definitions/Unsupported" } } }
+                },
+                {
+                    "if": {
+                        "anyOf": [{
+                            "properties": { "Selector": { "$ref": "#/definitions/UnsupportedPredicate" } }
+                        }]
+                    },
+                    "then": {}
                 }
             ]
         });
 
         let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
-        for expected in ["unsupported reference", "missing definition", "Unsupported", "format"] {
+        for expected in ["unsupported reference", "missing definition", "Unsupported", "format", "contains"] {
             assert!(findings.iter().any(|finding| finding.contains(expected)), "missing {expected}: {findings:?}");
         }
+    }
+
+    #[test]
+    fn conditional_audit_bounds_nested_logical_conditions() {
+        let mut condition = json!({ "required": ["Mode"] });
+        for _ in 0..=MAX_CONDITIONAL_REFERENCE_DEPTH {
+            condition = json!({ "not": condition });
+        }
+        let schema = json!({ "if": condition, "then": {} });
+
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+        assert!(findings.iter().any(|finding| finding.contains("exceeds conditional audit depth")), "{findings:?}");
+    }
+
+    #[test]
+    fn conditional_reference_audit_memoizes_shared_definition_graphs_and_bounds_depth() {
+        let mut definitions = serde_json::Map::new();
+        definitions.insert("Leaf".to_string(), json!({ "format": "uri" }));
+        for index in (0..70).rev() {
+            let target = if index == 69 { "Leaf".to_string() } else { format!("Node{}", index + 1) };
+            definitions.insert(
+                format!("Node{index}"),
+                json!({
+                    "properties": {
+                        "Left": { "$ref": format!("#/definitions/{target}") },
+                        "Right": { "$ref": format!("#/definitions/{target}") }
+                    }
+                }),
+            );
+        }
+        let schema = json!({
+            "definitions": definitions,
+            "allOf": [{
+                "if": { "required": ["Mode"] },
+                "then": { "properties": { "Value": { "$ref": "#/definitions/Node0" } } }
+            }]
+        });
+
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+        assert!(findings.iter().any(|finding| finding.contains("exceeds conditional reference depth")), "{findings:?}");
+        assert!(findings.len() <= MAX_CONDITIONAL_REFERENCE_DEPTH + 2, "audit expanded shared graph: {findings:?}");
     }
 
     #[test]

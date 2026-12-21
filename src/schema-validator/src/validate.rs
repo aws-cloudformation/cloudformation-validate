@@ -1825,6 +1825,13 @@ fn evaluate_value_composition_branches(
         .collect()
 }
 
+fn coercible_allowed_type(value: &serde_json::Value, property_type: &PropType) -> Option<(String, String)> {
+    property_type.names().find_map(|expected_type| match coerce_value(value, expected_type) {
+        CoerceResult::Coerced(_, description) => Some((expected_type.to_string(), description)),
+        _ => None,
+    })
+}
+
 fn schema_value_failure_reasons(
     value: &serde_json::Value,
     schema: &PropSchema,
@@ -1859,22 +1866,18 @@ fn schema_value_failure_reasons(
     let mut reasons = Vec::new();
     if let Some(ref expected_type) = effective.prop_type
         && !type_matches(value, expected_type)
+        && coercible_allowed_type(value, expected_type).is_none()
     {
-        let coercible = expected_type
-            .primary()
-            .is_some_and(|expected| matches!(coerce_value(value, expected), CoerceResult::Coerced(_, _)));
-        if !coercible {
-            reasons.push(CompositionFailureReason::new(
-                format!(
-                    "{} has type '{}', expected type '{}'",
-                    format_value(value),
-                    json_value_type(value),
-                    expected_type.names().collect::<Vec<_>>().join("|")
-                ),
-                property_path,
-            ));
-            return reasons;
-        }
+        reasons.push(CompositionFailureReason::new(
+            format!(
+                "{} has type '{}', expected type '{}'",
+                format_value(value),
+                json_value_type(value),
+                expected_type.names().collect::<Vec<_>>().join("|")
+            ),
+            property_path,
+        ));
+        return reasons;
     }
 
     if !effective.enum_values.is_empty() && !enum_matches(value, &effective.enum_values) {
@@ -2022,9 +2025,10 @@ fn schema_value_failure_reasons(
         }
         if let Some(ref item_schema) = effective.items {
             for (index, item) in items.iter().enumerate() {
-                if !schema_value_matches(item, item_schema, defs, depth + 1) {
-                    let item_path = append_property_path(property_path, &index.to_string());
-                    reasons.extend(schema_value_failure_reasons(item, item_schema, defs, depth + 1, &item_path));
+                let item_path = append_property_path(property_path, &index.to_string());
+                let item_reasons = schema_value_failure_reasons(item, item_schema, defs, depth + 1, &item_path);
+                if !item_reasons.is_empty() {
+                    reasons.extend(item_reasons);
                 }
             }
         }
@@ -2127,44 +2131,61 @@ fn schema_value_failure_reasons(
             }
         }
         for (property, property_schema) in &effective.properties {
-            if let Some(property_value) = object.get(property)
-                && !schema_value_matches(property_value, property_schema, defs, depth + 1)
-            {
+            if let Some(property_value) = object.get(property) {
                 let child_path = append_property_path(property_path, property);
-                reasons.extend(schema_value_failure_reasons(
-                    property_value,
-                    property_schema,
-                    defs,
-                    depth + 1,
-                    &child_path,
-                ));
+                let property_reasons =
+                    schema_value_failure_reasons(property_value, property_schema, defs, depth + 1, &child_path);
+                if !property_reasons.is_empty() {
+                    reasons.extend(property_reasons);
+                }
+            }
+        }
+        for (pattern, property_schema) in &effective.pattern_properties {
+            let Some(compiled) = compile_pattern(pattern) else {
+                continue;
+            };
+            for (property, property_value) in object {
+                if compiled.is_match(property) {
+                    let child_path = append_property_path(property_path, property);
+                    let property_reasons =
+                        schema_value_failure_reasons(property_value, property_schema, defs, depth + 1, &child_path);
+                    if !property_reasons.is_empty() {
+                        reasons.extend(property_reasons);
+                    }
+                }
             }
         }
     }
 
     for branch in &effective.all_of {
-        if !schema_value_matches(value, branch, defs, depth + 1) {
-            reasons.extend(schema_value_failure_reasons(value, branch, defs, depth + 1, property_path));
+        let branch_reasons = schema_value_failure_reasons(value, branch, defs, depth + 1, property_path);
+        if !branch_reasons.is_empty() {
+            reasons.extend(branch_reasons);
         }
     }
-    if !effective.any_of.is_empty()
-        && !effective.any_of.iter().any(|branch| schema_value_matches(value, branch, defs, depth + 1))
-    {
-        for branch in &effective.any_of {
-            reasons.extend(schema_value_failure_reasons(value, branch, defs, depth + 1, property_path));
+    if !effective.any_of.is_empty() {
+        let branch_reasons: Vec<Vec<CompositionFailureReason>> = effective
+            .any_of
+            .iter()
+            .map(|branch| schema_value_failure_reasons(value, branch, defs, depth + 1, property_path))
+            .collect();
+        if branch_reasons.iter().all(|failures| !failures.is_empty()) {
+            reasons.extend(branch_reasons.into_iter().flatten());
         }
     }
     if !effective.one_of.is_empty() {
-        let matching: Vec<usize> = effective
+        let branch_reasons: Vec<Vec<CompositionFailureReason>> = effective
             .one_of
             .iter()
+            .map(|branch| schema_value_failure_reasons(value, branch, defs, depth + 1, property_path))
+            .collect();
+        let matching: Vec<usize> = branch_reasons
+            .iter()
             .enumerate()
-            .filter_map(|(index, branch)| schema_value_matches(value, branch, defs, depth + 1).then_some(index + 1))
+            .filter_map(|(index, failures)| failures.is_empty().then_some(index + 1))
             .collect();
         if matching.is_empty() {
-            for branch in &effective.one_of {
-                reasons.extend(schema_value_failure_reasons(value, branch, defs, depth + 1, property_path));
-            }
+            reasons.extend(branch_reasons.into_iter().flatten());
         } else if matching.len() > 1 {
             reasons.push(CompositionFailureReason::new(
                 format!(
@@ -2189,10 +2210,11 @@ fn schema_value_failure_reasons(
                     ConditionMatchState::ProvenFalse => &conditional.else_schema,
                     ConditionMatchState::Unknown => continue,
                 };
-            if let Some(branch_schema) = branch
-                && !schema_value_matches(value, branch_schema, defs, depth + 1)
-            {
-                reasons.extend(schema_value_failure_reasons(value, branch_schema, defs, depth + 1, property_path));
+            if let Some(branch_schema) = branch {
+                let branch_reasons = schema_value_failure_reasons(value, branch_schema, defs, depth + 1, property_path);
+                if !branch_reasons.is_empty() {
+                    reasons.extend(branch_reasons);
+                }
             }
         }
     }
@@ -2389,6 +2411,9 @@ fn condition_schema_value_match_state(
     }
 
     let mut states = Vec::new();
+    if let Some(constant) = cond.constant {
+        states.push(if constant { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse });
+    }
     states.push(ConditionMatchState::all(
         cond.all_of.iter().map(|sub| condition_schema_value_match_state(sub, obj, obj_keys, defs, depth + 1)),
     ));
@@ -4170,15 +4195,180 @@ fn conditional_failure_is_deferred(
     }
 }
 
-fn conditional_type_coercion(value: &serde_json::Value, constraint: &PropSchema) -> Option<(String, String)> {
-    let property_type = constraint.prop_type.as_ref()?;
-    if type_matches(value, property_type) {
-        return None;
+#[derive(Debug)]
+struct ConditionalTypeCoercion {
+    property_path: String,
+    expected_type: String,
+    description: String,
+}
+
+fn exact_type_schema_matches(
+    value: &serde_json::Value,
+    schema: &PropSchema,
+    definitions: &HashMap<String, PropSchema>,
+    depth: usize,
+) -> bool {
+    if depth > MAX_MATCH_DEPTH || value.is_null() {
+        return true;
     }
-    let expected_type = property_type.primary()?;
-    match coerce_value(value, expected_type) {
-        CoerceResult::Coerced(_, description) => Some((expected_type.to_string(), description)),
-        _ => None,
+    let resolved = schema.resolve(definitions);
+    if let Some(property_type) = &resolved.prop_type
+        && !type_matches(value, property_type)
+    {
+        return false;
+    }
+    if let Some(properties) = value.as_object() {
+        for (name, child_schema) in &resolved.properties {
+            if let Some(child_value) = properties.get(name)
+                && !exact_type_schema_matches(child_value, child_schema, definitions, depth + 1)
+            {
+                return false;
+            }
+        }
+        for (pattern, child_schema) in &resolved.pattern_properties {
+            let Some(compiled) = compile_pattern(pattern) else {
+                continue;
+            };
+            for (name, child_value) in properties {
+                if compiled.is_match(name)
+                    && !exact_type_schema_matches(child_value, child_schema, definitions, depth + 1)
+                {
+                    return false;
+                }
+            }
+        }
+    }
+    if let Some(items) = value.as_array()
+        && let Some(item_schema) = &resolved.items
+        && items.iter().any(|item| !exact_type_schema_matches(item, item_schema, definitions, depth + 1))
+    {
+        return false;
+    }
+    if resolved.all_of.iter().any(|branch| !exact_type_schema_matches(value, branch, definitions, depth + 1)) {
+        return false;
+    }
+    if !resolved.any_of.is_empty()
+        && !resolved.any_of.iter().any(|branch| exact_type_schema_matches(value, branch, definitions, depth + 1))
+    {
+        return false;
+    }
+    if !resolved.one_of.is_empty()
+        && resolved
+            .one_of
+            .iter()
+            .filter(|branch| exact_type_schema_matches(value, branch, definitions, depth + 1))
+            .count()
+            != 1
+    {
+        return false;
+    }
+    true
+}
+
+fn collect_conditional_type_coercions(
+    value: &serde_json::Value,
+    schema: &PropSchema,
+    definitions: &HashMap<String, PropSchema>,
+    property_path: &str,
+    depth: usize,
+    coercions: &mut Vec<ConditionalTypeCoercion>,
+) {
+    if depth > MAX_MATCH_DEPTH || value.is_null() || is_unresolved_intrinsic(value) {
+        return;
+    }
+    let resolved = schema.resolve(definitions);
+    if let Some(property_type) = &resolved.prop_type
+        && !type_matches(value, property_type)
+        && let Some((expected_type, description)) = coercible_allowed_type(value, property_type)
+    {
+        coercions.push(ConditionalTypeCoercion {
+            property_path: property_path.to_string(),
+            expected_type,
+            description,
+        });
+    }
+    if let Some(properties) = value.as_object() {
+        for (name, child_schema) in &resolved.properties {
+            if let Some(child_value) = properties.get(name) {
+                collect_conditional_type_coercions(
+                    child_value,
+                    child_schema,
+                    definitions,
+                    &append_property_path(property_path, name),
+                    depth + 1,
+                    coercions,
+                );
+            }
+        }
+        for (pattern, child_schema) in &resolved.pattern_properties {
+            let Some(compiled) = compile_pattern(pattern) else {
+                continue;
+            };
+            for (name, child_value) in properties {
+                if compiled.is_match(name) {
+                    collect_conditional_type_coercions(
+                        child_value,
+                        child_schema,
+                        definitions,
+                        &append_property_path(property_path, name),
+                        depth + 1,
+                        coercions,
+                    );
+                }
+            }
+        }
+    }
+    if let Some(items) = value.as_array()
+        && let Some(item_schema) = &resolved.items
+    {
+        for (index, item) in items.iter().enumerate() {
+            collect_conditional_type_coercions(
+                item,
+                item_schema,
+                definitions,
+                &append_property_path(property_path, &index.to_string()),
+                depth + 1,
+                coercions,
+            );
+        }
+    }
+    for branch in &resolved.all_of {
+        collect_conditional_type_coercions(value, branch, definitions, property_path, depth + 1, coercions);
+    }
+    for branches in [&resolved.any_of, &resolved.one_of] {
+        if branches.is_empty() {
+            continue;
+        }
+        let exact_matches: Vec<&PropSchema> =
+            branches.iter().filter(|branch| exact_type_schema_matches(value, branch, definitions, depth + 1)).collect();
+        let selected: Vec<&PropSchema> = if exact_matches.is_empty() {
+            branches.iter().filter(|branch| schema_value_matches(value, branch, definitions, depth + 1)).collect()
+        } else {
+            exact_matches
+        };
+        for branch in selected {
+            collect_conditional_type_coercions(value, branch, definitions, property_path, depth + 1, coercions);
+        }
+    }
+    if let Some(object) = value.as_object() {
+        let object_keys: Vec<String> =
+            object.iter().filter(|(_, candidate)| !candidate.is_null()).map(|(name, _)| name.clone()).collect();
+        for conditional in &resolved.if_then_else {
+            let branch = match condition_schema_value_match_state(
+                &conditional.condition,
+                object,
+                &object_keys,
+                definitions,
+                depth + 1,
+            ) {
+                ConditionMatchState::ProvenTrue => &conditional.then_schema,
+                ConditionMatchState::ProvenFalse => &conditional.else_schema,
+                ConditionMatchState::Unknown => continue,
+            };
+            if let Some(branch) = branch {
+                collect_conditional_type_coercions(value, branch, definitions, property_path, depth + 1, coercions);
+            }
+        }
     }
 }
 
@@ -4215,35 +4405,35 @@ fn validate_conditional_constraint_values(
         let world = merged_scenario_filter(conditions).unwrap_or_else(|| conditions.clone());
         let canonical_world = canonical_assignment(&world);
         if rule_id == "F3012"
-            && (is_unresolved_intrinsic(value)
-                || defer_value_constraints(m, rid, property_path, value, conditions)
-                || m.is_from_intrinsic(rid, property_path))
+            && (is_unresolved_intrinsic(value) || defer_value_constraints(m, rid, property_path, value, conditions))
         {
             continue;
         }
-        if rule_id == "F3012"
-            && let Some((expected_type, description)) = conditional_type_coercion(value, constraint)
-        {
-            let message = format!(
-                "{} is not of type '{}' - automatically coerced ({description})",
-                format_value(value),
-                expected_type
-            );
-            if reported_messages.insert((message.clone(), property_path.to_string(), canonical_world.clone())) {
-                out.push(build_diagnostic_conditional(
-                    "W9003",
-                    &message,
-                    m,
-                    rid,
-                    property_path,
-                    None,
-                    condition_map(&world),
-                ));
+        if rule_id == "F3012" {
+            let mut coercions = Vec::new();
+            collect_conditional_type_coercions(value, constraint, defs, property_path, 0, &mut coercions);
+            for coercion in coercions {
+                let message = format!(
+                    "{} is not of type '{}' - automatically coerced ({})",
+                    conditional_failure_value(value, property_path, &coercion.property_path)
+                        .map(format_value)
+                        .unwrap_or_else(|| format_value(value)),
+                    coercion.expected_type,
+                    coercion.description
+                );
+                if reported_messages.insert((message.clone(), coercion.property_path.clone(), canonical_world.clone()))
+                {
+                    out.push(build_diagnostic_conditional(
+                        "W9003",
+                        &message,
+                        m,
+                        rid,
+                        &coercion.property_path,
+                        None,
+                        condition_map(&world),
+                    ));
+                }
             }
-            continue;
-        }
-        if schema_value_matches(value, constraint, defs, 0) {
-            continue;
         }
         let reasons: Vec<CompositionFailureReason> =
             schema_value_failure_reasons(value, constraint, defs, 0, property_path)
@@ -4462,7 +4652,7 @@ fn validate_prop(
         // which would emit the same type diagnostic once per branch. Track the
         // (rule, expected-type) pairs already reported for this path so the
         // property-level mismatch is reported once, as a single observable error.
-        let mut emitted_type_errors: HashSet<(&str, &str)> = HashSet::new();
+        let mut emitted_type_errors: HashSet<(String, String)> = HashSet::new();
         for (val, conds) in &scenarios {
             if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, prop_path, val, conds) {
                 continue;
@@ -4480,39 +4670,36 @@ fn validate_prop(
                 continue;
             }
             if !type_matches(val, pt) {
-                let expected = pt.primary().unwrap_or("unknown");
-                match coerce_value(val, expected) {
-                    CoerceResult::Coerced(_, ref description) => {
-                        if emitted_type_errors.insert(("W9003", expected)) {
-                            out.push(build_diagnostic_conditional(
-                                "W9003",
-                                &format!(
-                                    "{}{} is not of type '{}' - automatically coerced ({})",
-                                    format_value(val),
-                                    res_suffix,
-                                    expected,
-                                    description
-                                ),
-                                m,
-                                rid,
-                                prop_path,
-                                None,
-                                condition_map(conds),
-                            ));
-                        }
+                if let Some((expected, description)) = coercible_allowed_type(val, pt) {
+                    if emitted_type_errors.insert(("W9003".to_string(), expected.clone())) {
+                        out.push(build_diagnostic_conditional(
+                            "W9003",
+                            &format!(
+                                "{}{} is not of type '{}' - automatically coerced ({})",
+                                format_value(val),
+                                res_suffix,
+                                expected,
+                                description
+                            ),
+                            m,
+                            rid,
+                            prop_path,
+                            None,
+                            condition_map(conds),
+                        ));
                     }
-                    _ => {
-                        if emitted_type_errors.insert(("F3012", expected)) {
-                            out.push(build_diagnostic_conditional(
-                                "F3012",
-                                &format!("{}{} is not of type '{}'", format_value(val), res_suffix, expected),
-                                m,
-                                rid,
-                                prop_path,
-                                None,
-                                condition_map(conds),
-                            ));
-                        }
+                } else {
+                    let expected = pt.names().collect::<Vec<_>>().join("|");
+                    if emitted_type_errors.insert(("F3012".to_string(), expected.clone())) {
+                        out.push(build_diagnostic_conditional(
+                            "F3012",
+                            &format!("{}{} is not of type '{}'", format_value(val), res_suffix, expected),
+                            m,
+                            rid,
+                            prop_path,
+                            None,
+                            condition_map(conds),
+                        ));
                     }
                 }
             }
@@ -5809,6 +5996,9 @@ fn condition_match_state_at(
     base_path: &str,
 ) -> ConditionMatchState {
     let mut states = Vec::new();
+    if let Some(constant) = condition.constant {
+        states.push(if constant { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse });
+    }
     states.push(ConditionMatchState::all(condition.all_of.iter().map(|sub_condition| {
         condition_match_state_at(sub_condition, actual_keys, model, resource_id, definitions, base_path)
     })));
@@ -8121,6 +8311,51 @@ mod tests {
     }
 
     #[test]
+    fn boolean_conditions_select_the_correct_branch() {
+        let schema = json!({
+            "typeName": "AWS::Test::BooleanConditional",
+            "properties": {
+                "Always": {
+                    "type": "object",
+                    "properties": { "RequiredValue": { "type": "string" } },
+                    "if": true,
+                    "then": { "required": ["RequiredValue"] }
+                },
+                "Never": {
+                    "type": "object",
+                    "properties": {
+                        "ThenValue": { "type": "string" },
+                        "ElseValue": { "type": "string" }
+                    },
+                    "if": false,
+                    "then": { "required": ["ThenValue"] },
+                    "else": { "required": ["ElseValue"] }
+                }
+            }
+        });
+        let template = json!({
+            "Resources": {
+                "Resource": {
+                    "Type": "AWS::Test::BooleanConditional",
+                    "Properties": { "Always": {}, "Never": {} }
+                }
+            }
+        });
+        let diagnostics =
+            diagnostics_for_template(&store_with_bundled_schema("AWS::Test::BooleanConditional", schema), template);
+
+        for required in ["RequiredValue", "ElseValue"] {
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| { diagnostic.rule_id == "F3003" && diagnostic.message.contains(required) }),
+                "missing {required}: {diagnostics:?}"
+            );
+        }
+        assert!(diagnostics.iter().all(|diagnostic| !diagnostic.message.contains("ThenValue")), "{diagnostics:?}");
+    }
+
+    #[test]
     fn empty_nested_object_evaluates_vacuously_true_condition() {
         let schema = json!({
             "typeName": "AWS::Test::EmptyNestedConditional",
@@ -8172,10 +8407,15 @@ mod tests {
             }
         });
         let template = json!({
+            "Conditions": { "UseCoercible": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-east-1"] } },
             "Resources": {
                 "InvalidPattern": {
                     "Type": "AWS::Test::ScalarConditional",
                     "Properties": { "Name": "bad", "Count": "42" }
+                },
+                "ConditionalCount": {
+                    "Type": "AWS::Test::ScalarConditional",
+                    "Properties": { "Name": "ok", "Count": { "Fn::If": ["UseCoercible", "42", "not-an-integer"] } }
                 }
             }
         });
@@ -8205,6 +8445,109 @@ mod tests {
             }),
             "{diagnostics:?}"
         );
+        for (rule_id, expected_value) in [("W9003", true), ("F3012", false)] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| {
+                    diagnostic.rule_id == rule_id
+                        && diagnostic.resource_logical_id() == Some("ConditionalCount")
+                        && diagnostic.property_path.as_deref() == Some("Properties.Count")
+                })
+                .unwrap_or_else(|| panic!("missing {rule_id} conditional type finding: {diagnostics:?}"));
+            assert_eq!(
+                diagnostic.condition_scenario,
+                Some(HashMap::from([("UseCoercible".to_string(), expected_value)]))
+            );
+        }
+    }
+
+    #[test]
+    fn conditional_union_type_coerces_against_every_allowed_type() {
+        let schema = json!({
+            "typeName": "AWS::Test::ConditionalUnionType",
+            "properties": {
+                "Mode": { "type": "string" },
+                "Value": {}
+            },
+            "allOf": [{
+                "if": { "required": ["Mode"] },
+                "then": { "properties": { "Value": { "type": ["integer", "boolean"] } } }
+            }]
+        });
+        let template = json!({
+            "Resources": {
+                "Union": {
+                    "Type": "AWS::Test::ConditionalUnionType",
+                    "Properties": { "Mode": "strict", "Value": "true" }
+                }
+            }
+        });
+        let diagnostics =
+            diagnostics_for_template(&store_with_bundled_schema("AWS::Test::ConditionalUnionType", schema), template);
+
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "W9003"
+                    && diagnostic.resource_logical_id() == Some("Union")
+                    && diagnostic.message.contains("boolean")
+            }),
+            "{diagnostics:?}"
+        );
+        assert!(
+            diagnostics.iter().all(|diagnostic| {
+                diagnostic.resource_logical_id() != Some("Union") || diagnostic.rule_id != "F3012"
+            }),
+            "{diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn nested_conditional_type_reports_coercion_and_failure_per_world() {
+        let schema = json!({
+            "typeName": "AWS::Test::NestedConditionalType",
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "properties": {
+                        "Mode": { "type": "string" },
+                        "Count": {}
+                    },
+                    "if": { "required": ["Mode"] },
+                    "then": { "properties": { "Count": { "type": "integer" } } }
+                }
+            }
+        });
+        let template = json!({
+            "Conditions": { "UseCoercible": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-east-1"] } },
+            "Resources": {
+                "Nested": {
+                    "Type": "AWS::Test::NestedConditionalType",
+                    "Properties": {
+                        "Config": {
+                            "Mode": "strict",
+                            "Count": { "Fn::If": ["UseCoercible", "42", "not-an-integer"] }
+                        }
+                    }
+                }
+            }
+        });
+        let diagnostics =
+            diagnostics_for_template(&store_with_bundled_schema("AWS::Test::NestedConditionalType", schema), template);
+
+        for (rule_id, expected_value) in [("W9003", true), ("F3012", false)] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| {
+                    diagnostic.rule_id == rule_id
+                        && diagnostic.resource_logical_id() == Some("Nested")
+                        && diagnostic.property_path.as_deref() == Some("Properties.Config.Count")
+                })
+                .unwrap_or_else(|| panic!("missing {rule_id} nested conditional type finding: {diagnostics:?}"));
+            assert_eq!(
+                diagnostic.condition_scenario,
+                Some(HashMap::from([("UseCoercible".to_string(), expected_value)]))
+            );
+        }
     }
 
     fn atom_owned_conditional_schema(

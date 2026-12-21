@@ -682,7 +682,7 @@ fn any_of_with_conditional_allof_constraint() {
     );
 }
 
-// ─── dangling ref non-match ─────────────────────────────────────────────────
+// ─── dangling ref rejection ─────────────────────────────────────────────────
 
 #[test]
 fn any_of_dangling_ref_is_rejected_before_validation() {

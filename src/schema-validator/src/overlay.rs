@@ -181,27 +181,18 @@ const COMPOSITION_ALLOWED_FIELDS: &[&str] = &[
 /// `type` on the `if` schema constrains the instance type: the evaluation
 /// point is always a property object, so `"object"` is a no-op and any other
 /// type makes the condition unsatisfiable there.
-const CONDITION_ALLOWED_FIELDS: [&str; 3] = [keywords::PROPERTIES, keywords::REQUIRED, keywords::TYPE];
-
-/// Fields `condition_matches` evaluates for a property named by an `if` schema.
-/// Every listed field participates in matching: value constraints
-/// (`enum`/`not`/`const`/`pattern`/`type`), nested `required`, and the
-/// length/count bounds (each scoped to its instance type per draft-07).
-const CONDITION_PROPERTY_ALLOWED_FIELDS: [&str; 13] = [
-    keywords::REF,
-    keywords::TYPE,
-    keywords::ENUM,
-    keywords::NOT,
-    keywords::CONST,
-    keywords::PATTERN,
+const CONDITION_ALLOWED_FIELDS: &[&str] = &[
+    keywords::PROPERTIES,
     keywords::REQUIRED,
-    keywords::MIN_ITEMS,
-    keywords::MAX_ITEMS,
-    keywords::MIN_LENGTH,
-    keywords::MAX_LENGTH,
-    keywords::MIN_PROPERTIES,
-    keywords::MAX_PROPERTIES,
+    keywords::TYPE,
+    keywords::ALL_OF,
+    keywords::ANY_OF,
+    keywords::ONE_OF,
+    keywords::NOT,
 ];
+
+/// Fields the conditional matcher evaluates for a property named by an `if` schema.
+const CONDITION_PROPERTY_ALLOWED_FIELDS: &[&str] = COMPOSITION_ALLOWED_FIELDS;
 
 /// JSON/property type names enforced by `schema-validator`.
 const SUPPORTED_PROPERTY_TYPES: [&str; 9] =
@@ -390,8 +381,21 @@ fn mark_conditionals_for_full_enforcement(schema: &mut CompiledSchema) {
 
 fn mark_ite(ite: &mut crate::compiled::IfThenElse) {
     ite.enforce_full_branch = true;
+    mark_condition_conditionals(&mut ite.condition);
     for branch in ite.then_schema.iter_mut().chain(ite.else_schema.iter_mut()) {
         mark_prop_conditionals(branch);
+    }
+}
+
+fn mark_condition_conditionals(condition: &mut ConditionSchema) {
+    for property in condition.properties.values_mut() {
+        mark_prop_conditionals(property);
+    }
+    for nested in condition.all_of.iter_mut().chain(condition.any_of.iter_mut()).chain(condition.one_of.iter_mut()) {
+        mark_condition_conditionals(nested);
+    }
+    if let Some(negated) = condition.not.as_mut() {
+        mark_condition_conditionals(negated);
     }
 }
 
@@ -516,6 +520,12 @@ fn check_depth(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayError> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum OverlaySchemaContext {
+    Schema,
+    Condition,
+}
+
 /// Rejects schema constructs the compiled model cannot represent.
 ///
 /// The compiler was written for the curated schemas the build pipeline produces
@@ -532,8 +542,8 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
         detail: detail.to_string(),
     };
 
-    let mut stack: Vec<(String, &Value)> = Vec::new();
-    push_schema_children(String::new(), raw, &mut stack);
+    let mut stack: Vec<(String, &Value, OverlaySchemaContext)> = Vec::new();
+    push_schema_children(String::new(), raw, OverlaySchemaContext::Schema, &mut stack);
 
     // Also validate root-level keywords directly.
     if let Some(root_obj) = raw.as_object() {
@@ -542,10 +552,18 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
         reject_direct_if_then_else(type_name, "", root_obj)?;
     }
 
-    while let Some((path, value)) = stack.pop() {
+    while let Some((path, value, context)) = stack.pop() {
+        if context == OverlaySchemaContext::Condition && value.is_boolean() {
+            continue;
+        }
         let Some(members) = value.as_object() else {
             continue;
         };
+        if context == OverlaySchemaContext::Condition {
+            validate_condition_node(type_name, &path, members)?;
+            push_schema_children(path, value, context, &mut stack);
+            continue;
+        }
         if let Some(reference) = members.get(keywords::REF) {
             match reference.as_str() {
                 Some(target) if target.starts_with(keywords::DEFINITIONS_REF_PREFIX) => {}
@@ -606,7 +624,64 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
         validate_keyword_types(type_name, &path, members)?;
         // Reject direct if/then/else at property level.
         reject_direct_if_then_else(type_name, &path, members)?;
-        push_schema_children(path, value, &mut stack);
+        push_schema_children(path, value, context, &mut stack);
+    }
+    Ok(())
+}
+
+fn validate_condition_node(
+    type_name: &str,
+    path: &str,
+    members: &serde_json::Map<String, Value>,
+) -> Result<(), SchemaOverlayError> {
+    let reject = |detail: &str| SchemaOverlayError::Unsupported {
+        type_name: type_name.to_string(),
+        path: path.to_string(),
+        detail: detail.to_string(),
+    };
+    let unsupported: Vec<&str> = members
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !CONDITION_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
+        .collect();
+    if !unsupported.is_empty() {
+        return Err(reject(&format!(
+            "condition contains fields the matcher does not enforce: '{}'",
+            unsupported.join("', '")
+        )));
+    }
+    if let Some(required) = members.get(keywords::REQUIRED) {
+        let entries = required.as_array().ok_or_else(|| reject("'required' must be an array"))?;
+        if entries.iter().any(|entry| !entry.is_string()) {
+            return Err(reject("'required' must be an array of strings"));
+        }
+    }
+    if let Some(property_type) = members.get(keywords::TYPE) {
+        let valid = property_type.is_string()
+            || property_type
+                .as_array()
+                .is_some_and(|entries| !entries.is_empty() && entries.iter().all(Value::is_string));
+        if !valid {
+            return Err(reject("'type' must be a string or a non-empty array of strings"));
+        }
+    }
+    if let Some(properties) = members.get(keywords::PROPERTIES)
+        && !properties.is_object()
+    {
+        return Err(reject("'properties' must be an object"));
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        if let Some(value) = members.get(keyword) {
+            let entries = value.as_array().ok_or_else(|| reject(&format!("'{keyword}' must be an array")))?;
+            if entries.is_empty() || entries.iter().any(|entry| !entry.is_object()) {
+                return Err(reject(&format!("'{keyword}' must contain at least one condition object")));
+            }
+        }
+    }
+    if let Some(negated) = members.get(keywords::NOT)
+        && !negated.is_object()
+    {
+        return Err(reject("'not' must be a condition object"));
     }
     Ok(())
 }
@@ -879,10 +954,9 @@ fn validate_composition_entries(
 
 /// Validates a conditional `allOf` entry (`if`/`then`/`else`).
 ///
-/// The condition (`if`) may use `properties` and `required`; property conditions
-/// are limited to fields `condition_matches` evaluates. The `then`/`else`
-/// branches are restricted to `dependentRequired`/`dependentExcluded`, the only
-/// fields conditional branch evaluation enforces.
+/// The condition and branches may use every constraint represented by the
+/// compiled model. The recursive overlay preflight validates nested shapes and
+/// rejects anything compilation would otherwise drop.
 fn validate_conditional_allof_entry(
     type_name: &str,
     path: &str,
@@ -898,7 +972,7 @@ fn validate_conditional_allof_entry(
     let unsupported_entry_fields: Vec<&str> = entry_members
         .keys()
         .map(String::as_str)
-        .filter(|key| !keywords::CONDITIONALS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
+        .filter(|key| !COMPOSITION_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
         .collect();
     if !unsupported_entry_fields.is_empty() {
         return Err(reject(&format!(
@@ -924,8 +998,11 @@ fn validate_conditional_allof_entry(
     }
     if let Some(properties) = condition.get(keywords::PROPERTIES).and_then(Value::as_object) {
         for (property_name, property_schema) in properties {
+            if property_schema.is_boolean() {
+                continue;
+            }
             let property_members = property_schema.as_object().ok_or_else(|| {
-                reject(&format!("'allOf[{index}].if.properties.{property_name}' must be a JSON object"))
+                reject(&format!("'allOf[{index}].if.properties.{property_name}' must be a JSON object or boolean"))
             })?;
             let unsupported_property_fields: Vec<&str> = property_members
                 .keys()
@@ -1035,7 +1112,12 @@ fn reject_unrepresented_keywords(
 }
 
 /// Pushes every child of `value` that is itself in a schema position.
-fn push_schema_children<'a>(path: String, value: &'a Value, stack: &mut Vec<(String, &'a Value)>) {
+fn push_schema_children<'a>(
+    path: String,
+    value: &'a Value,
+    context: OverlaySchemaContext,
+    stack: &mut Vec<(String, &'a Value, OverlaySchemaContext)>,
+) {
     let Some(members) = value.as_object() else {
         return;
     };
@@ -1044,24 +1126,32 @@ fn push_schema_children<'a>(path: String, value: &'a Value, stack: &mut Vec<(Str
     for keyword in keywords::SCHEMA_MAPS {
         if let Some(map) = members.get(*keyword).and_then(Value::as_object) {
             for (name, child) in map {
-                stack.push((child_path(&format!("{keyword}.{name}")), child));
+                stack.push((child_path(&format!("{keyword}.{name}")), child, OverlaySchemaContext::Schema));
             }
         }
     }
     if let Some(items) = members.get(keywords::ITEMS) {
-        stack.push((child_path("items"), items));
+        stack.push((child_path("items"), items, OverlaySchemaContext::Schema));
     }
     for keyword in keywords::COMPOSITION {
         if let Some(entries) = members.get(*keyword).and_then(Value::as_array) {
             for (index, entry) in entries.iter().enumerate() {
-                stack.push((child_path(&format!("{keyword}[{index}]")), entry));
+                stack.push((child_path(&format!("{keyword}[{index}]")), entry, context));
             }
         }
     }
-    for keyword in keywords::CONDITIONALS {
-        if let Some(branch) = members.get(*keyword) {
-            stack.push((child_path(keyword), branch));
+    if let Some(condition) = members.get(keywords::IF) {
+        stack.push((child_path(keywords::IF), condition, OverlaySchemaContext::Condition));
+    }
+    for keyword in [keywords::THEN, keywords::ELSE] {
+        if let Some(branch) = members.get(keyword) {
+            stack.push((child_path(keyword), branch, OverlaySchemaContext::Schema));
         }
+    }
+    if context == OverlaySchemaContext::Condition
+        && let Some(negated) = members.get(keywords::NOT)
+    {
+        stack.push((child_path(keywords::NOT), negated, OverlaySchemaContext::Condition));
     }
 }
 
@@ -1111,26 +1201,89 @@ enum RefChainDefect {
     TooLong { start: String, hops: usize },
 }
 
-/// Returns the first defect in the definition `$ref` graph, or `None` when every
-/// chain is acyclic and short enough to resolve in full.
-fn find_ref_chain_defect(defs: &HashMap<String, PropSchema>) -> Option<RefChainDefect> {
-    let mut names: Vec<&String> = defs.keys().collect();
+fn collect_same_instance_ref_targets(schema: &PropSchema, targets: &mut Vec<String>) {
+    if let Some(target) = &schema.ref_name {
+        targets.push(target.clone());
+    }
+    for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+        collect_same_instance_ref_targets(branch, targets);
+    }
+    for conditional in &schema.if_then_else {
+        for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+            collect_same_instance_ref_targets(branch, targets);
+        }
+    }
+}
+
+/// Returns the first defect in the complete same-instance definition `$ref`
+/// graph, or `None` when every chain is acyclic and short enough to resolve in
+/// full. References below `properties` or `items` are recursive data structures,
+/// not same-instance expansion, so input depth bounds them independently.
+fn find_ref_chain_defect(definitions: &HashMap<String, PropSchema>) -> Option<RefChainDefect> {
+    let mut edges: HashMap<String, Vec<String>> = HashMap::new();
+    for (name, definition) in definitions {
+        let mut targets = Vec::new();
+        collect_same_instance_ref_targets(definition, &mut targets);
+        targets.retain(|target| definitions.contains_key(target));
+        targets.sort();
+        targets.dedup();
+        edges.insert(name.clone(), targets);
+    }
+
+    #[derive(Clone)]
+    struct Frame {
+        name: String,
+        next_edge: usize,
+        longest_chain: usize,
+    }
+
+    let mut states: HashMap<String, u8> = HashMap::new();
+    let mut longest_from: HashMap<String, usize> = HashMap::new();
+    let mut names: Vec<String> = definitions.keys().cloned().collect();
     names.sort();
     for start in names {
-        let mut chain: Vec<String> = Vec::new();
-        let mut current = start.clone();
-        loop {
-            if chain.contains(&current) {
-                chain.push(current);
-                return Some(RefChainDefect::Cycle(chain));
+        if states.get(&start) == Some(&2) {
+            continue;
+        }
+        states.insert(start.clone(), 1);
+        let mut path = vec![start.clone()];
+        let mut stack = vec![Frame { name: start.clone(), next_edge: 0, longest_chain: 1 }];
+        while let Some(frame) = stack.last_mut() {
+            let targets = edges.get(&frame.name).map(Vec::as_slice).unwrap_or_default();
+            if let Some(target) = targets.get(frame.next_edge).cloned() {
+                frame.next_edge += 1;
+                match states.get(&target).copied().unwrap_or_default() {
+                    1 => {
+                        let cycle_start = path.iter().position(|name| name == &target).unwrap_or(0);
+                        let mut cycle = path[cycle_start..].to_vec();
+                        cycle.push(target);
+                        return Some(RefChainDefect::Cycle(cycle));
+                    }
+                    2 => {
+                        frame.longest_chain =
+                            frame.longest_chain.max(1 + longest_from.get(&target).copied().unwrap_or(1));
+                    }
+                    _ => {
+                        states.insert(target.clone(), 1);
+                        path.push(target.clone());
+                        stack.push(Frame { name: target, next_edge: 0, longest_chain: 1 });
+                    }
+                }
+                continue;
             }
-            chain.push(current.clone());
-            match defs.get(&current).and_then(|def| def.ref_name.clone()) {
-                Some(next) => current = next,
-                None => break,
+
+            let Some(completed) = stack.pop() else {
+                break;
+            };
+            path.pop();
+            states.insert(completed.name.clone(), 2);
+            longest_from.insert(completed.name.clone(), completed.longest_chain);
+            let hops = completed.longest_chain.saturating_sub(1);
+            if hops > MAX_DEFINITION_REF_CHAIN {
+                return Some(RefChainDefect::TooLong { start, hops });
             }
-            if chain.len() > MAX_DEFINITION_REF_CHAIN {
-                return Some(RefChainDefect::TooLong { start: start.clone(), hops: chain.len() });
+            if let Some(parent) = stack.last_mut() {
+                parent.longest_chain = parent.longest_chain.max(1 + completed.longest_chain);
             }
         }
     }
@@ -1608,6 +1761,40 @@ mod tests {
 
     fn compiled(raw: Value) -> CompiledSchema {
         compile("AWS::Test::T", &raw).expect("test schema must compile")
+    }
+
+    #[test]
+    fn validation_rejects_nested_reference_cycles_and_accepts_shared_dags() {
+        let cyclic = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            definitions: HashMap::from([(
+                "D".to_string(),
+                PropSchema {
+                    all_of: vec![PropSchema { ref_name: Some("D".to_string()), ..Default::default() }],
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        };
+        assert!(matches!(validate_schema(&cyclic), Err(SchemaOverlayError::CyclicRef { .. })));
+
+        let shared = PropSchema { ref_name: Some("Leaf".to_string()), ..Default::default() };
+        let acyclic = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            definitions: HashMap::from([
+                (
+                    "Leaf".to_string(),
+                    PropSchema {
+                        prop_type: Some(crate::compiled::PropType::Single("string".to_string())),
+                        ..Default::default()
+                    },
+                ),
+                ("Left".to_string(), PropSchema { all_of: vec![shared.clone()], ..Default::default() }),
+                ("Right".to_string(), PropSchema { any_of: vec![shared], ..Default::default() }),
+            ]),
+            ..Default::default()
+        };
+        assert!(validate_schema(&acyclic).is_ok());
     }
 
     #[test]
@@ -2474,6 +2661,119 @@ mod tests {
     }
 
     #[test]
+    fn compile_marks_condition_property_conditionals_for_full_enforcement() {
+        let compiled = compiled(json!({
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "properties": {
+                        "Selector": { "type": "object" },
+                        "ThenValue": { "type": "string" },
+                        "ElseValue": { "type": "string" }
+                    },
+                    "if": {
+                        "properties": {
+                            "Selector": {
+                                "type": "object",
+                                "if": true,
+                                "then": { "required": ["Marker"] }
+                            }
+                        }
+                    },
+                    "then": { "required": ["ThenValue"] },
+                    "else": { "required": ["ElseValue"] }
+                }
+            }
+        }));
+
+        let nested = &compiled.properties["Config"].if_then_else[0].condition.properties["Selector"].if_then_else[0];
+        assert!(nested.enforce_full_branch);
+    }
+
+    #[test]
+    fn compile_preserves_boolean_conditions() {
+        let false_condition = compiled(json!({
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "if": false,
+                    "then": { "required": ["NeverRequired"] }
+                }
+            }
+        }));
+        assert_eq!(false_condition.properties["Config"].if_then_else[0].condition.constant, Some(false));
+
+        let true_condition = compiled(json!({
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "if": true,
+                    "then": { "required": ["AlwaysRequired"] }
+                }
+            }
+        }));
+        assert_eq!(true_condition.properties["Config"].if_then_else[0].condition.constant, Some(true));
+    }
+
+    #[test]
+    fn compile_accepts_boolean_condition_property_schemas() {
+        let compiled = compiled(json!({
+            "properties": { "Forbidden": { "type": "string" }, "RequiredWhenAbsent": { "type": "string" } },
+            "allOf": [{
+                "if": { "properties": { "Forbidden": false } },
+                "then": { "required": ["RequiredWhenAbsent"] }
+            }]
+        }));
+
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert_eq!(compiled.if_then_else[0].condition.absent, ["Forbidden"]);
+    }
+
+    #[test]
+    fn compile_accepts_conditional_allof_with_representable_siblings() {
+        let compiled = compiled(json!({
+            "properties": {
+                "Mode": { "type": "string" },
+                "Always": { "type": "string" },
+                "Conditional": { "type": "string" }
+            },
+            "allOf": [{
+                "required": ["Always"],
+                "if": { "required": ["Mode"] },
+                "then": { "required": ["Conditional"] }
+            }]
+        }));
+
+        assert_eq!(compiled.all_of.len(), 1);
+        assert_eq!(compiled.all_of[0].required, ["Always"]);
+        assert_eq!(compiled.if_then_else.len(), 1);
+    }
+
+    #[test]
+    fn compile_accepts_nested_logical_condition_predicates() {
+        let compiled = compiled(json!({
+            "properties": { "Mode": { "type": "string" }, "Value": { "type": "string" } },
+            "allOf": [{
+                "if": {
+                    "allOf": [{
+                        "not": {
+                            "anyOf": [
+                                { "properties": { "Mode": { "const": "disabled" } } },
+                                { "required": ["Missing"] }
+                            ]
+                        }
+                    }]
+                },
+                "then": { "required": ["Value"] }
+            }]
+        }));
+
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert_eq!(compiled.if_then_else[0].condition.all_of.len(), 1);
+        assert!(compiled.if_then_else[0].condition.all_of[0].not.is_some());
+    }
+
+    #[test]
     fn compile_accepts_conditional_allof_then_with_required() {
         compile(
             "AWS::Test::T",
@@ -2632,15 +2932,13 @@ mod tests {
     }
 
     #[test]
-    fn compile_rejects_conditional_fields_the_matcher_does_not_evaluate() {
-        // anyOf inside a condition `if` block is still not supported (nested
-        // condition schemas are not reachable from caller-supplied overlays).
-        let error = compile(
+    fn compile_accepts_logical_condition_fields_the_matcher_evaluates() {
+        let compiled = compile(
             "AWS::Test::T",
             &json!({ "allOf": [{ "if": { "anyOf": [{ "required": ["A"] }] }, "then": { "dependentRequired": { "A": ["B"] } } }] }),
         )
-        .expect_err("unsupported conditional fields must be rejected");
-        assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}");
+        .expect("logical condition fields supported by the matcher must compile");
+        assert_eq!(compiled.if_then_else[0].condition.any_of.len(), 1);
     }
 
     #[test]

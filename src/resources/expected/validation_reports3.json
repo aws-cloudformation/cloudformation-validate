@@ -9530,7 +9530,7 @@
       {
         "ruleId": "F3012",
         "severity": "FATAL",
-        "message": "[{'__conditional': 'cCondition', '__if_true': {'Statement': {}}, '__if_false': {'Statement': []}}] is not of type 'object'",
+        "message": "[{'__conditional': 'cCondition', '__if_true': {'Statement': {}}, '__if_false': {'Statement': []}}] is not of type 'object|string'",
         "source": "SCHEMA",
         "entity": {
           "logicalId": "rIamPolicy",
