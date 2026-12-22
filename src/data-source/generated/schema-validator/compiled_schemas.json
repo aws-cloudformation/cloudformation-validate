@@ -84507,6 +84507,10 @@
                   },
                   "else_schema": {
                     "multiple_of": 60.0
+                  },
+                  "diagnostic_rule": {
+                    "ruleId": "E3615",
+                    "allMatches": false
                   }
                 }
               ]
@@ -141547,6 +141551,10 @@
                   "required": [
                     "Iops"
                   ]
+                },
+                "diagnostic_rule": {
+                  "ruleId": "W3672",
+                  "allMatches": false
                 }
               },
               {
@@ -141571,6 +141579,10 @@
                   "required": [
                     "Iops"
                   ]
+                },
+                "diagnostic_rule": {
+                  "ruleId": "W3672",
+                  "allMatches": false
                 }
               },
               {
@@ -141592,6 +141604,10 @@
                       "maximum": 80000.0
                     }
                   }
+                },
+                "diagnostic_rule": {
+                  "ruleId": "W3672",
+                  "allMatches": false
                 }
               }
             ]
@@ -146014,6 +146030,10 @@
                           "required": [
                             "ToPort"
                           ]
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3688",
+                          "allMatches": false
                         }
                       }
                     ]
@@ -146046,6 +146066,10 @@
                           "required": [
                             "FromPort"
                           ]
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3688",
+                          "allMatches": false
                         }
                       },
                       {
@@ -146074,9 +146098,17 @@
                           "required": [
                             "ToPort"
                           ]
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3688",
+                          "allMatches": false
                         }
                       }
                     ]
+                  },
+                  "diagnostic_rule": {
+                    "ruleId": "E3688",
+                    "allMatches": false
                   }
                 }
               ]
@@ -146210,6 +146242,10 @@
                           "required": [
                             "ToPort"
                           ]
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3688",
+                          "allMatches": false
                         }
                       }
                     ]
@@ -146242,6 +146278,10 @@
                           "required": [
                             "FromPort"
                           ]
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3688",
+                          "allMatches": false
                         }
                       },
                       {
@@ -146270,9 +146310,17 @@
                           "required": [
                             "ToPort"
                           ]
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3688",
+                          "allMatches": false
                         }
                       }
                     ]
+                  },
+                  "diagnostic_rule": {
+                    "ruleId": "E3688",
+                    "allMatches": false
                   }
                 }
               ]
@@ -146468,6 +146516,10 @@
                       "required": [
                         "ToPort"
                       ]
+                    },
+                    "diagnostic_rule": {
+                      "ruleId": "E3688",
+                      "allMatches": false
                     }
                   }
                 ]
@@ -146500,6 +146552,10 @@
                       "required": [
                         "FromPort"
                       ]
+                    },
+                    "diagnostic_rule": {
+                      "ruleId": "E3688",
+                      "allMatches": false
                     }
                   },
                   {
@@ -146528,9 +146584,17 @@
                       "required": [
                         "ToPort"
                       ]
+                    },
+                    "diagnostic_rule": {
+                      "ruleId": "E3688",
+                      "allMatches": false
                     }
                   }
                 ]
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3688",
+                "allMatches": false
               }
             }
           ]
@@ -146695,6 +146759,10 @@
                       "required": [
                         "ToPort"
                       ]
+                    },
+                    "diagnostic_rule": {
+                      "ruleId": "E3688",
+                      "allMatches": false
                     }
                   }
                 ]
@@ -146727,6 +146795,10 @@
                       "required": [
                         "FromPort"
                       ]
+                    },
+                    "diagnostic_rule": {
+                      "ruleId": "E3688",
+                      "allMatches": false
                     }
                   },
                   {
@@ -146755,9 +146827,17 @@
                       "required": [
                         "ToPort"
                       ]
+                    },
+                    "diagnostic_rule": {
+                      "ruleId": "E3688",
+                      "allMatches": false
                     }
                   }
                 ]
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3688",
+                "allMatches": false
               }
             }
           ]
@@ -147147,6 +147227,10 @@
                   "required": [
                     "Iops"
                   ]
+                },
+                "diagnostic_rule": {
+                  "ruleId": "W3672",
+                  "allMatches": false
                 }
               },
               {
@@ -147171,6 +147255,10 @@
                   "required": [
                     "Iops"
                   ]
+                },
+                "diagnostic_rule": {
+                  "ruleId": "W3672",
+                  "allMatches": false
                 }
               },
               {
@@ -147192,6 +147280,10 @@
                       "maximum": 80000.0
                     }
                   }
+                },
+                "diagnostic_rule": {
+                  "ruleId": "W3672",
+                  "allMatches": false
                 }
               }
             ]
@@ -166442,6 +166534,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3695",
+              "allMatches": true
             }
           },
           {
@@ -166480,6 +166576,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3695",
+              "allMatches": true
             }
           },
           {
@@ -166514,6 +166614,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3695",
+              "allMatches": true
             }
           },
           {
@@ -166547,6 +166651,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3695",
+              "allMatches": true
             }
           }
         ]
@@ -174175,6 +174283,10 @@
                   "Protocol",
                   "VpcId"
                 ]
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3681",
+                "allMatches": true
               }
             }
           ]
@@ -174225,6 +174337,10 @@
                     ]
                   }
                 }
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3683",
+                "allMatches": true
               }
             },
             {
@@ -174250,6 +174366,10 @@
                     "boolean_schema": false
                   }
                 }
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3683",
+                "allMatches": true
               }
             }
           ]
@@ -174298,6 +174418,10 @@
                         },
                         "then_schema": {
                           "boolean_schema": false
+                        },
+                        "diagnostic_rule": {
+                          "ruleId": "E3684",
+                          "allMatches": true
                         }
                       }
                     ]
@@ -174306,6 +174430,10 @@
                     "boolean_schema": false
                   }
                 }
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3684",
+                "allMatches": true
               }
             }
           ]
@@ -182880,6 +183008,10 @@
                   "maximum": 65536.0
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3725",
+              "allMatches": false
             }
           },
           {
@@ -182901,6 +183033,10 @@
                   "minimum": 1200.0
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3725",
+              "allMatches": false
             }
           },
           {
@@ -182923,6 +183059,10 @@
                   "maximum": 524288.0
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3725",
+              "allMatches": false
             }
           },
           {
@@ -182944,6 +183084,10 @@
                   "minimum": 1024.0
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3725",
+              "allMatches": false
             }
           }
         ]
@@ -355053,6 +355197,10 @@
                   "boolean_schema": false
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3686",
+              "allMatches": false
             }
           },
           {
@@ -355073,6 +355221,10 @@
                   "boolean_schema": false
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3686",
+              "allMatches": false
             }
           },
           {
@@ -355088,6 +355240,10 @@
                   "boolean_schema": false
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3686",
+              "allMatches": false
             }
           }
         ]
@@ -355121,6 +355277,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3690",
+              "allMatches": true
             }
           },
           {
@@ -355254,6 +355414,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3690",
+              "allMatches": true
             }
           },
           {
@@ -355403,6 +355567,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3690",
+              "allMatches": true
             }
           },
           {
@@ -355506,6 +355674,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3690",
+              "allMatches": true
             }
           },
           {
@@ -355575,6 +355747,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3690",
+              "allMatches": true
             }
           },
           {
@@ -355862,6 +356038,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3690",
+              "allMatches": true
             }
           }
         ]
@@ -355959,6 +356139,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3690",
+              "allMatches": false
             }
           },
           {
@@ -356051,6 +356235,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3690",
+              "allMatches": false
             }
           },
           {
@@ -356123,6 +356311,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3690",
+              "allMatches": false
             }
           },
           {
@@ -356157,6 +356349,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3690",
+              "allMatches": false
             }
           },
           {
@@ -356391,6 +356587,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3690",
+              "allMatches": false
             }
           }
         ]
@@ -356515,6 +356715,10 @@
                       "io2",
                       "gp3"
                     ]
+                  },
+                  "diagnostic_rule": {
+                    "ruleId": "E3692",
+                    "allMatches": true
                   }
                 }
               ]
@@ -356541,6 +356745,10 @@
                 "required": [
                   "AllocatedStorage"
                 ]
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3692",
+                "allMatches": true
               }
             },
             {
@@ -356562,6 +356770,10 @@
                 "required": [
                   "Iops"
                 ]
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3692",
+                "allMatches": true
               }
             },
             {
@@ -356575,6 +356787,10 @@
                 "required": [
                   "Iops"
                 ]
+              },
+              "diagnostic_rule": {
+                "ruleId": "E3692",
+                "allMatches": true
               }
             }
           ]
@@ -356624,6 +356840,10 @@
                       "aurora",
                       "aurora-iopt1"
                     ]
+                  },
+                  "diagnostic_rule": {
+                    "ruleId": "E3693",
+                    "allMatches": true
                   }
                 }
               ]
@@ -357512,6 +357732,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -357645,6 +357869,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -357784,6 +358012,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -357852,6 +358084,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -357920,6 +358156,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -357988,6 +358228,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358035,6 +358279,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358082,6 +358330,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358216,6 +358468,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358319,6 +358575,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358388,6 +358648,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358685,6 +358949,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358728,6 +358996,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358761,6 +359033,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -358924,6 +359200,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -359088,6 +359368,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -359252,6 +359536,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           },
           {
@@ -359410,6 +359698,10 @@
                   ]
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3691",
+              "allMatches": true
             }
           }
         ]
@@ -359433,6 +359725,10 @@
                   "boolean_schema": false
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3719",
+              "allMatches": true
             }
           },
           {
@@ -359458,6 +359754,10 @@
                   "maximum": 35.0
                 }
               }
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3719",
+              "allMatches": true
             }
           }
         ]
@@ -359555,6 +359855,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3691",
+              "allMatches": false
             }
           },
           {
@@ -359645,6 +359949,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3691",
+              "allMatches": false
             }
           },
           {
@@ -359717,6 +360025,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3691",
+              "allMatches": false
             }
           },
           {
@@ -359953,6 +360265,10 @@
             },
             "then_schema": {
               "boolean_schema": false
+            },
+            "diagnostic_rule": {
+              "ruleId": "W3691",
+              "allMatches": false
             }
           }
         ]

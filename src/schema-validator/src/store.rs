@@ -581,6 +581,113 @@ mod tests {
         assert_eq!(schema.type_name, "AWS::S3::Bucket");
     }
 
+    fn audit_nested_owner(
+        schema: &PropSchema,
+        inherited_rule: Option<&str>,
+        path: &str,
+        propagated_rules: &mut BTreeSet<String>,
+        mismatches: &mut Vec<String>,
+    ) {
+        let active_rule = schema.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()).or(inherited_rule);
+        for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.property_names) {
+            audit_nested_owner(nested, active_rule, path, propagated_rules, mismatches);
+        }
+        for (name, nested) in
+            schema.properties.iter().chain(schema.pattern_properties.iter()).chain(schema.schema_dependencies.iter())
+        {
+            audit_nested_owner(nested, active_rule, &format!("{path}.{name}"), propagated_rules, mismatches);
+        }
+        if let Some(items) = &schema.items {
+            audit_nested_owner(items, active_rule, &format!("{path}.items"), propagated_rules, mismatches);
+        }
+        for (index, branch) in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()).enumerate()
+        {
+            audit_nested_owner(
+                branch,
+                active_rule,
+                &format!("{path}.composition[{index}]"),
+                propagated_rules,
+                mismatches,
+            );
+        }
+        for (index, conditional) in schema.if_then_else.iter().enumerate() {
+            audit_nested_conditional(
+                conditional,
+                active_rule,
+                &format!("{path}.if_then_else[{index}]"),
+                propagated_rules,
+                mismatches,
+            );
+        }
+    }
+
+    fn audit_nested_conditional(
+        conditional: &IfThenElse,
+        inherited_rule: Option<&str>,
+        path: &str,
+        propagated_rules: &mut BTreeSet<String>,
+        mismatches: &mut Vec<String>,
+    ) {
+        let direct_rule = conditional.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str());
+        if let Some(expected) = inherited_rule {
+            propagated_rules.insert(expected.to_string());
+            if direct_rule != Some(expected) {
+                mismatches.push(format!("{path}: expected {expected}, found {direct_rule:?}"));
+            }
+        }
+        let active_rule = direct_rule.or(inherited_rule);
+        for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+            audit_nested_owner(branch, active_rule, path, propagated_rules, mismatches);
+        }
+    }
+
+    #[test]
+    fn generated_extension_owners_reach_every_nested_conditional() {
+        let store = CompiledSchemaStore::new();
+        let mut propagated_rules = BTreeSet::new();
+        let mut mismatches = Vec::new();
+        for schema in store.schemas.values() {
+            for (name, property) in schema.properties.iter().chain(schema.definitions.iter()) {
+                audit_nested_owner(
+                    property,
+                    None,
+                    &format!("{}.{name}", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+            for (index, branch) in
+                schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()).enumerate()
+            {
+                audit_nested_owner(
+                    branch,
+                    None,
+                    &format!("{}.composition[{index}]", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+            for (index, conditional) in schema.if_then_else.iter().enumerate() {
+                audit_nested_conditional(
+                    conditional,
+                    None,
+                    &format!("{}.if_then_else[{index}]", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+        }
+        assert!(mismatches.is_empty(), "nested extension ownership gaps:\n{}", mismatches.join("\n"));
+        let expected: BTreeSet<String> = [
+            "E3615", "E3681", "E3683", "E3684", "E3686", "E3688", "E3690", "E3691", "E3692", "E3693", "E3695", "E3719",
+            "E3725", "W3672", "W3690", "W3691",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(propagated_rules, expected);
+    }
+
     #[test]
     fn store_get_unknown_type_returns_none() {
         let store = CompiledSchemaStore::new();

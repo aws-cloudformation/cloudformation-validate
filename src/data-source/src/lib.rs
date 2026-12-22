@@ -13,6 +13,8 @@ pub mod aws_cli_catalog;
 #[cfg(feature = "maintenance")]
 pub mod cfnlint_tables;
 #[cfg(feature = "maintenance")]
+pub mod checkout;
+#[cfg(feature = "maintenance")]
 pub mod codegen_cel;
 #[cfg(feature = "maintenance")]
 pub mod codegen_schema_validator;
@@ -34,8 +36,10 @@ pub use additional_schema_source::{AdditionalSchemaSource, SchemaSourceError};
 #[cfg(feature = "maintenance")]
 pub use aws_cli_catalog::{
     AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, generate_aws_cli_catalog, preserve_aws_cli_catalog,
-    restore_aws_cli_catalog,
+    restore_aws_cli_catalog, verify_aws_cli_checkout,
 };
+#[cfg(feature = "maintenance")]
+pub use cfnlint_tables::verify_cfn_lint_checkout;
 
 #[cfg(feature = "maintenance")]
 use log::{error, info};
@@ -131,6 +135,7 @@ pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Res
     fs::create_dir_all(&generated_data)?;
     let source_versions_path = generated_data.join(source_versions::SOURCE_VERSIONS_FILE);
     let rule_source_dir = resolve_rule_source_dir(Some(rule_source_root))?;
+    let cfn_lint_version = cfnlint_tables::verify_cfn_lint_checkout(&rule_source_dir)?;
 
     info!("Step 1: Downloading enhanced CloudFormation schemas (fully patched, with region maps)");
     let (schema_stats, resource_schema_version) = schema::download_schemas(upstream_dir)?;
@@ -148,8 +153,7 @@ pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Res
         .fail_on_errors("AdditionalSpecs")?;
 
     info!("Step 5: Extracting data tables embedded in cfn-lint rule code");
-    let (table_stats, cfn_lint_version) =
-        cfnlint_tables::sync_cfnlint_tables(&rule_source_dir, &generated_data, upstream_dir)?;
+    let table_stats = cfnlint_tables::sync_cfnlint_tables(&rule_source_dir, &generated_data, upstream_dir)?;
     table_stats.fail_on_errors("CfnLintTables")?;
 
     verify_files_exist_and_populated(REQUIRED_SYNC_FILES, &generated_data, "Sync")?;

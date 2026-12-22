@@ -3914,6 +3914,7 @@ const CONDITIONAL_FORMAT_RULE: &str = "__CONDITIONAL_FORMAT__";
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum StandardConditionalConstraint {
+    BooleanSchema,
     Type,
     Enum,
     EnumCaseInsensitive,
@@ -3949,7 +3950,8 @@ enum StandardConditionalConstraint {
 
 impl StandardConditionalConstraint {
     #[cfg(test)]
-    const ALL: [Self; 31] = [
+    const ALL: [Self; 32] = [
+        Self::BooleanSchema,
         Self::Type,
         Self::Enum,
         Self::EnumCaseInsensitive,
@@ -3985,6 +3987,7 @@ impl StandardConditionalConstraint {
 
     fn rule_id(self) -> &'static str {
         match self {
+            Self::BooleanSchema => "F3017",
             Self::Type => "F3012",
             Self::Enum | Self::EnumCaseInsensitive | Self::NotEnum | Self::Const => "F3030",
             Self::NotSchema | Self::Contains | Self::PropertyNames | Self::SchemaDependencies => "F3002",
@@ -4012,6 +4015,7 @@ impl StandardConditionalConstraint {
 fn direct_conditional_constraint(resolved: &PropSchema, constraint: StandardConditionalConstraint) -> PropSchema {
     let mut projected = PropSchema::default();
     match constraint {
+        StandardConditionalConstraint::BooleanSchema => projected.boolean_schema = resolved.boolean_schema,
         StandardConditionalConstraint::Type => projected.prop_type.clone_from(&resolved.prop_type),
         StandardConditionalConstraint::Enum => projected.enum_values.clone_from(&resolved.enum_values),
         StandardConditionalConstraint::EnumCaseInsensitive => {
@@ -4072,7 +4076,7 @@ fn collect_direct_conditional_constraint_atoms(
 ) {
     let PropSchema {
         diagnostic_rule: _,
-        boolean_schema: _,
+        boolean_schema,
         ref_name: _,
         prop_type,
         enum_values,
@@ -4113,6 +4117,7 @@ fn collect_direct_conditional_constraint_atoms(
         required_xor,
     } = schema;
     for (is_present, atom) in [
+        (boolean_schema == &Some(false), StandardConditionalConstraint::BooleanSchema),
         (prop_type.is_some(), StandardConditionalConstraint::Type),
         (!enum_values.is_empty(), StandardConditionalConstraint::Enum),
         (!enum_case_insensitive.is_empty(), StandardConditionalConstraint::EnumCaseInsensitive),
@@ -4351,7 +4356,8 @@ fn project_conditional_constraint(
 fn is_direct_value_constraint(constraint: StandardConditionalConstraint) -> bool {
     matches!(
         constraint,
-        StandardConditionalConstraint::Type
+        StandardConditionalConstraint::BooleanSchema
+            | StandardConditionalConstraint::Type
             | StandardConditionalConstraint::Enum
             | StandardConditionalConstraint::EnumCaseInsensitive
             | StandardConditionalConstraint::NotEnum
@@ -9713,6 +9719,7 @@ mod tests {
     #[test]
     fn conditional_atom_collection_classifies_every_projectable_constraint() {
         let schema = PropSchema {
+            boolean_schema: Some(false),
             prop_type: Some(PropType::Single("object".to_string())),
             enum_values: vec![json!("exact")],
             enum_case_insensitive: vec![json!("insensitive")],

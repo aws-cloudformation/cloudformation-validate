@@ -341,7 +341,7 @@ pub struct CompiledSchema {
     pub required_xor: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+#[derive(Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct DiagnosticRule {
     pub rule_id: String,
@@ -707,6 +707,36 @@ fn compile_diagnostic_rule(raw: &serde_json::Value) -> Option<DiagnosticRule> {
         .filter(|rule: &DiagnosticRule| !rule.rule_id.is_empty())
 }
 
+fn propagate_diagnostic_rule(schema: &mut PropSchema, inherited_rule: &DiagnosticRule) {
+    let rule = schema.diagnostic_rule.as_ref().unwrap_or(inherited_rule).clone();
+    for nested in schema.not_schema.iter_mut().chain(&mut schema.contains).chain(&mut schema.property_names) {
+        propagate_diagnostic_rule(nested, &rule);
+    }
+    for nested in schema
+        .properties
+        .values_mut()
+        .chain(schema.pattern_properties.values_mut())
+        .chain(schema.schema_dependencies.values_mut())
+    {
+        propagate_diagnostic_rule(nested, &rule);
+    }
+    if let Some(items) = schema.items.as_mut() {
+        propagate_diagnostic_rule(items, &rule);
+    }
+    for branch in schema.all_of.iter_mut().chain(schema.any_of.iter_mut()).chain(schema.one_of.iter_mut()) {
+        propagate_diagnostic_rule(branch, &rule);
+    }
+    for conditional in &mut schema.if_then_else {
+        if conditional.diagnostic_rule.is_none() {
+            conditional.diagnostic_rule = Some(rule.clone());
+        }
+        let conditional_rule = conditional.diagnostic_rule.as_ref().unwrap_or(&rule).clone();
+        for branch in conditional.then_schema.iter_mut().chain(conditional.else_schema.iter_mut()) {
+            propagate_diagnostic_rule(branch, &conditional_rule);
+        }
+    }
+}
+
 fn compile_if_then_else(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<IfThenElse> {
     let if_val = raw.get(keywords::IF)?;
     let condition = compile_condition_schema(if_val, ref_siblings);
@@ -715,7 +745,14 @@ fn compile_if_then_else(raw: &serde_json::Value, ref_siblings: RefSiblings) -> O
     if then_schema.is_none() && else_schema.is_none() {
         return None;
     }
-    Some(IfThenElse { condition, then_schema, else_schema, diagnostic_rule: compile_diagnostic_rule(raw) })
+    let diagnostic_rule = compile_diagnostic_rule(raw);
+    let mut conditional = IfThenElse { condition, then_schema, else_schema, diagnostic_rule };
+    if let Some(rule) = conditional.diagnostic_rule.clone() {
+        for branch in conditional.then_schema.iter_mut().chain(conditional.else_schema.iter_mut()) {
+            propagate_diagnostic_rule(branch, &rule);
+        }
+    }
+    Some(conditional)
 }
 
 fn compile_conditional_siblings(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<SubSchema> {
@@ -1494,7 +1531,7 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
         .filter(|_| scalar_exclusion.is_none())
         .map(|value| Box::new(compile_prop_with(value, ref_siblings)));
 
-    PropSchema {
+    let mut compiled = PropSchema {
         diagnostic_rule,
         boolean_schema: None,
         ref_name,
@@ -1538,7 +1575,11 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
         schema_dependencies: compile_schema_dependencies(raw, ref_siblings),
         required_or: str_arr(obj.get(keywords::REQUIRED_OR).cloned().as_ref()),
         required_xor: str_arr(obj.get(keywords::REQUIRED_XOR).cloned().as_ref()),
+    };
+    if let Some(rule) = compiled.diagnostic_rule.clone() {
+        propagate_diagnostic_rule(&mut compiled, &rule);
     }
+    compiled
 }
 
 fn compile_sub(raw: &serde_json::Value, ref_siblings: RefSiblings) -> SubSchema {
@@ -1974,6 +2015,17 @@ mod tests {
                 },
                 {
                     "required": ["Other"],
+                    "allOf": [{
+                        "if": { "required": ["Mode"] },
+                        "then": {
+                            "properties": {
+                                "Nested": {
+                                    "if": { "maximum": 10 },
+                                    "then": { "const": 10 }
+                                }
+                            }
+                        }
+                    }],
                     (keywords::DIAGNOSTIC_RULE): { "ruleId": "E3046", "allMatches": true }
                 }
             ]
@@ -1987,6 +2039,10 @@ mod tests {
         let composition_rule = compiled.all_of[0].diagnostic_rule.as_ref().unwrap();
         assert_eq!(composition_rule.rule_id, "E3046");
         assert!(composition_rule.all_matches);
+        let nested_conditional = &compiled.all_of[0].if_then_else[0];
+        assert_eq!(nested_conditional.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()), Some("E3046"));
+        let deeply_nested = &nested_conditional.then_schema.as_ref().unwrap().properties["Nested"].if_then_else[0];
+        assert_eq!(deeply_nested.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()), Some("E3046"));
     }
 
     #[test]

@@ -2854,7 +2854,7 @@
       "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 7,
         "debug": 0
@@ -2864,6 +2864,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3719",
+        "severity": "ERROR",
+        "message": "Value is rejected by a false schema",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "AuroraDB",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.BackupRetentionPeriod",
+        "category": "Resource",
+        "startLine": 9,
+        "startColumn": 7,
+        "endLine": 9,
+        "endColumn": 28,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "I3011",
         "severity": "INFO",
@@ -3954,7 +3974,7 @@
       "resourcesScanned": 11,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 0,
         "informational": 20,
         "debug": 0
@@ -3964,6 +3984,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3719",
+        "severity": "ERROR",
+        "message": "Value is rejected by a false schema",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "AuroraLongBackupRetention",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.BackupRetentionPeriod",
+        "category": "Resource",
+        "startLine": 98,
+        "startColumn": 7,
+        "endLine": 98,
+        "endColumn": 28,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "I9001",
         "severity": "INFO",

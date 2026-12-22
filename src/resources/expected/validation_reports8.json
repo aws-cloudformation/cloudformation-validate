@@ -12756,7 +12756,7 @@
       "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 1,
         "informational": 7,
         "debug": 0
@@ -12766,6 +12766,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3690",
+        "severity": "ERROR",
+        "message": "'aurora' is not one of ['aurora-mysql', 'aurora-postgresql', 'mysql', 'neptune', 'postgres']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "DBCluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 24,
+        "startColumn": 7,
+        "endLine": 24,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Validate RDS DB cluster engine and engine version",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "W1011",
         "severity": "WARN",
@@ -19610,7 +19630,7 @@
       "resourcesScanned": 28,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 83,
         "informational": 76,
         "debug": 0
@@ -19620,6 +19640,26 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "rRDSInstanceMySQL",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 1015,
+        "startColumn": 7,
+        "endLine": 1015,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "W1011",
         "severity": "WARN",

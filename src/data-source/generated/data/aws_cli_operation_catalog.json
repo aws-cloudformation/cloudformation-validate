@@ -67579,7 +67579,7 @@
   "aws_cli_version": "2.44.0",
   "botocore_service_count": 459,
   "botocore_version": "2.0.0dev155",
-  "compiled_schemas_sha256": "5991de2277f8400bafb0c6048bfbc07b21c6c5cafd5d282957319ac3f048dbcb",
+  "compiled_schemas_sha256": "ef7655a58e1ccdd3542113f4baa2b3ae868fc3f5d71f282b9e2e8b1b3fbde342",
   "compiled_type_count": 2003,
   "provider_schemas_sha256": "555a315e9c7fbe3a86d2a2566ec874b4d1291b76502fd8d9fee2f705849efd39",
   "provider_type_count": 2001

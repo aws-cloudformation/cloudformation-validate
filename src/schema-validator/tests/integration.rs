@@ -861,6 +861,41 @@ Resources:
 }
 
 #[test]
+fn nested_rds_extension_constraints_keep_their_rule_owners() {
+    const TEMPLATE: &[u8] = br#"
+Resources:
+  InvalidEngine:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: bad-ee
+      DBInstanceClass: db.t3.micro
+  ClusterMemberWithRetention:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-mysql
+      DBInstanceClass: db.r6g.large
+      DBClusterIdentifier: cluster-name
+      BackupRetentionPeriod: 1
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(TEMPLATE).expect("template must parse"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+
+    for (rule_id, resource_id, property_path) in [
+        ("E3691", "InvalidEngine", "Properties.Engine"),
+        ("E3719", "ClusterMemberWithRetention", "Properties.BackupRetentionPeriod"),
+    ] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == rule_id
+                    && diagnostic.resource_logical_id() == Some(resource_id)
+                    && diagnostic.property_path.as_deref() == Some(property_path)
+            }),
+            "missing {rule_id} at {resource_id}.{property_path}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
 fn lambda_extension_distinguishes_intrinsic_image_uri_from_zip_file() {
     const TEMPLATE: &[u8] = br#"
 Parameters:

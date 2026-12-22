@@ -1326,106 +1326,104 @@ mod tests {
         assert!(missing_type.to_string().contains("does not exist"));
     }
 
-    /// End-to-end: process_schemas on the real generated data.
-    /// Verifies the full pipeline doesn't panic and produces expected output files.
+    /// End-to-end process fixture containing every required upstream input.
+    /// The fixture is built in the test rather than depending on the developer's
+    /// ignored `upstream/` cache, so clean and partially-synced workspaces exercise
+    /// the same maintenance path.
     #[test]
-    fn process_schemas_on_real_data() {
+    fn process_schemas_with_complete_fixture() {
         let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
-        let upstream_dir = manifest.join("upstream");
-        if !upstream_dir.join("schemas").exists() {
-            // Skip if schemas haven't been downloaded
-            eprintln!("Skipping process_schemas_on_real_data: no downloaded schemas");
-            return;
-        }
-        let tmp = tempdir();
-        let tmp_upstream = tempdir();
-        // Copy schemas into temp upstream dir
-        let tmp_schemas = tmp_upstream.join("schemas");
-        copy_dir(&upstream_dir.join("schemas"), &tmp_schemas);
-        copy_dir(&upstream_dir.join("extensions"), &tmp_upstream.join("extensions"));
-        let getatt_additions = format!("{GETATT_ADDITIONS_NAME}.json");
-        fs::copy(upstream_dir.join(&getatt_additions), tmp_upstream.join(&getatt_additions))
-            .expect("required GetAtt additions fixture");
-        let tmp_data = tmp.join("data");
-        fs::create_dir_all(&tmp_data).unwrap();
-        let generated_data = manifest.join("generated").join("data");
-        fs::copy(generated_data.join("region_resource_types.json"), tmp_data.join("region_resource_types.json"))
-            .expect("required region resource types fixture");
-
-        let result = process_schemas(&tmp_upstream, &tmp, &manifest.join("handwritten"));
-        let stats = result.expect("process_schemas should succeed");
-        assert!(stats.files_written > 0, "expected files_written > 0, got {}", stats.files_written);
-
-        // Verify output files exist
-        let data_dir = tmp.join("data");
-        assert!(data_dir.join("schema_metadata.json").exists());
-        assert!(data_dir.join("getatt_attributes.json").exists());
-        assert!(data_dir.join("known_resource_types.json").exists());
-        assert!(data_dir.join("primary_identifiers.json").exists());
-        assert!(tmp.join("patched_schemas").exists());
-
-        // Verify schema_metadata is valid JSON with expected structure
-        let meta_content = fs::read_to_string(data_dir.join("schema_metadata.json")).unwrap();
-        let meta: serde_json::Value = serde_json::from_str(&meta_content).unwrap();
-        let meta_obj = meta["schema_metadata"].as_object().unwrap();
-        assert!(meta_obj.len() > 100, "Expected 100+ resource types, got {}", meta_obj.len());
-
-        // Spot-check a well-known resource type
-        let s3 = &meta_obj["AWS::S3::Bucket"];
-        assert!(
-            s3["properties"].as_array().unwrap().len() > 5,
-            "expected > 5 S3 properties, got {}",
-            s3["properties"].as_array().unwrap().len()
-        );
-
-        // Every constraint object describes one top-level property's own value:
-        // no nested sub-property or item trees are emitted anywhere.
-        for (type_name, entry) in meta_obj {
-            let Some(constraints) = entry.get("property_constraints").and_then(|v| v.as_object()) else {
-                continue;
-            };
-            for (prop, constraint) in constraints {
-                let keys: Vec<&str> =
-                    constraint.as_object().expect("constraint object").keys().map(String::as_str).collect();
-                for key in keys {
-                    assert!(
-                        matches!(
-                            key,
-                            "pattern"
-                                | "minimum"
-                                | "maximum"
-                                | "minLength"
-                                | "maxLength"
-                                | "minItems"
-                                | "maxItems"
-                                | "format"
-                                | "uniqueItems"
-                        ),
-                        "{type_name}.{prop}: unexpected constraint key '{key}'"
-                    );
+        let output_dir = unique_tempdir("process_output");
+        let upstream_dir = unique_tempdir("process_upstream");
+        let schemas_dir = upstream_dir.join("schemas");
+        let extensions_dir = upstream_dir.join("extensions");
+        fs::create_dir_all(&schemas_dir).unwrap();
+        fs::create_dir_all(&extensions_dir).unwrap();
+        fs::write(
+            schemas_dir.join("aws-cloudwatch-alarm.json"),
+            serde_json::to_vec_pretty(&json!({
+                "typeName": "AWS::CloudWatch::Alarm",
+                "properties": {
+                    "Period": { "type": "integer", "minimum": 1 },
+                    "AlarmArn": { "type": "string" }
+                },
+                "required": ["Period"],
+                "readOnlyProperties": ["/properties/AlarmArn"],
+                "primaryIdentifier": ["/properties/AlarmArn"]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            schemas_dir.join("aws-lambda-function.json"),
+            serde_json::to_vec_pretty(&json!({
+                "typeName": "AWS::Lambda::Function",
+                "properties": { "PackageType": { "type": "string" } }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            extensions_dir.join(EXTENSION_MANIFEST_FILE),
+            serde_json::to_vec_pretty(&json!({
+                "extensions": [{
+                    "resourceType": "AWS::CloudWatch::Alarm",
+                    "targetPath": [],
+                    "ruleId": "E3615",
+                    "allMatches": false,
+                    "schema": {
+                        "if": { "required": ["Period"] },
+                        "then": { "properties": { "Period": { "minimum": 1 } } }
+                    }
+                }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        fs::write(
+            upstream_dir.join(format!("{GETATT_ADDITIONS_NAME}.json")),
+            serde_json::to_vec_pretty(&json!({
+                "getatt_additions": { "AWS::CloudWatch::Alarm": ["AlarmArn"] }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let data_dir = output_dir.join("data");
+        fs::create_dir_all(&data_dir).unwrap();
+        fs::write(
+            data_dir.join("region_resource_types.json"),
+            serde_json::to_vec_pretty(&json!({
+                "region_resource_types": {
+                    "us-east-1": {
+                        "AWS::CloudWatch::Alarm": true,
+                        "AWS::Lambda::Function": true
+                    }
                 }
-            }
-        }
-    }
+            }))
+            .unwrap(),
+        )
+        .unwrap();
 
-    fn tempdir() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("data_source_test_{}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
-        fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn copy_dir(src: &Path, dst: &Path) {
-        fs::create_dir_all(dst).unwrap();
-        for entry in fs::read_dir(src).unwrap() {
-            let entry = entry.unwrap();
-            let dest_path = dst.join(entry.file_name());
-            if entry.path().is_dir() {
-                copy_dir(&entry.path(), &dest_path);
-            } else {
-                fs::copy(entry.path(), &dest_path).unwrap();
-            }
+        let stats = process_schemas(&upstream_dir, &output_dir, &manifest.join("handwritten"))
+            .expect("complete process fixture should succeed");
+        assert!(stats.files_written > 0);
+        for output in
+            ["schema_metadata.json", "getatt_attributes.json", "known_resource_types.json", "primary_identifiers.json"]
+        {
+            assert!(data_dir.join(output).is_file(), "missing generated {output}");
         }
+
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&fs::read(data_dir.join("schema_metadata.json")).unwrap()).unwrap();
+        let alarm = &metadata["schema_metadata"]["AWS::CloudWatch::Alarm"];
+        assert_eq!(alarm["properties"], json!(["AlarmArn", "Period"]));
+        let patched: serde_json::Value =
+            serde_json::from_slice(&fs::read(output_dir.join("patched_schemas/aws-cloudwatch-alarm.json")).unwrap())
+                .unwrap();
+        assert_eq!(patched["allOf"][0][keywords::DIAGNOSTIC_RULE]["ruleId"], "E3615");
+
+        fs::remove_dir_all(output_dir).unwrap();
+        fs::remove_dir_all(upstream_dir).unwrap();
     }
 
     fn unique_tempdir(name: &str) -> std::path::PathBuf {

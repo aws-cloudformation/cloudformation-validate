@@ -24,15 +24,10 @@ Resources:
     Properties:
       SubnetId: !Ref Subnet1
       RouteTableId: !Ref RouteTable1
-  ElasticIP:
-    Type: AWS::EC2::EIP
-    Properties:
-      Domain: vpc
   NatGW:
     Type: AWS::EC2::NatGateway
     Properties:
       SubnetId: !Ref Subnet1
-      AllocationId: !GetAtt ElasticIP.AllocationId
   Route1:
     Type: AWS::EC2::Route
     Properties:

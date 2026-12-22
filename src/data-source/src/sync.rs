@@ -1,7 +1,8 @@
 use anyhow::Context;
 use data_source::{
     AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, generate_all, generate_aws_cli_catalog,
-    preserve_aws_cli_catalog, restore_aws_cli_catalog, sync_upstream,
+    preserve_aws_cli_catalog, restore_aws_cli_catalog, sync_upstream, verify_aws_cli_checkout,
+    verify_cfn_lint_checkout,
 };
 use log::{error, info};
 use std::env;
@@ -49,8 +50,9 @@ fn main() -> anyhow::Result<()> {
     }
 
     let rule_source_root = rule_source_root.ok_or_else(|| anyhow::anyhow!("--cfn-lint-root <DIR> is required"))?;
+    verify_cfn_lint_checkout(Path::new(&rule_source_root))?;
     if let Some(aws_cli_root) = &aws_cli_root {
-        anyhow::ensure!(aws_cli_root.is_dir(), "AWS CLI checkout not found at {}", aws_cli_root.display());
+        verify_aws_cli_checkout(aws_cli_root)?;
     }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let upstream_dir = manifest.join("upstream");

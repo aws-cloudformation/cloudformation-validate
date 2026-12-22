@@ -47,7 +47,9 @@ minor-version work on `main` is unaffected.
 `--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. A successful sync records
 its source-qualified versions only after all source processing succeeds. Developers advance the cfn-lint or AWS CLI
 pins by running this maintenance command with updated local checkouts and reviewing the complete generated diff;
-GitHub workflow dispatches remain schema-only.
+GitHub workflow dispatches remain schema-only. Local cfn-lint and AWS CLI checkouts must be clean and have `HEAD`
+exactly at the release tag reported by their package version (`X.Y.Z` or `vX.Y.Z`); sync fails before clearing generated
+artifacts when either checkout is ahead of the tag or contains local changes.
 
 The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
 setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested

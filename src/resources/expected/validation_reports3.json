@@ -13580,7 +13580,7 @@
       "resourcesScanned": 8,
       "counts": {
         "fatal": 0,
-        "errors": 3,
+        "errors": 4,
         "warnings": 6,
         "informational": 39,
         "debug": 0
@@ -13646,6 +13646,26 @@
         "endColumn": 22,
         "ruleDescription": "Validates RDS DB Instance Class",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'bad-ee' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "DBInstance9",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 60,
+        "startColumn": 7,
+        "endLine": 60,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
+        "phase": "SCHEMA"
       },
       {
         "ruleId": "W9008",
@@ -17197,7 +17217,7 @@
       "resourcesScanned": 5,
       "counts": {
         "fatal": 5,
-        "errors": 0,
+        "errors": 3,
         "warnings": 8,
         "informational": 17,
         "debug": 0
@@ -17304,6 +17324,66 @@
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "DeletionPolicy must be valid",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "PolicyList",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 15,
+        "startColumn": 7,
+        "endLine": 15,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MadeUpPolicy",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 22,
+        "startColumn": 7,
+        "endLine": 22,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "InvalidMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 42,
+        "startColumn": 7,
+        "endLine": 42,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
         "phase": "SCHEMA"
       },
       {
@@ -17844,7 +17924,7 @@
       "resourcesScanned": 5,
       "counts": {
         "fatal": 5,
-        "errors": 0,
+        "errors": 3,
         "warnings": 9,
         "informational": 18,
         "debug": 0
@@ -17951,6 +18031,66 @@
         "endColumn": 24,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "UpdateReplacePolicy must be valid",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "PolicyList",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 15,
+        "startColumn": 7,
+        "endLine": 15,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MadeUpPolicy",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 22,
+        "startColumn": 7,
+        "endLine": 22,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E3691",
+        "severity": "ERROR",
+        "message": "'MySQL' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "InvalidMapping",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties.Engine",
+        "category": "Resource",
+        "startLine": 42,
+        "startColumn": 7,
+        "endLine": 42,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Validate RDS DB instance engine and engine version",
         "phase": "SCHEMA"
       },
       {
