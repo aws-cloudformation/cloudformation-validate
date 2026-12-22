@@ -7322,7 +7322,7 @@
         "endLine": 67,
         "endColumn": 28,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days",
+        "ruleDescription": "Validate RDS DB instance backup retention against engine and cluster configuration",
         "phase": "SCHEMA"
       },
       {

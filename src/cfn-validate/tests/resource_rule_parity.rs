@@ -4079,14 +4079,19 @@ fn conditional_value_constraints_report_under_their_owning_rules() {
 }
 
 #[test]
-fn conditional_value_constraints_stay_silent_within_limits_and_outside_their_condition() {
+fn conditional_value_constraints_respect_limits_and_report_cluster_retention_ownership() {
     let template = include_str!("../../resources/templates/good/conditional_constraints_within_limits.yaml");
     let (rego, cel) = engines();
     let rule_ids = ["E3717", "E3718", "E3719", "E3723", "E3031"];
     let rego_findings = selected_findings(&rego, template, &rule_ids);
     let cel_findings = selected_findings(&cel, template, &rule_ids);
     assert_eq!(rego_findings, cel_findings);
-    assert!(rego_findings.is_empty(), "values within the conditional limits must not be reported: {rego_findings:?}");
+    assert_eq!(rego_findings.len(), 1, "only cluster-owned backup retention must be reported: {rego_findings:?}");
+    assert!(
+        rego_findings[0].starts_with("E3719|")
+            && rego_findings[0].contains("|AuroraLongBackupRetention|Properties.BackupRetentionPeriod|"),
+        "{rego_findings:?}"
+    );
 }
 
 #[test]
@@ -4428,7 +4433,7 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("|Function|Properties.VpcConfig.SubnetIds|"));
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
-    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|90:13"]);
+    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
 }
 
 #[test]

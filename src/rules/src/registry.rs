@@ -2291,7 +2291,7 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
     RuleDefinition {
         id: "E3719",
         category: Category::Resource,
-        description: "RDS DB instances on non-Aurora engines must keep BackupRetentionPeriod at most 35 days",
+        description: "Validate RDS DB instance backup retention against engine and cluster configuration",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
