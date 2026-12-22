@@ -1,4 +1,4 @@
-use crate::compiled::CompiledSchema;
+use crate::compiled::{CompiledSchema, ConditionSchema, IfThenElse, PropSchema};
 use crate::overlay::{self, SchemaOverlayError};
 use crate::shared_base_getatt_data;
 use data_source::embedded::*;
@@ -43,7 +43,7 @@ impl CompiledSchemaStore {
         assert!(!schemas.is_empty(), "Embedded compiled schemas must not be empty");
         let ref_types = RefTypeStore::load(&REF_TYPES_BYTES);
         let lifecycle = LifecycleStore::load(&RESOURCE_LIFECYCLE_BYTES, &LAMBDA_RUNTIMES_BYTES);
-        let mut extensions = ExtensionStore::load(&EXTENSIONS_BYTES);
+        let mut extensions = ExtensionStore::load(&GATHER_EXTENSIONS_BYTES);
         extensions.remap_keys(&schemas);
         let region_enums =
             RegionEnumStore::load(&REGION_ENUMS_BYTES).expect("Embedded region_enums data must be valid and populated");
@@ -190,6 +190,70 @@ impl CompiledSchemaStore {
 
     pub fn region_enums(&self) -> &RegionEnumStore {
         &self.region_enums
+    }
+
+    pub(crate) fn extension_rule_ids(&self) -> BTreeSet<String> {
+        let mut rule_ids = self.extensions.rule_ids();
+        for schema in self.schemas.values() {
+            for property in schema.properties.values().chain(schema.definitions.values()) {
+                collect_prop_diagnostic_rules(property, &mut rule_ids);
+            }
+            for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+                collect_prop_diagnostic_rules(branch, &mut rule_ids);
+            }
+            for conditional in &schema.if_then_else {
+                collect_conditional_diagnostic_rules(conditional, &mut rule_ids);
+            }
+        }
+        rule_ids
+    }
+}
+
+fn collect_condition_diagnostic_rules(condition: &ConditionSchema, rule_ids: &mut BTreeSet<String>) {
+    if let Some(value_schema) = &condition.value_schema {
+        collect_prop_diagnostic_rules(value_schema, rule_ids);
+    }
+    for property in condition.properties.values() {
+        collect_prop_diagnostic_rules(property, rule_ids);
+    }
+    for nested in condition.all_of.iter().chain(condition.any_of.iter()).chain(condition.one_of.iter()) {
+        collect_condition_diagnostic_rules(nested, rule_ids);
+    }
+    if let Some(negated) = &condition.not {
+        collect_condition_diagnostic_rules(negated, rule_ids);
+    }
+}
+
+fn collect_conditional_diagnostic_rules(conditional: &IfThenElse, rule_ids: &mut BTreeSet<String>) {
+    if let Some(rule) = &conditional.diagnostic_rule {
+        rule_ids.insert(rule.rule_id.clone());
+    }
+    collect_condition_diagnostic_rules(&conditional.condition, rule_ids);
+    for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+        collect_prop_diagnostic_rules(branch, rule_ids);
+    }
+}
+
+fn collect_prop_diagnostic_rules(schema: &PropSchema, rule_ids: &mut BTreeSet<String>) {
+    if let Some(rule) = &schema.diagnostic_rule {
+        rule_ids.insert(rule.rule_id.clone());
+    }
+    for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.property_names) {
+        collect_prop_diagnostic_rules(nested, rule_ids);
+    }
+    for property in
+        schema.properties.values().chain(schema.pattern_properties.values()).chain(schema.schema_dependencies.values())
+    {
+        collect_prop_diagnostic_rules(property, rule_ids);
+    }
+    if let Some(items) = &schema.items {
+        collect_prop_diagnostic_rules(items, rule_ids);
+    }
+    for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+        collect_prop_diagnostic_rules(branch, rule_ids);
+    }
+    for conditional in &schema.if_then_else {
+        collect_conditional_diagnostic_rules(conditional, rule_ids);
     }
 }
 
@@ -438,6 +502,14 @@ impl ExtensionStore {
 
     pub fn get(&self, type_name: &str) -> Option<&[serde_json::Value]> {
         self.extensions.get(type_name).map(|v| v.as_slice())
+    }
+
+    fn rule_ids(&self) -> BTreeSet<String> {
+        self.extensions
+            .values()
+            .flatten()
+            .filter_map(|extension| extension.get("ruleId").and_then(serde_json::Value::as_str).map(String::from))
+            .collect()
     }
 }
 

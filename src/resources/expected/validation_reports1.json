@@ -7261,7 +7261,7 @@
         "informational": 14,
         "debug": 0
       },
-      "suppressed": 1,
+      "suppressed": 0,
       "strict": false,
       "severityLevel": "DEBUG"
     },
@@ -14114,9 +14114,9 @@
         },
         "propertyPath": "Properties.VpcConfig.SubnetIds",
         "category": "Schema",
-        "startLine": 89,
+        "startLine": 90,
         "startColumn": 13,
-        "endLine": 89,
+        "endLine": 90,
         "endColumn": 22,
         "conditionScenario": {
           "Enabled00": true,
@@ -14406,7 +14406,7 @@
         "endLine": 15,
         "endColumn": 42,
         "documentationUrl": "https://github.com/aws-cloudformation",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "FleetLaunchTemplateOverridesRequest",
@@ -14446,7 +14446,7 @@
         "startColumn": 7,
         "endLine": 23,
         "endColumn": 35,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "SpotFleetLaunchSpecification",
@@ -21419,12 +21419,12 @@
       "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 1,
         "informational": 6,
         "debug": 0
       },
-      "suppressed": 0,
+      "suppressed": 1,
       "strict": false,
       "severityLevel": "DEBUG",
       "budgetExhaustions": [
@@ -21437,6 +21437,30 @@
       ]
     },
     "diagnostics": [
+      {
+        "ruleId": "E3046",
+        "severity": "ERROR",
+        "message": "'Options' is a required property",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Task",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration",
+        "suggestedFix": "Add the required property 'Options'",
+        "category": "Resource",
+        "startLine": 45,
+        "startColumn": 11,
+        "endLine": 45,
+        "endColumn": 27,
+        "conditionScenario": {
+          "CA": false
+        },
+        "documentationUrl": "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/task_definition_parameters.html",
+        "ruleDescription": "Validate ECS task logging configuration for awslogs",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "W9052",
         "severity": "WARN",
@@ -22176,7 +22200,7 @@
         "startColumn": 11,
         "endLine": 89,
         "endColumn": 25,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadLocations",

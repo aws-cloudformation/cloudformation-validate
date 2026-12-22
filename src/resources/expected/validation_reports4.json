@@ -3715,7 +3715,7 @@
         "startColumn": 7,
         "endLine": 6,
         "endColumn": 24,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "AvailabilityZones",
@@ -3780,7 +3780,7 @@
         "startColumn": 7,
         "endLine": 11,
         "endColumn": 19,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "FakeProperty",
@@ -11707,7 +11707,7 @@
       "resourcesScanned": 36,
       "counts": {
         "fatal": 0,
-        "errors": 0,
+        "errors": 1,
         "warnings": 5,
         "informational": 72,
         "debug": 0
@@ -11717,6 +11717,25 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3712",
+        "severity": "ERROR",
+        "message": "1 must be greater than 1",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ASG46ED3070",
+          "entityType": "Resource",
+          "resourceType": "AWS::AutoScaling::AutoScalingGroup"
+        },
+        "propertyPath": "Properties.MaxSize",
+        "category": "Resource",
+        "startLine": 586,
+        "startColumn": 5,
+        "endLine": 586,
+        "endColumn": 13,
+        "ruleDescription": "Target tracking policies require Auto Scaling group MaxSize greater than MinSize",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "W3005",
         "severity": "WARN",

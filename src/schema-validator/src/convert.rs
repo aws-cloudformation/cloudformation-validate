@@ -9,7 +9,7 @@
 //! replaces an earlier serialize/deserialize round trip that both hid drift and
 //! required panicking on a `pub` path.
 
-use crate::compiled::{CompiledSchema, ConditionSchema, IfThenElse, PropSchema, PropType};
+use crate::compiled::{CompiledSchema, ConditionSchema, DiagnosticRule, IfThenElse, PropSchema, PropType};
 use data_source::compiled_schema as build;
 use std::collections::HashMap;
 
@@ -30,12 +30,29 @@ impl From<build::PropType> for PropType {
     }
 }
 
+impl From<build::DiagnosticRule> for DiagnosticRule {
+    fn from(source: build::DiagnosticRule) -> Self {
+        Self { rule_id: source.rule_id, all_matches: source.all_matches }
+    }
+}
+
 impl From<build::ConditionSchema> for ConditionSchema {
     fn from(source: build::ConditionSchema) -> Self {
-        let build::ConditionSchema { constant, properties, required, absent, prop_type, all_of, any_of, one_of, not } =
-            source;
+        let build::ConditionSchema {
+            constant,
+            value_schema,
+            properties,
+            required,
+            absent,
+            prop_type,
+            all_of,
+            any_of,
+            one_of,
+            not,
+        } = source;
         ConditionSchema {
             constant,
+            value_schema: value_schema.map(|schema| Box::new((*schema).into())),
             properties: props(properties),
             required,
             absent,
@@ -50,11 +67,12 @@ impl From<build::ConditionSchema> for ConditionSchema {
 
 impl From<build::IfThenElse> for IfThenElse {
     fn from(source: build::IfThenElse) -> Self {
-        let build::IfThenElse { condition, then_schema, else_schema } = source;
+        let build::IfThenElse { condition, then_schema, else_schema, diagnostic_rule } = source;
         IfThenElse {
             condition: condition.into(),
             then_schema: then_schema.map(Into::into),
             else_schema: else_schema.map(Into::into),
+            diagnostic_rule: diagnostic_rule.map(Into::into),
             // The overlay layer marks its conditionals for full branch
             // enforcement after conversion; bundled conditionals use the
             // standard-rule projection path.
@@ -66,12 +84,16 @@ impl From<build::IfThenElse> for IfThenElse {
 impl From<build::PropSchema> for PropSchema {
     fn from(source: build::PropSchema) -> Self {
         let build::PropSchema {
+            diagnostic_rule,
             boolean_schema,
             ref_name,
             prop_type,
             enum_values,
             enum_case_insensitive,
             not_enum,
+            not_schema,
+            contains,
+            property_names,
             const_value,
             pattern,
             minimum,
@@ -98,16 +120,21 @@ impl From<build::PropSchema> for PropSchema {
             if_then_else,
             dependent_required,
             dependent_excluded,
+            schema_dependencies,
             required_or,
             required_xor,
         } = source;
         PropSchema {
+            diagnostic_rule: diagnostic_rule.map(Into::into),
             boolean_schema,
             ref_name,
             prop_type: prop_type.map(Into::into),
             enum_values,
             enum_case_insensitive,
             not_enum,
+            not_schema: not_schema.map(|schema| Box::new((*schema).into())),
+            contains: contains.map(|schema| Box::new((*schema).into())),
+            property_names: property_names.map(|schema| Box::new((*schema).into())),
             const_value,
             pattern,
             minimum,
@@ -135,6 +162,7 @@ impl From<build::PropSchema> for PropSchema {
             if_then_else: if_then_else.into_iter().map(Into::into).collect(),
             dependent_required: map(dependent_required),
             dependent_excluded: map(dependent_excluded),
+            schema_dependencies: props(schema_dependencies),
             required_or,
             required_xor,
         }
@@ -164,6 +192,7 @@ impl From<build::CompiledSchema> for CompiledSchema {
             if_then_else,
             dependent_required,
             dependent_excluded,
+            schema_dependencies,
             required_or,
             required_xor,
         } = source;
@@ -191,6 +220,7 @@ impl From<build::CompiledSchema> for CompiledSchema {
             if_then_else: if_then_else.into_iter().map(Into::into).collect(),
             dependent_required: map(dependent_required),
             dependent_excluded: map(dependent_excluded),
+            schema_dependencies: props(schema_dependencies),
             required_or,
             required_xor,
         }

@@ -49,6 +49,12 @@ its source-qualified versions only after all source processing succeeds. Develop
 pins by running this maintenance command with updated local checkouts and reviewing the complete generated diff;
 GitHub workflow dispatches remain schema-only.
 
+The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
+setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested
+constraints retain their owner and diagnostic cardinality. Cross-resource `cfnGather` fragments without a dedicated
+implementation remain in a separate generated artifact because they require template reference context rather than one
+resource value.
+
 ### AWS CLI operation catalog
 
 `generated/data/aws_cli_operation_catalog.json` is the adapter catalog that maps AWS CLI operations to CloudFormation
@@ -93,5 +99,5 @@ data-source/
     ├── patched_schemas/               # Schemas with patches+extensions applied (not committed)
     ├── data/                          # Extracted metadata consumed by all engines
     ├── cel-rules/                     # CEL rule descriptors
-    └── schema-validator/              # Compiled schemas for schema-validator
+    └── schema-validator/              # Compiled schemas plus targeted extension and gather-rule artifacts
 ```

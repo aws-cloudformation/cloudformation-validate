@@ -3,12 +3,12 @@
     "filePath": "good/redshift_private.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 7,
+      "resourcesScanned": 8,
       "counts": {
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 14,
+        "informational": 16,
         "debug": 0
       },
       "suppressed": 0,
@@ -173,15 +173,38 @@
         },
         "propertyPath": "Properties.SubnetId",
         "category": "Best Practice",
-        "startLine": 30,
+        "startLine": 34,
         "startColumn": 7,
-        "endLine": 30,
+        "endLine": 34,
         "endColumn": 15,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
           "lifecycle": "create-only",
           "resolutionSource": "Ref to 'Subnet1'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'AllocationId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NatGW",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::NatGateway"
+        },
+        "propertyPath": "Properties.AllocationId",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 19,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "GetAtt ElasticIP.AllocationId"
         }
       },
       {
@@ -196,9 +219,9 @@
         },
         "propertyPath": "Properties.RouteTableId",
         "category": "Best Practice",
-        "startLine": 34,
+        "startLine": 39,
         "startColumn": 7,
-        "endLine": 34,
+        "endLine": 39,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -220,9 +243,9 @@
         },
         "propertyPath": "Properties.DestinationCidrBlock",
         "category": "Best Practice",
-        "startLine": 35,
+        "startLine": 40,
         "startColumn": 7,
-        "endLine": 35,
+        "endLine": 40,
         "endColumn": 27,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -314,6 +337,26 @@
       {
         "ruleId": "I9040",
         "severity": "INFO",
+        "message": "Resource 'ElasticIP' of type 'AWS::EC2::EIP' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ElasticIP",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::EIP"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 29,
+        "startColumn": 5,
+        "endLine": 29,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
         "message": "Resource 'NatGW' of type 'AWS::EC2::NatGateway' supports Tags but none are configured",
         "source": "ENGINE",
         "entity": {
@@ -324,9 +367,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 29,
+        "startLine": 33,
         "startColumn": 5,
-        "endLine": 29,
+        "endLine": 33,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

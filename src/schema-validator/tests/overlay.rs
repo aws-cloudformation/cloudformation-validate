@@ -583,34 +583,39 @@ fn a_constraining_keyword_beside_a_ref_is_rejected() {
 }
 
 #[test]
-fn a_keyword_the_model_cannot_represent_is_rejected() {
-    // `propertyNames` has no field in the compiled model, so stating it in an
-    // overlay is still rejected - the constraint would be silently dropped.
+fn generated_diagnostic_ownership_metadata_is_rejected_from_overlays() {
     let error = rejection(vec![(
-        "AWS::Test::Unrepresented",
+        "AWS::Test::ReservedMetadata",
         json!({
             "properties": {
-                "Size": { "type": "integer", "propertyNames": { "pattern": "^x" } },
-                "Known": { "type": "string", "maxLength": 4 }
+                "Name": {
+                    "type": "string",
+                    (data_source::compiled_schema::keywords::DIAGNOSTIC_RULE): {
+                        "ruleId": "E3615",
+                        "allMatches": false
+                    }
+                }
             }
         }),
     )]);
+
     assert!(
-        matches!(error, SchemaOverlayError::Unsupported { .. }),
-        "an unrepresented keyword must be rejected, got {error:?}"
+        matches!(&error, SchemaOverlayError::Unsupported { detail, .. } if detail.contains("reserved")),
+        "generated ownership metadata must not be caller-controlled: {error:?}"
     );
 }
 
 #[test]
-fn a_keyword_the_model_cannot_represent_does_not_silently_weaken_the_overlay() {
-    let error = rejection(vec![(
-        "AWS::Test::UnrepresentedSibling",
-        json!({ "properties": { "Size": { "type": "integer", "contains": { "type": "string" }, "maximum": 5 } } }),
+fn schema_valued_keywords_are_accepted() {
+    validator(vec![(
+        "AWS::Test::SchemaValued",
+        json!({
+            "properties": {
+                "Labels": { "type": "object", "propertyNames": { "pattern": "^x" } },
+                "Values": { "type": "array", "contains": { "type": "string" } }
+            }
+        }),
     )]);
-    assert!(
-        matches!(error, SchemaOverlayError::Unsupported { .. }),
-        "an unrepresented keyword must be rejected even alongside represented ones, got {error:?}"
-    );
 }
 
 #[test]

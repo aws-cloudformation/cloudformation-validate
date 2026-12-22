@@ -2856,7 +2856,7 @@
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 8,
+        "informational": 7,
         "debug": 0
       },
       "suppressed": 0,
@@ -2968,26 +2968,6 @@
         "context": {
           "lifecycle": "conditional-create-only"
         }
-      },
-      {
-        "ruleId": "I9002",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is ignored in this configuration (from extension)",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "AuroraDB",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.BackupRetentionPeriod",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 7,
-        "endLine": 9,
-        "endColumn": 28,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Property is ignored in this configuration (from extension)",
-        "phase": "SCHEMA"
       },
       {
         "ruleId": "I9003",
@@ -3976,7 +3956,7 @@
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 21,
+        "informational": 20,
         "debug": 0
       },
       "suppressed": 0,
@@ -4263,26 +4243,6 @@
         "context": {
           "lifecycle": "conditional-create-only"
         }
-      },
-      {
-        "ruleId": "I9002",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is ignored in this configuration (from extension)",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "AuroraLongBackupRetention",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.BackupRetentionPeriod",
-        "category": "Best Practice",
-        "startLine": 98,
-        "startColumn": 7,
-        "endLine": 98,
-        "endColumn": 28,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Property is ignored in this configuration (from extension)",
-        "phase": "SCHEMA"
       },
       {
         "ruleId": "I9003",
@@ -13753,7 +13713,7 @@
         "startColumn": 7,
         "endLine": 67,
         "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "ProductName",
@@ -13785,7 +13745,7 @@
         "startColumn": 7,
         "endLine": 68,
         "endColumn": 31,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "ProvisioningArtifactName",

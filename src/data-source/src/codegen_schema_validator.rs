@@ -1,4 +1,6 @@
 use crate::compiled_schema::{CompiledSchema, RefSiblings, compile_schema_with, unsupported_root_conditionals};
+use crate::extensions::EXTENSION_MANIFEST_FILE;
+use crate::process::extension_rule_has_dedicated_implementation;
 use log::info;
 use std::collections::BTreeMap;
 use std::collections::HashSet;
@@ -59,6 +61,7 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     generate_ref_types(&raw, &output_dir)?;
     generate_region_enums(generated_dir, &output_dir)?;
     generate_extension_data(upstream_dir, &output_dir)?;
+    generate_gather_extension_data(upstream_dir, &output_dir)?;
 
     Ok(())
 }
@@ -229,6 +232,57 @@ fn generate_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Re
     let bytes = serde_json::to_string_pretty(&extensions)?;
     fs::write(output_dir.join("extensions.json"), bytes.as_bytes())?;
     info!("Compiled {} resource type extensions -> extensions.json", extensions.len());
+    Ok(())
+}
+
+/// Preserve non-standard gather schemas with their exact rule ownership. These
+/// schemas depend on cross-resource context and cannot be represented by the
+/// compiled JSON Schema model used for ordinary targeted extensions.
+fn generate_gather_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Result<()> {
+    let manifest_path = upstream_dir.join("extensions").join(EXTENSION_MANIFEST_FILE);
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &fs::read(&manifest_path)
+            .map_err(|source| anyhow::anyhow!("failed to read {}: {source}", manifest_path.display()))?,
+    )?;
+    let entries = manifest
+        .get("extensions")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| anyhow::anyhow!("{} is missing its extensions array", manifest_path.display()))?;
+    let mut gather_extensions: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
+    for entry in entries {
+        let Some(schema) = entry.get("schema").filter(|schema| schema.get("cfnGather").is_some()) else {
+            continue;
+        };
+        let resource_type = entry
+            .get("resourceType")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("gather extension is missing resourceType"))?;
+        let target_path = entry
+            .get("targetPath")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing targetPath"))?;
+        anyhow::ensure!(target_path.is_empty(), "{resource_type}: nested gather extension targets are not supported");
+        let rule_id = entry
+            .get("ruleId")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing ruleId"))?;
+        if extension_rule_has_dedicated_implementation(rule_id) {
+            continue;
+        }
+        let all_matches = entry
+            .get("allMatches")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing allMatches"))?;
+        gather_extensions.entry(resource_type.to_string()).or_default().push(serde_json::json!({
+            "ruleId": rule_id,
+            "allMatches": all_matches,
+            "schema": schema,
+        }));
+    }
+    anyhow::ensure!(!gather_extensions.is_empty(), "No gather extensions found in {}", manifest_path.display());
+    let bytes = serde_json::to_string_pretty(&gather_extensions)?;
+    fs::write(output_dir.join("gather_extensions.json"), bytes.as_bytes())?;
+    info!("Compiled {} gather extension resource types -> gather_extensions.json", gather_extensions.len());
     Ok(())
 }
 

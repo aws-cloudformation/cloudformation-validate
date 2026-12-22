@@ -28,6 +28,7 @@ use diagnostics::{Diagnostic, PhaseMetric, phase_metric};
 use log::{info, warn};
 use rules::{RuleInfo, lookup_rule};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 use template_model::SemanticModel;
 
@@ -490,10 +491,21 @@ impl SchemaValidator {
         const SCHEMA_RULE_IDS: &[&str] = &[
             "F3002", "F3003", "F3012", "F3014", "F3017", "F3018", "F3020", "F3021", "F3030", "W3030", "F3031", "F3032",
             "F3033", "F3034", "F3037", "E3040", "W9054", "F3058", "E3030", "F3006", "E9006", "E2531", "E2533", "E3710",
-            "E1103", "W9003", "W2531", "W3696", "W3697", "W9009", "I9001", "I9002", "E3002", "E3031", "E3032", "E3717",
-            "E3718", "E3719", "E3720",
+            "E1103", "E1158", "E1160", "W9003", "W2531", "W3696", "W3697", "W9009", "I9001", "I9002", "E3002", "E3031",
+            "E3032", "E3717", "E3718", "E3719", "E3720",
         ];
-        SCHEMA_RULE_IDS.iter().filter_map(|id| lookup_rule(id).map(|r| r.to_rule_info())).collect()
+        let mut listed_ids: BTreeSet<&str> = SCHEMA_RULE_IDS.iter().copied().collect();
+        let mut listed_rules: Vec<RuleInfo> =
+            SCHEMA_RULE_IDS.iter().filter_map(|id| lookup_rule(id).map(|rule| rule.to_rule_info())).collect();
+        let extension_rule_ids = self.store.extension_rule_ids();
+        for rule_id in &extension_rule_ids {
+            if listed_ids.insert(rule_id)
+                && let Some(rule) = lookup_rule(rule_id)
+            {
+                listed_rules.push(rule.to_rule_info());
+            }
+        }
+        listed_rules
     }
 }
 
@@ -509,6 +521,16 @@ pub(crate) fn should_warn_for_inserted_type(type_name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn list_rules_includes_targeted_extension_owners() {
+        let rule_ids: BTreeSet<String> =
+            SchemaValidator::default().list_rules().into_iter().map(|rule| rule.id).collect();
+
+        for rule_id in ["E1158", "E1160", "E3046", "E3615", "E3712", "W3703"] {
+            assert!(rule_ids.contains(rule_id), "missing targeted extension owner {rule_id}");
+        }
+    }
 
     #[test]
     fn new_without_overlays_matches_default_construction() {

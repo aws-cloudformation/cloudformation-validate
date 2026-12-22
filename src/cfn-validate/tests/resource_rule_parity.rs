@@ -4428,7 +4428,7 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("|Function|Properties.VpcConfig.SubnetIds|"));
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
-    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
+    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|90:13"]);
 }
 
 #[test]

@@ -86,6 +86,7 @@ Resources:
           Runtime: python3.12
           Tags: [{Key: Name, Value: cardinality-fixture}]
           VpcConfig:
+            SecurityGroupIds: [sg-00000000000000000]
             SubnetIds:
               - !If [Enabled00, subnet-00000000000000000, !Ref AWS::NoValue]
               - !If [Enabled01, subnet-00000000000000001, !Ref AWS::NoValue]
@@ -110,4 +111,5 @@ Resources:
           Runtime: python3.12
           Tags: [{Key: Name, Value: cardinality-fixture}]
           VpcConfig:
+            SecurityGroupIds: [sg-00000000000000000]
             SubnetIds: [subnet-00000000000000000]

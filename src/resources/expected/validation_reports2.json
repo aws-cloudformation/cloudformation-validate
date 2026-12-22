@@ -32,7 +32,7 @@
         "startColumn": 7,
         "endLine": 13,
         "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BucketName1",
@@ -89,7 +89,7 @@
         "startColumn": 7,
         "endLine": 17,
         "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BucketName1",
@@ -146,7 +146,7 @@
         "startColumn": 7,
         "endLine": 28,
         "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadKey",
@@ -203,7 +203,7 @@
         "startColumn": 7,
         "endLine": 35,
         "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadKey",
@@ -451,7 +451,7 @@
         "startColumn": 7,
         "endLine": 13,
         "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BucketName1",
@@ -508,7 +508,7 @@
         "startColumn": 7,
         "endLine": 17,
         "endColumn": 18,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BucketName1",
@@ -565,7 +565,7 @@
         "startColumn": 7,
         "endLine": 23,
         "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadKey",
@@ -622,7 +622,7 @@
         "startColumn": 7,
         "endLine": 30,
         "endColumn": 13,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadKey",
@@ -1452,7 +1452,7 @@
     "metadata": {
       "resourcesScanned": 11,
       "counts": {
-        "fatal": 2,
+        "fatal": 0,
         "errors": 6,
         "warnings": 3,
         "informational": 30,
@@ -1463,48 +1463,6 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'Name' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "BadRestApi",
-          "entityType": "Resource",
-          "resourceType": "AWS::ApiGateway::RestApi"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'Name'",
-        "category": "Schema",
-        "startLine": 64,
-        "startColumn": 5,
-        "endLine": 64,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'TransitEncryptionEnabled' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "BadValkey",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElastiCache::ReplicationGroup"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'TransitEncryptionEnabled'",
-        "category": "Schema",
-        "startLine": 69,
-        "startColumn": 5,
-        "endLine": 69,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-elasticache",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
       {
         "ruleId": "E3660",
         "severity": "ERROR",
@@ -8959,7 +8917,7 @@
         "endLine": 34,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-iam.git",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "Fn::If",
@@ -8998,7 +8956,7 @@
         "endLine": 46,
         "endColumn": 14,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "FakeKey",
@@ -9074,7 +9032,7 @@
         "endLine": 55,
         "endColumn": 24,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadSubX2Key",
@@ -9150,7 +9108,7 @@
         "endLine": 59,
         "endColumn": 17,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BadKey",
@@ -9226,7 +9184,7 @@
         "endLine": 84,
         "endColumn": 26,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-iam.git",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "PolicyDocument1",
@@ -9265,7 +9223,7 @@
         "endLine": 123,
         "endColumn": 16,
         "documentationUrl": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-properties-ec2-elb.html",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "FakeKey",

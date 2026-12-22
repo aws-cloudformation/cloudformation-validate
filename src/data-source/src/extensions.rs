@@ -1,8 +1,11 @@
 use crate::{SyncStats, rule_source_dir_to_name};
 use log::{debug, error, info};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+use std::process::Command;
+
+pub const EXTENSION_MANIFEST_FILE: &str = "extension_manifest.json";
 
 /// Extension files that must be extracted as data documents for engine rules
 /// (CEL/Rego) to query at runtime. These contain per-region enum data or
@@ -26,6 +29,41 @@ const DATA_DOC_STEMS: &[&str] = &[
 
 fn is_data_document(file_stem: &str) -> bool {
     DATA_DOC_STEMS.iter().any(|s| file_stem.ends_with(s))
+}
+
+fn sync_extension_manifest(rule_source_dir: &Path, ext_output_dir: &Path) -> anyhow::Result<()> {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/extract_extension_manifest.py");
+    anyhow::ensure!(script.is_file(), "extension manifest extractor not found at {}", script.display());
+    let output_path = ext_output_dir.join(EXTENSION_MANIFEST_FILE);
+    let output = Command::new("python3")
+        .arg(&script)
+        .arg("--cfn-lint-root")
+        .arg(rule_source_dir)
+        .arg("--out")
+        .arg(&output_path)
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "extension manifest extractor failed ({}):\n{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+
+    let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&output_path)?)?;
+    let entries = manifest
+        .get_mut("extensions")
+        .and_then(serde_json::Value::as_array_mut)
+        .ok_or_else(|| anyhow::anyhow!("extension manifest is missing its extensions array"))?;
+    entries.retain(|entry| {
+        entry
+            .get("filename")
+            .and_then(serde_json::Value::as_str)
+            .and_then(|filename| Path::new(filename).file_stem())
+            .and_then(|stem| stem.to_str())
+            .is_none_or(|stem| !is_data_document(stem))
+    });
+    fs::write(output_path, serde_json::to_vec_pretty(&manifest)?)?;
+    Ok(())
 }
 
 pub fn sync_extensions(
@@ -52,6 +90,18 @@ pub fn sync_extensions(
 
     fs::create_dir_all(ext_output_dir)?;
     fs::create_dir_all(data_output_dir)?;
+    fs::remove_file(ext_output_dir.join(EXTENSION_MANIFEST_FILE)).ok();
+    sync_extension_manifest(rule_source_dir, ext_output_dir)?;
+    let manifest: serde_json::Value = serde_json::from_slice(&fs::read(ext_output_dir.join(EXTENSION_MANIFEST_FILE))?)?;
+    let manifested_files: HashSet<(String, String)> = manifest
+        .get("extensions")
+        .and_then(serde_json::Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| {
+            Some((entry.get("sourceDirectory")?.as_str()?.to_string(), entry.get("filename")?.as_str()?.to_string()))
+        })
+        .collect();
 
     let mut removed = 0;
     if let Ok(entries) = fs::read_dir(ext_output_dir) {
@@ -100,6 +150,13 @@ pub fn sync_extensions(
                     }
                 }
             } else {
+                let filename = file_entry.file_name().to_string_lossy().to_string();
+                if !manifested_files.contains(&(dir_name.clone(), filename.clone())) {
+                    stats
+                        .errors
+                        .push(format!("{dir_name}:{filename}: no CfnLintJsonSchema rule declares this extension"));
+                    continue;
+                }
                 match fs::read_to_string(&path) {
                     Ok(content) => match serde_json::from_str::<serde_json::Value>(&content) {
                         Ok(fragment) => {

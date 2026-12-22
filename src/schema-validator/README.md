@@ -28,12 +28,11 @@ Key semantics:
 - **Composition support:** `allOf`, `anyOf`, and `oneOf` are represented throughout, including boolean `true` and
   `false` schema branches. Caller-supplied overlays and bundled schemas compile direct resource-root, nested, and
   `allOf`-contained `if`/`then`/`else` conditionals. Composition branches may state constraints accepted by preflight,
-  including required properties, lengths, `multipleOf`, and `dependencies` (array-form property dependencies).
-  Bundled provider conditionals are projected to their exact standard-rule atoms; build-time generation rejects
-  conditional branch `format`,
-  `minProperties`, and `maxProperties` constraints because no exact generic diagnostic mapping exists for them.
-  Unsupported conditional predicate or branch keywords are rejected recursively at every schema position. Positive enum
-  constraints retain the validator's existing open-world handling instead of becoming new conditional-schema errors.
+  including required properties, lengths, object and array bounds, `multipleOf`, general `not`, `contains`,
+  `propertyNames`, and both forms of draft-07 `dependencies`. Bundled provider conditionals are projected to their exact
+  standard-rule atoms, including format-specific rule IDs. Unsupported conditional predicate or branch keywords are
+  rejected recursively at every schema position. Positive enum constraints retain the validator's existing open-world
+  handling instead of becoming new conditional-schema errors.
 - **`$ref` siblings:** Constraint siblings beside a `$ref` are accepted when they have a compiled representation.
   They are merged at validation time via `PropSchema::resolve`, keeping the reference live.
 - **Authoritative `required` replacement:** An overlay that explicitly states `required` (even as `[]`) replaces the

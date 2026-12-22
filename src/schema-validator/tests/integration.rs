@@ -887,7 +887,7 @@ Resources:
         .validate(&model, Some("us-east-1"))
         .diagnostics
         .into_iter()
-        .filter(|diagnostic| diagnostic.rule_id == "F3003" && diagnostic.message.contains("'Runtime'"))
+        .filter(|diagnostic| diagnostic.rule_id == "E3678" && diagnostic.message.contains("'Runtime'"))
         .collect();
 
     assert_eq!(

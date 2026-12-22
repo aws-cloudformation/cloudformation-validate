@@ -1,11 +1,78 @@
 use crate::SyncStats;
 use crate::cfnlint_tables::GETATT_ADDITIONS_NAME;
+use crate::compiled_schema::keywords;
+use crate::extensions::EXTENSION_MANIFEST_FILE;
 use crate::types::PRIMARY_IDENTIFIER_OVERRIDES;
 use log::info;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExtensionManifest {
+    extensions: Vec<ExtensionManifestEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExtensionManifestEntry {
+    resource_type: String,
+    target_path: Vec<String>,
+    rule_id: String,
+    all_matches: bool,
+    schema: serde_json::Value,
+}
+
+pub(crate) fn extension_rule_has_dedicated_implementation(rule_id: &str) -> bool {
+    matches!(
+        rule_id,
+        "E3023"
+            | "E3029"
+            | "E3042"
+            | "E3044"
+            | "E3045"
+            | "E3047"
+            | "E3048"
+            | "E3052"
+            | "E3054"
+            | "E3501"
+            | "E3502"
+            | "E3505"
+            | "E3636"
+            | "E3639"
+            | "E3660"
+            | "E3663"
+            | "E3671"
+            | "E3676"
+            | "E3677"
+            | "E3679"
+            | "E3680"
+            | "E3685"
+            | "E3687"
+            | "E3689"
+            | "E3696"
+            | "E3698"
+            | "E3699"
+            | "E3704"
+            | "E3705"
+            | "E3706"
+            | "E3707"
+            | "E3708"
+            | "E3715"
+            | "E3717"
+            | "E3723"
+            | "I3013"
+            | "W3663"
+            | "W3664"
+            | "W3687"
+            | "W3688"
+            | "W3689"
+            | "W3693"
+            | "W3694"
+    )
+}
 
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -105,6 +172,115 @@ fn canonical_number(value: &serde_json::Value) -> serde_json::Value {
     }
 }
 
+fn hoist_extension_definitions(
+    resource_schema: &mut serde_json::Value,
+    fragment: &mut serde_json::Value,
+    type_name: &str,
+) -> anyhow::Result<()> {
+    let Some(fragment_definitions) = fragment.as_object_mut().and_then(|members| members.remove("definitions")) else {
+        return Ok(());
+    };
+    let fragment_definitions = fragment_definitions
+        .as_object()
+        .ok_or_else(|| anyhow::anyhow!("{type_name}: extension definitions must be an object"))?;
+    if resource_schema.get("definitions").is_none() {
+        resource_schema["definitions"] = serde_json::Value::Object(serde_json::Map::new());
+    }
+    let root_definitions = resource_schema
+        .get_mut("definitions")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or_else(|| anyhow::anyhow!("{type_name}: resource definitions must be an object"))?;
+    for (name, definition) in fragment_definitions {
+        if let Some(existing) = root_definitions.get(name) {
+            anyhow::ensure!(
+                existing == definition,
+                "{type_name}: extension definition '{name}' conflicts with the resource schema"
+            );
+        } else {
+            root_definitions.insert(name.clone(), definition.clone());
+        }
+    }
+    Ok(())
+}
+
+fn json_pointer_segment(segment: &str) -> String {
+    segment.replace('~', "~0").replace('/', "~1")
+}
+
+fn extension_target_pointer(schema: &serde_json::Value, target_path: &[String]) -> anyhow::Result<String> {
+    let mut pointer = String::new();
+    let mut visited_refs = HashSet::new();
+    for segment in target_path {
+        loop {
+            let current = schema
+                .pointer(&pointer)
+                .ok_or_else(|| anyhow::anyhow!("extension target path does not exist at '{pointer}'"))?;
+            let Some(reference) = current.get("$ref").and_then(serde_json::Value::as_str) else {
+                break;
+            };
+            let reference_pointer = reference
+                .strip_prefix('#')
+                .filter(|value| value.starts_with('/'))
+                .ok_or_else(|| anyhow::anyhow!("unsupported extension target reference '{reference}'"))?;
+            anyhow::ensure!(visited_refs.insert(reference_pointer.to_string()), "cyclic extension target reference");
+            pointer = reference_pointer.to_string();
+        }
+        pointer.push('/');
+        if segment == "*" {
+            pointer.push_str("items");
+        } else {
+            pointer.push_str("properties/");
+            pointer.push_str(&json_pointer_segment(segment));
+        }
+    }
+    loop {
+        let current = schema
+            .pointer(&pointer)
+            .ok_or_else(|| anyhow::anyhow!("extension target path does not exist at '{pointer}'"))?;
+        let Some(reference) = current.get("$ref").and_then(serde_json::Value::as_str) else {
+            break;
+        };
+        let reference_pointer = reference
+            .strip_prefix('#')
+            .filter(|value| value.starts_with('/'))
+            .ok_or_else(|| anyhow::anyhow!("unsupported extension target reference '{reference}'"))?;
+        anyhow::ensure!(visited_refs.insert(reference_pointer.to_string()), "cyclic extension target reference");
+        pointer = reference_pointer.to_string();
+    }
+    Ok(pointer)
+}
+
+fn apply_extension_fragment(
+    resource_schema: &mut serde_json::Value,
+    entry: &mut ExtensionManifestEntry,
+) -> anyhow::Result<()> {
+    hoist_extension_definitions(resource_schema, &mut entry.schema, &entry.resource_type)?;
+    let fragment = entry
+        .schema
+        .as_object_mut()
+        .ok_or_else(|| anyhow::anyhow!("{}: extension fragment must be a schema object", entry.resource_type))?;
+    anyhow::ensure!(
+        !fragment.contains_key(keywords::DIAGNOSTIC_RULE),
+        "{}: extension fragment uses reserved metadata keyword '{}'",
+        entry.resource_type,
+        keywords::DIAGNOSTIC_RULE
+    );
+    fragment.insert(
+        keywords::DIAGNOSTIC_RULE.to_string(),
+        serde_json::json!({ "ruleId": entry.rule_id.clone(), "allMatches": entry.all_matches }),
+    );
+    let pointer = extension_target_pointer(resource_schema, &entry.target_path)?;
+    let target = resource_schema.pointer_mut(&pointer).and_then(serde_json::Value::as_object_mut).ok_or_else(|| {
+        anyhow::anyhow!("{}: extension target '{pointer}' is not a schema object", entry.resource_type)
+    })?;
+    let all_of = target.entry("allOf").or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    all_of
+        .as_array_mut()
+        .ok_or_else(|| anyhow::anyhow!("{}: extension target allOf is not an array", entry.resource_type))?
+        .push(std::mem::take(&mut entry.schema));
+    Ok(())
+}
+
 /// Process schemas: load the (already-patched) raw schemas, apply extension
 /// fragments, then generate shared metadata files consumed by all engine crates.
 pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<SyncStats> {
@@ -137,32 +313,42 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
     anyhow::ensure!(!raw_schemas.is_empty(), "no schemas loaded from {}", schema_source.display());
     info!("Loaded {} raw schemas", raw_schemas.len());
 
-    // The downloaded schemas are already fully patched (provider + extension
-    // patches are baked into the enhanced archive), so no patch pass runs here.
-    // The extension fragments below are the separately-synced enum/constraint
-    // documents the engines query at runtime, not schema patches.
+    // The downloaded schemas contain provider patches from the enhanced archive.
+    // Rule-source JSON Schema extensions are applied below at the exact paths
+    // declared by their owning rules. Cross-resource gather schemas are generated
+    // separately because they require template reference context at runtime.
     let extensions_dir = upstream_dir.join("extensions");
     anyhow::ensure!(extensions_dir.is_dir(), "Required extensions directory not found: {}", extensions_dir.display());
-    let mut ext_count = 0;
-    for (type_name, schema_json) in &mut raw_schemas {
-        let ext_name = type_name.replace("::", "-").to_lowercase();
-        let ext_file = extensions_dir.join(format!("{}.ext.json", ext_name));
-        if !ext_file.exists() {
+    let manifest_path = extensions_dir.join(EXTENSION_MANIFEST_FILE);
+    let mut manifest: ExtensionManifest = serde_json::from_slice(
+        &fs::read(&manifest_path)
+            .map_err(|source| anyhow::anyhow!("failed to read {}: {source}", manifest_path.display()))?,
+    )?;
+    let mut applied_extensions = 0usize;
+    for entry in &mut manifest.extensions {
+        anyhow::ensure!(
+            rules::lookup_rule(&entry.rule_id).is_some(),
+            "extension rule '{}' is not registered",
+            entry.rule_id
+        );
+        if entry.resource_type == "*"
+            || entry.schema.get("cfnGather").is_some()
+            || extension_rule_has_dedicated_implementation(&entry.rule_id)
+        {
             continue;
         }
-        let fragments: Vec<serde_json::Value> = serde_json::from_str(&fs::read_to_string(&ext_file)?)?;
-        anyhow::ensure!(!fragments.is_empty(), "Required extension file is empty: {}", ext_file.display());
-        if schema_json.get("allOf").is_none() {
-            schema_json["allOf"] = serde_json::Value::Array(Vec::new());
-        }
-        if let Some(all_of) = schema_json["allOf"].as_array_mut() {
-            for fragment in fragments {
-                all_of.push(fragment);
-            }
-        }
-        ext_count += 1;
+        let resource_schema = raw_schemas.get_mut(&entry.resource_type).ok_or_else(|| {
+            anyhow::anyhow!(
+                "extension rule '{}' targets unavailable resource type '{}'",
+                entry.rule_id,
+                entry.resource_type
+            )
+        })?;
+        apply_extension_fragment(resource_schema, entry)?;
+        applied_extensions += 1;
     }
-    info!("Applied extensions to {} schemas", ext_count);
+    anyhow::ensure!(applied_extensions > 0, "extension manifest applied no schemas");
+    info!("Applied {} targeted extension schemas", applied_extensions);
 
     let case_insensitive_enums = promote_uppercase_transformed_enums(&mut raw_schemas)?;
     info!("Promoted {} transformed enums to case-insensitive matching", case_insensitive_enums);
@@ -533,11 +719,11 @@ fn promote_uppercase_transformed_enums(raw_schemas: &mut HashMap<String, serde_j
     Ok(promoted)
 }
 
-/// Reads the GetAtt attribute additions (extracted from cfn-lint during sync)
 /// Removes `dependentExcluded` trigger properties that a dedicated engine rule
 /// already enforces, so the schema validator's generic mutually-exclusive check
 /// does not duplicate the rule's finding. Returns the number of trigger entries
-/// removed. The reference tool strips the same entries from its loaded schema.
+/// removed. An already-absent trigger is a valid no-op because the owning
+/// extension may be excluded from compiled schemas entirely.
 fn strip_superseded_dependent_excluded(
     raw_schemas: &mut HashMap<String, serde_json::Value>,
     handwritten_dir: &Path,
@@ -567,15 +753,7 @@ fn strip_superseded_dependent_excluded(
             )
         })?;
         for trigger in triggers {
-            let trigger_removals = remove_dependent_excluded_trigger(schema, trigger);
-            anyhow::ensure!(
-                trigger_removals > 0,
-                "{}: dependentExcluded override '{}.{}' matched no constraints",
-                path.display(),
-                type_name,
-                trigger
-            );
-            removed += trigger_removals;
+            removed += remove_dependent_excluded_trigger(schema, trigger);
         }
     }
     Ok(removed)
@@ -710,6 +888,60 @@ fn generate_resource_lifecycle(raw_schemas: &HashMap<String, serde_json::Value>)
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn extension_definitions_are_hoisted_and_conflicts_fail_closed() {
+        let mut resource = json!({
+            "definitions": { "Existing": { "type": "string" } },
+            "properties": {}
+        });
+        let mut fragment = json!({
+            "definitions": {
+                "Existing": { "type": "string" },
+                "Added": { "type": "integer" }
+            },
+            "properties": { "Value": { "$ref": "#/definitions/Added" } }
+        });
+
+        hoist_extension_definitions(&mut resource, &mut fragment, "AWS::Test::Resource").unwrap();
+
+        assert_eq!(resource["definitions"]["Added"]["type"], "integer");
+        assert!(fragment.get("definitions").is_none());
+        assert_eq!(fragment["properties"]["Value"]["$ref"], "#/definitions/Added");
+
+        let mut conflicting = json!({ "definitions": { "Existing": { "type": "number" } } });
+        let error = hoist_extension_definitions(&mut resource, &mut conflicting, "AWS::Test::Resource").unwrap_err();
+        assert!(error.to_string().contains("Existing"));
+    }
+
+    #[test]
+    fn extension_target_follows_refs_and_array_items() {
+        let mut resource = json!({
+            "properties": {
+                "Containers": { "type": "array", "items": { "$ref": "#/definitions/Container" } }
+            },
+            "definitions": {
+                "Container": {
+                    "type": "object",
+                    "properties": { "Logging": { "$ref": "#/definitions/Logging" } }
+                },
+                "Logging": { "type": "object", "properties": { "Driver": { "type": "string" } } }
+            }
+        });
+        let mut entry = ExtensionManifestEntry {
+            resource_type: "AWS::Test::Resource".to_string(),
+            target_path: vec!["Containers".to_string(), "*".to_string(), "Logging".to_string()],
+            rule_id: "E3046".to_string(),
+            all_matches: true,
+            schema: json!({ "if": { "required": ["Driver"] }, "then": { "required": ["Options"] } }),
+        };
+
+        apply_extension_fragment(&mut resource, &mut entry).unwrap();
+
+        let fragment = &resource["definitions"]["Logging"]["allOf"][0];
+        assert_eq!(fragment[keywords::DIAGNOSTIC_RULE]["ruleId"], "E3046");
+        assert_eq!(fragment[keywords::DIAGNOSTIC_RULE]["allMatches"], true);
+    }
 
     #[test]
     fn resolve_schema_follows_ref() {
@@ -1070,7 +1302,7 @@ mod tests {
     }
 
     #[test]
-    fn dependent_exclusion_overrides_must_match_current_schema_structure() {
+    fn dependent_exclusion_overrides_are_idempotent_and_require_current_resource_types() {
         let directory = unique_tempdir("dependent_exclusion_overrides");
         fs::write(
             directory.join("schema_dependent_excluded_overrides.json"),
@@ -1083,8 +1315,7 @@ mod tests {
         assert_eq!(strip_superseded_dependent_excluded(&mut schemas, &directory).unwrap(), 1);
         assert!(schemas["AWS::Test::Resource"]["dependentExcluded"].get("Mode").is_none());
 
-        let missing_trigger = strip_superseded_dependent_excluded(&mut schemas, &directory).unwrap_err();
-        assert!(missing_trigger.to_string().contains("matched no constraints"));
+        assert_eq!(strip_superseded_dependent_excluded(&mut schemas, &directory).unwrap(), 0);
 
         fs::write(
             directory.join("schema_dependent_excluded_overrides.json"),

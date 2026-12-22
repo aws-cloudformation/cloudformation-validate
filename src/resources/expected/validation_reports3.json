@@ -11630,8 +11630,8 @@
     "metadata": {
       "resourcesScanned": 3,
       "counts": {
-        "fatal": 1,
-        "errors": 0,
+        "fatal": 0,
+        "errors": 1,
         "warnings": 7,
         "informational": 4,
         "debug": 0
@@ -11642,23 +11642,23 @@
     },
     "diagnostics": [
       {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'Runtime' is a required property (from extension)",
-        "source": "SCHEMA",
+        "ruleId": "E3678",
+        "severity": "ERROR",
+        "message": "'Runtime' is a required property",
+        "source": "CFN_LINT",
         "entity": {
           "logicalId": "Function3",
           "entityType": "Resource",
           "resourceType": "AWS::Lambda::Function"
         },
         "propertyPath": "Properties",
-        "suggestedFix": "Add 'Runtime'",
-        "category": "Schema",
+        "suggestedFix": "Add the required property 'Runtime'",
+        "category": "Resource",
         "startLine": 25,
         "startColumn": 5,
         "endLine": 25,
         "endColumn": 15,
-        "ruleDescription": "Required property missing",
+        "ruleDescription": "Lambda ZipFile requires Runtime",
         "phase": "SCHEMA"
       },
       {
@@ -13580,7 +13580,7 @@
       "resourcesScanned": 8,
       "counts": {
         "fatal": 0,
-        "errors": 4,
+        "errors": 3,
         "warnings": 6,
         "informational": 39,
         "debug": 0
@@ -13646,26 +13646,6 @@
         "endColumn": 22,
         "ruleDescription": "Validates RDS DB Instance Class",
         "phase": "LINT"
-      },
-      {
-        "ruleId": "E9006",
-        "severity": "ERROR",
-        "message": "'bad-ee' is not one of ['aurora-mysql', 'aurora-postgresql', 'custom-oracle-ee', 'custom-oracle-ee-cdb', 'custom-sqlserver-ee', 'custom-sqlserver-se', 'custom-sqlserver-web', 'db2-ae', 'db2-se', 'mariadb', 'mysql', 'neptune', 'oracle-ee', 'oracle-ee-cdb', 'oracle-se2', 'oracle-se2-cdb', 'postgres', 'sqlserver-dev-ee', 'sqlserver-dev-se', 'sqlserver-ee', 'sqlserver-ex', 'sqlserver-se', 'sqlserver-web']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "DBInstance9",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.Engine",
-        "category": "Schema",
-        "startLine": 60,
-        "startColumn": 7,
-        "endLine": 60,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Property value not valid for conditional extension enum",
-        "phase": "SCHEMA"
       },
       {
         "ruleId": "W9008",
@@ -22358,7 +22338,7 @@
         "startColumn": 7,
         "endLine": 7,
         "endColumn": 23,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "NotARealProperty",
@@ -22415,7 +22395,7 @@
         "startColumn": 7,
         "endLine": 8,
         "endColumn": 17,
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "BukcetName",

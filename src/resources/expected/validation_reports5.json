@@ -7411,7 +7411,7 @@
       "counts": {
         "fatal": 0,
         "errors": 1,
-        "warnings": 1,
+        "warnings": 2,
         "informational": 13,
         "debug": 0
       },
@@ -7438,6 +7438,26 @@
         "endColumn": 21,
         "ruleDescription": "Validates RDS DB Instance Class based on Engine and EngineVersion",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "W3691",
+        "severity": "WARN",
+        "message": "Value is rejected by a false conditional branch",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "RDSE0E96D00",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBInstance"
+        },
+        "propertyPath": "Properties",
+        "category": "Best Practice",
+        "startLine": 93,
+        "startColumn": 4,
+        "endLine": 93,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "RDS DB instance engine version is deprecated",
+        "phase": "SCHEMA"
       },
       {
         "ruleId": "W9008",
@@ -17445,7 +17465,7 @@
         "endLine": 418,
         "endColumn": 9,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-autoscaling.git",
-        "ruleDescription": "Additional properties are not allowed",
+        "ruleDescription": "Property violates provider schema constraints",
         "phase": "SCHEMA",
         "context": {
           "property": "Foo",
@@ -22572,7 +22592,7 @@
       {
         "ruleId": "E3720",
         "severity": "ERROR",
-        "message": "StorageEncrypted must be set to true when KmsKeyId is specified",
+        "message": "'StorageEncrypted' is a required property",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "KmsKeyWithoutEncryption",
@@ -22580,7 +22600,7 @@
           "resourceType": "AWS::RDS::DBInstance"
         },
         "propertyPath": "Properties",
-        "suggestedFix": "Add 'StorageEncrypted'",
+        "suggestedFix": "Add the required property 'StorageEncrypted'",
         "category": "Resource",
         "startLine": 37,
         "startColumn": 5,
@@ -30074,7 +30094,7 @@
       "counts": {
         "fatal": 0,
         "errors": 2,
-        "warnings": 2,
+        "warnings": 1,
         "informational": 11,
         "debug": 0
       },
@@ -30120,90 +30140,6 @@
         "endColumn": 21,
         "ruleDescription": "Validate Elasticsearch domain cluster instance",
         "phase": "LINT"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'t2.nano.elasticsearch' is not one of ['c4.2xlarge.elasticsearch', 'c4.4xlarge.elasticsearch', 'c4.8xlarge.elasticsearch', 'c4.large.elasticsearch', 'c4.xlarge.elasticsearch', 'c5.18xlarge.elasticsearch', 'c5.2xlarge.elasticsearch', 'c5.4xlarge.elasticsearch', 'c5.9xlarge.elasticsearch', 'c5.large.elasticsearch', 'c5.xlarge.elasticsearch', 'd2.2xlarge.elasticsearch', 'd2.4xlarge.elasticsearch', 'd2.8xlarge.elasticsearch', 'd2.xlarge.elasticsearch', 'i2.2xlarge.elasticsearch', 'i2.xlarge.elasticsearch', 'i3.16xlarge.elasticsearch', 'i3.2xlarge.elasticsearch', 'i3.4xlarge.elasticsearch', 'i3.8xlarge.elasticsearch', 'i3.large.elasticsearch', 'i3.xlarge.elasticsearch', 'm3.2xlarge.elasticsearch', 'm3.large.elasticsearch', 'm3.medium.elasticsearch', 'm3.xlarge.elasticsearch', 'm4.10xlarge.elasticsearch', 'm4.2xlarge.elasticsearch', 'm4.4xlarge.elasticsearch', 'm4.large.elasticsearch', 'm4.xlarge.elasticsearch', 'm5.12xlarge.elasticsearch', 'm5.2xlarge.elasticsearch', 'm5.4xlarge.elasticsearch', 'm5.large.elasticsearch', 'm5.xlarge.elasticsearch', 'r3.2xlarge.elasticsearch', 'r3.4xlarge.elasticsearch', 'r3.8xlarge.elasticsearch', 'r3.large.elasticsearch', 'r3.xlarge.elasticsearch', 'r4.16xlarge.elasticsearch', 'r4.2xlarge.elasticsearch', 'r4.4xlarge.elasticsearch', 'r4.8xlarge.elasticsearch', 'r4.large.elasticsearch', 'r4.xlarge.elasticsearch', 'r5.12xlarge.elasticsearch', 'r5.2xlarge.elasticsearch', 'r5.4xlarge.elasticsearch', 'r5.large.elasticsearch', 'r5.xlarge.elasticsearch', 't2.medium.elasticsearch', 't2.micro.elasticsearch', 't2.small.elasticsearch', 'ultrawarm1.large.elasticsearch', 'ultrawarm1.medium.elasticsearch']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "EsDomain",
-          "entityType": "Resource",
-          "resourceType": "AWS::Elasticsearch::Domain"
-        },
-        "propertyPath": "Properties.ElasticsearchClusterConfig.InstanceType",
-        "category": "Schema",
-        "startLine": 6,
-        "startColumn": 9,
-        "endLine": 6,
-        "endColumn": 21,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "t2.nano.elasticsearch",
-          "extra": {
-            "allowed_values": [
-              "c4.2xlarge.elasticsearch",
-              "c4.4xlarge.elasticsearch",
-              "c4.8xlarge.elasticsearch",
-              "c4.large.elasticsearch",
-              "c4.xlarge.elasticsearch",
-              "c5.18xlarge.elasticsearch",
-              "c5.2xlarge.elasticsearch",
-              "c5.4xlarge.elasticsearch",
-              "c5.9xlarge.elasticsearch",
-              "c5.large.elasticsearch",
-              "c5.xlarge.elasticsearch",
-              "d2.2xlarge.elasticsearch",
-              "d2.4xlarge.elasticsearch",
-              "d2.8xlarge.elasticsearch",
-              "d2.xlarge.elasticsearch",
-              "i2.2xlarge.elasticsearch",
-              "i2.xlarge.elasticsearch",
-              "i3.16xlarge.elasticsearch",
-              "i3.2xlarge.elasticsearch",
-              "i3.4xlarge.elasticsearch",
-              "i3.8xlarge.elasticsearch",
-              "i3.large.elasticsearch",
-              "i3.xlarge.elasticsearch",
-              "m3.2xlarge.elasticsearch",
-              "m3.large.elasticsearch",
-              "m3.medium.elasticsearch",
-              "m3.xlarge.elasticsearch",
-              "m4.10xlarge.elasticsearch",
-              "m4.2xlarge.elasticsearch",
-              "m4.4xlarge.elasticsearch",
-              "m4.large.elasticsearch",
-              "m4.xlarge.elasticsearch",
-              "m5.12xlarge.elasticsearch",
-              "m5.2xlarge.elasticsearch",
-              "m5.4xlarge.elasticsearch",
-              "m5.large.elasticsearch",
-              "m5.xlarge.elasticsearch",
-              "r3.2xlarge.elasticsearch",
-              "r3.4xlarge.elasticsearch",
-              "r3.8xlarge.elasticsearch",
-              "r3.large.elasticsearch",
-              "r3.xlarge.elasticsearch",
-              "r4.16xlarge.elasticsearch",
-              "r4.2xlarge.elasticsearch",
-              "r4.4xlarge.elasticsearch",
-              "r4.8xlarge.elasticsearch",
-              "r4.large.elasticsearch",
-              "r4.xlarge.elasticsearch",
-              "r5.12xlarge.elasticsearch",
-              "r5.2xlarge.elasticsearch",
-              "r5.4xlarge.elasticsearch",
-              "r5.large.elasticsearch",
-              "r5.xlarge.elasticsearch",
-              "t2.medium.elasticsearch",
-              "t2.micro.elasticsearch",
-              "t2.small.elasticsearch",
-              "ultrawarm1.large.elasticsearch",
-              "ultrawarm1.medium.elasticsearch"
-            ]
-          }
-        }
       },
       {
         "ruleId": "W9010",

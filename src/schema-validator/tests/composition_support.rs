@@ -1,5 +1,5 @@
 //! Focused integration tests for full composition branch enforcement,
-//! multipleOf, dependencies array-form, and ref siblings.
+//! multipleOf, both draft-07 dependency forms, and ref siblings.
 
 use schema_validator::{CompiledSchemaStore, SchemaOverlayError, SchemaValidator};
 use serde_json::{Value, json};
@@ -107,18 +107,23 @@ fn dependencies_array_form_is_compiled_as_dependent_required() {
 }
 
 #[test]
-fn dependencies_schema_form_is_rejected() {
-    let result = SchemaValidator::try_with_additional_schemas(vec![(
+fn dependencies_schema_form_is_compiled_and_enforced() {
+    let sv = validator(vec![(
         "AWS::Test::SchemaDeps",
         json!({
             "properties": { "A": { "type": "string" }, "B": { "type": "string" } },
             "dependencies": { "A": { "properties": { "B": { "type": "string" } }, "required": ["B"] } }
         }),
     )]);
-    match result {
-        Err(error) => assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}"),
-        Ok(_) => panic!("schema-form dependencies should be rejected"),
-    }
+
+    let invalid = "Resources:\n  R:\n    Type: AWS::Test::SchemaDeps\n    Properties:\n      A: value\n";
+    let invalid_diagnostics = validate(&sv, invalid);
+    assert!(mentions(&invalid_diagnostics, "F3003", "B"), "{invalid_diagnostics:?}");
+
+    let valid =
+        "Resources:\n  R:\n    Type: AWS::Test::SchemaDeps\n    Properties:\n      A: value\n      B: present\n";
+    let valid_diagnostics = validate(&sv, valid);
+    assert!(!mentions(&valid_diagnostics, "F3003", "B"), "{valid_diagnostics:?}");
 }
 
 // ─── anyOf/oneOf with scalar type/enum ──────────────────────────────────────
@@ -1117,12 +1122,89 @@ fn boolean_composition_schemas_preserve_false_semantics() {
 }
 
 #[test]
+fn general_schema_keywords_are_compiled_and_enforced() {
+    let sv = validator(vec![(
+        "AWS::Test::GeneralSchemas",
+        json!({
+            "properties": {
+                "ForbiddenRange": { "type": "integer", "not": { "minimum": 1, "maximum": 10 } },
+                "Values": { "type": "array", "contains": { "const": "required" } },
+                "Labels": { "type": "object", "propertyNames": { "pattern": "^[a-z]+$" } },
+                "Mode": { "type": "string" },
+                "Detail": { "type": "string" },
+                "Nested": {
+                    "type": "object",
+                    "properties": {
+                        "Mode": { "type": "string" },
+                        "Detail": { "type": "string" }
+                    },
+                    "dependencies": { "Mode": { "required": ["Detail"] } }
+                },
+                "Bounded": { "type": "object", "minProperties": 2, "maxProperties": 3 }
+            },
+            "dependencies": { "Mode": { "required": ["Detail"] } },
+            "additionalProperties": false
+        }),
+    )]);
+    let invalid = "Resources:\n  R:\n    Type: AWS::Test::GeneralSchemas\n    Properties:\n      ForbiddenRange: 5\n      Values: [other]\n      Labels:\n        Invalid-Key: value\n      Mode: enabled\n      Nested:\n        Mode: enabled\n      Bounded:\n        only: one\n";
+
+    let diagnostics = validate(&sv, invalid);
+
+    for message in ["negated schema", "does not contain", "Property name 'Invalid-Key'"] {
+        assert!(mentions(&diagnostics, "F3002", message), "missing '{message}': {diagnostics:?}");
+    }
+    assert!(mentions(&diagnostics, "F3003", "Detail"), "schema dependency was skipped: {diagnostics:?}");
+    assert!(mentions(&diagnostics, "F3002", "minimum is 2"), "nested object bounds were skipped: {diagnostics:?}");
+
+    let valid = "Resources:\n  R:\n    Type: AWS::Test::GeneralSchemas\n    Properties:\n      ForbiddenRange: 20\n      Values: [required]\n      Labels:\n        valid: value\n      Mode: enabled\n      Detail: present\n      Nested:\n        Mode: enabled\n        Detail: present\n      Bounded:\n        first: one\n        second: two\n";
+    let valid_diagnostics = validate(&sv, valid);
+    assert!(
+        valid_diagnostics.iter().all(|diagnostic| !matches!(diagnostic.rule_id.as_str(), "F3002" | "F3003")),
+        "{valid_diagnostics:?}"
+    );
+}
+
+#[test]
+fn scalar_numeric_condition_selects_then_and_else_constraints() {
+    let sv = validator(vec![(
+        "AWS::Test::ScalarNumericCondition",
+        json!({
+            "properties": {
+                "Period": {
+                    "type": "integer",
+                    "if": { "maximum": 60 },
+                    "then": { "enum": [10, 20, 30, 60] },
+                    "else": { "multipleOf": 60 }
+                }
+            },
+            "additionalProperties": false
+        }),
+    )]);
+
+    for (logical_id, period) in [("InvalidShort", 45), ("InvalidLong", 90)] {
+        let template = format!(
+            "Resources:\n  {logical_id}:\n    Type: AWS::Test::ScalarNumericCondition\n    Properties:\n      Period: {period}\n"
+        );
+        let diagnostics = validate(&sv, &template);
+        assert!(mentions(&diagnostics, "F3017", "conditional schema"), "{logical_id}: {diagnostics:?}");
+    }
+    for period in [30, 120] {
+        let template = format!(
+            "Resources:\n  Valid:\n    Type: AWS::Test::ScalarNumericCondition\n    Properties:\n      Period: {period}\n"
+        );
+        let diagnostics = validate(&sv, &template);
+        assert!(!mentions(&diagnostics, "F3017", ""), "Period {period}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn scalar_boolean_and_logical_conditions_select_the_correct_branch() {
     let sv = validator(vec![(
         "AWS::Test::ScalarConditions",
         json!({
             "properties": {
                 "Always": { "if": true, "then": { "const": "expected" } },
+                "Empty": { "if": {}, "then": { "const": "expected" } },
                 "Never": {
                     "if": false,
                     "then": { "const": "wrong" },
@@ -1143,11 +1225,11 @@ fn scalar_boolean_and_logical_conditions_select_the_correct_branch() {
             "additionalProperties": false
         }),
     )]);
-    let template = "Resources:\n  R:\n    Type: AWS::Test::ScalarConditions\n    Properties:\n      Always: wrong\n      Never: wrong\n      Logical: wrong\n";
+    let template = "Resources:\n  R:\n    Type: AWS::Test::ScalarConditions\n    Properties:\n      Always: wrong\n      Empty: wrong\n      Never: wrong\n      Logical: wrong\n";
 
     let diagnostics = validate(&sv, template);
 
-    for property in ["Always", "Never", "Logical"] {
+    for property in ["Always", "Empty", "Never", "Logical"] {
         let property_path = format!("Properties.{property}");
         assert!(
             diagnostics.iter().any(|diagnostic| {
