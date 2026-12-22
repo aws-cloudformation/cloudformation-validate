@@ -361,7 +361,6 @@ jobs:
               src/data-source/generated/data/schema_metadata.json|\
               src/data-source/generated/data/source_versions.json|\
               src/data-source/generated/schema-validator/compiled_schemas.json|\
-              src/data-source/generated/schema-validator/extensions.json|\
               src/data-source/generated/schema-validator/ref_types.json|\
               src/data-source/generated/schema-validator/region_enums.json)
                 ;;
