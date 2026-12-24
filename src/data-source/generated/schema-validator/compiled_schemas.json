@@ -1799,6 +1799,12 @@
             "min_length": 1,
             "max_length": 256
           },
+          "IdentityPoolId": {
+            "type": "string",
+            "pattern": "^[\\w-]+:[0-9a-f-]+$",
+            "min_length": 1,
+            "max_length": 64
+          },
           "UserPoolArn": {
             "type": "string",
             "min_length": 20,
@@ -2075,6 +2081,14 @@
         "min_length": 10,
         "max_length": 30
       },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "IN_PROGRESS",
+          "FAILED"
+        ]
+      },
       "Tags": {
         "type": "array",
         "items": {
@@ -2093,12 +2107,53 @@
           "ApiSelectionMode": {
             "type": "string",
             "enum": [
-              "CUSTOM"
+              "CUSTOM",
+              "RULE_BASED"
             ]
+          },
+          "RuleFilters": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 6,
+            "items": {
+              "ref_name": "RuleFilter"
+            }
           }
         },
         "required": [
           "ApiSelectionMode"
+        ],
+        "additional_properties": false
+      },
+      "RuleFilter": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "enum": [
+              "RESOURCE_ARN",
+              "HOST",
+              "METHOD",
+              "PATH",
+              "PORT",
+              "ACCOUNT"
+            ]
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "items": {
+              "type": "string",
+              "pattern": "^\\S+$",
+              "min_length": 1,
+              "max_length": 4096
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Values"
         ],
         "additional_properties": false
       },
@@ -2130,7 +2185,11 @@
     "read_only_properties": [
       "ProductArn",
       "ProductId",
+      "Status",
       "UpdatedAt"
+    ],
+    "create_only_properties": [
+      "ApiSelectionConfiguration.ApiSelectionMode"
     ],
     "primary_identifier": [
       "ProductArn"
@@ -23888,7 +23947,7 @@
       },
       "Arn": {
         "type": "string",
-        "pattern": "^arn:(?:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?|aws[a-z\\-]*):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.\\\\-]{0,1023}$"
+        "pattern": "^arn:(?:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?|aws[a-z\\-]*):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:app-block/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$"
       },
       "PlatformType": {
         "type": "string",
@@ -24813,7 +24872,7 @@
       "EmbedHostDomains": {
         "type": "array",
         "min_items": 1,
-        "max_items": 20,
+        "max_items": 3000,
         "items": {
           "type": "string",
           "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$",
@@ -40426,7 +40485,6 @@
       "ComputeResources.InstanceTypes",
       "ComputeResources.LaunchTemplate",
       "ComputeResources.PlacementGroup",
-      "ComputeResources.ScalingPolicy",
       "ComputeResources.SecurityGroupIds",
       "ComputeResources.Subnets",
       "ComputeResources.Tags",
@@ -40474,7 +40532,7 @@
       },
       "ConsumableResourceName": {
         "type": "string",
-        "pattern": ""
+        "pattern": "^[a-zA-Z0-9_-]{1,128}$"
       },
       "CreatedAt": {
         "type": "integer",
@@ -40498,6 +40556,7 @@
       },
       "TotalQuantity": {
         "type": "integer",
+        "minimum": 0.0,
         "format": "int64"
       }
     },
@@ -41938,15 +41997,20 @@
     "properties": {
       "ComputeEnvironmentOrder": {
         "type": "array",
+        "max_items": 3,
         "items": {
           "ref_name": "ComputeEnvironmentOrder"
-        }
+        },
+        "all_of": [
+          {}
+        ]
       },
       "JobQueueArn": {
         "ref_name": "ResourceArn"
       },
       "JobQueueName": {
         "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{1,128}$",
         "min_length": 1,
         "max_length": 128
       },
@@ -41976,6 +42040,7 @@
       },
       "ServiceEnvironmentOrder": {
         "type": "array",
+        "max_items": 1,
         "items": {
           "ref_name": "ServiceEnvironmentOrder"
         }
@@ -42082,6 +42147,15 @@
     "primary_identifier": [
       "JobQueueArn"
     ],
+    "all_of": [
+      {
+        "properties": {
+          "SchedulingPolicyArn": {
+            "pattern": "^arn:[^:]+:[^:]+:[^:]*:[^:]*:scheduling-policy/"
+          }
+        }
+      }
+    ],
     "one_of": [
       {
         "required": [
@@ -42092,6 +42166,107 @@
         "required": [
           "ServiceEnvironmentOrder"
         ]
+      }
+    ],
+    "if_then_else": [
+      {
+        "condition": {
+          "any_of": [
+            {
+              "not": {
+                "required": [
+                  "JobQueueType"
+                ]
+              }
+            },
+            {
+              "properties": {
+                "JobQueueType": {
+                  "enum": [
+                    "ECS"
+                  ]
+                }
+              },
+              "required": [
+                "JobQueueType"
+              ]
+            }
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "ComputeEnvironmentOrder": {
+              "min_items": 1
+            },
+            "JobStateTimeLimitActions": {
+              "items": {
+                "properties": {
+                  "Action": {
+                    "enum": [
+                      "CANCEL"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "JobQueueType": {
+              "enum": [
+                "ECS"
+              ]
+            }
+          },
+          "required": [
+            "JobQueueType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "ServiceEnvironmentOrder": {
+              "max_items": 0
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "JobQueueType": {
+              "enum": [
+                "SAGEMAKER_TRAINING"
+              ]
+            }
+          },
+          "required": [
+            "JobQueueType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "JobStateTimeLimitActions": {
+              "items": {
+                "properties": {
+                  "Action": {
+                    "enum": [
+                      "TERMINATE"
+                    ]
+                  }
+                }
+              }
+            },
+            "ServiceEnvironmentOrder": {
+              "min_items": 1
+            }
+          },
+          "required": [
+            "ServiceEnvironmentOrder"
+          ]
+        }
       }
     ]
   },
@@ -42228,7 +42403,7 @@
       },
       "Name": {
         "type": "string",
-        "pattern": ""
+        "pattern": "^[a-zA-Z0-9_-]{1,128}$"
       },
       "QuotaSharePolicy": {
         "ref_name": "QuotaSharePolicy"
@@ -42259,6 +42434,7 @@
           },
           "ShareDistribution": {
             "type": "array",
+            "max_items": 500,
             "items": {
               "ref_name": "ShareAttributes"
             }
@@ -42276,6 +42452,9 @@
             ]
           }
         },
+        "required": [
+          "IdleResourceAssignmentStrategy"
+        ],
         "additional_properties": false
       },
       "ResourceArn": {
@@ -42285,14 +42464,18 @@
         "type": "object",
         "properties": {
           "ShareIdentifier": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,254}[a-zA-Z0-9_*-]?$"
           },
           "WeightFactor": {
             "type": "number",
-            "minimum": 0.0,
-            "maximum": 1000.0
+            "minimum": 0.0001,
+            "maximum": 999.9999
           }
         },
+        "required": [
+          "ShareIdentifier"
+        ],
         "additional_properties": false
       }
     },
@@ -42307,7 +42490,27 @@
     "primary_identifier": [
       "Arn"
     ],
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-batch.git"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-batch.git",
+    "if_then_else": [
+      {
+        "condition": {
+          "required": [
+            "FairsharePolicy",
+            "QuotaSharePolicy"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "FairsharePolicy": [
+              "QuotaSharePolicy"
+            ],
+            "QuotaSharePolicy": [
+              "FairsharePolicy"
+            ]
+          }
+        }
+      }
+    ]
   },
   "AWS::Batch::ServiceEnvironment": {
     "type_name": "AWS::Batch::ServiceEnvironment",
@@ -42319,7 +42522,8 @@
         "type": "string"
       },
       "ServiceEnvironmentName": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9_-]{1,128}$"
       },
       "ServiceEnvironmentType": {
         "type": "string",
@@ -42345,16 +42549,20 @@
         "type": "object",
         "properties": {
           "CapacityUnit": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^([Nn][Uu][Mm]_[Ii][Nn][Ss][Tt][Aa][Nn][Cc][Ee][Ss]|[Mm][Ll]\\..+)$"
           },
           "MaxCapacity": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0
           }
         },
         "additional_properties": false
       },
       "CapacityLimits": {
         "type": "array",
+        "min_items": 1,
+        "max_items": 5,
         "items": {
           "ref_name": "CapacityLimit"
         }
@@ -55332,11 +55540,9 @@
         "ref_name": "GatewayProtocolConfiguration"
       },
       "ProtocolType": {
-        "all_of": [
-          {
-            "ref_name": "GatewayProtocolType"
-          },
-          {}
+        "type": "string",
+        "enum": [
+          "MCP"
         ]
       },
       "RoleArn": {
@@ -55712,12 +55918,6 @@
           }
         ]
       },
-      "GatewayProtocolType": {
-        "type": "string",
-        "enum": [
-          "MCP"
-        ]
-      },
       "GatewayStatus": {
         "type": "string",
         "enum": [
@@ -55821,6 +56021,13 @@
         ],
         "additional_properties": false
       },
+      "ListingFailureMode": {
+        "type": "string",
+        "enum": [
+          "FAIL_FAST",
+          "SKIP_FAILED"
+        ]
+      },
       "MCPGatewayConfiguration": {
         "type": "object",
         "properties": {
@@ -55831,6 +56038,9 @@
             "type": "string",
             "min_length": 1,
             "max_length": 2048
+          },
+          "ListingFailureMode": {
+            "ref_name": "ListingFailureMode"
           },
           "SearchType": {
             "ref_name": "SearchType"
@@ -61563,6 +61773,9 @@
           },
           "PrivateKeyJwtConfig": {
             "ref_name": "PrivateKeyJwtConfig"
+          },
+          "TokenRefreshConfig": {
+            "ref_name": "TokenRefreshConfig"
           }
         },
         "required": [
@@ -61902,8 +62115,26 @@
           },
           "PrivateKeyJwtConfig": {
             "ref_name": "PrivateKeyJwtConfig"
+          },
+          "TokenRefreshConfig": {
+            "ref_name": "TokenRefreshConfig"
           }
         },
+        "additional_properties": false
+      },
+      "OnBehalfOfAuthenticationConfig": {
+        "type": "object",
+        "properties": {
+          "ClientAuthenticationMethod": {
+            "type": "string",
+            "enum": [
+              "NO_CLIENT"
+            ]
+          }
+        },
+        "required": [
+          "ClientAuthenticationMethod"
+        ],
         "additional_properties": false
       },
       "OnBehalfOfTokenExchangeConfig": {
@@ -61915,6 +62146,9 @@
               "TOKEN_EXCHANGE",
               "JWT_AUTHORIZATION_GRANT"
             ]
+          },
+          "OnBehalfOfAuthenticationConfig": {
+            "ref_name": "OnBehalfOfAuthenticationConfig"
           },
           "TokenExchangeGrantTypeConfig": {
             "ref_name": "TokenExchangeGrantTypeConfig"
@@ -62165,6 +62399,20 @@
         },
         "required": [
           "ActorTokenContent"
+        ],
+        "additional_properties": false
+      },
+      "TokenRefreshConfig": {
+        "type": "object",
+        "properties": {
+          "RefreshBeforeExpirySeconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 3600.0
+          }
+        },
+        "required": [
+          "RefreshBeforeExpirySeconds"
         ],
         "additional_properties": false
       }
@@ -69098,7 +69346,7 @@
       },
       "DomainName": {
         "type": "string",
-        "pattern": "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?$",
+        "pattern": "^((?!-)[a-z0-9-]{0,62}[a-z0-9]\\.)+(?!-)[a-z0-9-]{1,62}[a-z0-9]$",
         "min_length": 1,
         "max_length": 253
       },
@@ -74146,12 +74394,46 @@
         "additional_properties": false
       },
       "PopulationAnalysisConfiguration": {
+        "one_of": [
+          {
+            "type": "object",
+            "properties": {
+              "SqlParameters": {
+                "ref_name": "PopulationAnalysisSqlParameters"
+              }
+            },
+            "required": [
+              "SqlParameters"
+            ],
+            "additional_properties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "JobParameters": {
+                "ref_name": "PopulationAnalysisJobParameters"
+              }
+            },
+            "required": [
+              "JobParameters"
+            ],
+            "additional_properties": false
+          }
+        ]
+      },
+      "PopulationAnalysisJobParameters": {
         "type": "object",
         "properties": {
-          "SqlParameters": {
-            "ref_name": "PopulationAnalysisSqlParameters"
+          "AnalysisTemplateArn": {
+            "type": "string",
+            "pattern": "arn:aws[-a-z]*:cleanrooms:[\\w]{2}-[\\w]{4,9}-[\\d]:[\\d]{12}:membership/[\\d\\w-]+/analysistemplate/[\\d\\w-]+",
+            "min_length": 0,
+            "max_length": 200
           }
         },
+        "required": [
+          "AnalysisTemplateArn"
+        ],
         "additional_properties": false
       },
       "PopulationAnalysisSqlParameters": {
@@ -85058,17 +85340,19 @@
   "AWS::CloudWatch::AnomalyDetector": {
     "type_name": "AWS::CloudWatch::AnomalyDetector",
     "properties": {
+      "AnomalyDetectorId": {
+        "type": "string"
+      },
       "Configuration": {
-        "ref_name": "Configuration"
+        "ref_name": "MetricConfiguration"
       },
       "Dimensions": {
         "type": "array",
+        "min_items": 0,
+        "max_items": 30,
         "items": {
           "ref_name": "Dimension"
         }
-      },
-      "Id": {
-        "type": "string"
       },
       "MetricCharacteristics": {
         "ref_name": "MetricCharacteristics"
@@ -85077,42 +85361,39 @@
         "ref_name": "MetricMathAnomalyDetector"
       },
       "MetricName": {
-        "type": "string"
+        "type": "string",
+        "min_length": 1,
+        "max_length": 255
       },
       "Namespace": {
-        "type": "string"
+        "type": "string",
+        "pattern": "[^:].*",
+        "min_length": 1,
+        "max_length": 255
       },
       "SingleMetricAnomalyDetector": {
         "ref_name": "SingleMetricAnomalyDetector"
       },
       "Stat": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^(Minimum|Maximum|Sum|Average|SampleCount|(p|tm)[0-9]{1,2}|(p|tm)[0-9]{1,2}\\.[0-9]{1,2}|(p|tm)100)$",
+        "min_length": 0,
+        "max_length": 50
       }
     },
     "definitions": {
-      "Configuration": {
-        "type": "object",
-        "properties": {
-          "ExcludedTimeRanges": {
-            "type": "array",
-            "items": {
-              "ref_name": "Range"
-            }
-          },
-          "MetricTimeZone": {
-            "type": "string"
-          }
-        },
-        "additional_properties": false
-      },
       "Dimension": {
         "type": "object",
         "properties": {
           "Name": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
           },
           "Value": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 1024
           }
         },
         "required": [
@@ -85126,15 +85407,22 @@
         "properties": {
           "Dimensions": {
             "type": "array",
+            "min_items": 0,
+            "max_items": 30,
             "items": {
               "ref_name": "Dimension"
             }
           },
           "MetricName": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
           },
           "Namespace": {
-            "type": "string"
+            "type": "string",
+            "pattern": "[^:].*",
+            "min_length": 1,
+            "max_length": 255
           }
         },
         "required": [
@@ -85152,17 +85440,56 @@
         },
         "additional_properties": false
       },
+      "MetricConfiguration": {
+        "type": "object",
+        "properties": {
+          "AdaptationSpeed": {
+            "type": "string",
+            "enum": [
+              "FAST",
+              "NORMAL",
+              "SLOW"
+            ]
+          },
+          "ExcludedTimeRanges": {
+            "type": "array",
+            "items": {
+              "ref_name": "Range"
+            }
+          },
+          "MetricTimeZone": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 50
+          },
+          "OutlierFilteringStrength": {
+            "type": "string",
+            "enum": [
+              "MINIMAL",
+              "MODERATE",
+              "STRICT"
+            ]
+          }
+        },
+        "additional_properties": false
+      },
       "MetricDataQuery": {
         "type": "object",
         "properties": {
           "AccountId": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
           },
           "Expression": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 1024
           },
           "Id": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
           },
           "Label": {
             "type": "string"
@@ -85171,7 +85498,8 @@
             "ref_name": "MetricStat"
           },
           "Period": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0
           },
           "ReturnData": {
             "type": "boolean"
@@ -85201,13 +85529,16 @@
             "ref_name": "Metric"
           },
           "Period": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0
           },
           "Stat": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(Minimum|Maximum|Sum|Average|SampleCount|(p|tm)[0-9]{1,2}|(p|tm)[0-9]{1,2}\\.[0-9]{1,2}|(p|tm)100)$"
           },
           "Unit": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(Seconds|Microseconds|Milliseconds|Bytes|Kilobytes|Megabytes|Gigabytes|Terabytes|Bits|Kilobits|Megabits|Gigabits|Terabits|Percent|Count|Bytes/Second|Kilobytes/Second|Megabytes/Second|Gigabytes/Second|Terabytes/Second|Bits/Second|Kilobits/Second|Megabits/Second|Gigabits/Second|Terabits/Second|Count/Second|None)$"
           }
         },
         "required": [
@@ -85221,10 +85552,12 @@
         "type": "object",
         "properties": {
           "EndTime": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^([0-9]{4})-([0-1][0-9])-([0-3][0-9])T([0-1][0-9]|[2][0-3]):([0-5][0-9]):([0-5][0-9])$"
           },
           "StartTime": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^([0-9]{4})-([0-1][0-9])-([0-3][0-9])T([0-1][0-9]|[2][0-3]):([0-5][0-9]):([0-5][0-9])$"
           }
         },
         "required": [
@@ -85237,22 +85570,34 @@
         "type": "object",
         "properties": {
           "AccountId": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
           },
           "Dimensions": {
             "type": "array",
+            "min_items": 0,
+            "max_items": 30,
             "items": {
               "ref_name": "Dimension"
             }
           },
           "MetricName": {
-            "type": "string"
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
           },
           "Namespace": {
-            "type": "string"
+            "type": "string",
+            "pattern": "[^:].*",
+            "min_length": 1,
+            "max_length": 255
           },
           "Stat": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(Minimum|Maximum|Sum|Average|SampleCount|(p|tm)[0-9]{1,2}|(p|tm)[0-9]{1,2}\\.[0-9]{1,2}|(p|tm)100)$",
+            "min_length": 0,
+            "max_length": 50
           }
         },
         "additional_properties": false
@@ -85261,7 +85606,10 @@
     "required": [],
     "additional_properties": false,
     "read_only_properties": [
-      "Id"
+      "AnomalyDetectorId"
+    ],
+    "write_only_properties": [
+      "MetricMathAnomalyDetector.MetricDataQueries.*.Label"
     ],
     "create_only_properties": [
       "Dimensions",
@@ -85273,7 +85621,7 @@
       "Stat"
     ],
     "primary_identifier": [
-      "Id"
+      "AnomalyDetectorId"
     ]
   },
   "AWS::CloudWatch::CompositeAlarm": {
@@ -88288,6 +88636,11 @@
               "BUILD_LAMBDA_2GB",
               "BUILD_LAMBDA_4GB",
               "BUILD_LAMBDA_8GB",
+              "BUILD_MICROVM_BASE_1GB",
+              "BUILD_MICROVM_BASE_2GB",
+              "BUILD_MICROVM_BASE_4GB",
+              "BUILD_MICROVM_BASE_512MB",
+              "BUILD_MICROVM_BASE_8GB",
               "CUSTOM_INSTANCE_TYPE"
             ]
           },
@@ -89703,6 +90056,9 @@
         "min_length": 1,
         "max_length": 100
       },
+      "DeploymentQueue": {
+        "ref_name": "DeploymentQueue"
+      },
       "DeploymentStyle": {
         "ref_name": "DeploymentStyle"
       },
@@ -89863,6 +90219,22 @@
         },
         "required": [
           "Revision"
+        ],
+        "additional_properties": false
+      },
+      "DeploymentQueue": {
+        "type": "object",
+        "properties": {
+          "Status": {
+            "type": "string",
+            "enum": [
+              "ENABLED",
+              "DISABLED"
+            ]
+          }
+        },
+        "required": [
+          "Status"
         ],
         "additional_properties": false
       },
@@ -92449,8 +92821,8 @@
       },
       "ClientId": {
         "type": "string",
-        "pattern": "^[\\w+]+$",
-        "min_length": 1,
+        "pattern": "^[\\w+-]*$",
+        "min_length": 0,
         "max_length": 128
       },
       "ManagedLoginBrandingId": {
@@ -92586,8 +92958,8 @@
     "properties": {
       "ClientId": {
         "type": "string",
-        "pattern": "^[\\w+]+$",
-        "min_length": 1,
+        "pattern": "^[\\w+-]*$",
+        "min_length": 0,
         "max_length": 128
       },
       "Enforcement": {
@@ -92616,10 +92988,16 @@
       "LinksType": {
         "type": "object",
         "min_properties": 1,
-        "max_properties": 12,
+        "max_properties": 13,
         "additional_properties": false,
         "pattern_properties": {
           "^cognito:(default|english|french|spanish|german|bahasa-indonesia|italian|japanese|korean|portuguese-brazil|chinese-(simplified|traditional))$": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{M}\\p{S}\\p{N}\\p{P}]+$",
+            "min_length": 1,
+            "max_length": 1024
+          },
+          "^cognito:dutch$": {
             "type": "string",
             "pattern": "^[\\p{L}\\p{M}\\p{S}\\p{N}\\p{P}]+$",
             "min_length": 1,
@@ -97284,6 +97662,14 @@
       },
       "OrganizationManagedRuleMetadata": {
         "ref_name": "OrganizationManagedRuleMetadata"
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
       }
     },
     "definitions": {
@@ -97487,6 +97873,26 @@
         },
         "required": [
           "RuleIdentifier"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Value",
+          "Key"
         ],
         "additional_properties": false
       }
@@ -98023,6 +98429,59 @@
     ],
     "primary_identifier": [
       "ContactFlowArn"
+    ],
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-connect"
+  },
+  "AWS::Connect::ContactFlowAlias": {
+    "type_name": "AWS::Connect::ContactFlowAlias",
+    "properties": {
+      "AliasId": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 256
+      },
+      "ContactFlowAliasArn": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+:[-a-zA-Z0-9]+$",
+        "min_length": 1,
+        "max_length": 500
+      },
+      "ContactFlowId": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+$",
+        "min_length": 1,
+        "max_length": 500
+      },
+      "ContactFlowVersion": {
+        "type": "integer",
+        "minimum": 1.0
+      },
+      "Description": {
+        "type": "string",
+        "max_length": 500
+      },
+      "Name": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 127
+      }
+    },
+    "definitions": {},
+    "required": [
+      "ContactFlowId",
+      "Name",
+      "ContactFlowVersion"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "ContactFlowAliasArn",
+      "AliasId"
+    ],
+    "create_only_properties": [
+      "ContactFlowId"
+    ],
+    "primary_identifier": [
+      "ContactFlowAliasArn"
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-connect"
   },
@@ -98581,13 +99040,13 @@
         "type": "integer",
         "minimum": 0.0,
         "maximum": 1000.0,
-        "exclusive_maximum": 1000.0
+        "exclusive_maximum": 1001.0
       },
       "ValueBoundary": {
         "type": "integer",
         "minimum": 0.0,
         "maximum": 100.0,
-        "exclusive_maximum": 100.0
+        "exclusive_maximum": 101.0
       }
     },
     "required": [
@@ -98887,6 +99346,8 @@
           "AI_SESSION_COMPLETENESS_SCORE",
           "AI_SESSION_FAITHFULNESS_SCORE",
           "AI_AGENT_MAX_PROMPT_LATENCY",
+          "AI_AGENT_INVOCATION_SUCCESS",
+          "AI_AGENT_GOAL_SUCCESS",
           "AI_TOOL_MAX_LATENCY",
           "AI_TOOL_SELECTION_ACCURACY",
           "AI_TOOL_PARAMETER_ACCURACY",
@@ -99469,7 +99930,8 @@
             "type": "string",
             "enum": [
               "CONTACT_LENS_DATA",
-              "GEN_AI"
+              "GEN_AI",
+              "CONDITION"
             ]
           }
         },
@@ -99674,6 +100136,14 @@
       "EvaluationFormTargetConfiguration": {
         "type": "object",
         "properties": {
+          "AutomatedParticipantRole": {
+            "type": "string",
+            "enum": [
+              "LEX_BOT",
+              "AI_AGENT",
+              "SYSTEM"
+            ]
+          },
           "ContactInteractionType": {
             "type": "string",
             "enum": [
@@ -99810,7 +100280,10 @@
               "AI_TOOL_MAX_LATENCY",
               "AI_TOOL_SELECTION_ACCURACY",
               "AI_TOOL_PARAMETER_ACCURACY",
-              "AI_TOOL_UTILIZATION_ACCURACY"
+              "AI_TOOL_UTILIZATION_ACCURACY",
+              "AI_AGENT_CONVERSATION_TURNS",
+              "AI_AGENT_CONTEXT_FIDELITY_SCORE",
+              "LEX_BOT_INTENTS_SUCCESS_RATE"
             ]
           }
         },
@@ -102385,6 +102858,45 @@
           "ref_name": "AssignSlaAction"
         }
       },
+      "AutoEvaluationParticipantIdentifier": {
+        "type": "string",
+        "pattern": "^[^:/]+$",
+        "min_length": 1,
+        "max_length": 500
+      },
+      "AutoEvaluationParticipantSelection": {
+        "type": "object",
+        "properties": {
+          "ParticipantIdentifiers": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "unique_items": true,
+            "items": {
+              "ref_name": "AutoEvaluationParticipantIdentifier"
+            }
+          },
+          "ParticipantType": {
+            "type": "string",
+            "enum": [
+              "AI_AGENT",
+              "LEX_BOT"
+            ]
+          },
+          "SelectionMode": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "SPECIFIC"
+            ]
+          }
+        },
+        "required": [
+          "ParticipantType",
+          "SelectionMode"
+        ],
+        "additional_properties": false
+      },
       "CreateCaseAction": {
         "type": "object",
         "properties": {
@@ -102686,7 +103198,8 @@
               "OnSlaBreach",
               "OnSchedulePublish",
               "OnScheduleUpdate",
-              "OnScheduleTimeOffRequestActivity"
+              "OnScheduleTimeOffRequestActivity",
+              "OnAIAgentLogAvailable"
             ]
           },
           "IntegrationAssociationArn": {
@@ -102798,6 +103311,9 @@
           "EvaluationFormArn": {
             "type": "string",
             "pattern": "^$|arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/evaluation-form/[-a-zA-Z0-9]*$"
+          },
+          "ParticipantSelection": {
+            "ref_name": "AutoEvaluationParticipantSelection"
           }
         },
         "required": [
@@ -103558,6 +104074,9 @@
           "PUBLISHED"
         ]
       },
+      "SyntheticCustomerConfiguration": {
+        "ref_name": "SyntheticCustomerConfiguration"
+      },
       "Tags": {
         "type": "array",
         "max_items": 50,
@@ -103610,9 +104129,170 @@
               "SourcePhoneNumber": {
                 "type": "string",
                 "pattern": "^\\\\+[1-9]\\\\d{1,14}$"
+              },
+              "TranscriptionLanguageCodes": {
+                "type": "array",
+                "min_items": 0,
+                "max_items": 5,
+                "unique_items": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}-[A-Z]{2}$",
+                  "min_length": 1,
+                  "max_length": 20
+                }
               }
             },
             "additional_properties": false
+          }
+        },
+        "additional_properties": false
+      },
+      "ScenarioKnownInput": {
+        "type": "object",
+        "properties": {
+          "InputName": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 32
+          },
+          "InputValue": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "InputName",
+          "InputValue"
+        ],
+        "additional_properties": false
+      },
+      "ScenarioStopConditions": {
+        "type": "object",
+        "properties": {
+          "MaxTurns": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 50.0
+          }
+        },
+        "additional_properties": false
+      },
+      "SyntheticCustomerConfiguration": {
+        "type": "object",
+        "properties": {
+          "Enabled": {
+            "type": "boolean"
+          },
+          "Persona": {
+            "ref_name": "SyntheticCustomerPersona"
+          },
+          "Scenario": {
+            "ref_name": "SyntheticCustomerScenario"
+          }
+        },
+        "required": [
+          "Enabled"
+        ],
+        "additional_properties": false
+      },
+      "SyntheticCustomerPersona": {
+        "type": "object",
+        "properties": {
+          "CommunicationStyle": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "VERBOSE",
+              "CONCISE",
+              "TERSE"
+            ]
+          },
+          "Cooperativeness": {
+            "type": "string",
+            "enum": [
+              "NEUTRAL",
+              "COOPERATIVE",
+              "UNCOOPERATIVE",
+              "EVASIVE"
+            ]
+          },
+          "DomainKnowledge": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 1024
+          },
+          "EmotionalState": {
+            "type": "string",
+            "enum": [
+              "NEUTRAL",
+              "FRUSTRATED",
+              "ANGRY",
+              "ANXIOUS",
+              "HAPPY",
+              "CONFUSED"
+            ]
+          },
+          "Language": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "Voice": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "VoiceEngine": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "NEURAL",
+              "GENERATIVE"
+            ]
+          }
+        },
+        "additional_properties": false
+      },
+      "SyntheticCustomerScenario": {
+        "type": "object",
+        "properties": {
+          "ExpectedOutcome": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 512
+          },
+          "Goal": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 512
+          },
+          "InitialQuery": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 512
+          },
+          "KnownInputs": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 20,
+            "items": {
+              "ref_name": "ScenarioKnownInput"
+            }
+          },
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "StopConditions": {
+            "ref_name": "ScenarioStopConditions"
           }
         },
         "additional_properties": false
@@ -111086,7 +111766,9 @@
           "LESS_THAN",
           "GREATER_THAN_OR_EQUAL",
           "LESS_THAN_OR_EQUAL",
-          "EQUAL"
+          "EQUAL",
+          "LIST_CONTAINS",
+          "LIST_CONTAINS_ALL"
         ]
       },
       "CalculatedAttributeDimension": {
@@ -111764,6 +112446,9 @@
         "type": "integer",
         "minimum": 1.0
       },
+      "CrossRegionCopyConfiguration": {
+        "ref_name": "CrossRegionCopyConfiguration"
+      },
       "CrossRegionCopyTargets": {
         "ref_name": "CrossRegionCopyTargets"
       },
@@ -111792,6 +112477,12 @@
       },
       "ExtendDeletion": {
         "type": "boolean"
+      },
+      "PolicyClass": {
+        "type": "string",
+        "enum": [
+          "MULTI_AVAILABILITY_ZONE_POLICY"
+        ]
       },
       "PolicyDetails": {
         "ref_name": "PolicyDetails"
@@ -111859,6 +112550,27 @@
         },
         "required": [
           "RetainRule"
+        ],
+        "additional_properties": false
+      },
+      "CopyInterval": {
+        "type": "object",
+        "properties": {
+          "Interval": {
+            "type": "integer",
+            "minimum": 1.0
+          },
+          "IntervalUnit": {
+            "type": "string",
+            "enum": [
+              "DAYS",
+              "HOURS"
+            ]
+          }
+        },
+        "required": [
+          "Interval",
+          "IntervalUnit"
         ],
         "additional_properties": false
       },
@@ -111957,6 +112669,24 @@
           "Target",
           "EncryptionConfiguration"
         ],
+        "additional_properties": false
+      },
+      "CrossRegionCopyConfiguration": {
+        "type": "object",
+        "properties": {
+          "CopyInterval": {
+            "ref_name": "CopyInterval"
+          },
+          "Destinations": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 3,
+            "unique_items": true,
+            "items": {
+              "ref_name": "CrossRegionCopyTarget"
+            }
+          }
+        },
         "additional_properties": false
       },
       "CrossRegionCopyDeprecateRule": {
@@ -112268,6 +112998,9 @@
             "type": "integer",
             "minimum": 1.0
           },
+          "CrossRegionCopyConfiguration": {
+            "ref_name": "CrossRegionCopyConfiguration"
+          },
           "CrossRegionCopyTargets": {
             "ref_name": "CrossRegionCopyTargets"
           },
@@ -112560,7 +113293,16 @@
     "additional_properties": false,
     "read_only_properties": [
       "PolicyId",
-      "Arn"
+      "Arn",
+      "PolicyDetails.CrossRegionCopyConfiguration",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.Interval",
+      "PolicyDetails.CrossRegionCopyConfiguration.CopyInterval.IntervalUnit",
+      "PolicyDetails.CrossRegionCopyConfiguration.Destinations",
+      "PolicyDetails.CrossRegionCopyConfiguration.Destinations.*.TargetRegion"
+    ],
+    "create_only_properties": [
+      "PolicyClass"
     ],
     "primary_identifier": [
       "PolicyId"
@@ -115558,6 +116300,9 @@
               "pattern": "^arn:aws(-[^:]+)?:dsql:[a-z0-9-]{1,20}:[0-9]{12}:cluster/[a-z0-9]{26}$"
             }
           },
+          "MultiRegionEnabled": {
+            "type": "boolean"
+          },
           "WitnessRegion": {
             "type": "string",
             "max_length": 50
@@ -115720,7 +116465,8 @@
     ],
     "write_only_properties": [
       "KmsEncryptionKey",
-      "Source"
+      "Source",
+      "MultiRegionProperties.MultiRegionEnabled"
     ],
     "create_only_properties": [
       "Source"
@@ -119703,8 +120449,7 @@
         "type": "string",
         "pattern": "^[a-zA-Z0-9_\\-\\+\\./\\(\\)\\$\\p{Zs}]+$",
         "min_length": 3,
-        "max_length": 63,
-        "format": "AWS::S3::Bucket.Name"
+        "max_length": 63
       },
       "CmkSecretConfig": {
         "ref_name": "CmkSecretConfig"
@@ -124083,6 +124828,10 @@
       "EnvironmentConfigurationUserParameter": {
         "type": "object",
         "properties": {
+          "EnvironmentBlueprintId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,36}$"
+          },
           "EnvironmentConfigurationName": {
             "type": "string",
             "pattern": "^[\\w -]+$",
@@ -124098,6 +124847,9 @@
             "items": {
               "ref_name": "EnvironmentParameter"
             }
+          },
+          "EnvironmentResolvedAccount": {
+            "ref_name": "EnvironmentResolvedAccount"
           }
         },
         "additional_properties": false
@@ -124171,8 +124923,7 @@
         },
         "required": [
           "AwsAccountId",
-          "RegionName",
-          "SourceAccountPoolId"
+          "RegionName"
         ],
         "additional_properties": false
       },
@@ -124301,11 +125052,13 @@
       "ProjectExecutionRole"
     ],
     "create_only_properties": [
-      "ProjectProfileId",
       "DomainIdentifier",
       "MembershipAssignments",
       "ProjectCategory",
       "ProjectExecutionRole"
+    ],
+    "conditional_create_only_properties": [
+      "ProjectProfileId"
     ],
     "primary_identifier": [
       "DomainId",
@@ -132124,7 +132877,10 @@
         "type": "boolean"
       },
       "DBClusterIdentifier": {
-        "type": "string"
+        "type": "string",
+        "pattern": "[a-zA-Z][a-zA-Z0-9]*(-[a-zA-Z0-9]+)*",
+        "min_length": 1,
+        "max_length": 63
       },
       "DBClusterParameterGroupName": {
         "type": "string"
@@ -132158,10 +132914,10 @@
         ]
       },
       "GlobalClusterIdentifier": {
-        "type": "string"
-      },
-      "Id": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^[A-Za-z][0-9A-Za-z-:._]*$",
+        "min_length": 1,
+        "max_length": 255
       },
       "KmsKeyId": {
         "type": "string",
@@ -132181,19 +132937,26 @@
         "type": "boolean"
       },
       "MasterUserPassword": {
-        "type": "string"
+        "type": "string",
+        "min_length": 8,
+        "max_length": 99
       },
       "MasterUserSecretKmsKeyId": {
         "type": "string"
       },
       "MasterUsername": {
-        "type": "string"
+        "type": "string",
+        "min_length": 1,
+        "max_length": 63
       },
       "NetworkType": {
         "type": "string"
       },
       "Port": {
         "type": "integer"
+      },
+      "PortAsString": {
+        "type": "string"
       },
       "PreferredBackupWindow": {
         "type": "string"
@@ -132287,23 +133050,33 @@
     "additional_properties": false,
     "read_only_properties": [
       "ReadEndpoint",
-      "Id",
-      "ServerlessV2PlatformVersion",
       "Endpoint",
-      "ClusterResourceId"
+      "ClusterResourceId",
+      "ServerlessV2PlatformVersion",
+      "PortAsString"
+    ],
+    "write_only_properties": [
+      "MasterUserPassword",
+      "ManageMasterUserPassword",
+      "RotateMasterUserPassword",
+      "SnapshotIdentifier",
+      "SourceDBClusterIdentifier",
+      "RestoreToTime",
+      "RestoreType",
+      "UseLatestRestorableTime"
     ],
     "create_only_properties": [
-      "SnapshotIdentifier",
+      "DBClusterIdentifier",
       "KmsKeyId",
       "MasterUsername",
-      "SourceDBClusterIdentifier",
-      "DBClusterIdentifier",
       "AvailabilityZones",
       "DBSubnetGroupName",
-      "StorageEncrypted"
+      "StorageEncrypted",
+      "SnapshotIdentifier",
+      "SourceDBClusterIdentifier"
     ],
     "primary_identifier": [
-      "Id"
+      "DBClusterIdentifier"
     ]
   },
   "AWS::DocDB::DBClusterParameterGroup": {
@@ -135499,6 +136272,36 @@
     ],
     "primary_identifier": [
       "Id"
+    ],
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "AccessGroupId": {
+              "min_length": 1
+            },
+            "AuthorizeAllGroups": {
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "AuthorizeAllGroups",
+            "AccessGroupId"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "AccessGroupId": [
+              "AuthorizeAllGroups"
+            ],
+            "AuthorizeAllGroups": [
+              "AccessGroupId"
+            ]
+          }
+        }
+      }
     ]
   },
   "AWS::EC2::ClientVpnEndpoint": {
@@ -135514,7 +136317,8 @@
         "ref_name": "AuthorizationPolicy"
       },
       "ClientCidrBlock": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/(1[2-9]|2[0-2])|.*:.*)?$"
       },
       "ClientConnectOptions": {
         "ref_name": "ClientConnectOptions"
@@ -135573,7 +136377,13 @@
         "type": "string"
       },
       "SessionTimeoutHours": {
-        "type": "integer"
+        "type": "integer",
+        "enum": [
+          8,
+          10,
+          12,
+          24
+        ]
       },
       "SplitTunnel": {
         "type": "boolean"
@@ -135607,7 +136417,11 @@
         "format": "AWS::EC2::VPC.Id"
       },
       "VpnPort": {
-        "type": "integer"
+        "type": "integer",
+        "enum": [
+          443,
+          1194
+        ]
       }
     },
     "definitions": {
@@ -135666,7 +136480,29 @@
         "required": [
           "Type"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "certificate-authentication"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "MutualAuthentication"
+              ]
+            }
+          }
+        ]
       },
       "ClientConnectOptions": {
         "type": "object",
@@ -135727,7 +136563,28 @@
         "required": [
           "Enabled"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Enabled": {
+                  "enum": [
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "Enabled"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "CloudwatchLogGroup"
+              ]
+            }
+          }
+        ]
       },
       "DevicePostureOptions": {
         "type": "object",
@@ -137314,11 +138171,7 @@
         "type": "string"
       },
       "Domain": {
-        "type": "string",
-        "enum_case_insensitive": [
-          "standard",
-          "vpc"
-        ]
+        "type": "string"
       },
       "InstanceId": {
         "type": "string"
@@ -137432,7 +138285,15 @@
       "Id"
     ],
     "replacement_strategy": "delete_then_create",
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2/tree/master/aws-ec2-eipassociation"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2/tree/master/aws-ec2-eipassociation",
+    "dependent_excluded": {
+      "AllocationId": [
+        "EIP"
+      ],
+      "EIP": [
+        "AllocationId"
+      ]
+    }
   },
   "AWS::EC2::EgressOnlyInternetGateway": {
     "type_name": "AWS::EC2::EgressOnlyInternetGateway",
@@ -137881,7 +138742,11 @@
         "format": "AWS::Logs::LogGroup.Name"
       },
       "MaxAggregationInterval": {
-        "type": "integer"
+        "type": "integer",
+        "enum": [
+          60,
+          600
+        ]
       },
       "ResourceId": {
         "type": "string"
@@ -137995,7 +138860,77 @@
     "primary_identifier": [
       "Id"
     ],
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2-flowlog.git"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2-flowlog.git",
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "LogDestinationType": {
+              "type": "string",
+              "enum": [
+                "s3"
+              ]
+            }
+          },
+          "required": [
+            "LogDestinationType"
+          ]
+        },
+        "then_schema": {
+          "required": [
+            "LogDestination"
+          ]
+        }
+      },
+      {
+        "condition": {
+          "any_of": [
+            {
+              "not": {
+                "required": [
+                  "LogDestinationType"
+                ]
+              }
+            },
+            {
+              "properties": {
+                "LogDestinationType": {
+                  "type": "string",
+                  "enum": [
+                    "cloud-watch-logs"
+                  ]
+                }
+              },
+              "required": [
+                "LogDestinationType"
+              ]
+            }
+          ]
+        },
+        "then_schema": {
+          "required": [
+            "DeliverLogsPermissionArn"
+          ]
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "ResourceType": {
+              "type": "string",
+              "enum": [
+                "TransitGateway",
+                "TransitGatewayAttachment"
+              ]
+            }
+          },
+          "required": [
+            "ResourceType"
+          ]
+        },
+        "then_schema": {}
+      }
+    ]
   },
   "AWS::EC2::FpgaImage": {
     "type_name": "AWS::EC2::FpgaImage",
@@ -140438,6 +141373,52 @@
     ],
     "primary_identifier": [
       "Arn"
+    ],
+    "all_of": [
+      {
+        "any_of": [
+          {
+            "required": [
+              "CronExpression"
+            ]
+          },
+          {
+            "properties": {
+              "TimeRanges": {
+                "min_items": 1
+              }
+            },
+            "required": [
+              "TimeRanges"
+            ]
+          }
+        ]
+      }
+    ],
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "TimeRanges": {
+              "min_items": 1
+            }
+          },
+          "required": [
+            "CronExpression",
+            "TimeRanges"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "CronExpression": [
+              "TimeRanges"
+            ],
+            "TimeRanges": [
+              "CronExpression"
+            ]
+          }
+        }
+      }
     ]
   },
   "AWS::EC2::InternetGateway": {
@@ -142755,6 +143736,75 @@
     ],
     "primary_identifier": [
       "NatGatewayId"
+    ],
+    "all_of": [
+      {}
+    ],
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "AllocationId": {
+              "min_length": 1
+            },
+            "ConnectivityType": {
+              "type": "string",
+              "enum": [
+                "private"
+              ]
+            }
+          },
+          "required": [
+            "ConnectivityType",
+            "AllocationId"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "AllocationId": [
+              "ConnectivityType"
+            ],
+            "ConnectivityType": [
+              "AllocationId"
+            ]
+          }
+        }
+      },
+      {
+        "condition": {
+          "not": {
+            "any_of": [
+              {
+                "properties": {
+                  "ConnectivityType": {
+                    "not_enum": [
+                      "public"
+                    ]
+                  }
+                },
+                "required": [
+                  "ConnectivityType"
+                ]
+              },
+              {
+                "required": [
+                  "AvailabilityMode"
+                ]
+              },
+              {
+                "required": [
+                  "AvailabilityZoneAddresses"
+                ]
+              }
+            ]
+          }
+        },
+        "then_schema": {
+          "required": [
+            "AllocationId"
+          ]
+        }
+      }
     ]
   },
   "AWS::EC2::NetworkAcl": {
@@ -144471,7 +145521,42 @@
     "primary_identifier": [
       "GroupName"
     ],
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2",
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "Strategy": {
+              "type": "string",
+              "enum": [
+                "cluster",
+                "spread"
+              ]
+            }
+          },
+          "required": [
+            "Strategy"
+          ]
+        },
+        "then_schema": {}
+      },
+      {
+        "condition": {
+          "properties": {
+            "Strategy": {
+              "type": "string",
+              "enum": [
+                "cluster"
+              ]
+            }
+          },
+          "required": [
+            "Strategy"
+          ]
+        },
+        "then_schema": {}
+      }
+    ]
   },
   "AWS::EC2::PrefixList": {
     "type_name": "AWS::EC2::PrefixList",
@@ -145152,6 +146237,11 @@
             "format": "AWS::EC2::SecurityGroup.Name"
           }
         ]
+      },
+      "MaxRules": {
+        "type": "integer",
+        "minimum": 1.0,
+        "maximum": 1000.0
       },
       "SecurityGroupEgress": {
         "type": "array",
@@ -147635,6 +148725,11 @@
     ],
     "primary_identifier": [
       "Id"
+    ],
+    "required_xor": [
+      "GatewayLoadBalancerEndpointId",
+      "NetworkInterfaceId",
+      "NetworkLoadBalancerArn"
     ]
   },
   "AWS::EC2::TransitGateway": {
@@ -147642,7 +148737,17 @@
     "properties": {
       "AmazonSideAsn": {
         "type": "integer",
-        "format": "int64"
+        "format": "int64",
+        "any_of": [
+          {
+            "minimum": 64512.0,
+            "maximum": 65534.0
+          },
+          {
+            "minimum": 4200000000.0,
+            "maximum": 4294967294.0
+          }
+        ]
       },
       "AssociationDefaultRouteTableId": {
         "type": "string"
@@ -147696,7 +148801,8 @@
       "TransitGatewayCidrBlocks": {
         "type": "array",
         "items": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/([0-9]|1[0-9]|2[0-4])|.*:.*)$"
         }
       },
       "VpnEcmpSupport": {
@@ -148898,7 +150004,14 @@
       },
       "DestinationCidrBlock": {
         "type": "string",
-        "format": "ipv4-network"
+        "any_of": [
+          {
+            "format": "ipv4-network"
+          },
+          {
+            "format": "ipv6-network"
+          }
+        ]
       },
       "TransitGatewayAttachmentId": {
         "type": "string"
@@ -148925,7 +150038,37 @@
       "DestinationCidrBlock"
     ],
     "replacement_strategy": "delete_then_create",
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-transitgateway.git"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-transitgateway.git",
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "Blackhole": {
+              "enum": [
+                true
+              ]
+            },
+            "TransitGatewayAttachmentId": {
+              "min_length": 1
+            }
+          },
+          "required": [
+            "Blackhole",
+            "TransitGatewayAttachmentId"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "Blackhole": [
+              "TransitGatewayAttachmentId"
+            ],
+            "TransitGatewayAttachmentId": [
+              "Blackhole"
+            ]
+          }
+        }
+      }
+    ]
   },
   "AWS::EC2::TransitGatewayRouteTable": {
     "type_name": "AWS::EC2::TransitGatewayRouteTable",
@@ -150794,7 +151937,8 @@
             "maximum": 3600.0
           },
           "PreSharedKey": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^([A-Za-z1-9._][A-Za-z0-9._]{7,63})?$"
           },
           "RekeyFuzzPercentage": {
             "type": "integer",
@@ -150818,7 +151962,17 @@
             ]
           },
           "TunnelInsideCidr": {
-            "type": "string"
+            "type": "string",
+            "not_enum": [
+              "169.254.0.0/30",
+              "169.254.1.0/30",
+              "169.254.2.0/30",
+              "169.254.3.0/30",
+              "169.254.4.0/30",
+              "169.254.5.0/30",
+              "169.254.169.252/30"
+            ],
+            "pattern": "^(169\\.254\\.[0-9]{1,3}\\.[0-9]{1,3}/30)?$"
           },
           "TunnelInsideIpv6Cidr": {
             "type": "string"
@@ -150856,7 +152010,15 @@
     "primary_identifier": [
       "VpnConnectionId"
     ],
-    "replacement_strategy": "delete_then_create"
+    "replacement_strategy": "delete_then_create",
+    "dependent_excluded": {
+      "TransitGatewayId": [
+        "VpnGatewayId"
+      ],
+      "VpnGatewayId": [
+        "TransitGatewayId"
+      ]
+    }
   },
   "AWS::EC2::VPNConnectionRoute": {
     "type_name": "AWS::EC2::VPNConnectionRoute",
@@ -152179,6 +153341,9 @@
           "Architectures": {
             "ref_name": "ArchitectureList"
           },
+          "LogoImageBlob": {
+            "ref_name": "LogoImageBlob"
+          },
           "OperatingSystems": {
             "ref_name": "OperatingSystemList"
           },
@@ -152202,6 +153367,9 @@
           "object",
           "string"
         ]
+      },
+      "RepositoryUri": {
+        "type": "string"
       },
       "Tags": {
         "type": "array",
@@ -152229,6 +153397,10 @@
         "items": {
           "ref_name": "Architecture"
         }
+      },
+      "LogoImageBlob": {
+        "type": "string",
+        "max_length": 682668
       },
       "OperatingSystem": {
         "type": "string",
@@ -152281,7 +153453,11 @@
     "required": [],
     "additional_properties": false,
     "read_only_properties": [
-      "Arn"
+      "Arn",
+      "RepositoryUri"
+    ],
+    "write_only_properties": [
+      "RepositoryCatalogData.LogoImageBlob"
     ],
     "create_only_properties": [
       "RepositoryName"
@@ -153603,7 +154779,7 @@
         "properties": {
           "StorageSizeGiB": {
             "type": "integer",
-            "minimum": 1.0
+            "minimum": 10.0
           }
         },
         "required": [
@@ -168669,12 +169845,21 @@
     "properties": {
       "AlpnPolicy": {
         "type": "array",
+        "max_items": 1,
         "items": {
-          "type": "string"
+          "type": "string",
+          "enum_case_insensitive": [
+            "HTTP1Only",
+            "HTTP2Only",
+            "HTTP2Optional",
+            "HTTP2Preferred",
+            "None"
+          ]
         }
       },
       "Certificates": {
         "type": "array",
+        "max_items": 1,
         "unique_items": true,
         "items": {
           "ref_name": "Certificate"
@@ -168777,13 +169962,96 @@
         "required": [
           "Type"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "fixed-response"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "FixedResponseConfig"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "redirect"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "RedirectConfig"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "authenticate-cognito"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "AuthenticateCognitoConfig"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "authenticate-oidc"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "AuthenticateOidcConfig"
+              ]
+            }
+          }
+        ]
       },
       "AuthenticateCognitoConfig": {
         "type": "object",
         "properties": {
           "AuthenticationRequestExtraParams": {
             "type": "object",
+            "max_properties": 10,
             "pattern_properties": {
               "[a-zA-Z0-9]+": {
                 "type": "string"
@@ -168805,7 +170073,8 @@
             "type": "string"
           },
           "SessionTimeout": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\s*\\+?0*([1-9][0-9]{0,4}|[1-5][0-9]{5}|60[0-3][0-9]{3}|604[0-7][0-9]{2}|604800)\\s*$"
           },
           "UserPoolArn": {
             "type": "string"
@@ -168833,6 +170102,7 @@
         "properties": {
           "AuthenticationRequestExtraParams": {
             "type": "object",
+            "max_properties": 10,
             "pattern_properties": {
               "[a-zA-Z0-9]+": {
                 "type": "string"
@@ -168840,7 +170110,8 @@
             }
           },
           "AuthorizationEndpoint": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           },
           "ClientId": {
             "type": "string"
@@ -168849,7 +170120,8 @@
             "type": "string"
           },
           "Issuer": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           },
           "OnUnauthenticatedRequest": {
             "type": "string",
@@ -168866,16 +170138,19 @@
             "type": "string"
           },
           "SessionTimeout": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\s*\\+?0*([1-9][0-9]{0,4}|[1-5][0-9]{5}|60[0-3][0-9]{3}|604[0-7][0-9]{2}|604800)\\s*$"
           },
           "TokenEndpoint": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           },
           "UseExistingClientSecret": {
             "type": "boolean"
           },
           "UserInfoEndpoint": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           }
         },
         "required": [
@@ -168912,11 +170187,57 @@
         },
         "additional_properties": false
       },
+      "ClientCertificateIdentityFilter": {
+        "type": "object",
+        "properties": {
+          "Action": {
+            "type": "string",
+            "enum": [
+              "accept"
+            ]
+          },
+          "Field": {
+            "type": "string",
+            "enum": [
+              "san-dns",
+              "san-uri",
+              "subject-cn",
+              "subject-ou"
+            ]
+          },
+          "MatchType": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "prefix"
+            ]
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Field",
+          "Action",
+          "MatchType",
+          "Value"
+        ],
+        "additional_properties": false
+      },
       "FixedResponseConfig": {
         "type": "object",
         "properties": {
           "ContentType": {
             "type": "string",
+            "enum_case_insensitive": [
+              "application/javascript",
+              "application/json",
+              "text/css",
+              "text/html",
+              "text/plain"
+            ],
             "min_length": 0,
             "max_length": 32
           },
@@ -168943,13 +170264,39 @@
           },
           "TargetGroups": {
             "type": "array",
+            "max_items": 5,
             "unique_items": true,
             "items": {
               "ref_name": "TargetGroupTuple"
             }
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "TargetGroups": {
+                  "min_items": 2
+                }
+              },
+              "required": [
+                "TargetGroups"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "TargetGroups": {
+                  "items": {
+                    "required": [
+                      "Weight"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "JwtValidationActionAdditionalClaim": {
         "type": "object",
@@ -169013,7 +170360,127 @@
             "type": "string"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "routing.http.response.server.enabled"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "tcp.idle_timeout.seconds"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*\\+?0*([6-9][0-9]|[1-9][0-9]{2}|[1-5][0-9]{3}|6000)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "routing.http.response.x_content_type_options.header_value"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "enum_case_insensitive": [
+                    "nosniff"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "routing.http.response.x_frame_options.header_value"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "enum_case_insensitive": [
+                    "DENY",
+                    "SAMEORIGIN"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "pattern": "\\.header_name$"
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^[-!#$%&'*+.^_`|~0-9A-Za-z]+$"
+                }
+              }
+            }
+          }
+        ]
       },
       "MutualAuthentication": {
         "type": "object",
@@ -169025,17 +170492,58 @@
               "on"
             ]
           },
+          "ClientCertificateIdentityFilters": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "unique_items": true,
+            "items": {
+              "ref_name": "ClientCertificateIdentityFilter"
+            }
+          },
           "IgnoreClientCertificateExpiry": {
             "type": "boolean"
           },
           "Mode": {
-            "type": "string"
+            "type": "string",
+            "enum_case_insensitive": [
+              "off",
+              "passthrough",
+              "verify"
+            ]
           },
           "TrustStoreArn": {
             "type": "string"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {},
+          {},
+          {}
+        ],
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Mode": {
+                  "type": "string",
+                  "enum": [
+                    "verify"
+                  ]
+                }
+              },
+              "required": [
+                "Mode"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "TrustStoreArn"
+              ]
+            }
+          }
+        ]
       },
       "RedirectConfig": {
         "type": "object",
@@ -169047,11 +170555,13 @@
           },
           "Path": {
             "type": "string",
+            "pattern": "^/",
             "min_length": 1,
             "max_length": 128
           },
           "Port": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(#\\{port\\}|\\s*\\+?0*([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\s*)$"
           },
           "Protocol": {
             "type": "string",
@@ -169073,7 +170583,10 @@
         "required": [
           "StatusCode"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {}
+        ]
       },
       "Tag": {
         "type": "object",
@@ -169101,13 +170614,36 @@
         "type": "object",
         "properties": {
           "DurationSeconds": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 604800.0
           },
           "Enabled": {
             "type": "boolean"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Enabled": {
+                  "enum": [
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "Enabled"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "DurationSeconds"
+              ]
+            }
+          }
+        ]
       },
       "TargetGroupTuple": {
         "type": "object",
@@ -169116,7 +170652,8 @@
             "type": "string"
           },
           "Weight": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 999.0
           }
         },
         "additional_properties": false
@@ -169140,7 +170677,69 @@
       "ListenerArn"
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-elasticloadbalancingv2.git",
+    "all_of": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+    ],
     "if_then_else": [
+      {
+        "condition": {
+          "all_of": [
+            {
+              "required": [
+                "Protocol"
+              ]
+            },
+            {
+              "not": {
+                "properties": {
+                  "Protocol": {
+                    "type": "string",
+                    "enum": [
+                      "GENEVE"
+                    ]
+                  }
+                },
+                "required": [
+                  "Protocol"
+                ]
+              }
+            }
+          ]
+        },
+        "then_schema": {
+          "required": [
+            "Port"
+          ]
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "DefaultActions": {
+              "min_items": 2
+            }
+          },
+          "required": [
+            "DefaultActions"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "DefaultActions": {
+              "items": {
+                "required": [
+                  "Order"
+                ]
+              }
+            }
+          }
+        }
+      },
       {
         "condition": {
           "properties": {
@@ -169218,6 +170817,7 @@
       },
       "Conditions": {
         "type": "array",
+        "min_items": 1,
         "unique_items": true,
         "items": {
           "ref_name": "RuleCondition"
@@ -169296,13 +170896,96 @@
         "required": [
           "Type"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "fixed-response"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "FixedResponseConfig"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "redirect"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "RedirectConfig"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "authenticate-cognito"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "AuthenticateCognitoConfig"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "enum": [
+                    "authenticate-oidc"
+                  ]
+                }
+              },
+              "required": [
+                "Type"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "AuthenticateOidcConfig"
+              ]
+            }
+          }
+        ]
       },
       "AuthenticateCognitoConfig": {
         "type": "object",
         "properties": {
           "AuthenticationRequestExtraParams": {
             "type": "object",
+            "max_properties": 10,
             "additional_properties": false,
             "pattern_properties": {
               "[a-zA-Z0-9]+": {
@@ -169325,7 +171008,8 @@
             "type": "string"
           },
           "SessionTimeout": {
-            "type": "integer"
+            "type": "integer",
+            "pattern": "^\\s*\\+?0*([1-9][0-9]{0,4}|[1-5][0-9]{5}|60[0-3][0-9]{3}|604[0-7][0-9]{2}|604800)\\s*$"
           },
           "UserPoolArn": {
             "type": "string"
@@ -169349,6 +171033,7 @@
         "properties": {
           "AuthenticationRequestExtraParams": {
             "type": "object",
+            "max_properties": 10,
             "additional_properties": false,
             "pattern_properties": {
               "[a-zA-Z0-9]+": {
@@ -169357,7 +171042,8 @@
             }
           },
           "AuthorizationEndpoint": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           },
           "ClientId": {
             "type": "string"
@@ -169366,7 +171052,8 @@
             "type": "string"
           },
           "Issuer": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           },
           "OnUnauthenticatedRequest": {
             "type": "string",
@@ -169383,16 +171070,19 @@
             "type": "string"
           },
           "SessionTimeout": {
-            "type": "integer"
+            "type": "integer",
+            "pattern": "^\\s*\\+?0*([1-9][0-9]{0,4}|[1-5][0-9]{5}|60[0-3][0-9]{3}|604[0-7][0-9]{2}|604800)\\s*$"
           },
           "TokenEndpoint": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           },
           "UseExistingClientSecret": {
             "type": "boolean"
           },
           "UserInfoEndpoint": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[Hh][Tt][Tt][Pp][Ss]://\\S+$"
           }
         },
         "required": [
@@ -169421,6 +171111,13 @@
         "properties": {
           "ContentType": {
             "type": "string",
+            "enum_case_insensitive": [
+              "application/javascript",
+              "application/json",
+              "text/css",
+              "text/html",
+              "text/plain"
+            ],
             "min_length": 0,
             "max_length": 32
           },
@@ -169447,13 +171144,39 @@
           },
           "TargetGroups": {
             "type": "array",
+            "max_items": 5,
             "unique_items": true,
             "items": {
               "ref_name": "TargetGroupTuple"
             }
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "TargetGroups": {
+                  "min_items": 2
+                }
+              },
+              "required": [
+                "TargetGroups"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "TargetGroups": {
+                  "items": {
+                    "required": [
+                      "Weight"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "HostHeaderConfig": {
         "type": "object",
@@ -169465,13 +171188,69 @@
             "ref_name": "ListOfStrings"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "any_of": [
+              {
+                "properties": {
+                  "Values": {
+                    "min_items": 1
+                  }
+                },
+                "required": [
+                  "Values"
+                ]
+              },
+              {
+                "properties": {
+                  "RegexValues": {
+                    "min_items": 1
+                  }
+                },
+                "required": [
+                  "RegexValues"
+                ]
+              }
+            ]
+          },
+          {},
+          {
+            "properties": {
+              "RegexValues": {
+                "max_items": 5
+              },
+              "Values": {
+                "max_items": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "Values": {
+                "items": {
+                  "max_length": 128
+                }
+              }
+            }
+          },
+          {
+            "properties": {
+              "Values": {
+                "items": {
+                  "pattern": "^[^.]*\\..*$"
+                }
+              }
+            }
+          }
+        ]
       },
       "HttpHeaderConfig": {
         "type": "object",
         "properties": {
           "HttpHeaderName": {
-            "type": "string"
+            "type": "string",
+            "max_length": 40
           },
           "RegexValues": {
             "ref_name": "ListOfStrings"
@@ -169480,7 +171259,53 @@
             "ref_name": "ListOfStrings"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "any_of": [
+              {
+                "properties": {
+                  "Values": {
+                    "min_items": 1
+                  }
+                },
+                "required": [
+                  "Values"
+                ]
+              },
+              {
+                "properties": {
+                  "RegexValues": {
+                    "min_items": 1
+                  }
+                },
+                "required": [
+                  "RegexValues"
+                ]
+              }
+            ]
+          },
+          {},
+          {
+            "properties": {
+              "RegexValues": {
+                "max_items": 5
+              },
+              "Values": {
+                "max_items": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "Values": {
+                "items": {
+                  "max_length": 128
+                }
+              }
+            }
+          }
+        ]
       },
       "HttpRequestMethodConfig": {
         "type": "object",
@@ -169489,7 +171314,25 @@
             "ref_name": "ListOfStrings"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "properties": {
+              "Values": {
+                "max_items": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "Values": {
+                "items": {
+                  "pattern": "^[A-Z_-]{1,40}$"
+                }
+              }
+            }
+          }
+        ]
       },
       "JwtValidationActionAdditionalClaim": {
         "type": "object",
@@ -169560,7 +171403,53 @@
             "ref_name": "ListOfStrings"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "any_of": [
+              {
+                "properties": {
+                  "Values": {
+                    "min_items": 1
+                  }
+                },
+                "required": [
+                  "Values"
+                ]
+              },
+              {
+                "properties": {
+                  "RegexValues": {
+                    "min_items": 1
+                  }
+                },
+                "required": [
+                  "RegexValues"
+                ]
+              }
+            ]
+          },
+          {},
+          {
+            "properties": {
+              "RegexValues": {
+                "max_items": 5
+              },
+              "Values": {
+                "max_items": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "Values": {
+                "items": {
+                  "max_length": 128
+                }
+              }
+            }
+          }
+        ]
       },
       "QueryStringConfig": {
         "type": "object",
@@ -169573,7 +171462,16 @@
             }
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "properties": {
+              "Values": {
+                "max_items": 5
+              }
+            }
+          }
+        ]
       },
       "QueryStringKeyValue": {
         "type": "object",
@@ -169597,11 +171495,13 @@
           },
           "Path": {
             "type": "string",
+            "pattern": "^/",
             "min_length": 1,
             "max_length": 128
           },
           "Port": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^(#\\{port\\}|\\s*\\+?0*([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\\s*)$"
           },
           "Protocol": {
             "type": "string",
@@ -169623,7 +171523,10 @@
         "required": [
           "StatusCode"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {}
+        ]
       },
       "RewriteConfig": {
         "type": "object",
@@ -169665,6 +171568,14 @@
         "properties": {
           "Field": {
             "type": "string",
+            "enum_case_insensitive": [
+              "host-header",
+              "path-pattern",
+              "http-header",
+              "http-request-method",
+              "query-string",
+              "source-ip"
+            ],
             "min_length": 0,
             "max_length": 64
           },
@@ -169693,7 +171604,257 @@
             "ref_name": "ListOfStrings"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "properties": {
+              "RegexValues": {
+                "max_items": 5
+              },
+              "Values": {
+                "max_items": 5
+              }
+            }
+          }
+        ],
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Field": {
+                  "type": "string",
+                  "enum": [
+                    "host-header"
+                  ]
+                }
+              },
+              "required": [
+                "Field"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {
+                  "required": [
+                    "HostHeaderConfig"
+                  ]
+                },
+                {
+                  "required": [
+                    "Values"
+                  ]
+                },
+                {
+                  "required": [
+                    "RegexValues"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Field": {
+                  "type": "string",
+                  "enum": [
+                    "path-pattern"
+                  ]
+                }
+              },
+              "required": [
+                "Field"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {
+                  "required": [
+                    "PathPatternConfig"
+                  ]
+                },
+                {
+                  "required": [
+                    "Values"
+                  ]
+                },
+                {
+                  "required": [
+                    "RegexValues"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Field": {
+                  "type": "string",
+                  "enum": [
+                    "http-header"
+                  ]
+                }
+              },
+              "required": [
+                "Field"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {
+                  "required": [
+                    "HttpHeaderConfig"
+                  ]
+                },
+                {
+                  "required": [
+                    "Values"
+                  ]
+                },
+                {
+                  "required": [
+                    "RegexValues"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Field": {
+                  "type": "string",
+                  "enum": [
+                    "http-request-method"
+                  ]
+                }
+              },
+              "required": [
+                "Field"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {
+                  "required": [
+                    "HttpRequestMethodConfig"
+                  ]
+                },
+                {
+                  "required": [
+                    "Values"
+                  ]
+                },
+                {
+                  "required": [
+                    "RegexValues"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Field": {
+                  "type": "string",
+                  "enum": [
+                    "query-string"
+                  ]
+                }
+              },
+              "required": [
+                "Field"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {
+                  "required": [
+                    "QueryStringConfig"
+                  ]
+                },
+                {
+                  "required": [
+                    "Values"
+                  ]
+                },
+                {
+                  "required": [
+                    "RegexValues"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Field": {
+                  "type": "string",
+                  "enum": [
+                    "source-ip"
+                  ]
+                }
+              },
+              "required": [
+                "Field"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {
+                  "required": [
+                    "SourceIpConfig"
+                  ]
+                },
+                {
+                  "required": [
+                    "Values"
+                  ]
+                },
+                {
+                  "required": [
+                    "RegexValues"
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "RegexValues": {
+                  "min_items": 1
+                }
+              },
+              "required": [
+                "RegexValues"
+              ]
+            },
+            "then_schema": {
+              "any_of": [
+                {},
+                {
+                  "properties": {
+                    "Field": {
+                      "type": "string",
+                      "enum": [
+                        "host-header",
+                        "http-header",
+                        "path-pattern"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "Field"
+                  ]
+                }
+              ]
+            }
+          }
+        ]
       },
       "SourceIpConfig": {
         "type": "object",
@@ -169713,7 +171874,28 @@
             }
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "all_of": [
+          {
+            "properties": {
+              "Values": {
+                "max_items": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "Values": {
+                "items": {
+                  "not_enum": [
+                    "255.255.255.255/32"
+                  ],
+                  "pattern": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}/[0-9]{1,2}|[0-9A-Fa-f:]+/[0-9]{1,3})$"
+                }
+              }
+            }
+          }
+        ]
       },
       "Tag": {
         "type": "object",
@@ -169741,13 +171923,36 @@
         "type": "object",
         "properties": {
           "DurationSeconds": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 604800.0
           },
           "Enabled": {
             "type": "boolean"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Enabled": {
+                  "enum": [
+                    true
+                  ]
+                }
+              },
+              "required": [
+                "Enabled"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "DurationSeconds"
+              ]
+            }
+          }
+        ]
       },
       "TargetGroupTuple": {
         "type": "object",
@@ -169756,7 +171961,8 @@
             "type": "string"
           },
           "Weight": {
-            "type": "integer"
+            "type": "integer",
+            "maximum": 999.0
           }
         },
         "additional_properties": false
@@ -169818,7 +172024,35 @@
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-elasticloadbalancingv2",
     "all_of": [
+      {},
+      {},
+      {},
       {}
+    ],
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "Actions": {
+              "min_items": 2
+            }
+          },
+          "required": [
+            "Actions"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Actions": {
+              "items": {
+                "required": [
+                  "Order"
+                ]
+              }
+            }
+          }
+        }
+      }
     ]
   },
   "AWS::ElasticLoadBalancingV2::LoadBalancer": {
@@ -170069,11 +172303,13 @@
       },
       "HealthCheckPath": {
         "type": "string",
+        "pattern": "^/[\\x21-\\x7e]*$",
         "min_length": 1,
         "max_length": 1024
       },
       "HealthCheckPort": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^(traffic-port|\\+?0*([1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5]))$"
       },
       "HealthCheckProtocol": {
         "type": "string",
@@ -170084,6 +172320,12 @@
           "QUIC",
           "TCP",
           "TCP_QUIC",
+          "TCP_UDP",
+          "TLS",
+          "UDP"
+        ],
+        "not_enum": [
+          "GENEVE",
           "TCP_UDP",
           "TLS",
           "UDP"
@@ -170116,7 +172358,9 @@
         "ref_name": "Matcher"
       },
       "Name": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)?$",
+        "max_length": 32
       },
       "Port": {
         "type": "integer",
@@ -170138,7 +172382,18 @@
         ]
       },
       "ProtocolVersion": {
-        "type": "string"
+        "type": "string",
+        "enum_case_insensitive": [
+          "GRPC",
+          "HTTP1",
+          "HTTP2"
+        ]
+      },
+      "QuicCidEncryption": {
+        "ref_name": "QuicCidEncryption"
+      },
+      "QuicCidEncryptionEnabled": {
+        "type": "boolean"
       },
       "Tags": {
         "type": "array",
@@ -170198,9 +172453,22 @@
         "type": "object",
         "properties": {
           "GrpcCode": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^\\s*([0-9]{1,2}(-[0-9]{1,2})?)(\\s*,\\s*([0-9]{1,2}(-[0-9]{1,2})?))*\\s*$"
           },
           "HttpCode": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "QuicCidEncryption": {
+        "type": "object",
+        "properties": {
+          "SecretArn": {
+            "type": "string"
+          },
+          "SecretStatus": {
             "type": "string"
           }
         },
@@ -170263,7 +172531,321 @@
             "type": "string"
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "stickiness.enabled"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee])\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "load_balancing.algorithm.type"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "enum_case_insensitive": [
+                    "least_outstanding_requests",
+                    "round_robin",
+                    "weighted_random"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "load_balancing.algorithm.anomaly_mitigation"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "enum_case_insensitive": [
+                    "off",
+                    "on"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "load_balancing.cross_zone.enabled"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|use_load_balancer_configuration)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "target_failover.on_deregistration"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "enum_case_insensitive": [
+                    "no_rebalance",
+                    "rebalance"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "target_failover.on_unhealthy"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "enum_case_insensitive": [
+                    "no_rebalance",
+                    "rebalance"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "stickiness.app_cookie.duration_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*\\+?0*([1-9][0-9]{0,4}|[1-5][0-9]{5}|60[0-3][0-9]{3}|604[0-7][0-9]{2}|604800)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "stickiness.lb_cookie.duration_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*\\+?0*([1-9][0-9]{0,4}|[1-5][0-9]{5}|60[0-3][0-9]{3}|604[0-7][0-9]{2}|604800)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "deregistration_delay.timeout_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*\\+?0*([0-9]{1,3}|[1-2][0-9]{3}|3[0-5][0-9]{2}|3600)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "slow_start.duration_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*\\+?0*(0|[3-9][0-9]|[1-8][0-9]{2}|900)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "target_health_state.unhealthy.draining_interval_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*\\+?0*([0-9]{1,5}|[1-2][0-9]{5}|3[0-5][0-9]{4}|360000)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "target_group_health.dns_failover.minimum_healthy_targets.count"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*(off|\\+?0*[1-9][0-9]*)\\s*$"
+                }
+              }
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "Key": {
+                  "type": "string",
+                  "enum": [
+                    "target_group_health.dns_failover.minimum_healthy_targets.percentage"
+                  ]
+                }
+              },
+              "required": [
+                "Key",
+                "Value"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "Value": {
+                  "pattern": "^\\s*(off|\\+?0*([1-9][0-9]?|100))\\s*$"
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "required": [],
@@ -170272,7 +172854,12 @@
       "LoadBalancerArns",
       "TargetGroupArn",
       "TargetGroupName",
-      "TargetGroupFullName"
+      "TargetGroupFullName",
+      "QuicCidEncryption.SecretArn",
+      "QuicCidEncryption.SecretStatus"
+    ],
+    "write_only_properties": [
+      "QuicCidEncryptionEnabled"
     ],
     "create_only_properties": [
       "TargetType",
@@ -170281,12 +172868,466 @@
       "Name",
       "VpcId",
       "Protocol",
-      "IpAddressType"
+      "IpAddressType",
+      "QuicCidEncryptionEnabled"
     ],
     "primary_identifier": [
       "TargetGroupArn"
     ],
+    "all_of": [
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      {}
+    ],
     "if_then_else": [
+      {
+        "condition": {
+          "all_of": [
+            {
+              "properties": {
+                "TargetGroupAttributes": {}
+              },
+              "required": [
+                "TargetGroupAttributes"
+              ]
+            },
+            {
+              "properties": {
+                "TargetGroupAttributes": {}
+              },
+              "required": [
+                "TargetGroupAttributes"
+              ]
+            }
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "TargetGroupAttributes": {}
+          },
+          "required": [
+            "TargetGroupAttributes"
+          ]
+        }
+      },
+      {
+        "condition": {
+          "all_of": [
+            {
+              "properties": {
+                "Protocol": {
+                  "type": "string",
+                  "enum": [
+                    "GENEVE"
+                  ]
+                }
+              },
+              "required": [
+                "Protocol"
+              ]
+            },
+            {
+              "properties": {
+                "TargetGroupAttributes": {}
+              },
+              "required": [
+                "TargetGroupAttributes"
+              ]
+            }
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "TargetGroupAttributes": {
+              "items": {
+                "if_then_else": [
+                  {
+                    "condition": {
+                      "properties": {
+                        "Key": {
+                          "enum": [
+                            "stickiness.type"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "Key",
+                        "Value"
+                      ]
+                    },
+                    "then_schema": {
+                      "properties": {
+                        "Value": {
+                          "enum": [
+                            "source_ip_dest_ip",
+                            "source_ip_dest_ip_proto"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetGroupAttributes": {}
+          },
+          "required": [
+            "TargetGroupAttributes"
+          ]
+        },
+        "then_schema": {
+          "all_of": [
+            {
+              "properties": {
+                "TargetGroupAttributes": {}
+              },
+              "required": [
+                "TargetGroupAttributes"
+              ]
+            },
+            {}
+          ]
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "Protocol": {
+              "type": "string",
+              "enum": [
+                "HTTP",
+                "HTTPS"
+              ]
+            }
+          },
+          "required": [
+            "Protocol"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "HealthCheckProtocol": {
+              "enum": [
+                "HTTP",
+                "HTTPS"
+              ]
+            },
+            "Matcher": {
+              "properties": {
+                "HttpCode": {
+                  "pattern": "^\\s*([2-4][0-9]{2}(-[2-4][0-9]{2})?)(\\s*,\\s*([2-4][0-9]{2}(-[2-4][0-9]{2})?))*\\s*$"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "any_of": [
+            {
+              "properties": {
+                "HealthCheckProtocol": {
+                  "type": "string",
+                  "enum": [
+                    "TCP"
+                  ]
+                }
+              },
+              "required": [
+                "HealthCheckProtocol"
+              ]
+            },
+            {
+              "all_of": [
+                {
+                  "properties": {
+                    "Protocol": {
+                      "type": "string",
+                      "enum": [
+                        "TCP"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "Protocol"
+                  ]
+                },
+                {
+                  "not": {
+                    "required": [
+                      "HealthCheckProtocol"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        "then_schema": {}
+      },
+      {
+        "condition": {
+          "all_of": [
+            {
+              "properties": {
+                "Protocol": {
+                  "type": "string",
+                  "enum": [
+                    "TCP"
+                  ]
+                }
+              },
+              "required": [
+                "Protocol"
+              ]
+            },
+            {
+              "not": {
+                "required": [
+                  "HealthCheckProtocol"
+                ]
+              }
+            }
+          ]
+        },
+        "then_schema": {}
+      },
+      {
+        "condition": {
+          "properties": {
+            "ProtocolVersion": {
+              "type": "string",
+              "enum": [
+                "HTTP1"
+              ]
+            }
+          },
+          "required": [
+            "ProtocolVersion"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Matcher": {}
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetType": {
+              "type": "string",
+              "enum": [
+                "instance"
+              ]
+            }
+          },
+          "required": [
+            "TargetType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "HealthCheckEnabled": {
+              "enum": [
+                true
+              ]
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetType": {
+              "type": "string",
+              "enum": [
+                "alb"
+              ]
+            }
+          },
+          "required": [
+            "TargetType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Protocol": {
+              "enum": [
+                "TCP"
+              ]
+            },
+            "Targets": {
+              "max_items": 1
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetType": {
+              "type": "string",
+              "enum": [
+                "lambda"
+              ]
+            }
+          },
+          "required": [
+            "TargetType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "IpAddressType": {
+              "not_enum": [
+                "ipv6"
+              ]
+            },
+            "Targets": {
+              "max_items": 1
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "Protocol": {
+              "type": "string",
+              "enum": [
+                "TCP_QUIC"
+              ]
+            }
+          },
+          "required": [
+            "Protocol"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "IpAddressType": {
+              "not_enum": [
+                "ipv6"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "Protocol": {
+              "type": "string",
+              "enum": [
+                "TCP"
+              ]
+            }
+          },
+          "required": [
+            "Protocol"
+          ]
+        },
+        "then_schema": {}
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetType": {
+              "type": "string",
+              "enum": [
+                "instance"
+              ]
+            }
+          },
+          "required": [
+            "TargetType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Targets": {
+              "items": {
+                "properties": {
+                  "Id": {
+                    "pattern": "^i-"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetType": {
+              "type": "string",
+              "enum": [
+                "ip"
+              ]
+            }
+          },
+          "required": [
+            "TargetType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Targets": {
+              "items": {
+                "properties": {
+                  "Id": {
+                    "pattern": "^([0-9]{1,3}(\\.[0-9]{1,3}){3}|.*:.*)$"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "TargetType": {
+              "type": "string",
+              "enum": [
+                "lambda"
+              ]
+            }
+          },
+          "required": [
+            "TargetType"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Targets": {
+              "items": {
+                "properties": {
+                  "Id": {
+                    "pattern": "^arn:"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
       {
         "condition": {
           "properties": {
@@ -170506,7 +173547,10 @@
         "additional_properties": false
       }
     },
-    "required": [],
+    "required": [
+      "CaCertificatesBundleS3Bucket",
+      "CaCertificatesBundleS3Key"
+    ],
     "additional_properties": false,
     "read_only_properties": [
       "TrustStoreArn",
@@ -170598,7 +173642,9 @@
         "additional_properties": false
       }
     },
-    "required": [],
+    "required": [
+      "RevocationContents"
+    ],
     "additional_properties": false,
     "read_only_properties": [
       "RevocationId",
@@ -170821,133 +173867,13 @@
             "type": "boolean"
           },
           "DedicatedMasterType": {
-            "type": "string",
-            "enum": [
-              "c4.2xlarge.elasticsearch",
-              "c4.4xlarge.elasticsearch",
-              "c4.8xlarge.elasticsearch",
-              "c4.large.elasticsearch",
-              "c4.xlarge.elasticsearch",
-              "c5.18xlarge.elasticsearch",
-              "c5.2xlarge.elasticsearch",
-              "c5.4xlarge.elasticsearch",
-              "c5.9xlarge.elasticsearch",
-              "c5.large.elasticsearch",
-              "c5.xlarge.elasticsearch",
-              "d2.2xlarge.elasticsearch",
-              "d2.4xlarge.elasticsearch",
-              "d2.8xlarge.elasticsearch",
-              "d2.xlarge.elasticsearch",
-              "i2.2xlarge.elasticsearch",
-              "i2.xlarge.elasticsearch",
-              "i3.16xlarge.elasticsearch",
-              "i3.2xlarge.elasticsearch",
-              "i3.4xlarge.elasticsearch",
-              "i3.8xlarge.elasticsearch",
-              "i3.large.elasticsearch",
-              "i3.xlarge.elasticsearch",
-              "m3.2xlarge.elasticsearch",
-              "m3.large.elasticsearch",
-              "m3.medium.elasticsearch",
-              "m3.xlarge.elasticsearch",
-              "m4.10xlarge.elasticsearch",
-              "m4.2xlarge.elasticsearch",
-              "m4.4xlarge.elasticsearch",
-              "m4.large.elasticsearch",
-              "m4.xlarge.elasticsearch",
-              "m5.12xlarge.elasticsearch",
-              "m5.2xlarge.elasticsearch",
-              "m5.4xlarge.elasticsearch",
-              "m5.large.elasticsearch",
-              "m5.xlarge.elasticsearch",
-              "r3.2xlarge.elasticsearch",
-              "r3.4xlarge.elasticsearch",
-              "r3.8xlarge.elasticsearch",
-              "r3.large.elasticsearch",
-              "r3.xlarge.elasticsearch",
-              "r4.16xlarge.elasticsearch",
-              "r4.2xlarge.elasticsearch",
-              "r4.4xlarge.elasticsearch",
-              "r4.8xlarge.elasticsearch",
-              "r4.large.elasticsearch",
-              "r4.xlarge.elasticsearch",
-              "r5.12xlarge.elasticsearch",
-              "r5.2xlarge.elasticsearch",
-              "r5.4xlarge.elasticsearch",
-              "r5.large.elasticsearch",
-              "r5.xlarge.elasticsearch",
-              "t2.medium.elasticsearch",
-              "t2.micro.elasticsearch",
-              "t2.small.elasticsearch",
-              "ultrawarm1.large.elasticsearch",
-              "ultrawarm1.medium.elasticsearch"
-            ]
+            "type": "string"
           },
           "InstanceCount": {
             "type": "integer"
           },
           "InstanceType": {
-            "type": "string",
-            "enum": [
-              "c4.2xlarge.elasticsearch",
-              "c4.4xlarge.elasticsearch",
-              "c4.8xlarge.elasticsearch",
-              "c4.large.elasticsearch",
-              "c4.xlarge.elasticsearch",
-              "c5.18xlarge.elasticsearch",
-              "c5.2xlarge.elasticsearch",
-              "c5.4xlarge.elasticsearch",
-              "c5.9xlarge.elasticsearch",
-              "c5.large.elasticsearch",
-              "c5.xlarge.elasticsearch",
-              "d2.2xlarge.elasticsearch",
-              "d2.4xlarge.elasticsearch",
-              "d2.8xlarge.elasticsearch",
-              "d2.xlarge.elasticsearch",
-              "i2.2xlarge.elasticsearch",
-              "i2.xlarge.elasticsearch",
-              "i3.16xlarge.elasticsearch",
-              "i3.2xlarge.elasticsearch",
-              "i3.4xlarge.elasticsearch",
-              "i3.8xlarge.elasticsearch",
-              "i3.large.elasticsearch",
-              "i3.xlarge.elasticsearch",
-              "m3.2xlarge.elasticsearch",
-              "m3.large.elasticsearch",
-              "m3.medium.elasticsearch",
-              "m3.xlarge.elasticsearch",
-              "m4.10xlarge.elasticsearch",
-              "m4.2xlarge.elasticsearch",
-              "m4.4xlarge.elasticsearch",
-              "m4.large.elasticsearch",
-              "m4.xlarge.elasticsearch",
-              "m5.12xlarge.elasticsearch",
-              "m5.2xlarge.elasticsearch",
-              "m5.4xlarge.elasticsearch",
-              "m5.large.elasticsearch",
-              "m5.xlarge.elasticsearch",
-              "r3.2xlarge.elasticsearch",
-              "r3.4xlarge.elasticsearch",
-              "r3.8xlarge.elasticsearch",
-              "r3.large.elasticsearch",
-              "r3.xlarge.elasticsearch",
-              "r4.16xlarge.elasticsearch",
-              "r4.2xlarge.elasticsearch",
-              "r4.4xlarge.elasticsearch",
-              "r4.8xlarge.elasticsearch",
-              "r4.large.elasticsearch",
-              "r4.xlarge.elasticsearch",
-              "r5.12xlarge.elasticsearch",
-              "r5.2xlarge.elasticsearch",
-              "r5.4xlarge.elasticsearch",
-              "r5.large.elasticsearch",
-              "r5.xlarge.elasticsearch",
-              "t2.medium.elasticsearch",
-              "t2.micro.elasticsearch",
-              "t2.small.elasticsearch",
-              "ultrawarm1.large.elasticsearch",
-              "ultrawarm1.medium.elasticsearch"
-            ]
+            "type": "string"
           },
           "WarmCount": {
             "type": "integer"
@@ -187287,13 +190213,7 @@
       "FederatedCatalog.SyncConfiguration.LineageSyncConfiguration.ManagedCrawlerDetails.Status",
       "FederatedCatalog.SyncConfiguration.LineageSyncConfiguration.ManagedCrawlerDetails.Error",
       "FederatedCatalog.SyncConfiguration.LineageSyncConfiguration.ManagedCrawlerDetails.Error.ErrorCode",
-      "FederatedCatalog.SyncConfiguration.LineageSyncConfiguration.ManagedCrawlerDetails.Error.ErrorMessage",
-      "CreateDatabaseDefaultPermissions.*.Principal",
-      "CreateDatabaseDefaultPermissions.*.Principal.DataLakePrincipalIdentifier",
-      "CreateDatabaseDefaultPermissions.*.Permissions",
-      "CreateTableDefaultPermissions.*.Principal",
-      "CreateTableDefaultPermissions.*.Principal.DataLakePrincipalIdentifier",
-      "CreateTableDefaultPermissions.*.Permissions"
+      "FederatedCatalog.SyncConfiguration.LineageSyncConfiguration.ManagedCrawlerDetails.Error.ErrorMessage"
     ],
     "write_only_properties": [
       "CatalogProperties.DataLakeAccessProperties.AllowFullTableExternalDataAccess",
@@ -199140,6 +202060,451 @@
     ],
     "primary_identifier": [
       "SerialNumber"
+    ]
+  },
+  "AWS::IAM::WorkloadIdentityProvider": {
+    "type_name": "AWS::IAM::WorkloadIdentityProvider",
+    "properties": {
+      "Arn": {
+        "type": "string",
+        "pattern": "^arn:aws(?:-[a-z]+)*:iam::(?:[0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-provider/[A-Za-z0-9_.-]{1,128}$",
+        "min_length": 20,
+        "max_length": 2048
+      },
+      "Description": {
+        "type": "string",
+        "pattern": "^[\\u0009\\u000A\\u000D\\u0020-\\u007E\\u00A1-\\u00FF]*$",
+        "min_length": 0,
+        "max_length": 255
+      },
+      "OutboundSigners": {
+        "ref_name": "OutboundSigners"
+      },
+      "PolicyDocument": {
+        "type": [
+          "object",
+          "string"
+        ],
+        "pattern": "^[\\u0009\\u000A\\u000D\\u0020-\\u00FF]+$",
+        "min_length": 1,
+        "max_length": 131072
+      },
+      "ProviderId": {
+        "type": "string",
+        "pattern": "^[\\w]+$",
+        "min_length": 16,
+        "max_length": 128
+      },
+      "ProviderName": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+$",
+        "min_length": 1,
+        "max_length": 128
+      },
+      "ResourceScope": {
+        "type": "string",
+        "enum": [
+          "ACCOUNT",
+          "ORGANIZATION"
+        ]
+      },
+      "Scheme": {
+        "type": "string",
+        "enum": [
+          "NONE",
+          "SPIFFE"
+        ]
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "Verifiers": {
+        "ref_name": "Verifiers"
+      },
+      "WorkloadIdentityDomain": {
+        "type": "string",
+        "pattern": "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?){0,31}$",
+        "min_length": 1,
+        "max_length": 64
+      }
+    },
+    "definitions": {
+      "JwtVerifier": {
+        "type": "object",
+        "properties": {
+          "JwksUri": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
+          },
+          "OidcDiscoveryUri": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
+          },
+          "OidcIssuerUri": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
+          }
+        },
+        "required": [
+          "OidcIssuerUri",
+          "OidcDiscoveryUri",
+          "JwksUri"
+        ],
+        "additional_properties": false
+      },
+      "OutboundSigners": {
+        "type": "object",
+        "properties": {
+          "X509": {
+            "ref_name": "X509"
+          }
+        },
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]+$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "Verifiers": {
+        "type": "object",
+        "properties": {
+          "JWT": {
+            "ref_name": "JwtVerifier"
+          },
+          "X509": {
+            "ref_name": "X509Verifier"
+          }
+        },
+        "additional_properties": false
+      },
+      "X509": {
+        "type": "object",
+        "properties": {
+          "Enabled": {
+            "type": "boolean"
+          },
+          "Signers": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "items": {
+              "ref_name": "X509Signer"
+            }
+          }
+        },
+        "required": [
+          "Signers"
+        ],
+        "additional_properties": false
+      },
+      "X509Signer": {
+        "type": "object",
+        "properties": {
+          "AccountId": {
+            "type": "string",
+            "pattern": "^[0-9]{12}$"
+          },
+          "CertificateAuthorityId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "KeyAlgorithm": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "SigningDelayInHours": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 48.0
+          }
+        },
+        "required": [
+          "CertificateAuthorityId",
+          "AccountId"
+        ],
+        "additional_properties": false
+      },
+      "X509Verifier": {
+        "type": "object",
+        "properties": {
+          "BundleEndpointUrl": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 255
+          }
+        },
+        "required": [
+          "BundleEndpointUrl"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [],
+    "additional_properties": false,
+    "read_only_properties": [
+      "Arn",
+      "ProviderId",
+      "Verifiers",
+      "Verifiers.JWT.OidcIssuerUri",
+      "Verifiers.JWT.OidcDiscoveryUri",
+      "Verifiers.JWT.JwksUri",
+      "Verifiers.X509.BundleEndpointUrl",
+      "OutboundSigners.X509.Signers.*.KeyAlgorithm"
+    ],
+    "write_only_properties": [
+      "OutboundSigners.X509.Signers.*.SigningDelayInHours"
+    ],
+    "create_only_properties": [
+      "ProviderName",
+      "Description",
+      "Scheme",
+      "WorkloadIdentityDomain",
+      "ResourceScope"
+    ],
+    "primary_identifier": [
+      "Arn"
+    ],
+    "replacement_strategy": "create_then_delete",
+    "one_of": [
+      {
+        "properties": {
+          "Scheme": {
+            "pattern": "^SPIFFE$"
+          }
+        },
+        "required": [
+          "Scheme",
+          "WorkloadIdentityDomain"
+        ]
+      },
+      {
+        "properties": {
+          "Scheme": {
+            "pattern": "^NONE$"
+          }
+        },
+        "required": [
+          "Scheme"
+        ]
+      }
+    ]
+  },
+  "AWS::IAM::WorkloadIdentityTemplate": {
+    "type_name": "AWS::IAM::WorkloadIdentityTemplate",
+    "properties": {
+      "Arn": {
+        "type": "string",
+        "pattern": "^arn:aws(?:-[a-z]+)*:iam::(?:[0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[A-Za-z0-9_-]{1,128}$",
+        "min_length": 20,
+        "max_length": 2048
+      },
+      "AttestationPolicy": {
+        "type": [
+          "object",
+          "string"
+        ],
+        "pattern": "^[\\u0009\\u000A\\u000D\\u0020-\\u00FF]+$",
+        "min_length": 1,
+        "max_length": 131072
+      },
+      "Description": {
+        "type": "string",
+        "pattern": "^[\\u0009\\u000A\\u000D\\u0020-\\u007E\\u00A1-\\u00FF]*$",
+        "min_length": 0,
+        "max_length": 1000
+      },
+      "Name": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "min_length": 1,
+        "max_length": 128
+      },
+      "PathPattern": {
+        "type": "string",
+        "pattern": "^(?=.*\\{)(?:\\{[A-Za-z0-9:/._-]+\\}|(?!\\.{1,2}(?:/|$))[A-Za-z0-9._-]+)(?:/(?:\\{[A-Za-z0-9:/._-]+\\}|(?!\\.{1,2}(?:/|$))[A-Za-z0-9._-]+))*$",
+        "min_length": 3,
+        "max_length": 16384
+      },
+      "PathPrefix": {
+        "type": "string",
+        "pattern": "^(?!\\.{1,2}(?:/|$))[A-Za-z0-9._-]+(?:/(?!\\.{1,2}(?:/|$))[A-Za-z0-9._-]+)*$",
+        "min_length": 1,
+        "max_length": 64
+      },
+      "ResourceScope": {
+        "type": "string",
+        "enum": [
+          "ACCOUNT",
+          "ORGANIZATION"
+        ]
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TemplateDefinition": {
+        "type": "object",
+        "properties": {
+          "ReplacementValues": {
+            "type": "object",
+            "max_properties": 30,
+            "additional_properties": false,
+            "pattern_properties": {
+              "^.*$": {
+                "type": "object",
+                "properties": {
+                  "Values": {
+                    "type": "array",
+                    "min_items": 1,
+                    "max_items": 20,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "Values"
+                ],
+                "additional_properties": false
+              }
+            }
+          },
+          "TemplateDefinitionArn": {
+            "type": "string",
+            "pattern": "^arn:aws(?:-[a-z]+)*:iam::aws:workload-identity-template-definition/[A-Za-z0-9._/-]+:[0-9]+$",
+            "min_length": 20,
+            "max_length": 2048
+          }
+        },
+        "required": [
+          "TemplateDefinitionArn",
+          "ReplacementValues"
+        ],
+        "additional_properties": false
+      },
+      "WorkloadIdentityProviderArn": {
+        "type": "string",
+        "pattern": "^arn:aws(?:-[a-z]+)*:iam::(?:[0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-provider/[A-Za-z0-9_.-]{1,128}$",
+        "min_length": 20,
+        "max_length": 2048
+      }
+    },
+    "definitions": {
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]+$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "pattern": "^[\\p{L}\\p{Z}\\p{N}_.:/=+\\-@]*$",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [],
+    "additional_properties": false,
+    "read_only_properties": [
+      "Arn"
+    ],
+    "write_only_properties": [
+      "TemplateDefinition"
+    ],
+    "create_only_properties": [
+      "Name",
+      "WorkloadIdentityProviderArn",
+      "Description",
+      "ResourceScope",
+      "PathPrefix",
+      "PathPattern",
+      "TemplateDefinition"
+    ],
+    "primary_identifier": [
+      "Arn"
+    ],
+    "replacement_strategy": "create_then_delete",
+    "any_of": [
+      {
+        "required": [
+          "TemplateDefinition"
+        ]
+      },
+      {
+        "required": [
+          "Name",
+          "WorkloadIdentityProviderArn",
+          "PathPattern"
+        ]
+      }
+    ],
+    "one_of": [
+      {
+        "properties": {
+          "Arn": {},
+          "Tags": {},
+          "TemplateDefinition": {}
+        },
+        "required": [
+          "TemplateDefinition"
+        ],
+        "additional_properties": false
+      },
+      {
+        "properties": {
+          "Arn": {},
+          "AttestationPolicy": {},
+          "Description": {},
+          "Name": {},
+          "PathPattern": {},
+          "PathPrefix": {},
+          "ResourceScope": {},
+          "Tags": {},
+          "WorkloadIdentityProviderArn": {}
+        },
+        "additional_properties": false
+      }
     ]
   },
   "AWS::IVS::AdConfiguration": {
@@ -230900,6 +234265,7 @@
         "properties": {
           "AdditionalVersionWeights": {
             "type": "array",
+            "max_items": 1,
             "unique_items": true,
             "items": {
               "ref_name": "VersionWeight"
@@ -230912,7 +234278,8 @@
         "type": "object",
         "properties": {
           "ProvisionedConcurrentExecutions": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0
           }
         },
         "required": [
@@ -230924,10 +234291,14 @@
         "type": "object",
         "properties": {
           "FunctionVersion": {
-            "type": "string"
+            "type": "string",
+            "pattern": "^[0-9]+$",
+            "max_length": 1024
           },
           "FunctionWeight": {
-            "type": "number"
+            "type": "number",
+            "minimum": 0.0,
+            "maximum": 1.0
           }
         },
         "required": [
@@ -230953,7 +234324,68 @@
     "primary_identifier": [
       "AliasArn"
     ],
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-lambda"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-lambda",
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "FunctionVersion": {
+              "type": "string",
+              "const": "$LATEST"
+            },
+            "RoutingConfig": {
+              "type": "object",
+              "properties": {
+                "AdditionalVersionWeights": {
+                  "min_items": 1
+                }
+              },
+              "required": [
+                "AdditionalVersionWeights"
+              ]
+            }
+          },
+          "required": [
+            "FunctionVersion",
+            "RoutingConfig"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "FunctionVersion": [
+              "RoutingConfig"
+            ],
+            "RoutingConfig": [
+              "FunctionVersion"
+            ]
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "FunctionVersion": {
+              "type": "string",
+              "const": "$LATEST"
+            }
+          },
+          "required": [
+            "FunctionVersion",
+            "ProvisionedConcurrencyConfig"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "FunctionVersion": [
+              "ProvisionedConcurrencyConfig"
+            ],
+            "ProvisionedConcurrencyConfig": [
+              "FunctionVersion"
+            ]
+          }
+        }
+      }
+    ]
   },
   "AWS::Lambda::CapacityProvider": {
     "type_name": "AWS::Lambda::CapacityProvider",
@@ -231399,7 +234831,7 @@
         "properties": {
           "Destination": {
             "type": "string",
-            "pattern": "^$|arn:(aws[a-zA-Z0-9-]*):([a-zA-Z0-9\\-])+:([a-z]+(-[a-z]+)+-\\d{1})?:(\\d{12})?:(.*)",
+            "pattern": "^$|^arn:(aws[a-zA-Z0-9-]*):(sqs|sns|lambda|events|s3):([a-z]+(-[a-z]+)+-\\d{1})?:(\\d{12})?:(.*)$",
             "min_length": 0,
             "max_length": 350
           }
@@ -231414,7 +234846,7 @@
         "properties": {
           "Destination": {
             "type": "string",
-            "pattern": "^$|arn:(aws[a-zA-Z0-9-]*):([a-zA-Z0-9\\-])+:([a-z]+(-[a-z]+)+-\\d{1})?:(\\d{12})?:(.*)",
+            "pattern": "^$|^arn:(aws[a-zA-Z0-9-]*):(sqs|sns|lambda|events):([a-z]+(-[a-z]+)+-\\d{1})?:(\\d{12})?:(.*)$",
             "min_length": 0,
             "max_length": 350
           }
@@ -231481,7 +234913,7 @@
       },
       "FunctionName": {
         "type": "string",
-        "pattern": "(arn:(aws[a-zA-Z-]*)?:lambda:)?((eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?",
+        "pattern": "^(arn:(aws[a-zA-Z-]*)?:lambda:)?((eusc-)?[a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_\\.]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?$",
         "min_length": 1,
         "max_length": 140
       },
@@ -231663,7 +235095,12 @@
             ]
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "dependent_required": {
+          "CollectionName": [
+            "DatabaseName"
+          ]
+        }
       },
       "Endpoints": {
         "type": "object",
@@ -231963,6 +235400,32 @@
       {
         "condition": {
           "properties": {
+            "ScalingConfig": {
+              "type": "object",
+              "required": [
+                "MaximumConcurrency"
+              ]
+            }
+          },
+          "required": [
+            "ScalingConfig",
+            "ProvisionedPollerConfig"
+          ]
+        },
+        "then_schema": {
+          "dependent_excluded": {
+            "ProvisionedPollerConfig": [
+              "ScalingConfig"
+            ],
+            "ScalingConfig": [
+              "ProvisionedPollerConfig"
+            ]
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
             "EventSourceArn": {
               "type": "string",
               "pattern": "^arn:(aws[a-zA-Z0-9-]*):sqs:([a-z]{2}(-gov)?-[a-z]+-\\d{1})?:(\\d{12})?:(.*)$"
@@ -231998,6 +235461,10 @@
           ]
         }
       }
+    ],
+    "required_or": [
+      "EventSourceArn",
+      "SelfManagedEventSource"
     ]
   },
   "AWS::Lambda::Function": {
@@ -232483,7 +235950,7 @@
           },
           "LogGroup": {
             "type": "string",
-            "pattern": "[\\.\\-_/#A-Za-z0-9]+",
+            "pattern": "^[\\.\\-_/#A-Za-z0-9]+$",
             "min_length": 1,
             "max_length": 512
           },
@@ -232545,7 +236012,41 @@
         "required": [
           "UpdateRuntimeOn"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "UpdateRuntimeOn": {
+                  "type": "string",
+                  "const": "Manual"
+                }
+              },
+              "required": [
+                "UpdateRuntimeOn"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "RuntimeVersionArn"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "UpdateRuntimeOn": {
+                  "type": "string",
+                  "const": "Auto"
+                }
+              },
+              "required": [
+                "UpdateRuntimeOn"
+              ]
+            },
+            "then_schema": {}
+          }
+        ]
       },
       "S3FilesConfig": {
         "type": "object",
@@ -232675,7 +236176,57 @@
             }
           }
         },
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "SubnetIds": {
+                  "type": "array",
+                  "min_items": 1
+                }
+              },
+              "required": [
+                "SubnetIds"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "SecurityGroupIds": {
+                  "type": "array",
+                  "min_items": 1
+                }
+              },
+              "required": [
+                "SecurityGroupIds"
+              ]
+            }
+          },
+          {
+            "condition": {
+              "properties": {
+                "SecurityGroupIds": {
+                  "type": "array",
+                  "min_items": 1
+                }
+              },
+              "required": [
+                "SecurityGroupIds"
+              ]
+            },
+            "then_schema": {
+              "properties": {
+                "SubnetIds": {
+                  "type": "array",
+                  "min_items": 1
+                }
+              },
+              "required": [
+                "SubnetIds"
+              ]
+            }
+          }
+        ]
       }
     },
     "required": [
@@ -233708,7 +237259,7 @@
       },
       "Principal": {
         "type": "string",
-        "pattern": "^.*$",
+        "pattern": "^[^\\s]+$",
         "min_length": 1,
         "max_length": 256
       },
@@ -233759,7 +237310,13 @@
     "all_of": [
       {},
       {}
-    ]
+    ],
+    "dependent_excluded": {
+      "EventSourceToken": [
+        "SourceArn",
+        "SourceAccount"
+      ]
+    }
   },
   "AWS::Lambda::ResourcePolicy": {
     "type_name": "AWS::Lambda::ResourcePolicy",
@@ -234419,7 +237976,8 @@
         "type": "object",
         "properties": {
           "ProvisionedConcurrentExecutions": {
-            "type": "integer"
+            "type": "integer",
+            "minimum": 1.0
           }
         },
         "required": [
@@ -234443,7 +238001,27 @@
         "required": [
           "UpdateRuntimeOn"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "UpdateRuntimeOn": {
+                  "type": "string",
+                  "const": "Manual"
+                }
+              },
+              "required": [
+                "UpdateRuntimeOn"
+              ]
+            },
+            "then_schema": {
+              "required": [
+                "RuntimeVersionArn"
+              ]
+            }
+          }
+        ]
       }
     },
     "required": [
@@ -234627,6 +238205,7 @@
         "type": "array",
         "min_items": 1,
         "max_items": 2,
+        "unique_items": true,
         "items": {
           "ref_name": "RevisionWeight"
         }
@@ -244927,7 +248506,6 @@
       },
       "Prefix": {
         "type": "string",
-        "pattern": "^(^$)|([\\u0009\\u000A\\u000D\\u0020-\\u00FF]{1,1023}/$)$",
         "min_length": 0,
         "max_length": 1024
       },
@@ -248836,6 +252414,9 @@
       "ExecutionRoleArn": {
         "ref_name": "ExecutionRoleArn"
       },
+      "IdentityCenterConfiguration": {
+        "ref_name": "IdentityCenterConfiguration"
+      },
       "KmsKey": {
         "ref_name": "KmsKey"
       },
@@ -248891,6 +252472,17 @@
         ],
         "format": "json"
       },
+      "Teams": {
+        "type": "object",
+        "min_properties": 1,
+        "max_properties": 20,
+        "additional_properties": false,
+        "pattern_properties": {
+          "^[a-zA-Z0-9][a-zA-Z0-9_-]{2,49}$": {
+            "ref_name": "TeamConfig"
+          }
+        }
+      },
       "WebserverAccessMode": {
         "ref_name": "WebserverAccessMode"
       },
@@ -248908,12 +252500,6 @@
       }
     },
     "definitions": {
-      "AirflowArn": {
-        "type": "string",
-        "pattern": "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:airflow:[a-z0-9\\-]+:\\d{12}:environment/\\w+",
-        "min_length": 1,
-        "max_length": 1224
-      },
       "AirflowVersion": {
         "type": "string",
         "pattern": "^[0-9a-z.]+$",
@@ -248928,19 +252514,6 @@
         "type": "string",
         "pattern": "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:logs:[a-z0-9\\-]+:\\d{12}:log-group:\\w+",
         "max_length": 1224
-      },
-      "ConfigKey": {
-        "type": "string",
-        "pattern": "^[a-z]+([a-z._]*[a-z]+)?$",
-        "max_length": 64
-      },
-      "ConfigValue": {
-        "type": "string",
-        "pattern": ".*",
-        "max_length": 256
-      },
-      "CreatedAt": {
-        "type": "string"
       },
       "DatabaseVpcEndpointService": {
         "type": "string",
@@ -248970,29 +252543,6 @@
         "min_length": 1,
         "max_length": 80
       },
-      "EnvironmentStatus": {
-        "type": "string",
-        "enum": [
-          "CREATING",
-          "CREATE_FAILED",
-          "AVAILABLE",
-          "UPDATING",
-          "DELETING",
-          "DELETED",
-          "UPDATE_FAILED",
-          "UNAVAILABLE",
-          "PENDING"
-        ]
-      },
-      "ErrorCode": {
-        "type": "string"
-      },
-      "ErrorMessage": {
-        "type": "string",
-        "pattern": "^.+$",
-        "min_length": 1,
-        "max_length": 1024
-      },
       "ExecutionRoleArn": {
         "type": "string",
         "pattern": "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:iam::\\d{12}:role/?[a-zA-Z_0-9+=,.@\\-_/]+$",
@@ -249000,29 +252550,39 @@
         "max_length": 1224,
         "format": "AWS::IAM::Role.Arn"
       },
+      "IdentityCenterConfiguration": {
+        "type": "object",
+        "properties": {
+          "IdentityStoreId": {
+            "ref_name": "IdentityCenterIdentityStoreId"
+          },
+          "StartUrl": {
+            "ref_name": "IdentityCenterStartUrl"
+          }
+        },
+        "required": [
+          "StartUrl",
+          "IdentityStoreId"
+        ],
+        "additional_properties": false
+      },
+      "IdentityCenterIdentityStoreId": {
+        "type": "string",
+        "pattern": "^(d-[0-9a-f]{10}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+        "min_length": 1,
+        "max_length": 36
+      },
+      "IdentityCenterStartUrl": {
+        "type": "string",
+        "pattern": "^https://.+$",
+        "min_length": 1,
+        "max_length": 512
+      },
       "KmsKey": {
         "type": "string",
         "pattern": "^(((arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:kms:[a-z]{2}(-[a-z]+)+-\\d:\\d+:)?key\\/)?[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}|(arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b|aws[a-z\\-]*):kms:[a-z]{2}(-[a-z]+)+-\\d:\\d+:)?alias/.+)$",
         "min_length": 1,
         "max_length": 1224
-      },
-      "LastUpdate": {
-        "type": "object",
-        "properties": {
-          "CreatedAt": {
-            "ref_name": "UpdateCreatedAt"
-          },
-          "Error": {
-            "ref_name": "UpdateError"
-          },
-          "Status": {
-            "ref_name": "UpdateStatus"
-          },
-          "WorkerReplacementStrategy": {
-            "ref_name": "WorkerReplacementStrategy"
-          }
-        },
-        "additional_properties": false
       },
       "LoggingConfiguration": {
         "type": "object",
@@ -249041,27 +252601,6 @@
           },
           "WorkerLogs": {
             "ref_name": "ModuleLoggingConfiguration"
-          }
-        },
-        "additional_properties": false
-      },
-      "LoggingConfigurationInput": {
-        "type": "object",
-        "properties": {
-          "DagProcessingLogs": {
-            "ref_name": "ModuleLoggingConfigurationInput"
-          },
-          "SchedulerLogs": {
-            "ref_name": "ModuleLoggingConfigurationInput"
-          },
-          "TaskLogs": {
-            "ref_name": "ModuleLoggingConfigurationInput"
-          },
-          "WebserverLogs": {
-            "ref_name": "ModuleLoggingConfigurationInput"
-          },
-          "WorkerLogs": {
-            "ref_name": "ModuleLoggingConfigurationInput"
           }
         },
         "additional_properties": false
@@ -249108,18 +252647,10 @@
             "ref_name": "LoggingLevel"
           }
         },
-        "additional_properties": false
-      },
-      "ModuleLoggingConfigurationInput": {
-        "type": "object",
-        "properties": {
-          "Enabled": {
-            "ref_name": "LoggingEnabled"
-          },
-          "LogLevel": {
-            "ref_name": "LoggingLevel"
-          }
-        },
+        "required": [
+          "Enabled",
+          "LogLevel"
+        ],
         "additional_properties": false
       },
       "NetworkConfiguration": {
@@ -249174,39 +252705,27 @@
         "max_length": 1024,
         "format": "AWS::EC2::SecurityGroup.Id"
       },
-      "ServiceRoleArn": {
-        "type": "string",
-        "pattern": "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:iam::\\d{12}:role/?[a-zA-Z_0-9+=,.@\\-_/]+$",
-        "max_length": 1224
-      },
       "SubnetId": {
         "type": "string",
         "pattern": "^subnet-[a-zA-Z0-9\\-._]+$",
         "min_length": 1,
         "max_length": 1024
       },
-      "UpdateCreatedAt": {
-        "type": "string"
-      },
-      "UpdateError": {
+      "TeamConfig": {
         "type": "object",
         "properties": {
-          "ErrorCode": {
-            "ref_name": "ErrorCode"
+          "DagS3Path": {
+            "ref_name": "RelativePath"
           },
-          "ErrorMessage": {
-            "ref_name": "ErrorMessage"
+          "SourceBucketArn": {
+            "ref_name": "S3BucketArn"
           }
         },
+        "required": [
+          "SourceBucketArn",
+          "DagS3Path"
+        ],
         "additional_properties": false
-      },
-      "UpdateStatus": {
-        "type": "string",
-        "enum": [
-          "SUCCESS",
-          "PENDING",
-          "FAILED"
-        ]
       },
       "WebserverAccessMode": {
         "type": "string",
@@ -249241,7 +252760,11 @@
       }
     },
     "required": [
-      "Name"
+      "Name",
+      "DagS3Path",
+      "SourceBucketArn",
+      "NetworkConfiguration",
+      "ExecutionRoleArn"
     ],
     "additional_properties": false,
     "read_only_properties": [
@@ -256717,6 +260240,9 @@
           "type": "string"
         }
       },
+      "JpegXsInputSpecification": {
+        "ref_name": "JpegXsInputSpecification"
+      },
       "LinkedChannelSettings": {
         "ref_name": "LinkedChannelSettings"
       },
@@ -256784,10 +260310,46 @@
           "EmbeddingFrequency": {
             "type": "number"
           },
+          "FrequencyMode": {
+            "type": "string"
+          },
+          "InitialOffset": {
+            "type": "integer"
+          },
           "SceneCut": {
             "type": "number"
           },
           "TargetPsnr": {
+            "type": "number"
+          }
+        },
+        "additional_properties": false
+      },
+      "AbWatermarkingVmaskProfile": {
+        "type": "object",
+        "properties": {
+          "EmbeddingFrequency": {
+            "type": "number"
+          },
+          "FrequencyMode": {
+            "type": "string"
+          },
+          "InitialOffset": {
+            "type": "integer"
+          },
+          "Preset": {
+            "type": "string"
+          },
+          "PsnrHf": {
+            "type": "number"
+          },
+          "PsnrLf": {
+            "type": "number"
+          },
+          "SceneCut": {
+            "type": "number"
+          },
+          "Strength": {
             "type": "number"
           }
         },
@@ -257639,6 +261201,9 @@
           },
           "TeletextSourceSettings": {
             "ref_name": "TeletextSourceSettings"
+          },
+          "WebvttSourceSettings": {
+            "ref_name": "WebvttSourceSettings"
           }
         },
         "additional_properties": false
@@ -257766,6 +261331,9 @@
           "Profile": {
             "type": "string"
           },
+          "VmaskProfile": {
+            "ref_name": "AbWatermarkingVmaskProfile"
+          },
           "WatermarkIdLength": {
             "type": "string"
           }
@@ -257824,6 +261392,10 @@
             "type": "string"
           }
         },
+        "additional_properties": false
+      },
+      "DolbyVision84Settings": {
+        "type": "object",
         "additional_properties": false
       },
       "DvbNitSettings": {
@@ -258455,6 +262027,9 @@
           "DolbyVision81Settings": {
             "ref_name": "EmptyConfigurationSettings"
           },
+          "DolbyVision84Settings": {
+            "ref_name": "DolbyVision84Settings"
+          },
           "Hdr10Settings": {
             "ref_name": "Hdr10Settings"
           },
@@ -259082,6 +262657,21 @@
         },
         "additional_properties": false
       },
+      "JpegXsInputSpecification": {
+        "type": "object",
+        "properties": {
+          "Codec": {
+            "type": "string"
+          },
+          "MaximumBitrate": {
+            "type": "string"
+          },
+          "Resolution": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
       "KeyProviderSettings": {
         "type": "object",
         "properties": {
@@ -259509,8 +263099,29 @@
           "MotionGraphicsInsertion": {
             "type": "string"
           },
+          "MotionGraphicsOverlays": {
+            "type": "array",
+            "items": {
+              "ref_name": "MotionGraphicsOverlay"
+            }
+          },
           "MotionGraphicsSettings": {
             "ref_name": "MotionGraphicsSettings"
+          }
+        },
+        "additional_properties": false
+      },
+      "MotionGraphicsOverlay": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "VideoDescriptionNames": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additional_properties": false
@@ -260572,6 +264183,16 @@
         },
         "additional_properties": false
       },
+      "VpcOutputSettingsDescription": {
+        "properties": {
+          "SecurityGroupIds": {
+            "format": "AWS::EC2::SecurityGroup.Ids",
+            "items": {
+              "format": "AWS::EC2::SecurityGroup.Id"
+            }
+          }
+        }
+      },
       "WavSettings": {
         "type": "object",
         "properties": {
@@ -260594,6 +264215,18 @@
             "ref_name": "TextCaptionPositionSettings"
           },
           "StyleControl": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "WebvttSourceSettings": {
+        "type": "object",
+        "properties": {
+          "GroupId": {
+            "type": "string"
+          },
+          "Name": {
             "type": "string"
           }
         },
@@ -266177,6 +269810,9 @@
       "FunctionType": {
         "ref_name": "FunctionType"
       },
+      "HlsTagProcessorConfiguration": {
+        "ref_name": "HlsTagProcessorConfiguration"
+      },
       "HttpRequestConfiguration": {
         "ref_name": "HttpRequestConfiguration"
       },
@@ -266339,8 +269975,38 @@
           "CUSTOM_OUTPUT",
           "CONCURRENT_EXECUTOR",
           "SEQUENTIAL_EXECUTOR",
-          "VAST_REQUEST"
+          "VAST_REQUEST",
+          "HLS_TAG_PROCESSOR"
         ]
+      },
+      "HlsTagProcessorConfiguration": {
+        "type": "object",
+        "properties": {
+          "Output": {
+            "ref_name": "StringMap"
+          },
+          "RunCondition": {
+            "type": "string"
+          },
+          "Runtime": {
+            "ref_name": "RuntimeType"
+          },
+          "TagFilter": {
+            "type": "array",
+            "min_items": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "EXT-X-DATERANGE"
+              ]
+            }
+          }
+        },
+        "required": [
+          "Runtime",
+          "TagFilter"
+        ],
+        "additional_properties": false
       },
       "HttpRequestCacheConfiguration": {
         "type": "object",
@@ -267031,7 +270697,57 @@
           "ExcludeEventTypes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "GENERATED_MANIFEST",
+                "ORIGIN_MANIFEST",
+                "SESSION_INITIALIZED",
+                "TRACKING_RESPONSE",
+                "CONFIG_SYNTAX_ERROR",
+                "CONFIG_SECURITY_ERROR",
+                "UNKNOWN_HOST",
+                "TIMEOUT_ERROR",
+                "CONNECTION_ERROR",
+                "IO_ERROR",
+                "UNKNOWN_ERROR",
+                "HOST_DISALLOWED",
+                "PARSING_ERROR",
+                "MANIFEST_ERROR",
+                "NO_MASTER_OR_MEDIA_PLAYLIST",
+                "NO_MASTER_PLAYLIST",
+                "NO_MEDIA_PLAYLIST",
+                "INCOMPATIBLE_HLS_VERSION",
+                "SCTE35_PARSING_ERROR",
+                "INVALID_SINGLE_PERIOD_DASH_MANIFEST",
+                "UNSUPPORTED_SINGLE_PERIOD_DASH_MANIFEST",
+                "LAST_PERIOD_MISSING_AUDIO",
+                "LAST_PERIOD_MISSING_AUDIO_WARNING",
+                "ERROR_ORIGIN_PREFIX_INTERPOLATION",
+                "ERROR_ADS_INTERPOLATION",
+                "ERROR_LIVE_PRE_ROLL_ADS_INTERPOLATION",
+                "ERROR_CDN_AD_SEGMENT_INTERPOLATION",
+                "ERROR_CDN_CONTENT_SEGMENT_INTERPOLATION",
+                "ERROR_SLATE_AD_URL_INTERPOLATION",
+                "ERROR_PROFILE_NAME_INTERPOLATION",
+                "ERROR_BUMPER_START_INTERPOLATION",
+                "ERROR_BUMPER_END_INTERPOLATION",
+                "PRE_SESSION_INIT_HOOK_ERROR",
+                "PRE_SESSION_INIT_FUNCTION_ERROR",
+                "POST_ORIGIN_RESPONSE_HOOK_ERROR",
+                "POST_ORIGIN_RESPONSE_FUNCTION_ERROR"
+              ]
+            }
+          },
+          "PublishOptInEventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PRE_SESSION_INIT_HOOK_SUMMARY",
+                "PRE_SESSION_INIT_FUNCTION_COMPLETED",
+                "POST_ORIGIN_RESPONSE_HOOK_SUMMARY",
+                "POST_ORIGIN_RESPONSE_FUNCTION_COMPLETED"
+              ]
             }
           }
         },
@@ -269779,9 +273495,58 @@
         ],
         "additional_properties": false
       },
+      "ContainerAttributeFilterGroup": {
+        "type": "object",
+        "properties": {
+          "AttributeFilters": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "unique_items": true,
+            "items": {
+              "ref_name": "ContainerAttributePredicate"
+            }
+          }
+        },
+        "additional_properties": false
+      },
+      "ContainerAttributePredicate": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^\\S+$",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "Negated": {
+            "type": "boolean"
+          },
+          "Value": {
+            "type": "string",
+            "pattern": "^\\S+$",
+            "min_length": 1,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
       "ContainerMonitoringConfiguration": {
         "type": "object",
         "properties": {
+          "AttributeFilterGroups": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 10,
+            "unique_items": true,
+            "items": {
+              "ref_name": "ContainerAttributeFilterGroup"
+            }
+          },
           "AttributeFilters": {
             "type": "array",
             "unique_items": true,
@@ -277822,7 +281587,8 @@
           }
         },
         "required": [
-          "Key"
+          "Key",
+          "Value"
         ],
         "additional_properties": false
       }
@@ -278116,7 +281882,8 @@
           }
         },
         "required": [
-          "Key"
+          "Key",
+          "Value"
         ],
         "additional_properties": false
       }
@@ -278441,7 +282208,8 @@
           }
         },
         "required": [
-          "Key"
+          "Key",
+          "Value"
         ],
         "additional_properties": false
       }
@@ -278812,7 +282580,8 @@
           }
         },
         "required": [
-          "Key"
+          "Key",
+          "Value"
         ],
         "additional_properties": false
       }
@@ -278930,7 +282699,8 @@
           }
         },
         "required": [
-          "Key"
+          "Key",
+          "Value"
         ],
         "additional_properties": false
       }
@@ -280686,7 +284456,9 @@
           "AWS::MSK::Cluster",
           "AWS::CloudFront::Distribution",
           "AWS::CloudWatch::OTelEnrichment",
-          "AWS::XRay::TransactionSearchConfig"
+          "AWS::XRay::TransactionSearchConfig",
+          "AWS::CloudWatchOmni",
+          "AWS::Config::ConfigurationRecorder"
         ]
       },
       "RetentionInDays": {
@@ -280768,7 +284540,8 @@
                     "CONNECTION_LOGS",
                     "ALB_ACCESS_LOGS",
                     "ALB_CONNECTION_LOGS",
-                    "ALB_HEALTH_CHECK_LOGS"
+                    "ALB_HEALTH_CHECK_LOGS",
+                    "AWS_CONFIG_CONFIGURATION_ITEM_LOGS"
                   ]
                 }
               }
@@ -281569,7 +285342,9 @@
           "AWS::BedrockAgentCore::Gateway",
           "AWS::BedrockAgentCore::WorkloadIdentity",
           "AWS::BedrockAgentCore::PaymentManager",
-          "AWS::XRay::TransactionSearchConfig"
+          "AWS::XRay::TransactionSearchConfig",
+          "AWS::CloudWatchOmni",
+          "AWS::Config::ConfigurationRecorder"
         ]
       },
       "RetentionInDays": {
@@ -281653,7 +285428,8 @@
                     "CONNECTION_LOGS",
                     "ALB_ACCESS_LOGS",
                     "ALB_CONNECTION_LOGS",
-                    "ALB_HEALTH_CHECK_LOGS"
+                    "ALB_HEALTH_CHECK_LOGS",
+                    "AWS_CONFIG_CONFIGURATION_ITEM_LOGS"
                   ]
                 }
               }
@@ -286877,6 +290653,7 @@
           "NETWORK_SECURITY_DIRECTOR_POLICY",
           "RESOURCE_CONTROL_POLICY",
           "S3_POLICY",
+          "SECURITYHUB_CSPM_POLICY",
           "SECURITYHUB_POLICY",
           "SERVICE_CONTROL_POLICY",
           "TAG_POLICY",
@@ -295936,7 +299713,6 @@
       },
       "Tags": {
         "type": "array",
-        "max_items": 50,
         "unique_items": true,
         "items": {
           "ref_name": "Tag"
@@ -349978,7 +353754,13 @@
       "EnableIAMDatabaseAuthentication": {
         "type": "boolean"
       },
+      "EnableInternetAccessGateway": {
+        "type": "boolean"
+      },
       "EnableLocalWriteForwarding": {
+        "type": "boolean"
+      },
+      "EnableVPCNetworking": {
         "type": "boolean"
       },
       "Endpoint": {
@@ -355517,7 +359299,9 @@
         ]
       },
       "IdleClientTimeout": {
-        "type": "integer"
+        "type": "integer",
+        "minimum": 1.0,
+        "maximum": 28800.0
       },
       "RequireTLS": {
         "type": "boolean"
@@ -355642,7 +359426,92 @@
     "primary_identifier": [
       "DBProxyName"
     ],
-    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git"
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+    "if_then_else": [
+      {
+        "condition": {
+          "properties": {
+            "EngineFamily": {
+              "enum": [
+                "MYSQL"
+              ]
+            }
+          },
+          "required": [
+            "EngineFamily"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Auth": {
+              "items": {
+                "properties": {
+                  "ClientPasswordAuthType": {
+                    "enum": [
+                      "MYSQL_NATIVE_PASSWORD",
+                      "MYSQL_CACHING_SHA2_PASSWORD"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "EngineFamily": {
+              "enum": [
+                "MYSQL",
+                "POSTGRESQL"
+              ]
+            }
+          },
+          "required": [
+            "EngineFamily"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "Auth": {
+              "items": {
+                "properties": {
+                  "IAMAuth": {
+                    "enum": [
+                      "DISABLED",
+                      "REQUIRED"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "condition": {
+          "properties": {
+            "Auth": {}
+          },
+          "required": [
+            "Auth"
+          ]
+        },
+        "then_schema": {
+          "properties": {
+            "RequireTLS": {
+              "enum": [
+                true
+              ]
+            }
+          },
+          "required": [
+            "RequireTLS"
+          ]
+        }
+      }
+    ]
   },
   "AWS::RDS::DBProxyEndpoint": {
     "type_name": "AWS::RDS::DBProxyEndpoint",
@@ -355808,7 +359677,7 @@
           },
           "MaxConnectionsPercent": {
             "type": "integer",
-            "minimum": 0.0,
+            "minimum": 1.0,
             "maximum": 100.0
           },
           "MaxIdleConnectionsPercent": {
@@ -359463,6 +363332,23 @@
         },
         "additional_properties": false
       },
+      "SystemTableIntegration": {
+        "properties": {
+          "KmsKeyId": {
+            "any_of": [
+              {
+                "format": "AWS::KMS::Key.Arn"
+              },
+              {
+                "format": "AWS::KMS::Key.Id"
+              },
+              {
+                "format": "AWS::KMS::Alias.AliasName"
+              }
+            ]
+          }
+        }
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -361364,6 +365250,9 @@
           "ref_name": "SnapshotCopyConfiguration"
         }
       },
+      "SystemTableIntegration": {
+        "ref_name": "SystemTableIntegration"
+      },
       "Tags": {
         "type": "array",
         "min_items": 0,
@@ -361479,6 +365368,48 @@
         ],
         "additional_properties": false
       },
+      "SystemTableIntegration": {
+        "type": "object",
+        "properties": {
+          "Granularity": {
+            "type": "string",
+            "enum": [
+              "namespace",
+              "account"
+            ]
+          },
+          "KmsKeyId": {
+            "type": "string",
+            "any_of": [
+              {
+                "format": "AWS::KMS::Key.Arn"
+              },
+              {
+                "format": "AWS::KMS::Key.Id"
+              },
+              {
+                "format": "AWS::KMS::Alias.AliasName"
+              }
+            ]
+          },
+          "S3TableNamespace": {
+            "type": "string"
+          },
+          "SystemTables": {
+            "type": "array",
+            "min_items": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^([Aa][Ll][Ll]|[Ss][Yy][Ss]_[A-Za-z0-9_]+)$",
+              "min_length": 1
+            }
+          }
+        },
+        "required": [
+          "SystemTables"
+        ],
+        "additional_properties": false
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -361516,14 +365447,16 @@
       "Namespace.IamRoles",
       "Namespace.LogExports",
       "Namespace.Status",
-      "Namespace.CreationDate"
+      "Namespace.CreationDate",
+      "SystemTableIntegration.S3TableNamespace"
     ],
     "write_only_properties": [
       "AdminUserPassword",
       "FinalSnapshotName",
       "FinalSnapshotRetentionPeriod",
       "ManageAdminPassword",
-      "RedshiftIdcApplicationArn"
+      "RedshiftIdcApplicationArn",
+      "SystemTableIntegration.KmsKeyId"
     ],
     "create_only_properties": [
       "NamespaceName"
@@ -363680,6 +367613,198 @@
       "PolicyArn"
     ]
   },
+  "AWS::ResilienceHubV2::ScoringConfiguration": {
+    "type_name": "AWS::ResilienceHubV2::ScoringConfiguration",
+    "properties": {
+      "AccountId": {
+        "type": "string",
+        "pattern": "^[0-9]{12}$"
+      },
+      "Scope": {
+        "type": "string",
+        "enum": [
+          "ACCOUNT",
+          "ORG_STANDARD"
+        ]
+      },
+      "ScoreThresholds": {
+        "ref_name": "Thresholds"
+      },
+      "Signals": {
+        "ref_name": "Signals"
+      },
+      "Source": {
+        "type": "string",
+        "enum": [
+          "SELF",
+          "ORG"
+        ]
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ENABLED"
+        ]
+      },
+      "UpdatedAt": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "definitions": {
+      "FailureModeAssessment": {
+        "type": "object",
+        "properties": {
+          "FailureModeAssessmentRecency": {
+            "ref_name": "FailureModeAssessmentRecency"
+          },
+          "FailureModeFindingResolutionRate": {
+            "ref_name": "FailureModeFindingResolutionRate"
+          },
+          "FailureModeFindingSeverity": {
+            "ref_name": "FailureModeFindingSeverity"
+          },
+          "PolicyAchievability": {
+            "ref_name": "PolicyAchievability"
+          }
+        },
+        "additional_properties": false
+      },
+      "FailureModeAssessmentRecency": {
+        "type": "object",
+        "properties": {
+          "StalenessThresholdDays": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 90.0
+          },
+          "Status": {
+            "ref_name": "SignalStatus"
+          },
+          "Weight": {
+            "ref_name": "SignalWeight"
+          }
+        },
+        "additional_properties": false
+      },
+      "FailureModeFindingResolutionRate": {
+        "type": "object",
+        "properties": {
+          "ResolutionTargetDays": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 90.0
+          },
+          "Status": {
+            "ref_name": "SignalStatus"
+          },
+          "Weight": {
+            "ref_name": "SignalWeight"
+          }
+        },
+        "additional_properties": false
+      },
+      "FailureModeFindingSeverity": {
+        "type": "object",
+        "properties": {
+          "Status": {
+            "ref_name": "SignalStatus"
+          },
+          "Weight": {
+            "ref_name": "SignalWeight"
+          }
+        },
+        "additional_properties": false
+      },
+      "PolicyAchievability": {
+        "type": "object",
+        "properties": {
+          "Status": {
+            "ref_name": "SignalStatus"
+          },
+          "Weight": {
+            "ref_name": "SignalWeight"
+          }
+        },
+        "additional_properties": false
+      },
+      "ResilienceTesting": {
+        "type": "object",
+        "properties": {
+          "TestRunSuccessRate": {
+            "ref_name": "TestRunSuccessRate"
+          }
+        },
+        "additional_properties": false
+      },
+      "SignalStatus": {
+        "type": "string",
+        "enum": [
+          "ENABLED",
+          "DISABLED"
+        ]
+      },
+      "SignalWeight": {
+        "type": "integer",
+        "minimum": 0.0,
+        "maximum": 100.0
+      },
+      "Signals": {
+        "type": "object",
+        "properties": {
+          "FailureModeAssessment": {
+            "ref_name": "FailureModeAssessment"
+          },
+          "ResilienceTesting": {
+            "ref_name": "ResilienceTesting"
+          }
+        },
+        "additional_properties": false
+      },
+      "TestRunSuccessRate": {
+        "type": "object",
+        "properties": {
+          "Status": {
+            "ref_name": "SignalStatus"
+          },
+          "Weight": {
+            "ref_name": "SignalWeight"
+          }
+        },
+        "additional_properties": false
+      },
+      "Thresholds": {
+        "type": "object",
+        "properties": {
+          "Fair": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 100.0
+          },
+          "Good": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 100.0
+          }
+        },
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "Signals",
+      "ScoreThresholds"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "AccountId",
+      "Status",
+      "Source",
+      "UpdatedAt"
+    ],
+    "primary_identifier": [
+      "AccountId"
+    ]
+  },
   "AWS::ResilienceHubV2::Service": {
     "type_name": "AWS::ResilienceHubV2::Service",
     "properties": {
@@ -364370,6 +368495,154 @@
     ],
     "primary_identifier": [
       "SystemArn"
+    ]
+  },
+  "AWS::ResilienceHubV2::TestTemplate": {
+    "type_name": "AWS::ResilienceHubV2::TestTemplate",
+    "properties": {
+      "Actions": {
+        "type": "array",
+        "min_items": 1,
+        "max_items": 10,
+        "items": {
+          "ref_name": "Action"
+        }
+      },
+      "CreatedAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "Description": {
+        "type": "string",
+        "max_length": 500
+      },
+      "EvaluationCriteria": {
+        "type": "string",
+        "enum": [
+          "RTO",
+          "SUSTAINED_HEALTH"
+        ]
+      },
+      "Name": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_\\-]{1,59}$",
+        "min_length": 2,
+        "max_length": 60
+      },
+      "SharingEnabled": {
+        "type": "boolean"
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TestBoundary": {
+        "type": "string",
+        "enum": [
+          "AVAILABILITY_ZONE",
+          "REGION",
+          "MULTI_REGION"
+        ]
+      },
+      "TestTemplateArn": {
+        "type": "string",
+        "pattern": "^arn:(aws|aws-cn|aws-iso|aws-iso-[a-z]{1}|aws-us-gov|aws[a-z\\-]*):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:([a-z]{2}-((iso[a-z]{0,1}-)|(gov-)){0,1}[a-z]+-[0-9]):[0-9]{12}:[A-Za-z0-9/][A-Za-z0-9:_/+.-]{0,1023}$"
+      },
+      "Version": {
+        "type": "string"
+      },
+      "VersionDescription": {
+        "type": "string",
+        "max_length": 500
+      }
+    },
+    "definitions": {
+      "Action": {
+        "type": "object",
+        "properties": {
+          "ActionId": {
+            "type": "string",
+            "pattern": "^\\S{1,255}$",
+            "min_length": 1,
+            "max_length": 255
+          },
+          "ActionName": {
+            "type": "string",
+            "pattern": "^\\S{1,255}$",
+            "min_length": 1,
+            "max_length": 255
+          },
+          "Parameters": {
+            "type": "object",
+            "max_properties": 60,
+            "additional_properties": false,
+            "pattern_properties": {
+              "^\\S{1,255}$": {
+                "type": "string",
+                "min_length": 1,
+                "max_length": 1024
+              }
+            }
+          },
+          "StartAfter": {
+            "type": "array",
+            "max_items": 9,
+            "items": {
+              "type": "string",
+              "pattern": "^\\S{1,255}$",
+              "min_length": 1,
+              "max_length": 255
+            }
+          }
+        },
+        "required": [
+          "ActionName",
+          "ActionId"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "Name",
+      "TestBoundary",
+      "EvaluationCriteria",
+      "Actions"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "TestTemplateArn",
+      "Version",
+      "CreatedAt"
+    ],
+    "create_only_properties": [
+      "Name",
+      "TestBoundary"
+    ],
+    "primary_identifier": [
+      "TestTemplateArn"
     ]
   },
   "AWS::ResilienceHubV2::UserJourney": {
@@ -366066,6 +370339,7 @@
               "me-south-1",
               "mx-central-1",
               "sa-east-1",
+              "sa-west-1",
               "us-east-1",
               "us-east-2",
               "us-gov-east-1",
@@ -376839,10 +381113,29 @@
         "properties": {
           "DestinationTableBucketARN": {
             "type": "string"
+          },
+          "Metrics": {
+            "ref_name": "ReplicationMetrics"
           }
         },
         "required": [
           "DestinationTableBucketARN"
+        ],
+        "additional_properties": false
+      },
+      "ReplicationMetrics": {
+        "type": "object",
+        "properties": {
+          "Status": {
+            "type": "string",
+            "enum": [
+              "enabled",
+              "disabled"
+            ]
+          }
+        },
+        "required": [
+          "Status"
         ],
         "additional_properties": false
       },
@@ -377261,6 +381554,9 @@
       "EncryptionConfiguration": {
         "ref_name": "EncryptionConfiguration"
       },
+      "LoggingConfiguration": {
+        "ref_name": "LoggingConfiguration"
+      },
       "Tags": {
         "type": "array",
         "unique_items": true,
@@ -377300,6 +381596,45 @@
         },
         "additional_properties": false
       },
+      "LoggingConfiguration": {
+        "type": "object",
+        "properties": {
+          "TargetBucket": {
+            "type": "string",
+            "min_length": 3,
+            "max_length": 63
+          },
+          "TargetObjectKeyFormat": {
+            "ref_name": "TargetObjectKeyFormat"
+          },
+          "TargetPrefix": {
+            "type": "string",
+            "max_length": 1024
+          }
+        },
+        "required": [
+          "TargetBucket",
+          "TargetPrefix",
+          "TargetObjectKeyFormat"
+        ],
+        "additional_properties": false
+      },
+      "PartitionedPrefix": {
+        "type": "object",
+        "properties": {
+          "PartitionDateSource": {
+            "type": "string",
+            "enum": [
+              "EventTime",
+              "DeliveryTime"
+            ]
+          }
+        },
+        "required": [
+          "PartitionDateSource"
+        ],
+        "additional_properties": false
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -377319,8 +381654,21 @@
         ],
         "additional_properties": false
       },
+      "TargetObjectKeyFormat": {
+        "type": "object",
+        "properties": {
+          "PartitionedPrefix": {
+            "ref_name": "PartitionedPrefix"
+          }
+        },
+        "required": [
+          "PartitionedPrefix"
+        ],
+        "additional_properties": false
+      },
       "VectorBucketArn": {
-        "type": "string"
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:s3vectors:[a-z0-9-]+:[0-9]{12}:bucket/[a-z0-9][a-z0-9-.]{1,61}[a-z0-9]$"
       },
       "VectorBucketName": {
         "type": "string",
@@ -378250,6 +382598,38 @@
         ],
         "additional_properties": false
       },
+      "MessageThreading": {
+        "type": "object",
+        "properties": {
+          "ReplyRuleSetArn": {
+            "type": "string",
+            "pattern": "^arn:(aws|aws-[a-z-]+):ses:[a-z]{2,4}-[a-z-]+-[0-9]:[0-9]{1,20}:mailmanager-rule-set/rs-[a-z0-9]{24,62}$",
+            "min_length": 20,
+            "max_length": 1011
+          },
+          "ReplyToDisplayName": {
+            "type": "string",
+            "pattern": "^[^\\r\\n\"\\\\]*$",
+            "max_length": 64
+          },
+          "ReplyToLocalPartPrefix": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?)?$",
+            "max_length": 16
+          },
+          "Status": {
+            "type": "string",
+            "enum": [
+              "ENABLED",
+              "DISABLED"
+            ]
+          }
+        },
+        "required": [
+          "Status"
+        ],
+        "additional_properties": false
+      },
       "ReputationOptions": {
         "type": "object",
         "properties": {
@@ -378347,6 +382727,9 @@
           "HttpsPolicy": {
             "type": "string",
             "pattern": "REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"
+          },
+          "MessageThreading": {
+            "ref_name": "MessageThreading"
           }
         },
         "additional_properties": false
@@ -379716,6 +384099,48 @@
         ],
         "additional_properties": false
       },
+      "AgentCoreHarnessReplyEngine": {
+        "type": "object",
+        "properties": {
+          "AgentHarnessArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-zA-Z-]*:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:harness/[a-zA-Z][a-zA-Z0-9_]{0,39}-[a-zA-Z0-9]{10}$",
+            "min_length": 20,
+            "max_length": 2048
+          },
+          "HarnessQualifier": {
+            "type": "string",
+            "pattern": "^[a-zA-Z][a-zA-Z0-9_]{0,47}$",
+            "min_length": 1,
+            "max_length": 48
+          }
+        },
+        "required": [
+          "AgentHarnessArn"
+        ],
+        "additional_properties": false
+      },
+      "AgentCoreRuntimeReplyEngine": {
+        "type": "object",
+        "properties": {
+          "AgentRuntimeArn": {
+            "type": "string",
+            "pattern": "^arn:aws[a-zA-Z-]*:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:runtime/[a-zA-Z0-9_-]+$",
+            "min_length": 20,
+            "max_length": 2048
+          },
+          "RuntimeQualifier": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "min_length": 1,
+            "max_length": 100
+          }
+        },
+        "required": [
+          "AgentRuntimeArn"
+        ],
+        "additional_properties": false
+      },
       "Analysis": {
         "type": "object",
         "properties": {
@@ -379913,6 +384338,22 @@
           "REQUEST_RESPONSE"
         ]
       },
+      "LambdaReplyEngine": {
+        "type": "object",
+        "properties": {
+          "FunctionArn": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9:_/+=,@.#-]+$",
+            "min_length": 20,
+            "max_length": 2048,
+            "format": "AWS::Lambda::Function.Arn"
+          }
+        },
+        "required": [
+          "FunctionArn"
+        ],
+        "additional_properties": false
+      },
       "MailFrom": {
         "type": "string",
         "enum": [
@@ -379958,6 +384399,87 @@
           }
         },
         "additional_properties": false
+      },
+      "ReplyAction": {
+        "type": "object",
+        "properties": {
+          "ActionFailurePolicy": {
+            "ref_name": "ActionFailurePolicy"
+          },
+          "ConfigurationSetName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "Engine": {
+            "ref_name": "ReplyEngine"
+          },
+          "FromEmailAddress": {
+            "type": "string",
+            "pattern": "^[^\\r\\n]*$",
+            "min_length": 1,
+            "max_length": 998
+          },
+          "RetryTimeMinutes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 2160.0
+          },
+          "RoleArn": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9:_/+=,@.#-]+$",
+            "min_length": 20,
+            "max_length": 2048,
+            "format": "AWS::IAM::Role.Arn"
+          }
+        },
+        "required": [
+          "RoleArn",
+          "Engine",
+          "FromEmailAddress"
+        ],
+        "additional_properties": false
+      },
+      "ReplyEngine": {
+        "one_of": [
+          {
+            "type": "object",
+            "properties": {
+              "Lambda": {
+                "ref_name": "LambdaReplyEngine"
+              }
+            },
+            "required": [
+              "Lambda"
+            ],
+            "additional_properties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "AgentCoreRuntime": {
+                "ref_name": "AgentCoreRuntimeReplyEngine"
+              }
+            },
+            "required": [
+              "AgentCoreRuntime"
+            ],
+            "additional_properties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "AgentCoreHarness": {
+                "ref_name": "AgentCoreHarnessReplyEngine"
+              }
+            },
+            "required": [
+              "AgentCoreHarness"
+            ],
+            "additional_properties": false
+          }
+        ]
       },
       "Rule": {
         "type": "object",
@@ -380141,6 +384663,18 @@
             },
             "required": [
               "InvokeLambda"
+            ],
+            "additional_properties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Reply": {
+                "ref_name": "ReplyAction"
+              }
+            },
+            "required": [
+              "Reply"
             ],
             "additional_properties": false
           }
@@ -388933,6 +393467,12 @@
                 "ml.g6e.4xlarge",
                 "ml.g6e.8xlarge",
                 "ml.g6e.xlarge",
+                "ml.g7.12xlarge",
+                "ml.g7.24xlarge",
+                "ml.g7.2xlarge",
+                "ml.g7.48xlarge",
+                "ml.g7.4xlarge",
+                "ml.g7.8xlarge",
                 "ml.inf2.24xlarge",
                 "ml.inf2.48xlarge",
                 "ml.inf2.8xlarge",
@@ -390238,6 +394778,14 @@
           "DeploymentConfig": {
             "ref_name": "DeploymentConfig"
           },
+          "DrainPolicy": {
+            "ref_name": "DrainPolicy"
+          },
+          "IdleWaitWindowInSeconds": {
+            "type": "integer",
+            "minimum": 3600.0,
+            "maximum": 2160000.0
+          },
           "PatchSchedule": {
             "ref_name": "PatchSchedule"
           },
@@ -390245,7 +394793,8 @@
             "type": "string",
             "enum": [
               "WhenIdle",
-              "WhenAllIdle"
+              "WhenAllIdle",
+              "DrainFirst"
             ]
           }
         },
@@ -390427,6 +394976,9 @@
           "CurrentCount": {
             "type": "integer",
             "minimum": 0.0
+          },
+          "DeploymentConfig": {
+            "ref_name": "DeploymentConfig"
           },
           "ExecutionRole": {
             "ref_name": "ExecutionRole"
@@ -390800,6 +395352,24 @@
         },
         "additional_properties": false
       },
+      "DrainPolicy": {
+        "type": "object",
+        "properties": {
+          "DrainTimeoutInSeconds": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 5400.0
+          },
+          "OnDrainTimeout": {
+            "type": "string",
+            "enum": [
+              "Skip",
+              "Force"
+            ]
+          }
+        },
+        "additional_properties": false
+      },
       "EnvironmentConfig": {
         "type": "object",
         "properties": {
@@ -391062,6 +395632,9 @@
       "InstanceGroups.*.CurrentCount",
       "RestrictedInstanceGroups.*.CurrentCount",
       "InstanceGroups.*.AutoPatchConfig.PatchSchedule.NextPatchDate"
+    ],
+    "write_only_properties": [
+      "InstanceGroups.*.DeploymentConfig"
     ],
     "create_only_properties": [
       "ClusterName",
@@ -392954,6 +397527,12 @@
           "ml.r6id.32xlarge",
           "ml.p5.4xlarge",
           "ml.p6-b200.48xlarge",
+          "ml.g7.2xlarge",
+          "ml.g7.4xlarge",
+          "ml.g7.8xlarge",
+          "ml.g7.12xlarge",
+          "ml.g7.24xlarge",
+          "ml.g7.48xlarge",
           "ml.g7e.2xlarge",
           "ml.g7e.4xlarge",
           "ml.g7e.8xlarge",
@@ -393534,7 +398113,7 @@
           },
           "SageMakerImageVersionArn": {
             "type": "string",
-            "pattern": "^arn:aws(-[\\w]+)*:sagemaker:.+:[0-9]{12}:image-version/[a-z0-9]([-.]?[a-z0-9])*/[0-9]+$",
+            "pattern": "^(arn:aws(-[\\w]+)*:sagemaker:.+:[0-9]{12}:image-version/[a-z0-9]([-.]?[a-z0-9])*/[0-9]+|None)$",
             "min_length": 0,
             "max_length": 256
           },
@@ -422263,6 +426842,13 @@
           }
         ]
       },
+      "FailOnWarnings": {
+        "all_of": [
+          {
+            "ref_name": "PassThroughProp"
+          }
+        ]
+      },
       "IpAddressType": {
         "all_of": [
           {
@@ -428096,6 +432682,9 @@
           "InfluxIOIncludedT3"
         ]
       },
+      "DeploymentConfiguration": {
+        "ref_name": "DeploymentConfiguration"
+      },
       "DeploymentType": {
         "type": "string",
         "enum": [
@@ -428285,6 +432874,48 @@
       }
     },
     "definitions": {
+      "DeploymentConfiguration": {
+        "type": "object",
+        "properties": {
+          "InfluxDBv3Enterprise": {
+            "ref_name": "InfluxDBv3EnterpriseDeploymentConfiguration"
+          }
+        },
+        "required": [
+          "InfluxDBv3Enterprise"
+        ],
+        "additional_properties": false
+      },
+      "InfluxDBv3EnterpriseDeploymentConfiguration": {
+        "type": "object",
+        "properties": {
+          "NodeGroups": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "unique_items": true,
+            "items": {
+              "ref_name": "NodeGroup"
+            }
+          }
+        },
+        "required": [
+          "NodeGroups"
+        ],
+        "additional_properties": false
+      },
+      "InstanceMode": {
+        "type": "string",
+        "enum": [
+          "PRIMARY",
+          "STANDBY",
+          "REPLICA",
+          "INGEST",
+          "QUERY",
+          "COMPACT",
+          "PROCESS"
+        ]
+      },
       "MaintenanceSchedule": {
         "type": "object",
         "properties": {
@@ -428315,20 +432946,50 @@
             "minimum": 1.0
           },
           "Mode": {
-            "type": "string",
-            "enum": [
-              "PRIMARY",
-              "STANDBY",
-              "REPLICA",
-              "INGEST",
-              "QUERY",
-              "COMPACT",
-              "PROCESS"
-            ]
+            "ref_name": "InstanceMode"
           }
         },
         "required": [
           "Mode",
+          "Count"
+        ],
+        "additional_properties": false
+      },
+      "NodeGroup": {
+        "type": "object",
+        "properties": {
+          "Count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 13.0
+          },
+          "InstanceModes": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 4,
+            "unique_items": true,
+            "items": {
+              "ref_name": "InstanceMode"
+            }
+          },
+          "InstanceType": {
+            "type": "string",
+            "enum": [
+              "db.influx.medium",
+              "db.influx.large",
+              "db.influx.xlarge",
+              "db.influx.2xlarge",
+              "db.influx.4xlarge",
+              "db.influx.8xlarge",
+              "db.influx.12xlarge",
+              "db.influx.16xlarge",
+              "db.influx.24xlarge"
+            ]
+          }
+        },
+        "required": [
+          "InstanceModes",
+          "InstanceType",
           "Count"
         ],
         "additional_properties": false
@@ -432517,7 +437178,7 @@
         "unique_items": true,
         "items": {
           "type": "string",
-          "pattern": "^[a-z]{2}(-[a-z]{1,10}){1,2}-[1-9]$"
+          "pattern": "^[a-z]{2,4}(-[a-z]{1,10}){1,2}-[1-9]$"
         }
       },
       "VisibleServices": {
@@ -434349,6 +439010,7 @@
               "GET",
               "HEAD",
               "OPTIONS",
+              "PATCH",
               "POST",
               "PUT",
               "TRACE"
@@ -434515,6 +439177,11 @@
       },
       "LastUpdatedAt": {
         "type": "string"
+      },
+      "MaxRequestDurationSeconds": {
+        "type": "integer",
+        "minimum": 60.0,
+        "maximum": 1800.0
       },
       "Name": {
         "type": "string",
