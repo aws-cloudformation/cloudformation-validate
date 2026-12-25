@@ -1,0 +1,13 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Mixed-case Aurora engine without DB-instance-exclusive storage properties
+Parameters:
+  ClusterIdentifier:
+    Type: String
+Resources:
+  Instance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: Aurora-MySQL
+      DBClusterIdentifier: !Ref ClusterIdentifier
+      DBInstanceClass: db.r6g.large
+      Tags: []

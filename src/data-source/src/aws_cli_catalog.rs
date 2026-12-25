@@ -10,6 +10,7 @@
 //! script can embed and a manifest that records the AWS CLI release it derives
 //! from.
 
+use crate::checkout::require_exact_release_checkout;
 use crate::source_versions::{AWS_CLI_SOURCE, SOURCE_VERSIONS_FILE, SourceVersions};
 use crate::write_source_versions;
 use log::{info, warn};
@@ -73,6 +74,29 @@ fn catalog_path(generated_dir: &Path) -> PathBuf {
 
 fn compiled_schemas_path(generated_dir: &Path) -> PathBuf {
     generated_dir.join("schema-validator").join("compiled_schemas.json")
+}
+
+fn extract_aws_cli_release(aws_cli_root: &Path) -> anyhow::Result<String> {
+    let version_file = aws_cli_root.join("awscli").join("__init__.py");
+    let contents = fs::read_to_string(&version_file)
+        .map_err(|error| anyhow::anyhow!("failed to read AWS CLI version from {}: {error}", version_file.display()))?;
+    let release = contents.lines().find_map(|line| {
+        let value = line.trim().strip_prefix("__version__")?.trim_start().strip_prefix('=')?.trim();
+        let quote = value.chars().next()?;
+        if matches!(quote, '\'' | '"') { value.strip_prefix(quote)?.strip_suffix(quote) } else { None }
+    });
+    let release =
+        release.ok_or_else(|| anyhow::anyhow!("cannot determine AWS CLI version from {}", version_file.display()))?;
+    anyhow::ensure!(!release.trim().is_empty(), "AWS CLI version in {} is blank", version_file.display());
+    Ok(release.to_string())
+}
+
+pub fn verify_aws_cli_checkout(aws_cli_root: &Path) -> anyhow::Result<String> {
+    let release = extract_aws_cli_release(aws_cli_root)?;
+    require_exact_release_checkout(aws_cli_root, &release, "AWS CLI")?;
+    let qualified_version = format!("{AWS_CLI_SOURCE}@{release}");
+    info!("Verified clean AWS CLI release checkout {qualified_version}");
+    Ok(qualified_version)
 }
 
 /// Read the committed catalog and its recorded AWS CLI release before `sync`
@@ -140,6 +164,10 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
 
     anyhow::ensure!(script_path.is_file(), "AWS CLI catalog generator not found at {}", script_path.display());
     anyhow::ensure!(aws_cli_root.is_dir(), "AWS CLI checkout not found at {}", aws_cli_root.display());
+    let verified_aws_cli_version = verify_aws_cli_checkout(aws_cli_root)?;
+    let verified_release = verified_aws_cli_version
+        .strip_prefix(&format!("{AWS_CLI_SOURCE}@"))
+        .ok_or_else(|| anyhow::anyhow!("AWS CLI version is not source-qualified: {verified_aws_cli_version}"))?;
     anyhow::ensure!(
         botocore_package.is_file(),
         "AWS CLI checkout does not contain botocore at {}",
@@ -170,6 +198,12 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
     let catalog_bytes = fs::read(&catalog_path)
         .map_err(|error| anyhow::anyhow!("failed to read generated catalog {}: {error}", catalog_path.display()))?;
     let catalog = validate_catalog(&catalog_bytes)?;
+    anyhow::ensure!(
+        catalog.source.aws_cli_version == verified_release,
+        "AWS CLI catalog reported version '{}' but verified checkout release is '{}'",
+        catalog.source.aws_cli_version,
+        verified_release
+    );
     let stale = stale_mappings(&catalog_bytes, &compiled_schemas)?;
     anyhow::ensure!(
         stale.is_empty(),
@@ -178,7 +212,7 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
     );
     info!("Generated AWS CLI operation catalog with {} adapters at {}", catalog.adapters.len(), catalog_path.display());
 
-    record_aws_cli_version(generated_dir, format!("{AWS_CLI_SOURCE}@{}", catalog.source.aws_cli_version))
+    record_aws_cli_version(generated_dir, verified_aws_cli_version)
 }
 
 fn record_aws_cli_version(generated_dir: &Path, aws_cli_version: String) -> anyhow::Result<()> {
@@ -267,6 +301,17 @@ mod tests {
                 read_only_properties: read_only.iter().map(|name| name.to_string()).collect(),
             },
         )])
+    }
+
+    #[test]
+    fn aws_cli_release_is_read_from_checkout_package() {
+        let directory = std::env::temp_dir().join(format!("aws-cli-release-{}", std::process::id()));
+        fs::create_dir_all(directory.join("awscli")).expect("temp package directory is writable");
+        fs::write(directory.join("awscli/__init__.py"), "__version__ = '2.44.0'\n").expect("version file is writable");
+
+        assert_eq!(extract_aws_cli_release(&directory).unwrap(), "2.44.0");
+
+        fs::remove_dir_all(directory).expect("temp package directory is removable");
     }
 
     #[test]

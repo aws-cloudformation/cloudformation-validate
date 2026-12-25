@@ -27,7 +27,7 @@
 //! transform without pulling in the build pipeline's heavy dependencies.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Named constants for every raw JSON-schema and CloudFormation provider-schema
 /// keyword the compiler reads, grouped by how the compiled model represents
@@ -192,14 +192,15 @@ pub mod keywords {
     pub const ITEMS: &str = "items";
     pub const TYPE_NAME: &str = "typeName";
 
-    // ─── Unrepresented validation keywords ──────────────────────────────────
-    //
-    // JSON Schema validation keywords that exist in the spec but have no field
-    // in the compiled schema model, so nothing enforces them. An overlay
-    // stating any of these would silently weaken the author's intent.
+    // ─── Schema-valued and unrepresented validation keywords ────────────────
+
+    pub const PROPERTY_NAMES: &str = "propertyNames";
+    pub const CONTAINS: &str = "contains";
+    pub const MIN_CONTAINS: &str = "minContains";
+    pub const MAX_CONTAINS: &str = "maxContains";
 
     pub const UNREPRESENTED_VALIDATION_KEYWORDS: &[&str] =
-        &["propertyNames", "contains", "minContains", "maxContains", "additionalItems", "unevaluatedProperties"];
+        &[MIN_CONTAINS, MAX_CONTAINS, "additionalItems", "unevaluatedProperties"];
 
     // ─── multipleOf keyword ─────────────────────────────────────────────────
 
@@ -208,9 +209,14 @@ pub mod keywords {
     // ─── dependencies keyword ───────────────────────────────────────────────
     //
     // Draft-07 `dependencies` can be array-form (unioned into
-    // `dependentRequired`) or schema-form (not represented).
+    // `dependentRequired`) or schema-form (compiled into `schema_dependencies`).
 
     pub const DEPENDENCIES: &str = "dependencies";
+
+    /// Build-pipeline metadata attached to a rule-source schema fragment. It is
+    /// compiled separately from JSON Schema constraints and rejected by the
+    /// caller-overlay preflight.
+    pub const DIAGNOSTIC_RULE: &str = "x-cloudformation-validate-diagnostic-rule";
 
     // ─── Relationship ref keyword ───────────────────────────────────────────
 
@@ -252,6 +258,38 @@ pub mod keywords {
     /// Fields read by `compile_condition_schema`: what a conditional `if` block
     /// may contain.
     pub const COMPILE_CONDITION_SCHEMA_FIELDS: &[&str] = &[PROPERTIES, REQUIRED, TYPE, ALL_OF, ANY_OF, ONE_OF, NOT];
+
+    /// Direct value constraints evaluated against the instance selected by `if`.
+    pub const CONDITION_VALUE_SCHEMA_FIELDS: &[&str] = &[
+        REF,
+        ENUM,
+        ENUM_CASE_INSENSITIVE,
+        CONST,
+        PATTERN,
+        FORMAT,
+        MINIMUM,
+        MAXIMUM,
+        EXCLUSIVE_MINIMUM,
+        EXCLUSIVE_MAXIMUM,
+        MULTIPLE_OF,
+        MIN_LENGTH,
+        MAX_LENGTH,
+        MIN_ITEMS,
+        MAX_ITEMS,
+        MIN_PROPERTIES,
+        MAX_PROPERTIES,
+        ADDITIONAL_PROPERTIES,
+        UNIQUE_ITEMS,
+        PATTERN_PROPERTIES,
+        PROPERTY_NAMES,
+        ITEMS,
+        CONTAINS,
+        DEPENDENT_REQUIRED,
+        DEPENDENT_EXCLUDED,
+        DEPENDENCIES,
+        REQUIRED_OR,
+        REQUIRED_XOR,
+    ];
 }
 
 #[derive(Serialize, Deserialize)]
@@ -295,10 +333,20 @@ pub struct CompiledSchema {
     pub dependent_required: BTreeMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependent_excluded: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schema_dependencies: BTreeMap<String, PropSchema>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_or: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_xor: Vec<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticRule {
+    pub rule_id: String,
+    #[serde(default)]
+    pub all_matches: bool,
 }
 
 #[derive(Serialize, Deserialize, Default)]
@@ -308,10 +356,18 @@ pub struct IfThenElse {
     pub then_schema: Option<SubSchema>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub else_schema: Option<SubSchema>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_rule: Option<DiagnosticRule>,
 }
 
 #[derive(Serialize, Deserialize, Default)]
 pub struct ConditionSchema {
+    /// A boolean JSON Schema condition. `true` always selects `then`; `false`
+    /// always selects `else`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constant: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_schema: Option<Box<PropSchema>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub properties: BTreeMap<String, PropSchema>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -342,6 +398,10 @@ pub struct ConditionSchema {
 #[derive(Serialize, Deserialize, Default)]
 pub struct PropSchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_rule: Option<Box<DiagnosticRule>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boolean_schema: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ref_name: Option<String>,
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
     pub prop_type: Option<PropType>,
@@ -351,6 +411,12 @@ pub struct PropSchema {
     pub enum_case_insensitive: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_enum: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_schema: Option<Box<PropSchema>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contains: Option<Box<PropSchema>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property_names: Option<Box<PropSchema>>,
     #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
     pub const_value: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -407,6 +473,8 @@ pub struct PropSchema {
     pub dependent_required: BTreeMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub dependent_excluded: BTreeMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub schema_dependencies: BTreeMap<String, PropSchema>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_or: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -492,11 +560,19 @@ pub fn compile_schema_with(type_name: &str, raw: &serde_json::Value, ref_sibling
 
     let mut all_of = Vec::new();
     let mut if_then_else = Vec::new();
+    if raw.get(keywords::IF).is_some()
+        && let Some(conditional) = compile_if_then_else(raw, ref_siblings)
+    {
+        if_then_else.push(conditional);
+    }
     if let Some(arr) = raw.get(keywords::ALL_OF).and_then(|v| v.as_array()) {
         for item in arr {
             if item.get(keywords::IF).is_some() {
                 if let Some(ite) = compile_if_then_else(item, ref_siblings) {
                     if_then_else.push(ite);
+                }
+                if let Some(siblings) = compile_conditional_siblings(item, ref_siblings) {
+                    all_of.push(siblings);
                 }
             } else if let Some(exclusion) = compile_negated_property_exclusion(item, ref_siblings) {
                 if_then_else.push(exclusion);
@@ -547,6 +623,7 @@ pub fn compile_schema_with(type_name: &str, raw: &serde_json::Value, ref_sibling
         if_then_else,
         dependent_required: compile_dependent_required(raw),
         dependent_excluded: str_map(raw.get(keywords::DEPENDENT_EXCLUDED)),
+        schema_dependencies: compile_schema_dependencies(raw, ref_siblings),
         required_or: str_arr(raw.get(keywords::REQUIRED_OR)),
         required_xor: str_arr(raw.get(keywords::REQUIRED_XOR)),
     }
@@ -571,6 +648,19 @@ fn compile_dependent_required(raw: &serde_json::Value) -> BTreeMap<String, Vec<S
         deps.dedup();
     }
     dep_req
+}
+
+fn compile_schema_dependencies(raw: &serde_json::Value, ref_siblings: RefSiblings) -> BTreeMap<String, PropSchema> {
+    raw.get(keywords::DEPENDENCIES)
+        .and_then(|value| value.as_object())
+        .map(|dependencies| {
+            dependencies
+                .iter()
+                .filter(|(_, dependency)| dependency.is_object() || dependency.is_boolean())
+                .map(|(trigger, dependency)| (trigger.clone(), compile_prop_with(dependency, ref_siblings)))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn compile_negated_property_exclusion(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<IfThenElse> {
@@ -606,7 +696,45 @@ fn compile_negated_property_exclusion(raw: &serde_json::Value, ref_siblings: Ref
         condition: compile_condition_schema(negated_schema, ref_siblings),
         then_schema: Some(SubSchema { dependent_excluded, ..Default::default() }),
         else_schema: None,
+        diagnostic_rule: None,
     })
+}
+
+fn compile_diagnostic_rule(raw: &serde_json::Value) -> Option<DiagnosticRule> {
+    raw.get(keywords::DIAGNOSTIC_RULE)
+        .cloned()
+        .and_then(|value| serde_json::from_value(value).ok())
+        .filter(|rule: &DiagnosticRule| !rule.rule_id.is_empty())
+}
+
+fn propagate_diagnostic_rule(schema: &mut PropSchema, inherited_rule: &DiagnosticRule) {
+    let rule = schema.diagnostic_rule.as_deref().unwrap_or(inherited_rule).clone();
+    for nested in schema.not_schema.iter_mut().chain(&mut schema.contains).chain(&mut schema.property_names) {
+        propagate_diagnostic_rule(nested, &rule);
+    }
+    for nested in schema
+        .properties
+        .values_mut()
+        .chain(schema.pattern_properties.values_mut())
+        .chain(schema.schema_dependencies.values_mut())
+    {
+        propagate_diagnostic_rule(nested, &rule);
+    }
+    if let Some(items) = schema.items.as_mut() {
+        propagate_diagnostic_rule(items, &rule);
+    }
+    for branch in schema.all_of.iter_mut().chain(schema.any_of.iter_mut()).chain(schema.one_of.iter_mut()) {
+        propagate_diagnostic_rule(branch, &rule);
+    }
+    for conditional in &mut schema.if_then_else {
+        if conditional.diagnostic_rule.is_none() {
+            conditional.diagnostic_rule = Some(rule.clone());
+        }
+        let conditional_rule = conditional.diagnostic_rule.as_ref().unwrap_or(&rule).clone();
+        for branch in conditional.then_schema.iter_mut().chain(conditional.else_schema.iter_mut()) {
+            propagate_diagnostic_rule(branch, &conditional_rule);
+        }
+    }
 }
 
 fn compile_if_then_else(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<IfThenElse> {
@@ -617,7 +745,27 @@ fn compile_if_then_else(raw: &serde_json::Value, ref_siblings: RefSiblings) -> O
     if then_schema.is_none() && else_schema.is_none() {
         return None;
     }
-    Some(IfThenElse { condition, then_schema, else_schema })
+    let diagnostic_rule = compile_diagnostic_rule(raw);
+    let mut conditional = IfThenElse { condition, then_schema, else_schema, diagnostic_rule };
+    if let Some(rule) = conditional.diagnostic_rule.clone() {
+        for branch in conditional.then_schema.iter_mut().chain(conditional.else_schema.iter_mut()) {
+            propagate_diagnostic_rule(branch, &rule);
+        }
+    }
+    Some(conditional)
+}
+
+fn compile_conditional_siblings(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<SubSchema> {
+    let members = raw.as_object()?;
+    let sibling_members: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .filter(|(keyword, _)| {
+            !matches!(keyword.as_str(), keywords::IF | keywords::THEN | keywords::ELSE | keywords::DIAGNOSTIC_RULE)
+                && !keywords::REF_ANNOTATION_KEYWORDS.contains(&keyword.as_str())
+        })
+        .map(|(keyword, value)| (keyword.clone(), value.clone()))
+        .collect();
+    (!sibling_members.is_empty()).then(|| compile_sub(&serde_json::Value::Object(sibling_members), ref_siblings))
 }
 
 /// Compile the JSON Schema predicate used by a conditional extension.
@@ -625,9 +773,12 @@ fn compile_if_then_else(raw: &serde_json::Value, ref_siblings: RefSiblings) -> O
 /// Callers choose how `$ref` siblings are handled because bundled schemas use
 /// draft-07 semantics while caller-provided overlays enforce their siblings.
 pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblings) -> ConditionSchema {
-    let obj = match raw.as_object() {
-        Some(o) => o,
-        None => return ConditionSchema::default(),
+    let obj = match raw {
+        serde_json::Value::Bool(constant) => {
+            return ConditionSchema { constant: Some(*constant), ..Default::default() };
+        }
+        serde_json::Value::Object(object) => object,
+        _ => return ConditionSchema::default(),
     };
     let mut props = BTreeMap::new();
     let mut absent = Vec::new();
@@ -647,7 +798,20 @@ pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblin
             .unwrap_or_default()
     };
     let prop_type = obj.get(keywords::TYPE).map(compile_prop_type);
+    let value_members: serde_json::Map<String, serde_json::Value> = obj
+        .iter()
+        .filter(|(keyword, _)| keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&keyword.as_str()))
+        .map(|(keyword, value)| (keyword.clone(), value.clone()))
+        .collect();
+    let value_schema = (!value_members.is_empty())
+        .then(|| Box::new(compile_prop_with(&serde_json::Value::Object(value_members), ref_siblings)));
+    let states_condition = obj.keys().any(|keyword| {
+        keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(&keyword.as_str())
+            || keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&keyword.as_str())
+    });
     ConditionSchema {
+        constant: (!states_condition).then_some(true),
+        value_schema,
         properties: props,
         required: str_arr(obj.get(keywords::REQUIRED)),
         absent,
@@ -659,55 +823,579 @@ pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblin
     }
 }
 
-/// Describes every resource-root conditional whose `if` schema the compiler
-/// cannot represent faithfully: a keyword outside
-/// [`keywords::COMPILE_CONDITION_SCHEMA_FIELDS`], or an `if` that states no
-/// condition at all. Such a condition would compile to one that always (or
-/// never) matches, silently changing what the `then` branch applies to, so the
-/// build pipeline refuses to emit it. Sub-conditions under `allOf`, `anyOf`,
-/// `oneOf`, and `not` follow the same grammar and are audited recursively.
+/// Reports every conditional schema the compiler cannot represent faithfully.
+/// The traversal covers resource roots and every nested schema location that can
+/// contain a conditional.
 pub fn unsupported_root_conditionals(type_name: &str, raw: &serde_json::Value) -> Vec<String> {
-    let Some(all_of) = raw.get(keywords::ALL_OF).and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
     let mut findings = Vec::new();
-    for (index, entry) in all_of.iter().enumerate() {
-        if let Some(condition) = entry.get(keywords::IF) {
-            audit_condition(condition, &format!("{type_name} allOf[{index}].if"), &mut findings);
-        }
-    }
+    audit_schema_conditionals(raw, type_name, false, &mut findings);
+    let definitions = raw.get(keywords::DEFINITIONS).and_then(serde_json::Value::as_object);
+    audit_conditional_references(
+        raw,
+        type_name,
+        ConditionalReferenceContext::Normal,
+        definitions,
+        &mut BTreeSet::new(),
+        &mut BTreeSet::new(),
+        0,
+        &mut findings,
+    );
+    findings.sort();
+    findings.dedup();
     findings
 }
 
-fn audit_condition(condition: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
-    let Some(members) = condition.as_object() else {
-        findings.push(format!("{location} must be a JSON object"));
+const SUPPORTED_CONDITIONAL_BRANCH_KEYWORDS: &[&str] = &[
+    keywords::REF,
+    keywords::PROPERTIES,
+    keywords::PATTERN_PROPERTIES,
+    keywords::PROPERTY_NAMES,
+    keywords::ITEMS,
+    keywords::CONTAINS,
+    keywords::ALL_OF,
+    keywords::ANY_OF,
+    keywords::ONE_OF,
+    keywords::IF,
+    keywords::THEN,
+    keywords::ELSE,
+    keywords::REQUIRED,
+    keywords::REQUIRED_OR,
+    keywords::REQUIRED_XOR,
+    keywords::DEPENDENT_REQUIRED,
+    keywords::DEPENDENT_EXCLUDED,
+    keywords::DEPENDENCIES,
+    keywords::ENUM,
+    keywords::ENUM_CASE_INSENSITIVE,
+    keywords::NOT,
+    keywords::MINIMUM,
+    keywords::MAXIMUM,
+    keywords::EXCLUSIVE_MINIMUM,
+    keywords::EXCLUSIVE_MAXIMUM,
+    keywords::MULTIPLE_OF,
+    keywords::MIN_LENGTH,
+    keywords::MAX_LENGTH,
+    keywords::MIN_ITEMS,
+    keywords::MAX_ITEMS,
+    keywords::MIN_PROPERTIES,
+    keywords::MAX_PROPERTIES,
+    keywords::ADDITIONAL_PROPERTIES,
+    keywords::UNIQUE_ITEMS,
+    keywords::PATTERN,
+    keywords::FORMAT,
+    keywords::TYPE,
+    keywords::CONST,
+];
+
+fn audit_prop_schema_members(
+    members: &serde_json::Map<String, serde_json::Value>,
+    location: &str,
+    _allow_format_and_object_bounds: bool,
+    findings: &mut Vec<String>,
+) {
+    for (keyword, value) in members {
+        if keyword == keywords::DIAGNOSTIC_RULE || keywords::REF_ANNOTATION_KEYWORDS.contains(&keyword.as_str()) {
+            continue;
+        }
+        if !SUPPORTED_CONDITIONAL_BRANCH_KEYWORDS.contains(&keyword.as_str()) {
+            findings.push(format!(
+                "{location} uses conditional branch keyword the compiler does not represent: '{keyword}'"
+            ));
+            continue;
+        }
+        match keyword.as_str() {
+            keywords::REF | keywords::PATTERN | keywords::FORMAT if !value.is_string() => {
+                findings.push(format!("{location}.{keyword} must be a string"));
+            }
+            keywords::TYPE
+                if !value.is_string()
+                    && value.as_array().is_none_or(|entries| {
+                        entries.is_empty()
+                            || entries.iter().any(|entry| !entry.is_string())
+                            || entries.iter().enumerate().any(|(index, entry)| entries[..index].contains(entry))
+                    }) =>
+            {
+                findings.push(format!("{location}.type must be a non-empty string or unique string array"));
+            }
+            keywords::ENUM | keywords::ENUM_CASE_INSENSITIVE
+                if value.as_array().is_none_or(|entries| {
+                    entries.is_empty()
+                        || entries.iter().enumerate().any(|(index, entry)| entries[..index].contains(entry))
+                }) =>
+            {
+                findings.push(format!("{location}.{keyword} must be a non-empty array of unique values"));
+            }
+            keywords::PATTERN_PROPERTIES | keywords::PROPERTIES if !value.is_object() => {
+                findings.push(format!("{location}.{keyword} must be an object"));
+            }
+            keywords::ITEMS | keywords::CONTAINS | keywords::PROPERTY_NAMES
+                if !value.is_object() && !value.is_boolean() =>
+            {
+                findings.push(format!("{location}.{keyword} must be a schema object or boolean"));
+            }
+            keywords::ALL_OF | keywords::ANY_OF | keywords::ONE_OF
+                if value.as_array().is_none_or(|entries| {
+                    entries.is_empty() || entries.iter().any(|entry| !entry.is_object() && !entry.is_boolean())
+                }) =>
+            {
+                findings.push(format!("{location}.{keyword} must contain only schema objects or booleans"));
+            }
+            keywords::REQUIRED | keywords::REQUIRED_OR | keywords::REQUIRED_XOR
+                if value.as_array().is_none_or(|entries| {
+                    entries.iter().any(|entry| !entry.is_string())
+                        || entries.iter().enumerate().any(|(index, entry)| entries[..index].contains(entry))
+                }) =>
+            {
+                findings.push(format!("{location}.{keyword} must be an array of unique strings"));
+            }
+            keywords::DEPENDENT_REQUIRED | keywords::DEPENDENT_EXCLUDED => match value.as_object() {
+                Some(dependencies)
+                    if dependencies.values().all(|entry| {
+                        entry.as_array().is_some_and(|items| items.iter().all(serde_json::Value::is_string))
+                    }) => {}
+                _ => findings.push(format!("{location}.{keyword} must map property names to arrays of strings")),
+            },
+            keywords::DEPENDENCIES => match value.as_object() {
+                Some(dependencies)
+                    if dependencies.values().all(|entry| {
+                        entry.as_array().is_some_and(|items| items.iter().all(serde_json::Value::is_string))
+                            || entry.is_object()
+                            || entry.is_boolean()
+                    }) => {}
+                _ => findings.push(format!("{location}.dependencies must contain property arrays or schema objects")),
+            },
+            keywords::ADDITIONAL_PROPERTIES | keywords::UNIQUE_ITEMS if !value.is_boolean() => {
+                findings.push(format!("{location}.{keyword} must be a boolean"));
+            }
+            keywords::MINIMUM | keywords::MAXIMUM | keywords::EXCLUSIVE_MINIMUM | keywords::EXCLUSIVE_MAXIMUM
+                if !value.is_number() =>
+            {
+                findings.push(format!("{location}.{keyword} must be a number"));
+            }
+            keywords::MULTIPLE_OF if value.as_f64().is_none_or(|multiple| multiple <= 0.0) => {
+                findings.push(format!("{location}.multipleOf must be a positive number"));
+            }
+            keywords::MIN_LENGTH
+            | keywords::MAX_LENGTH
+            | keywords::MIN_ITEMS
+            | keywords::MAX_ITEMS
+            | keywords::MIN_PROPERTIES
+            | keywords::MAX_PROPERTIES
+                if value.as_u64().is_none() =>
+            {
+                findings.push(format!("{location}.{keyword} must be a non-negative integer"));
+            }
+            keywords::NOT if !value.is_object() && !value.is_boolean() => {
+                findings.push(format!("{location}.not must be a schema object or boolean"));
+            }
+            keywords::THEN | keywords::ELSE if !members.contains_key(keywords::IF) => {
+                findings.push(format!("{location}.{keyword} requires an adjacent if schema"));
+            }
+            _ => {}
+        }
+    }
+    for keyword in [keywords::PROPERTIES, keywords::PATTERN_PROPERTIES] {
+        if let Some(properties) = members.get(keyword).and_then(serde_json::Value::as_object) {
+            for (name, property_schema) in properties {
+                if !property_schema.is_object() && !property_schema.is_boolean() {
+                    findings.push(format!("{location}.{keyword}.{name} must be a schema object or boolean"));
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Eq, Ord, PartialEq, PartialOrd)]
+enum ConditionalReferenceContext {
+    Normal,
+    Branch,
+    PredicateProperty,
+}
+
+fn audit_condition_references(
+    condition: &serde_json::Value,
+    location: &str,
+    definitions: Option<&serde_json::Map<String, serde_json::Value>>,
+    active_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    completed_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    depth: usize,
+    findings: &mut Vec<String>,
+) {
+    if depth > MAX_CONDITIONAL_REFERENCE_DEPTH {
+        findings.push(format!("{location} exceeds conditional reference depth {MAX_CONDITIONAL_REFERENCE_DEPTH}"));
         return;
+    }
+    let Some(members) = condition.as_object() else {
+        return;
+    };
+    if let Some(properties) = members.get(keywords::PROPERTIES).and_then(serde_json::Value::as_object) {
+        for (name, property_schema) in properties {
+            if property_schema != &serde_json::Value::Bool(false) {
+                audit_conditional_references(
+                    property_schema,
+                    &format!("{location}.properties.{name}"),
+                    ConditionalReferenceContext::PredicateProperty,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        if let Some(conditions) = members.get(keyword).and_then(serde_json::Value::as_array) {
+            for (index, nested) in conditions.iter().enumerate() {
+                audit_condition_references(
+                    nested,
+                    &format!("{location}.{keyword}[{index}]"),
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+    if let Some(negated) = members.get(keywords::NOT) {
+        audit_condition_references(
+            negated,
+            &format!("{location}.not"),
+            definitions,
+            active_references,
+            completed_references,
+            depth + 1,
+            findings,
+        );
+    }
+}
+
+const MAX_CONDITIONAL_REFERENCE_DEPTH: usize = 64;
+
+fn audit_conditional_references(
+    schema: &serde_json::Value,
+    location: &str,
+    context: ConditionalReferenceContext,
+    definitions: Option<&serde_json::Map<String, serde_json::Value>>,
+    active_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    completed_references: &mut BTreeSet<(ConditionalReferenceContext, String)>,
+    depth: usize,
+    findings: &mut Vec<String>,
+) {
+    if depth > MAX_CONDITIONAL_REFERENCE_DEPTH {
+        findings.push(format!("{location} exceeds conditional reference depth {MAX_CONDITIONAL_REFERENCE_DEPTH}"));
+        return;
+    }
+    let Some(members) = schema.as_object() else {
+        return;
+    };
+
+    if context != ConditionalReferenceContext::Normal
+        && let Some(reference) = members.get(keywords::REF).and_then(serde_json::Value::as_str)
+    {
+        let Some(name) = reference.strip_prefix(keywords::DEFINITIONS_REF_PREFIX) else {
+            findings.push(format!("{location} uses unsupported reference '{reference}'"));
+            return;
+        };
+        let reference_key = (context, name.to_string());
+        if completed_references.contains(&reference_key) {
+            return;
+        }
+        if !active_references.insert(reference_key.clone()) {
+            return;
+        }
+        match definitions.and_then(|available| available.get(name)) {
+            Some(target) => {
+                if let Some(target_members) = target.as_object() {
+                    audit_prop_schema_members(
+                        target_members,
+                        &format!("{location}.$ref({name})"),
+                        context == ConditionalReferenceContext::PredicateProperty,
+                        findings,
+                    );
+                }
+                audit_schema_conditionals(
+                    target,
+                    &format!("{location}.$ref({name})"),
+                    context == ConditionalReferenceContext::Branch,
+                    findings,
+                );
+                audit_conditional_references(
+                    target,
+                    &format!("{location}.$ref({name})"),
+                    context,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+            None => findings.push(format!("{location} references missing definition '{name}'")),
+        }
+        active_references.remove(&reference_key);
+        completed_references.insert(reference_key);
+        return;
+    }
+
+    if let Some(condition) = members.get(keywords::IF) {
+        audit_condition_references(
+            condition,
+            &format!("{location}.if"),
+            definitions,
+            active_references,
+            completed_references,
+            depth + 1,
+            findings,
+        );
+        for keyword in [keywords::THEN, keywords::ELSE] {
+            if let Some(branch) = members.get(keyword) {
+                audit_conditional_references(
+                    branch,
+                    &format!("{location}.{keyword}"),
+                    ConditionalReferenceContext::Branch,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+
+    for keyword in [keywords::PROPERTIES, keywords::PATTERN_PROPERTIES, keywords::DEFINITIONS] {
+        if let Some(children) = members.get(keyword).and_then(serde_json::Value::as_object) {
+            for (name, child) in children {
+                audit_conditional_references(
+                    child,
+                    &format!("{location}.{keyword}.{name}"),
+                    context,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+    for keyword in [keywords::ITEMS, keywords::CONTAINS, keywords::PROPERTY_NAMES, keywords::NOT] {
+        if let Some(nested_schema) = members.get(keyword) {
+            audit_conditional_references(
+                nested_schema,
+                &format!("{location}.{keyword}"),
+                context,
+                definitions,
+                active_references,
+                completed_references,
+                depth + 1,
+                findings,
+            );
+        }
+    }
+    if let Some(dependencies) = members.get(keywords::DEPENDENCIES).and_then(serde_json::Value::as_object) {
+        for (trigger, dependency) in dependencies {
+            if dependency.is_object() || dependency.is_boolean() {
+                audit_conditional_references(
+                    dependency,
+                    &format!("{location}.dependencies.{trigger}"),
+                    context,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        if let Some(branches) = members.get(keyword).and_then(serde_json::Value::as_array) {
+            for (index, branch) in branches.iter().enumerate() {
+                audit_conditional_references(
+                    branch,
+                    &format!("{location}.{keyword}[{index}]"),
+                    context,
+                    definitions,
+                    active_references,
+                    completed_references,
+                    depth + 1,
+                    findings,
+                );
+            }
+        }
+    }
+}
+
+fn contains_conditional(schema: &serde_json::Value) -> bool {
+    match schema {
+        serde_json::Value::Object(members) => {
+            members.contains_key(keywords::IF) || members.values().any(contains_conditional)
+        }
+        serde_json::Value::Array(entries) => entries.iter().any(contains_conditional),
+        _ => false,
+    }
+}
+
+fn audit_schema_conditionals(
+    schema: &serde_json::Value,
+    location: &str,
+    is_conditional_branch: bool,
+    findings: &mut Vec<String>,
+) {
+    let members = match schema {
+        serde_json::Value::Object(members) => members,
+        serde_json::Value::Bool(_) => return,
+        _ if is_conditional_branch => {
+            findings.push(format!("{location} must be a schema object or boolean"));
+            return;
+        }
+        _ => return,
+    };
+    if let Some(additional_schema) = members.get(keywords::ADDITIONAL_PROPERTIES)
+        && additional_schema.is_object()
+        && contains_conditional(additional_schema)
+    {
+        findings.push(format!(
+            "{location}.additionalProperties contains a conditional in an uncompiled schema-valued position"
+        ));
+    }
+    if is_conditional_branch {
+        audit_prop_schema_members(members, location, false, findings);
+    }
+    if let Some(condition) = members.get(keywords::IF) {
+        audit_condition(condition, &format!("{location}.if"), 0, findings);
+        for keyword in [keywords::THEN, keywords::ELSE] {
+            if let Some(branch) = members.get(keyword) {
+                audit_schema_conditionals(branch, &format!("{location}.{keyword}"), true, findings);
+            }
+        }
+    }
+    for keyword in [keywords::PROPERTIES, keywords::DEFINITIONS, keywords::PATTERN_PROPERTIES] {
+        if let Some(children) = members.get(keyword).and_then(serde_json::Value::as_object) {
+            for (name, child) in children {
+                audit_schema_conditionals(
+                    child,
+                    &format!("{location}.{keyword}.{name}"),
+                    is_conditional_branch,
+                    findings,
+                );
+            }
+        }
+    }
+    for keyword in [keywords::ITEMS, keywords::CONTAINS, keywords::PROPERTY_NAMES, keywords::NOT] {
+        if let Some(nested_schema) = members.get(keyword) {
+            audit_schema_conditionals(nested_schema, &format!("{location}.{keyword}"), is_conditional_branch, findings);
+        }
+    }
+    if let Some(dependencies) = members.get(keywords::DEPENDENCIES).and_then(serde_json::Value::as_object) {
+        for (trigger, dependency) in dependencies {
+            if dependency.is_object() || dependency.is_boolean() {
+                audit_schema_conditionals(
+                    dependency,
+                    &format!("{location}.dependencies.{trigger}"),
+                    is_conditional_branch,
+                    findings,
+                );
+            }
+        }
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        if let Some(branches) = members.get(keyword).and_then(serde_json::Value::as_array) {
+            for (index, branch) in branches.iter().enumerate() {
+                audit_schema_conditionals(
+                    branch,
+                    &format!("{location}.{keyword}[{index}]"),
+                    is_conditional_branch,
+                    findings,
+                );
+            }
+        }
+    }
+}
+
+fn audit_condition(condition: &serde_json::Value, location: &str, depth: usize, findings: &mut Vec<String>) {
+    if depth > MAX_CONDITIONAL_REFERENCE_DEPTH {
+        findings.push(format!("{location} exceeds conditional audit depth {MAX_CONDITIONAL_REFERENCE_DEPTH}"));
+        return;
+    }
+    let members = match condition {
+        serde_json::Value::Bool(_) => return,
+        serde_json::Value::Object(members) => members,
+        _ => {
+            findings.push(format!("{location} must be a JSON object or boolean"));
+            return;
+        }
     };
     let unsupported: Vec<&str> = members
         .keys()
         .map(String::as_str)
         .filter(|key| {
-            !keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(key) && !keywords::REF_ANNOTATION_KEYWORDS.contains(key)
+            !keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(key)
+                && !keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(key)
+                && !keywords::REF_ANNOTATION_KEYWORDS.contains(key)
         })
         .collect();
     if !unsupported.is_empty() {
         findings.push(format!("{location} uses keywords the condition compiler does not represent: {unsupported:?}"));
     }
-    let states_a_condition =
-        members.keys().any(|key| keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(&key.as_str()));
-    if !states_a_condition {
-        findings.push(format!("{location} states no condition"));
+    let value_members: serde_json::Map<String, serde_json::Value> = members
+        .iter()
+        .filter(|(keyword, _)| keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&keyword.as_str()))
+        .map(|(keyword, value)| (keyword.clone(), value.clone()))
+        .collect();
+    audit_prop_schema_members(&value_members, location, true, findings);
+    if members.get(keywords::REQUIRED).is_some_and(|value| {
+        value.as_array().is_none_or(|entries| {
+            entries.iter().any(|entry| !entry.is_string())
+                || entries.iter().enumerate().any(|(index, entry)| entries[..index].contains(entry))
+        })
+    }) {
+        findings.push(format!("{location}.required must be an array of unique strings"));
     }
-    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
-        if let Some(sub_conditions) = members.get(keyword).and_then(|v| v.as_array()) {
-            for (index, sub_condition) in sub_conditions.iter().enumerate() {
-                audit_condition(sub_condition, &format!("{location}.{keyword}[{index}]"), findings);
+    if members.get(keywords::TYPE).is_some_and(|value| {
+        !value.is_string()
+            && value.as_array().is_none_or(|entries| {
+                entries.is_empty()
+                    || entries.iter().any(|entry| !entry.is_string())
+                    || entries.iter().enumerate().any(|(index, entry)| entries[..index].contains(entry))
+            })
+    }) {
+        findings.push(format!("{location}.type must be a non-empty string or unique string array"));
+    }
+    if members.get(keywords::PROPERTIES).is_some_and(|value| !value.is_object()) {
+        findings.push(format!("{location}.properties must be an object"));
+    }
+    if let Some(properties) = members.get(keywords::PROPERTIES).and_then(serde_json::Value::as_object) {
+        for (name, property_schema) in properties {
+            if !property_schema.is_boolean() && !property_schema.is_object() {
+                findings.push(format!("{location}.properties.{name} must be a JSON Schema object or boolean"));
+            }
+            if let Some(property_members) = property_schema.as_object() {
+                let property_location = format!("{location}.properties.{name}");
+                audit_prop_schema_members(property_members, &property_location, true, findings);
+                audit_schema_conditionals(property_schema, &property_location, false, findings);
             }
         }
     }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        match members.get(keyword) {
+            Some(serde_json::Value::Array(sub_conditions)) if sub_conditions.is_empty() => {
+                findings.push(format!("{location}.{keyword} must be a non-empty array"));
+            }
+            Some(serde_json::Value::Array(sub_conditions)) => {
+                for (index, sub_condition) in sub_conditions.iter().enumerate() {
+                    audit_condition(sub_condition, &format!("{location}.{keyword}[{index}]"), depth + 1, findings);
+                }
+            }
+            Some(_) => findings.push(format!("{location}.{keyword} must be an array")),
+            None => {}
+        }
+    }
     if let Some(negated) = members.get(keywords::NOT) {
-        audit_condition(negated, &format!("{location}.not"), findings);
+        audit_condition(negated, &format!("{location}.not"), depth + 1, findings);
     }
 }
 
@@ -722,10 +1410,19 @@ fn compile_prop_type(raw: &serde_json::Value) -> PropType {
     }
 }
 
+/// Compiles a schema that applies to a value rather than a resource root.
+/// Callers select draft-07 or overlay `$ref` sibling behavior explicitly.
+pub fn compile_prop_schema(raw: &serde_json::Value, ref_siblings: RefSiblings) -> PropSchema {
+    compile_prop_with(raw, ref_siblings)
+}
+
 fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> PropSchema {
-    let obj = match raw.as_object() {
-        Some(o) => o,
-        None => return PropSchema::default(),
+    let obj = match raw {
+        serde_json::Value::Bool(boolean_schema) => {
+            return PropSchema { boolean_schema: Some(*boolean_schema), ..Default::default() };
+        }
+        serde_json::Value::Object(object) => object,
+        _ => return PropSchema::default(),
     };
     // When a $ref is present, compile it as the ref_name. Under
     // [`RefSiblings::Enforce`], represented sibling constraints beside the
@@ -733,20 +1430,22 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
     // `PropSchema::resolve`. Under [`RefSiblings::Ignore`] - draft-07
     // evaluation, used for bundled schemas - everything beside the reference is
     // dropped. Annotations beside a $ref are ignored either way.
+    let diagnostic_rule = compile_diagnostic_rule(raw).map(Box::new);
     let raw_ref = obj.get(keywords::REF).and_then(|v| v.as_str());
     let ref_name = raw_ref.and_then(|ref_str| ref_str.strip_prefix(keywords::DEFINITIONS_REF_PREFIX).map(String::from));
     if raw_ref.is_some() && ref_siblings == RefSiblings::Ignore {
-        return PropSchema { ref_name, ..Default::default() };
+        return PropSchema { diagnostic_rule, ref_name, ..Default::default() };
     }
     // If the property is $ref-only (no other constraint keywords), return early.
     if ref_name.is_some() {
         let has_constraint_siblings = obj.keys().any(|key| {
             key != keywords::REF
+                && key != keywords::DIAGNOSTIC_RULE
                 && !keywords::REF_ANNOTATION_KEYWORDS.contains(&key.as_str())
                 && key != keywords::RELATIONSHIP_REF
         });
         if !has_constraint_siblings {
-            return PropSchema { ref_name, ..Default::default() };
+            return PropSchema { diagnostic_rule, ref_name, ..Default::default() };
         }
     }
 
@@ -763,7 +1462,10 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
             pat_props.insert(k.clone(), compile_prop_with(v, ref_siblings));
         }
     }
-    let items = obj.get(keywords::ITEMS).map(|v| Box::new(compile_prop_with(v, ref_siblings)));
+    let items = obj.get(keywords::ITEMS).map(|value| Box::new(compile_prop_with(value, ref_siblings)));
+    let contains = obj.get(keywords::CONTAINS).map(|value| Box::new(compile_prop_with(value, ref_siblings)));
+    let property_names =
+        obj.get(keywords::PROPERTY_NAMES).map(|value| Box::new(compile_prop_with(value, ref_siblings)));
 
     // Compile draft-07 `dependencies` array-form into dependent_required.
     let mut dep_req = str_map(obj.get(keywords::DEPENDENT_REQUIRED).cloned().as_ref());
@@ -775,8 +1477,6 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
                     dep_req.entry(trigger.clone()).or_default().extend(names);
                 }
             }
-            // Schema-form dependencies are not represented; they are handled by
-            // the overlay preflight rejection path.
         }
     }
     // Deduplicate dependency arrays.
@@ -801,15 +1501,23 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
                 if let Some(ite) = compile_if_then_else(item, ref_siblings) {
                     if_then_else.push(ite);
                 }
+                if let Some(siblings) = compile_conditional_siblings(item, ref_siblings) {
+                    all_of_branches.push(siblings);
+                }
             } else {
                 all_of_branches.push(compile_sub(item, ref_siblings));
             }
         }
     }
 
-    let not_enum = obj
-        .get(keywords::NOT)
-        .and_then(|value| value.as_object())
+    let negated_schema = obj.get(keywords::NOT);
+    let scalar_exclusion = negated_schema.and_then(|value| value.as_object()).filter(|negated| {
+        negated.keys().all(|key| {
+            matches!(key.as_str(), keywords::ENUM | keywords::CONST)
+                || keywords::REF_ANNOTATION_KEYWORDS.contains(&key.as_str())
+        }) && (negated.contains_key(keywords::ENUM) ^ negated.contains_key(keywords::CONST))
+    });
+    let not_enum = scalar_exclusion
         .map(|negated| {
             negated
                 .get(keywords::ENUM)
@@ -819,8 +1527,13 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
                 .unwrap_or_default()
         })
         .unwrap_or_default();
+    let not_schema = negated_schema
+        .filter(|_| scalar_exclusion.is_none())
+        .map(|value| Box::new(compile_prop_with(value, ref_siblings)));
 
-    PropSchema {
+    let mut compiled = PropSchema {
+        diagnostic_rule,
+        boolean_schema: None,
         ref_name,
         prop_type,
         enum_values: obj.get(keywords::ENUM).and_then(|v| v.as_array()).cloned().unwrap_or_default(),
@@ -830,6 +1543,9 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
             .cloned()
             .unwrap_or_default(),
         not_enum,
+        not_schema,
+        contains,
+        property_names,
         const_value: obj.get(keywords::CONST).cloned(),
         pattern: obj.get(keywords::PATTERN).and_then(|v| v.as_str()).map(String::from),
         minimum: obj.get(keywords::MINIMUM).and_then(|v| v.as_f64()),
@@ -856,9 +1572,14 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
         if_then_else,
         dependent_required: dep_req,
         dependent_excluded: str_map(obj.get(keywords::DEPENDENT_EXCLUDED).cloned().as_ref()),
+        schema_dependencies: compile_schema_dependencies(raw, ref_siblings),
         required_or: str_arr(obj.get(keywords::REQUIRED_OR).cloned().as_ref()),
         required_xor: str_arr(obj.get(keywords::REQUIRED_XOR).cloned().as_ref()),
+    };
+    if let Some(rule) = compiled.diagnostic_rule.clone() {
+        propagate_diagnostic_rule(&mut compiled, &rule);
     }
+    compiled
 }
 
 fn compile_sub(raw: &serde_json::Value, ref_siblings: RefSiblings) -> SubSchema {
@@ -1099,6 +1820,7 @@ mod tests {
                 "properties": { "A": { "enum": ["x"] } },
                 "required": ["A"],
                 "type": "object",
+                "maximum": 60,
                 "allOf": [{ "required": ["E"] }],
                 "anyOf": [{ "properties": { "B": { "enum": ["y"] } } }],
                 "oneOf": [{ "required": ["C"] }, { "properties": { "C": false } }],
@@ -1118,6 +1840,7 @@ mod tests {
         );
         assert_eq!(cond.not.as_ref().map(|negated| negated.required.clone()), Some(vec!["D".to_string()]));
         assert!(cond.prop_type.is_some(), "the condition's type must be compiled");
+        assert_eq!(cond.value_schema.as_ref().and_then(|schema| schema.maximum), Some(60.0));
         assert_eq!(
             keywords::COMPILE_CONDITION_SCHEMA_FIELDS,
             &[
@@ -1212,21 +1935,476 @@ mod tests {
     }
 
     #[test]
-    fn root_conditional_audit_rejects_unrepresented_keywords_and_empty_conditions() {
+    fn root_conditional_audit_accepts_empty_and_scalar_value_conditions() {
         let schema = json!({
             "allOf": [
                 { "if": { "minimum": 1 }, "then": {} },
-                { "if": { "description": "says nothing" }, "then": {} },
+                { "if": { "description": "always true" }, "then": {} },
                 { "if": { "oneOf": [{ "maximum": 60 }] }, "then": {} }
             ]
         });
+
+        assert!(unsupported_root_conditionals("AWS::Test::T", &schema).is_empty());
+        let compiled = compile_schema("AWS::Test::T", &schema);
+        assert_eq!(
+            compiled.if_then_else[0].condition.value_schema.as_ref().and_then(|schema| schema.minimum),
+            Some(1.0)
+        );
+        assert_eq!(compiled.if_then_else[1].condition.constant, Some(true));
+        assert_eq!(
+            compiled.if_then_else[2].condition.one_of[0].value_schema.as_ref().and_then(|schema| schema.maximum),
+            Some(60.0)
+        );
+    }
+
+    #[test]
+    fn direct_root_conditional_is_compiled_and_audited() {
+        let schema = json!({
+            "properties": {
+                "Mode": { "type": "string" },
+                "Limit": { "type": "integer" }
+            },
+            "if": {
+                "properties": { "Mode": { "const": "strict" } },
+                "required": ["Mode"]
+            },
+            "then": { "properties": { "Limit": { "maximum": 1 } } }
+        });
+
+        assert!(unsupported_root_conditionals("AWS::Test::T", &schema).is_empty());
+        let compiled = compile_schema_with("AWS::Test::T", &schema, RefSiblings::Ignore);
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert_eq!(
+            compiled.if_then_else[0]
+                .then_schema
+                .as_ref()
+                .and_then(|branch| branch.properties.get("Limit"))
+                .and_then(|property| property.maximum),
+            Some(1.0)
+        );
+    }
+
+    #[test]
+    fn conditional_all_of_preserves_nonconditional_siblings() {
+        let schema = json!({
+            "allOf": [{
+                "required": ["AlwaysRequired"],
+                "properties": { "AlwaysRequired": { "minLength": 1 } },
+                "if": { "required": ["Mode"] },
+                "then": { "required": ["ConditionalRequired"] }
+            }]
+        });
+
+        assert!(unsupported_root_conditionals("AWS::Test::T", &schema).is_empty());
+        let compiled = compile_schema_with("AWS::Test::T", &schema, RefSiblings::Ignore);
+
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert_eq!(compiled.all_of.len(), 1);
+        assert_eq!(compiled.all_of[0].required, ["AlwaysRequired"]);
+        assert_eq!(compiled.all_of[0].properties["AlwaysRequired"].min_length, Some(1));
+    }
+
+    #[test]
+    fn diagnostic_rule_metadata_follows_conditional_and_composition_fragments() {
+        let schema = json!({
+            "allOf": [
+                {
+                    "if": { "required": ["Mode"] },
+                    "then": { "required": ["Value"] },
+                    (keywords::DIAGNOSTIC_RULE): { "ruleId": "E3615", "allMatches": false }
+                },
+                {
+                    "required": ["Other"],
+                    "allOf": [{
+                        "if": { "required": ["Mode"] },
+                        "then": {
+                            "properties": {
+                                "Nested": {
+                                    "if": { "maximum": 10 },
+                                    "then": { "const": 10 }
+                                }
+                            }
+                        }
+                    }],
+                    (keywords::DIAGNOSTIC_RULE): { "ruleId": "E3046", "allMatches": true }
+                }
+            ]
+        });
+
+        let compiled = compile_schema_with("AWS::Test::T", &schema, RefSiblings::Ignore);
+
+        let conditional_rule = compiled.if_then_else[0].diagnostic_rule.as_ref().unwrap();
+        assert_eq!(conditional_rule.rule_id, "E3615");
+        assert!(!conditional_rule.all_matches);
+        let composition_rule = compiled.all_of[0].diagnostic_rule.as_ref().unwrap();
+        assert_eq!(composition_rule.rule_id, "E3046");
+        assert!(composition_rule.all_matches);
+        let nested_conditional = &compiled.all_of[0].if_then_else[0];
+        assert_eq!(nested_conditional.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()), Some("E3046"));
+        let deeply_nested = &nested_conditional.then_schema.as_ref().unwrap().properties["Nested"].if_then_else[0];
+        assert_eq!(deeply_nested.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()), Some("E3046"));
+    }
+
+    #[test]
+    fn conditional_audit_rejects_unsupported_and_missing_references() {
+        let schema = json!({
+            "definitions": {
+                "Supported": { "format": "uri" },
+                "SupportedPredicate": { "contains": { "const": "x" } }
+            },
+            "allOf": [
+                {
+                    "if": { "required": ["Mode"] },
+                    "then": { "properties": { "Value": { "$ref": "other.json#/Value" } } }
+                },
+                {
+                    "if": { "required": ["Mode"] },
+                    "then": { "properties": { "Value": { "$ref": "#/definitions/Missing" } } }
+                },
+                {
+                    "if": { "required": ["Mode"] },
+                    "then": { "properties": { "Value": { "$ref": "#/definitions/Supported" } } }
+                },
+                {
+                    "if": {
+                        "anyOf": [{
+                            "properties": { "Selector": { "$ref": "#/definitions/SupportedPredicate" } }
+                        }]
+                    },
+                    "then": {}
+                }
+            ]
+        });
+
         let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
-        assert_eq!(findings.len(), 5, "{findings:?}");
-        assert!(findings[0].contains("allOf[0].if") && findings[0].contains("\"minimum\""));
-        assert!(findings[1].contains("allOf[0].if states no condition"));
-        assert!(findings[2].contains("allOf[1].if states no condition"));
-        assert!(findings[3].contains("allOf[2].if.oneOf[0]") && findings[3].contains("\"maximum\""));
-        assert!(findings[4].contains("allOf[2].if.oneOf[0] states no condition"));
+        for expected in ["unsupported reference", "missing definition"] {
+            assert!(findings.iter().any(|finding| finding.contains(expected)), "missing {expected}: {findings:?}");
+        }
+        assert!(
+            findings.iter().all(|finding| !finding.contains("Supported") && !finding.contains("contains")),
+            "represented referenced constraints must pass conditional preflight: {findings:?}"
+        );
+    }
+
+    #[test]
+    fn conditional_audit_bounds_nested_logical_conditions() {
+        let mut condition = json!({ "required": ["Mode"] });
+        for _ in 0..=MAX_CONDITIONAL_REFERENCE_DEPTH {
+            condition = json!({ "not": condition });
+        }
+        let schema = json!({ "if": condition, "then": {} });
+
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+        assert!(findings.iter().any(|finding| finding.contains("exceeds conditional audit depth")), "{findings:?}");
+    }
+
+    #[test]
+    fn conditional_reference_audit_memoizes_shared_definition_graphs_and_bounds_depth() {
+        let mut definitions = serde_json::Map::new();
+        definitions.insert("Leaf".to_string(), json!({ "format": "uri" }));
+        for index in (0..70).rev() {
+            let target = if index == 69 { "Leaf".to_string() } else { format!("Node{}", index + 1) };
+            definitions.insert(
+                format!("Node{index}"),
+                json!({
+                    "properties": {
+                        "Left": { "$ref": format!("#/definitions/{target}") },
+                        "Right": { "$ref": format!("#/definitions/{target}") }
+                    }
+                }),
+            );
+        }
+        let schema = json!({
+            "definitions": definitions,
+            "allOf": [{
+                "if": { "required": ["Mode"] },
+                "then": { "properties": { "Value": { "$ref": "#/definitions/Node0" } } }
+            }]
+        });
+
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+        assert!(findings.iter().any(|finding| finding.contains("exceeds conditional reference depth")), "{findings:?}");
+        assert!(findings.len() <= MAX_CONDITIONAL_REFERENCE_DEPTH + 2, "audit expanded shared graph: {findings:?}");
+    }
+
+    #[test]
+    fn ordinary_composition_preserves_boolean_schema_branches() {
+        let schema = json!({
+            "definitions": { "Disabled": false },
+            "properties": { "Direct": false },
+            "allOf": [false],
+            "anyOf": [true, false],
+            "oneOf": [false, { "required": ["Nested"] }]
+        });
+
+        let compiled = compile_schema("AWS::Test::T", &schema);
+
+        assert_eq!(compiled.definitions["Disabled"].boolean_schema, Some(false));
+        assert_eq!(compiled.properties["Direct"].boolean_schema, Some(false));
+        assert_eq!(compiled.all_of[0].boolean_schema, Some(false));
+        assert_eq!(compiled.any_of[0].boolean_schema, Some(true));
+        assert_eq!(compiled.any_of[1].boolean_schema, Some(false));
+        assert_eq!(compiled.one_of[0].boolean_schema, Some(false));
+    }
+
+    #[test]
+    fn conditional_audit_accepts_supported_predicates_in_every_schema_container() {
+        let schema = json!({
+            "if": { "required": ["Root"] },
+            "then": {},
+            "properties": {
+                "Config": {
+                    "if": { "contains": { "const": "x" } },
+                    "then": {}
+                },
+                "Items": {
+                    "type": "array",
+                    "items": {
+                        "if": { "maximum": 4 },
+                        "then": {}
+                    }
+                }
+            },
+            "definitions": {
+                "Nested": {
+                    "if": { "minimum": 1 },
+                    "then": {}
+                }
+            },
+            "allOf": [{
+                "anyOf": [{
+                    "if": { "exclusiveMinimum": 0 },
+                    "then": {}
+                }]
+            }]
+        });
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+
+        assert!(findings.is_empty(), "represented nested predicates must pass preflight: {findings:?}");
+    }
+
+    #[test]
+    fn conditional_branch_audit_accepts_format_and_object_bounds() {
+        let schema = json!({
+            "allOf": [{
+                "if": { "required": ["Mode"] },
+                "then": {
+                    "properties": {
+                        "Formatted": { "format": "uri" },
+                        "Map": { "minProperties": 1 },
+                        "OtherMap": { "maxProperties": 2 }
+                    }
+                }
+            }]
+        });
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+
+        assert!(findings.is_empty(), "represented conditional constraints must pass preflight: {findings:?}");
+    }
+
+    #[test]
+    fn conditional_branch_audit_accepts_every_projectable_keyword() {
+        let schema = json!({
+            "allOf": [{
+                "if": { "required": ["Mode"] },
+                "then": {
+                    "type": "object",
+                    "properties": { "Name": { "type": "string" } },
+                    "patternProperties": { "^x": { "type": "integer" } },
+                    "items": { "type": "string" },
+                    "allOf": [{ "required": ["Name"] }],
+                    "anyOf": [{ "const": "a" }],
+                    "oneOf": [{ "enum": ["a"] }],
+                    "if": { "required": ["Name"] },
+                    "else": { "requiredOr": ["A", "B"] },
+                    "required": ["Name"],
+                    "requiredOr": ["A", "B"],
+                    "requiredXor": ["C", "D"],
+                    "dependentRequired": { "A": ["B"] },
+                    "dependentExcluded": { "C": ["D"] },
+                    "dependencies": { "E": ["F"] },
+                    "enum": ["a"],
+                    "enumCaseInsensitive": ["b"],
+                    "not": { "const": "excluded" },
+                    "minimum": 1,
+                    "maximum": 2,
+                    "exclusiveMinimum": 0,
+                    "exclusiveMaximum": 3,
+                    "multipleOf": 0.5,
+                    "minLength": 1,
+                    "maxLength": 2,
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "additionalProperties": false,
+                    "uniqueItems": true,
+                    "pattern": "^value$",
+                    "const": "fixed"
+                }
+            }]
+        });
+
+        assert!(unsupported_root_conditionals("AWS::Test::T", &schema).is_empty());
+    }
+
+    #[test]
+    fn conditional_branch_audit_rejects_unrepresented_shapes() {
+        let schema = json!({
+            "allOf": [{
+                "if": { "required": ["Mode"] },
+                "then": {
+                    "properties": { "Disabled": false },
+                    "items": [{ "type": "string" }],
+                    "dependencies": { "Config": { "required": ["Other"] } },
+                    "not": { "pattern": "^excluded$" },
+                    "contains": { "const": "item" }
+                }
+            }]
+        });
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+
+        assert!(
+            findings.iter().any(|finding| finding.contains("items must be a schema object or boolean")),
+            "tuple-form items must fail preflight: {findings:?}"
+        );
+        for represented in ["dependencies", "not", "contains"] {
+            assert!(
+                findings.iter().all(|finding| !finding.contains(represented)),
+                "represented keyword '{represented}' must pass preflight: {findings:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn conditional_audit_resolves_local_references_in_their_usage_context() {
+        let schema = json!({
+            "definitions": {
+                "BranchConstraint": { "format": "uri", "minProperties": 1 },
+                "PredicateConstraint": { "futureSelector": "strict" },
+                "CycleA": { "$ref": "#/definitions/CycleB" },
+                "CycleB": { "$ref": "#/definitions/CycleA" }
+            },
+            "allOf": [{
+                "if": {
+                    "properties": {
+                        "Mode": { "$ref": "#/definitions/PredicateConstraint" }
+                    }
+                },
+                "then": {
+                    "properties": {
+                        "Config": { "$ref": "#/definitions/BranchConstraint" },
+                        "Cycle": { "$ref": "#/definitions/CycleA" }
+                    }
+                }
+            }]
+        });
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+
+        for expected in ["PredicateConstraint", "futureSelector"] {
+            assert!(findings.iter().any(|finding| finding.contains(expected)), "missing {expected}: {findings:?}");
+        }
+        assert!(
+            findings.iter().all(|finding| !finding.contains("BranchConstraint")),
+            "represented referenced branch constraints must pass preflight: {findings:?}"
+        );
+    }
+
+    #[test]
+    fn conditional_audit_rejects_only_uncompiled_schema_valued_containers() {
+        let schema = json!({
+            "properties": {
+                "Additional": {
+                    "additionalProperties": { "if": { "required": ["Mode"] }, "then": {} }
+                },
+                "Negated": {
+                    "not": { "if": { "required": ["Mode"] }, "then": {} }
+                },
+                "Dependent": {
+                    "dependencies": {
+                        "Mode": { "if": { "required": ["Other"] }, "then": {} }
+                    }
+                }
+            }
+        });
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+
+        assert!(
+            findings.iter().any(|finding| finding.contains("additionalProperties contains")),
+            "schema-valued additionalProperties must fail preflight: {findings:?}"
+        );
+        assert!(
+            findings.iter().all(|finding| !finding.contains(".not contains") && !finding.contains("dependencies.Mode")),
+            "compiled schema-valued containers must pass preflight: {findings:?}"
+        );
+    }
+
+    #[test]
+    fn conditional_audit_rejects_empty_condition_collections() {
+        for (keyword, value) in [("type", json!([])), ("anyOf", json!([])), ("oneOf", json!([])), ("allOf", json!([]))]
+        {
+            let schema = json!({
+                "allOf": [{ "if": { (keyword): value }, "then": { "required": ["Value"] } }]
+            });
+            let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+            assert!(!findings.is_empty(), "{keyword} must not compile silently: {findings:?}");
+        }
+    }
+
+    #[test]
+    fn conditional_audit_rejects_malformed_values_and_nested_unknown_keywords() {
+        let schema = json!({
+            "allOf": [{
+                "if": {
+                    "required": "Mode",
+                    "properties": { "Mode": { "futureSelector": "strict" } }
+                },
+                "then": {
+                    "properties": {
+                        "Limit": { "maximum": "1" },
+                        "Multiple": { "multipleOf": 0 },
+                        "Excluded": { "not": { "enum": "bad" } }
+                    },
+                    "additionalProperties": { "type": "string" },
+                    "allOf": [42]
+                },
+                "else": 42
+            }]
+        });
+        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
+
+        for expected in [
+            "if.required must be an array of unique strings",
+            "properties.Mode",
+            "futureSelector",
+            "properties.Limit.maximum must be a number",
+            "properties.Multiple.multipleOf must be a positive number",
+            "properties.Excluded.not.enum must be a non-empty array of unique values",
+            "additionalProperties must be a boolean",
+            "allOf must contain only schema objects or booleans",
+            "else must be a schema object or boolean",
+        ] {
+            assert!(findings.iter().any(|finding| finding.contains(expected)), "missing {expected}: {findings:?}");
+        }
+    }
+
+    #[test]
+    fn conditional_audit_accepts_boolean_schemas() {
+        for branch_value in [true, false] {
+            let schema = json!({
+                "allOf": [{
+                    "if": { "required": ["Mode"] },
+                    "then": {
+                        "properties": { "Value": branch_value },
+                        "items": branch_value,
+                        "allOf": [branch_value]
+                    }
+                }]
+            });
+
+            assert!(
+                unsupported_root_conditionals("AWS::Test::Boolean", &schema).is_empty(),
+                "boolean schema {branch_value} must be represented"
+            );
+        }
     }
 
     #[test]

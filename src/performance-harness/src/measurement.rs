@@ -470,7 +470,7 @@ mod tests {
             generate_fixtures(&project_root().join("tmp/performance-harness-unit-test/fixtures")).expect("fixtures");
         let workloads = workload_matrix(&fixtures).expect("workloads");
         let names: Vec<&str> = workloads.iter().map(|workload| workload.name.as_str()).collect();
-        assert_eq!(workloads.len(), 27, "{names:?}");
+        assert_eq!(workloads.len(), 28, "{names:?}");
         assert!(names.contains(&"tiny") && names.contains(&"mixed-real"), "{names:?}");
         assert!(names.contains(&"security-cross-reference-fanout"), "{names:?}");
         assert!(names.contains(&"security-independent-conditions-list-items"), "{names:?}");
@@ -481,7 +481,8 @@ mod tests {
         assert!(names.contains(&"security-yaml-alias-expanded-depth"), "{names:?}");
         assert!(names.contains(&"security-conditional-scenario-correctness"), "{names:?}");
         assert!(names.contains(&"security-many-property-leaves"), "{names:?}");
-        assert_eq!(ENGINES.len() * workloads.len(), 81);
+        assert!(names.contains(&"security-whole-properties-item-cardinality-stress"), "{names:?}");
+        assert_eq!(ENGINES.len() * workloads.len(), 84);
     }
 
     fn workload(name: &str, gate_process_lifecycle: bool) -> Workload {

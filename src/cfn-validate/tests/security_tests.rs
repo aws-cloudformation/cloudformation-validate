@@ -194,17 +194,91 @@ fn schema_scenario_assignment_boundary_is_explicit_and_bounded() {
         let curtailed_count =
             report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == CURTAILED_ANALYSIS_ADVISORY).count();
         assert_eq!(curtailed_count, 1, "{engine_name}: budget exhaustion must produce one aggregate warning");
+        let exact_boundary_findings = report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.rule_id == "F3018" && diagnostic.resource_logical_id() == Some("ExactBoundaryAgent")
+            })
+            .count();
+        assert_eq!(
+            exact_boundary_findings, 248,
+            "{engine_name}: all 256 exact-boundary worlds except the eight one-hot valid worlds must be reported"
+        );
+        let projected_boundary_findings = report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.rule_id == "F3018" && diagnostic.resource_logical_id() == Some("ProjectedBoundaryAgent")
+            })
+            .count();
+        assert_eq!(
+            projected_boundary_findings, 127,
+            "{engine_name}: a strict projection of the value worlds must not trigger merge exhaustion"
+        );
         assert_eq!(
             report.status,
             ReportStatus::AnalysisIncomplete,
             "{engine_name}: assignment truncation must mark analysis incomplete"
         );
-        assert!(report.metadata.budget_exhaustions.is_some());
+        let exhaustions = report.metadata.budget_exhaustions.as_deref().expect("budget metadata must be present");
+        assert_eq!(exhaustions.len(), 1, "{engine_name}: only the nine-condition assignment bound may be exhausted");
+        assert_eq!(exhaustions[0].kind, "schemaScenarioAssignments");
         engine_reports.push(report);
     }
 
     assert_eq!(budget_metadata(&engine_reports[0]), budget_metadata(&engine_reports[1]));
+    assert_eq!(budget_metadata(&engine_reports[1]), budget_metadata(&engine_reports[2]));
     assert_eq!(engine_reports[0].status, engine_reports[1].status);
+    assert_eq!(engine_reports[1].status, engine_reports[2].status);
+}
+
+#[test]
+fn whole_properties_cardinality_stress_is_bounded_and_exact() {
+    let mut expected_scenario = HashMap::from([("OuterEnabled".to_string(), true)]);
+    for index in 0..17 {
+        expected_scenario.insert(format!("Enabled{index:02}"), index < 9);
+    }
+
+    let mut engine_reports = Vec::new();
+    let mut finding_signatures = Vec::new();
+    for engine_name in ["rego", "cel", "composite"] {
+        let report = validate_report_within(
+            COMPLETION_BUDGET,
+            engine_name,
+            common::load_security("whole_properties_item_cardinality_stress.yaml"),
+        )
+        .unwrap_or_else(|| {
+            panic!("{engine_name}: whole-Properties cardinality stress must finish within {COMPLETION_BUDGET:?}")
+        })
+        .expect("whole-Properties cardinality stress must return a report");
+        let findings: Vec<_> = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3032").collect();
+        assert_eq!(findings.len(), 1, "{engine_name}: the reachable 17-subnet world must be reported exactly once");
+        let finding = findings[0];
+        assert_eq!(finding.resource_logical_id(), Some("Function"));
+        assert_eq!(finding.property_path.as_deref(), Some("Properties.VpcConfig.SubnetIds"));
+        assert_eq!(finding.message, "expected maximum item count: 16, found: 17");
+        assert_eq!(finding.condition_scenario.as_ref(), Some(&expected_scenario));
+        let location = finding.location.as_ref().expect("the cardinality finding must have a source location");
+        assert_eq!((location.start_line, location.start_column), (92, 13));
+        finding_signatures.push(format!(
+            "{}|{}|{:?}",
+            finding.property_path.as_deref().unwrap_or_default(),
+            finding.message,
+            finding.location
+        ));
+
+        assert_eq!(report.status, ReportStatus::AnalysisIncomplete);
+        let exhaustions = report.metadata.budget_exhaustions.as_deref().expect("covering must be reported");
+        assert_eq!(exhaustions.len(), 1);
+        assert_eq!(exhaustions[0].kind, "scenarioProductCovering");
+        engine_reports.push(report);
+    }
+
+    assert_eq!(finding_signatures[0], finding_signatures[1]);
+    assert_eq!(finding_signatures[1], finding_signatures[2]);
+    assert_eq!(budget_metadata(&engine_reports[0]), budget_metadata(&engine_reports[1]));
+    assert_eq!(budget_metadata(&engine_reports[1]), budget_metadata(&engine_reports[2]));
 }
 
 #[test]

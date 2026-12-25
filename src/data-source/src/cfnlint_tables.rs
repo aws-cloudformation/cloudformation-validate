@@ -1,4 +1,5 @@
 use crate::SyncStats;
+use crate::checkout::require_exact_release_checkout;
 use crate::source_versions::CFN_LINT_SOURCE;
 use log::info;
 use std::path::Path;
@@ -46,6 +47,16 @@ fn parse_cfn_lint_version(stdout: &[u8]) -> anyhow::Result<String> {
     Ok(format!("{CFN_LINT_SOURCE}@{version}"))
 }
 
+pub fn verify_cfn_lint_checkout(rule_source_dir: &Path) -> anyhow::Result<String> {
+    let qualified_version = extract_cfn_lint_version(rule_source_dir)?;
+    let release = qualified_version
+        .strip_prefix(&format!("{CFN_LINT_SOURCE}@"))
+        .ok_or_else(|| anyhow::anyhow!("cfn-lint version is not source-qualified: {qualified_version}"))?;
+    require_exact_release_checkout(rule_source_dir, release, "cfn-lint")?;
+    info!("Verified clean cfn-lint release checkout {qualified_version}");
+    Ok(qualified_version)
+}
+
 /// Run `scripts/sync_cfnlint_data.py` to extract data tables embedded in
 /// cfn-lint's Python rule code. Embedded tables go to `data_output_dir`; the raw
 /// GetAtt additions intermediate goes to `upstream_dir`.
@@ -53,9 +64,8 @@ pub fn sync_cfnlint_tables(
     rule_source_dir: &Path,
     data_output_dir: &Path,
     upstream_dir: &Path,
-) -> anyhow::Result<(SyncStats, String)> {
+) -> anyhow::Result<SyncStats> {
     let mut stats = SyncStats::default();
-    let cfn_lint_version = extract_cfn_lint_version(rule_source_dir)?;
 
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let script = manifest.join("scripts").join("sync_cfnlint_data.py");
@@ -99,7 +109,7 @@ pub fn sync_cfnlint_tables(
     stats.files_written += 1;
 
     info!("Extracted {} cfn-lint data tables", stats.files_written);
-    Ok((stats, cfn_lint_version))
+    Ok(stats)
 }
 
 #[cfg(test)]

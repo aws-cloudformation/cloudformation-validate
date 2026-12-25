@@ -6,6 +6,7 @@ the semantic model, the schema validator, custom rules, and error handling.
 Standard library only - no test dependencies.
 """
 
+import datetime
 import json
 import os
 import tempfile
@@ -48,7 +49,7 @@ RESOURCES = os.path.join(WORKSPACE, "resources")
 TEMPLATES = os.path.join(RESOURCES, "templates")
 RULES_DIR = os.path.join(RESOURCES, "rules")
 
-GOOD_TEMPLATE = os.path.join(TEMPLATES, "good", "aurora_dbinstance.yaml")
+GOOD_TEMPLATE = os.path.join(TEMPLATES, "good", "minimal.yaml")
 
 UNENCRYPTED_BUCKET = b"""
 Resources:
@@ -75,6 +76,32 @@ LAMBDA_OVERLAY_SCHEMA = """{
   "typeName": "AWS::Lambda::Function",
   "properties": {"TestForOverride": {"type": "string"}}
 }"""
+
+OPEN_SSH_TEMPLATE = b"""
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  BucketSuffix:
+    Type: String
+    MinLength: 3
+    MaxLength: 10
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "example-bucket-${BucketSuffix}"
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow inbound web traffic
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+"""
+
+OPEN_SSH_RULE_ID = "W2508"
+BROKEN_REGO_RULE = ExternalRuleSource(name="broken.rego", content="not valid rego {{{")
 
 
 def read_expected_version():
@@ -147,6 +174,7 @@ class ValidateTest(unittest.TestCase):
         for engine in (REGO, CEL, COMPOSITE):
             report = engine.validate_template(GOOD_TEMPLATE)
             self.assertEqual(ReportStatus.OK, report.status)
+            self.assertEqual(GOOD_TEMPLATE, report.file_path, engine.engine_name())
             errors = [d for d in report.diagnostics if d.severity in (Severity.ERROR, Severity.FATAL)]
             self.assertEqual([], errors, f"good template must have no errors via {engine.engine_name()}")
 
@@ -169,10 +197,41 @@ class ValidateTest(unittest.TestCase):
             )
 
     def test_severity_level_filters_below_threshold(self):
+        below_error = (Severity.WARN, Severity.INFO, Severity.DEBUG)
+        unfiltered = REGO.validate_template(UNENCRYPTED_BUCKET)
+        self.assertTrue(
+            any(d.severity in below_error for d in unfiltered.diagnostics),
+            "fixture must produce below-ERROR diagnostics",
+        )
+
         config = ValidateConfig(severity_level=Severity.ERROR)
         report = REGO.validate_template(UNENCRYPTED_BUCKET, config)
-        below = [d for d in report.diagnostics if d.severity in (Severity.WARN, Severity.INFO, Severity.DEBUG)]
+        below = [d for d in report.diagnostics if d.severity in below_error]
         self.assertEqual([], below, "severity_level=ERROR must exclude WARN/INFO/DEBUG")
+
+    def test_strict_promotes_warnings_to_errors_on_all_engines(self):
+        lenient_config = ValidateConfig(severity_level=Severity.WARN)
+        strict_config = ValidateConfig(severity_level=Severity.WARN, strict=True)
+
+        for engine in (REGO, CEL, COMPOSITE):
+            name = engine.engine_name()
+            lenient = engine.validate_template(OPEN_SSH_TEMPLATE, lenient_config)
+            strict = engine.validate_template(OPEN_SSH_TEMPLATE, strict_config)
+
+            self.assertEqual(
+                [(OPEN_SSH_RULE_ID, Severity.WARN)],
+                [(d.rule_id, d.severity) for d in lenient.diagnostics],
+                f"{name}: lenient diagnostics",
+            )
+            self.assertFalse(lenient.metadata.strict, f"{name}: metadata.strict without strict")
+            self.assertEqual(
+                [(OPEN_SSH_RULE_ID, Severity.ERROR)],
+                [(d.rule_id, d.severity) for d in strict.diagnostics],
+                f"{name}: strict diagnostics",
+            )
+            self.assertTrue(strict.metadata.strict, f"{name}: metadata.strict under strict")
+            self.assertEqual(0, strict.metadata.counts.warnings, f"{name}: strict warning count")
+            self.assertEqual(1, strict.metadata.counts.errors, f"{name}: strict error count")
 
     def test_report_counts_match_diagnostics(self):
         report = REGO.validate_template(UNENCRYPTED_BUCKET)

@@ -10,8 +10,10 @@ import software.amazon.cloudformation.validate.engine.*
 import software.amazon.cloudformation.validate.gson.buildBindingsGson
 import software.amazon.cloudformation.validate.rules.*
 import software.amazon.cloudformation.validate.schemavalidator.SchemaValidatorConfig
+import software.amazon.cloudformation.validate.templatemodel.EntityType
 import software.amazon.cloudformation.validate.templatemodel.JsonValueEnum
 import java.io.File
+import java.time.Instant
 
 class SmokeTest {
     private fun templateFile(rel: String): File = File(templatesRoot, rel)
@@ -35,6 +37,43 @@ class SmokeTest {
         "typeName": "AWS::Lambda::Function",
         "properties": {"TestForOverride": {"type": "string"}}
     }""".trimIndent()
+
+    private val unencryptedBucket = """
+        Resources:
+          MyBucket:
+            Type: AWS::S3::Bucket
+            Properties:
+              BucketName: my-test-bucket
+    """.trimIndent()
+
+    private val openSshTemplate = """
+        AWSTemplateFormatVersion: "2010-09-09"
+        Parameters:
+          BucketSuffix:
+            Type: String
+            MinLength: 3
+            MaxLength: 10
+        Resources:
+          DataBucket:
+            Type: AWS::S3::Bucket
+            Properties:
+              BucketName: !Sub "example-bucket-${'$'}{BucketSuffix}"
+          WebSecurityGroup:
+            Type: AWS::EC2::SecurityGroup
+            Properties:
+              GroupDescription: Allow inbound web traffic
+              SecurityGroupIngress:
+                - IpProtocol: tcp
+                  FromPort: 22
+                  ToPort: 22
+                  CidrIp: 0.0.0.0/0
+    """.trimIndent()
+
+    private val openSshRuleId = "W2508"
+
+    private val brokenRegoRule = ExternalRuleSource(name = "broken.rego", content = "not valid rego {{{")
+
+    private val allEngines: List<Pair<String, Engine>> = listOf("rego" to REGO, "cel" to CEL, "composite" to COMPOSITE)
 
     private fun defaultConfig() = ValidateConfig(severityLevel = Severity.DEBUG)
     private fun detailedConfig() = ValidateConfig(severityLevel = Severity.DEBUG, detailLevel = DetailLevel.DETAILED)
@@ -227,6 +266,41 @@ class SmokeTest {
         assertTrue(model.conditions().isEmpty(), "minimal template must have no conditions")
     }
 
+    @Test
+    fun templateModelDiagnosticModelCarriesTheTemplateAndResourceSections() {
+        val diagnosticModel = TemplateModel(templateFile("good/generic.yaml")).toDiagnosticModel()
+
+        assertEquals("A sample template", diagnosticModel.template.description, "template section description")
+        assertTrue(diagnosticModel.resources.containsKey("RootRole"), "resources section must list RootRole")
+        assertEquals(setOf("MyBucket"), TemplateModel(unencryptedBucket).toDiagnosticModel().resources.keys)
+    }
+
+    @Test
+    fun templateModelSourceLocationReturnsTheSpanOfARecordedPathAndNullForAMissingOne() {
+        val model = TemplateModel(unencryptedBucket)
+
+        val span = model.sourceLocation("Resources/MyBucket/Properties/BucketName")
+            ?: fail("a recorded path must have a source span")
+        assertTrue(span.startLine > 0u, "span must have a positive start line, got $span")
+        assertNull(model.sourceLocation("Resources/DoesNotExist"), "a missing path must have no source span")
+    }
+
+    @Test
+    fun templateModelParametersExposeDeclaredTypeAndLengthConstraints() {
+        val parameters = TemplateModel(openSshTemplate).parameters()
+
+        assertEquals(setOf("BucketSuffix"), parameters.keys)
+        val suffix = parameters.getValue("BucketSuffix")
+        assertEquals("String", suffix.paramType, "BucketSuffix type")
+        assertEquals(3uL, suffix.minLength, "BucketSuffix MinLength")
+        assertEquals(10uL, suffix.maxLength, "BucketSuffix MaxLength")
+    }
+
+    @Test
+    fun templateModelParametersAreEmptyWhenTheTemplateDeclaresNone() {
+        assertTrue(TemplateModel(unencryptedBucket).parameters().isEmpty(), "no parameters are declared")
+    }
+
     // ── Invalid input ────────────────────────────────────────────────────────
 
     @Test
@@ -257,11 +331,72 @@ class SmokeTest {
 
     @Test
     fun goodTemplatePassesAllEngines() {
+        val goodTemplate = templateFile("good/minimal.yaml")
         for ((name, engine) in listOf("cel" to CEL, "rego" to REGO, "composite" to COMPOSITE)) {
-            val report = engine.validateTemplate(templateFile("good/aurora_dbinstance.yaml"), defaultConfig())
+            val report = engine.validateTemplate(goodTemplate, defaultConfig())
             assertEquals("OK", report.status.name, "$name: good template status")
+            assertEquals(goodTemplate.path, report.filePath, "$name: report filePath")
             val errors = report.diagnostics.filter { it.severity == Severity.ERROR || it.severity == Severity.FATAL }
             assertTrue(errors.isEmpty(), "$name: good template must have no errors, got $errors")
+        }
+    }
+
+    // ── Validation config ──────────────────────────────────────────────────
+
+    @Test
+    fun severityLevelErrorExcludesWarnInfoAndDebugDiagnostics() {
+        val belowError = setOf(Severity.WARN, Severity.INFO, Severity.DEBUG)
+        val unfiltered = REGO.validateTemplate(unencryptedBucket, defaultConfig())
+        assertTrue(
+            unfiltered.diagnostics.any { it.severity in belowError },
+            "fixture must produce below-ERROR diagnostics",
+        )
+
+        val report = REGO.validateTemplate(unencryptedBucket, ValidateConfig(severityLevel = Severity.ERROR))
+
+        assertEquals(emptyList<Diagnostic>(), report.diagnostics.filter { it.severity in belowError })
+    }
+
+    @Test
+    fun logicalIdExcludeFilterScopedByEntityTypeRemovesTheMatchingEntityDiagnostics() {
+        val unfiltered = REGO.validateTemplate(unencryptedBucket, defaultConfig())
+        assertTrue(
+            unfiltered.diagnostics.any { it.entity?.logicalId == "MyBucket" },
+            "fixture must produce MyBucket diagnostics",
+        )
+        val config = ValidateConfig(
+            exclude = RuleFilterConfig(
+                logicalIds = listOf(LogicalIdFilter(logicalId = "MyBucket", entityType = EntityType.RESOURCE)),
+            ),
+        )
+
+        val report = REGO.validateTemplate(unencryptedBucket, config)
+
+        assertEquals(emptyList<Diagnostic>(), report.diagnostics.filter { it.entity?.logicalId == "MyBucket" })
+    }
+
+    @Test
+    fun strictPromotesWarningsToErrorsOnEveryEngine() {
+        val lenientConfig = ValidateConfig(severityLevel = Severity.WARN)
+        val strictConfig = ValidateConfig(severityLevel = Severity.WARN, strict = true)
+        for ((name, engine) in allEngines) {
+            val lenient = engine.validateTemplate(openSshTemplate, lenientConfig)
+            val strict = engine.validateTemplate(openSshTemplate, strictConfig)
+
+            assertEquals(
+                listOf(openSshRuleId to Severity.WARN),
+                lenient.diagnostics.map { it.ruleId to it.severity },
+                "$name: lenient diagnostics",
+            )
+            assertFalse(lenient.metadata.strict, "$name: metadata.strict without strict")
+            assertEquals(
+                listOf(openSshRuleId to Severity.ERROR),
+                strict.diagnostics.map { it.ruleId to it.severity },
+                "$name: strict diagnostics",
+            )
+            assertTrue(strict.metadata.strict, "$name: metadata.strict under strict")
+            assertEquals(0u, strict.metadata.counts.warnings, "$name: strict warning count")
+            assertEquals(1u, strict.metadata.counts.errors, "$name: strict error count")
         }
     }
 
@@ -348,7 +483,9 @@ class SmokeTest {
                 is JvmCompositeEngine -> engine.validateTemplate(templateBytes(badTemplate), defaultConfig(), badTemplate)
                 else -> error("")
             }
-            val d = report.diagnostics.find { it.ruleId == "CUSTOM001" } ?: fail("$name: CUSTOM001 diagnostic must fire")
+            val customFindings = report.diagnostics.filter { it.ruleId == "CUSTOM001" }
+            assertEquals(1, customFindings.size, "$name: CUSTOM001 diagnostic must fire exactly once")
+            val d = customFindings.single()
             assertEquals(Severity.ERROR, d.severity, "$name: diagnostic severity")
             assertEquals("Bucket", d.entity?.logicalId, "$name: entity logicalId")
             assertEquals("AWS::S3::Bucket", d.entity?.resourceType, "$name: entity resourceType")
@@ -366,6 +503,27 @@ class SmokeTest {
 
         assertEquals(gson.toJson(cel.listRules()), gson.toJson(rego.listRules()), "custom: listRules must be identical")
         assertEquals(gson.toJson(cel.listRules()), gson.toJson(composite.listRules()), "custom: composite listRules must be identical")
+    }
+
+    // ── Invalid custom rules ───────────────────────────────────────────────
+
+    @Test
+    fun invalidCustomRegoRuleFailsConstructionWithACatchableErrorNamingTheRuleSource() {
+        val error = assertThrows<ValidationException> { RegoEngine(EngineConfig(customRules = listOf(brokenRegoRule))) }
+
+        assertTrue(
+            error.message.orEmpty().contains(brokenRegoRule.name),
+            "the construction error must name the failing rule source: ${error.message}",
+        )
+    }
+
+    @Test
+    fun freshEngineValidatesAfterAFailedConstruction() {
+        assertThrows<ValidationException> { RegoEngine(EngineConfig(customRules = listOf(brokenRegoRule))) }
+
+        val report = RegoEngine().validateTemplate(templateFile("good/minimal.yaml"), defaultConfig())
+
+        assertEquals("OK", report.status.name, "a fresh engine must validate after a failed construction")
     }
 
     // ── Guard rules: 1 file, 1 rule ─────────────────────────────────────────
@@ -535,6 +693,20 @@ class SmokeTest {
         val listed = composite.listRules().find { it.id == "CUSTOM001" } ?: fail("CUSTOM001 must be listed")
         assertEquals(RuleOrigin.CUSTOM, listed.origin, "CUSTOM001 origin")
         assertEquals("S3 bucket must have encryption configured", listed.description, "CUSTOM001 description")
+    }
+
+    @Test
+    fun compositeDisableBuiltinRulesLeavesOnlyTheExternalGuardFinding() {
+        val composite = CompositeEngine(compositeGuardConfig())
+
+        val report = composite.validateTemplate(
+            templateFile("bad/invalid_deletion_policy.yaml"),
+            ValidateConfig(disableBuiltinRules = true),
+        )
+
+        val ruleIds = report.diagnostics.map { it.ruleId }
+        assertTrue(ruleIds.contains("check_bucket_encryption"), "the Guard finding must remain: $ruleIds")
+        assertTrue(ruleIds.all { it == "check_bucket_encryption" }, "only the Guard finding may remain: $ruleIds")
     }
 
     @Test
@@ -761,6 +933,7 @@ class SmokeTest {
         for (phase in phases) {
             assertTrue(phase.durationMs >= 0.0, "phase durationMs must be present and non-negative")
         }
+        assertTrue(performance.validateTotal.durationMs > 0.0, "validateTotal duration must be recorded")
     }
 
     // ── AWS CLI command validation ────────────────────────────────────────────
@@ -870,6 +1043,48 @@ class SmokeTest {
                 "$name: signing alias 'monitoring' must not resolve to AWS::CloudWatch::Alarm",
             )
             assertNull(aliasValidation.template, "$name: an unresolved alias must not synthesize a template")
+        }
+    }
+
+    @Test
+    fun awsCliMarksUnsupportedRequestValuesConservativelyInsteadOfCoercingThem() {
+        val request = AwsCliCommand("s3", "CreateBucket", mapOf("Bucket" to Any()))
+        for ((name, engine) in awsCliEngines) {
+            val validation = engine.validateAwsCliCommand(request)
+            assertEquals(AwsCliCommandValidationStatus.SKIPPED, validation.status, "$name: status")
+            assertNull(validation.report, "$name: an unsupported value must not produce a report")
+            assertNull(validation.template, "$name: an unsupported value must not synthesize a template")
+        }
+    }
+
+    @Test
+    fun awsCliPreservesSignedAndUnsigned64BitExtremes() {
+        val request = AwsCliCommand(
+            "lambda",
+            "CreateFunction",
+            mapOf("MemorySize" to ULong.MAX_VALUE, "Timeout" to Long.MIN_VALUE),
+        )
+        for ((name, engine) in awsCliEngines) {
+            val validation = engine.validateAwsCliCommand(request)
+            assertEquals(AwsCliCommandValidationStatus.VALIDATED, validation.status, "$name: status")
+            val template = validation.template?.decodeToString() ?: fail("$name: a validated request must carry the template")
+            assertTrue(template.contains("\"MemorySize\":18446744073709551615"), "$name: ULong.MAX_VALUE in $template")
+            assertTrue(template.contains("\"Timeout\":-9223372036854775808"), "$name: Long.MIN_VALUE in $template")
+        }
+    }
+
+    @Test
+    fun awsCliEncodesJavaTimeValuesAsIso8601Strings() {
+        val request = AwsCliCommand(
+            "lambda",
+            "CreateFunction",
+            mapOf("Description" to Instant.parse("2024-01-02T03:04:05Z")),
+        )
+        for ((name, engine) in awsCliEngines) {
+            val validation = engine.validateAwsCliCommand(request)
+            assertEquals(AwsCliCommandValidationStatus.VALIDATED, validation.status, "$name: status")
+            val template = validation.template?.decodeToString() ?: fail("$name: a validated request must carry the template")
+            assertTrue(template.contains("\"Description\":\"2024-01-02T03:04:05Z\""), "$name: ISO-8601 instant in $template")
         }
     }
 

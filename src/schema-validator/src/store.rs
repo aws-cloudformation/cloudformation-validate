@@ -1,4 +1,4 @@
-use crate::compiled::CompiledSchema;
+use crate::compiled::{CompiledSchema, ConditionSchema, IfThenElse, PropSchema};
 use crate::overlay::{self, SchemaOverlayError};
 use crate::shared_base_getatt_data;
 use data_source::embedded::*;
@@ -43,7 +43,7 @@ impl CompiledSchemaStore {
         assert!(!schemas.is_empty(), "Embedded compiled schemas must not be empty");
         let ref_types = RefTypeStore::load(&REF_TYPES_BYTES);
         let lifecycle = LifecycleStore::load(&RESOURCE_LIFECYCLE_BYTES, &LAMBDA_RUNTIMES_BYTES);
-        let mut extensions = ExtensionStore::load(&EXTENSIONS_BYTES);
+        let mut extensions = ExtensionStore::load(&GATHER_EXTENSIONS_BYTES);
         extensions.remap_keys(&schemas);
         let region_enums =
             RegionEnumStore::load(&REGION_ENUMS_BYTES).expect("Embedded region_enums data must be valid and populated");
@@ -190,6 +190,70 @@ impl CompiledSchemaStore {
 
     pub fn region_enums(&self) -> &RegionEnumStore {
         &self.region_enums
+    }
+
+    pub(crate) fn extension_rule_ids(&self) -> BTreeSet<String> {
+        let mut rule_ids = self.extensions.rule_ids();
+        for schema in self.schemas.values() {
+            for property in schema.properties.values().chain(schema.definitions.values()) {
+                collect_prop_diagnostic_rules(property, &mut rule_ids);
+            }
+            for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+                collect_prop_diagnostic_rules(branch, &mut rule_ids);
+            }
+            for conditional in &schema.if_then_else {
+                collect_conditional_diagnostic_rules(conditional, &mut rule_ids);
+            }
+        }
+        rule_ids
+    }
+}
+
+fn collect_condition_diagnostic_rules(condition: &ConditionSchema, rule_ids: &mut BTreeSet<String>) {
+    if let Some(value_schema) = &condition.value_schema {
+        collect_prop_diagnostic_rules(value_schema, rule_ids);
+    }
+    for property in condition.properties.values() {
+        collect_prop_diagnostic_rules(property, rule_ids);
+    }
+    for nested in condition.all_of.iter().chain(condition.any_of.iter()).chain(condition.one_of.iter()) {
+        collect_condition_diagnostic_rules(nested, rule_ids);
+    }
+    if let Some(negated) = &condition.not {
+        collect_condition_diagnostic_rules(negated, rule_ids);
+    }
+}
+
+fn collect_conditional_diagnostic_rules(conditional: &IfThenElse, rule_ids: &mut BTreeSet<String>) {
+    if let Some(rule) = &conditional.diagnostic_rule {
+        rule_ids.insert(rule.rule_id.clone());
+    }
+    collect_condition_diagnostic_rules(&conditional.condition, rule_ids);
+    for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+        collect_prop_diagnostic_rules(branch, rule_ids);
+    }
+}
+
+fn collect_prop_diagnostic_rules(schema: &PropSchema, rule_ids: &mut BTreeSet<String>) {
+    if let Some(rule) = &schema.diagnostic_rule {
+        rule_ids.insert(rule.rule_id.clone());
+    }
+    for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.property_names) {
+        collect_prop_diagnostic_rules(nested, rule_ids);
+    }
+    for property in
+        schema.properties.values().chain(schema.pattern_properties.values()).chain(schema.schema_dependencies.values())
+    {
+        collect_prop_diagnostic_rules(property, rule_ids);
+    }
+    if let Some(items) = &schema.items {
+        collect_prop_diagnostic_rules(items, rule_ids);
+    }
+    for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+        collect_prop_diagnostic_rules(branch, rule_ids);
+    }
+    for conditional in &schema.if_then_else {
+        collect_conditional_diagnostic_rules(conditional, rule_ids);
     }
 }
 
@@ -439,6 +503,14 @@ impl ExtensionStore {
     pub fn get(&self, type_name: &str) -> Option<&[serde_json::Value]> {
         self.extensions.get(type_name).map(|v| v.as_slice())
     }
+
+    fn rule_ids(&self) -> BTreeSet<String> {
+        self.extensions
+            .values()
+            .flatten()
+            .filter_map(|extension| extension.get("ruleId").and_then(serde_json::Value::as_str).map(String::from))
+            .collect()
+    }
 }
 
 pub struct RegionEnumStore {
@@ -507,6 +579,113 @@ mod tests {
         let store = CompiledSchemaStore::new();
         let schema = store.get("AWS::S3::Bucket").expect("expected AWS::S3::Bucket schema");
         assert_eq!(schema.type_name, "AWS::S3::Bucket");
+    }
+
+    fn audit_nested_owner(
+        schema: &PropSchema,
+        inherited_rule: Option<&str>,
+        path: &str,
+        propagated_rules: &mut BTreeSet<String>,
+        mismatches: &mut Vec<String>,
+    ) {
+        let active_rule = schema.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()).or(inherited_rule);
+        for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.property_names) {
+            audit_nested_owner(nested, active_rule, path, propagated_rules, mismatches);
+        }
+        for (name, nested) in
+            schema.properties.iter().chain(schema.pattern_properties.iter()).chain(schema.schema_dependencies.iter())
+        {
+            audit_nested_owner(nested, active_rule, &format!("{path}.{name}"), propagated_rules, mismatches);
+        }
+        if let Some(items) = &schema.items {
+            audit_nested_owner(items, active_rule, &format!("{path}.items"), propagated_rules, mismatches);
+        }
+        for (index, branch) in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()).enumerate()
+        {
+            audit_nested_owner(
+                branch,
+                active_rule,
+                &format!("{path}.composition[{index}]"),
+                propagated_rules,
+                mismatches,
+            );
+        }
+        for (index, conditional) in schema.if_then_else.iter().enumerate() {
+            audit_nested_conditional(
+                conditional,
+                active_rule,
+                &format!("{path}.if_then_else[{index}]"),
+                propagated_rules,
+                mismatches,
+            );
+        }
+    }
+
+    fn audit_nested_conditional(
+        conditional: &IfThenElse,
+        inherited_rule: Option<&str>,
+        path: &str,
+        propagated_rules: &mut BTreeSet<String>,
+        mismatches: &mut Vec<String>,
+    ) {
+        let direct_rule = conditional.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str());
+        if let Some(expected) = inherited_rule {
+            propagated_rules.insert(expected.to_string());
+            if direct_rule != Some(expected) {
+                mismatches.push(format!("{path}: expected {expected}, found {direct_rule:?}"));
+            }
+        }
+        let active_rule = direct_rule.or(inherited_rule);
+        for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+            audit_nested_owner(branch, active_rule, path, propagated_rules, mismatches);
+        }
+    }
+
+    #[test]
+    fn generated_extension_owners_reach_every_nested_conditional() {
+        let store = CompiledSchemaStore::new();
+        let mut propagated_rules = BTreeSet::new();
+        let mut mismatches = Vec::new();
+        for schema in store.schemas.values() {
+            for (name, property) in schema.properties.iter().chain(schema.definitions.iter()) {
+                audit_nested_owner(
+                    property,
+                    None,
+                    &format!("{}.{name}", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+            for (index, branch) in
+                schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()).enumerate()
+            {
+                audit_nested_owner(
+                    branch,
+                    None,
+                    &format!("{}.composition[{index}]", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+            for (index, conditional) in schema.if_then_else.iter().enumerate() {
+                audit_nested_conditional(
+                    conditional,
+                    None,
+                    &format!("{}.if_then_else[{index}]", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+        }
+        assert!(mismatches.is_empty(), "nested extension ownership gaps:\n{}", mismatches.join("\n"));
+        let expected: BTreeSet<String> = [
+            "E3615", "E3681", "E3683", "E3684", "E3686", "E3688", "E3690", "E3691", "E3692", "E3693", "E3695", "E3719",
+            "E3725", "W3672", "W3690", "W3691",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        assert_eq!(propagated_rules, expected);
     }
 
     #[test]

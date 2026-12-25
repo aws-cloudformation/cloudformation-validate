@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  InvalidFlowLog:
+    Type: AWS::EC2::FlowLog
+    Properties:
+      ResourceId: tgw-0123456789abcdef0
+      ResourceType: TransitGateway
+      TrafficType: ALL
+      LogDestinationType: s3
+      LogDestination: arn:aws:s3:::example-flow-logs
+  InvalidPlacementGroup:
+    Type: AWS::EC2::PlacementGroup
+    Properties:
+      Strategy: cluster
+      PartitionCount: 2
+  InvalidTargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      Protocol: TCP
+      Port: 80
+      VpcId: vpc-0123456789abcdef0
+      HealthCheckPath: /health

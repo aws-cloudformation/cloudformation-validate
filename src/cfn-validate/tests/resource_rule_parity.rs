@@ -1,11 +1,12 @@
 use cel_engine::CelEngine;
+use composite_engine::CompositeEngine;
 use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
 use rules::{FilterConfig, RuleFilterConfig};
 use schema_validator::SchemaValidator;
 use std::collections::HashMap;
 use template_model::PseudoParameterOverrides;
-use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
+use validation_engine::{CompositeEngineConfig, EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
 fn selected_findings(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
     selected_findings_with_config(engine, template, rule_ids, ValidateConfig::default())
@@ -88,6 +89,142 @@ fn diagnostic_identity(diagnostic: &Diagnostic) -> String {
 
 fn engines() -> (RegoEngine, CelEngine) {
     (RegoEngine::new(EngineConfig::default()).unwrap(), CelEngine::new(EngineConfig::default()).unwrap())
+}
+
+#[test]
+fn ecs_daemon_scheduling_is_scenario_aware_in_every_engine() {
+    let template = r#"
+Parameters:
+  LaunchToggle:
+    Type: String
+  StrategyToggle:
+    Type: String
+  ControllerToggle:
+    Type: String
+Conditions:
+  UseFargate: !Equals [!Ref LaunchToggle, fargate]
+  UseDaemon: !Equals [!Ref StrategyToggle, daemon]
+  UseController: !Equals [!Ref ControllerToggle, controller]
+Resources:
+  FargateDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: DAEMON
+  CodeDeployDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: CODE_DEPLOY
+      SchedulingStrategy: DAEMON
+  ExternalDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: EXTERNAL
+      SchedulingStrategy: DAEMON
+  ConditionalFargate:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [UseFargate, FARGATE, EC2]
+      SchedulingStrategy: !If [UseDaemon, DAEMON, REPLICA]
+  ConditionalNoValue:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !If [UseDaemon, DAEMON, !Ref AWS::NoValue]
+  ConditionalController:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: !If [UseController, CODE_DEPLOY, ECS]
+      SchedulingStrategy: DAEMON
+  FargateReplica:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: REPLICA
+  EcsDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: ECS
+      SchedulingStrategy: DAEMON
+  NoValueStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !Ref AWS::NoValue
+"#;
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let engine_diagnostics: Vec<(&str, Vec<Diagnostic>)> = [
+        ("rego", &rego as &dyn ValidationEngine),
+        ("cel", &cel as &dyn ValidationEngine),
+        ("composite", &composite as &dyn ValidationEngine),
+    ]
+    .into_iter()
+    .map(|(name, engine)| {
+        (name, selected_diagnostics_with_config(engine, template, &["E3044", "F3030"], ValidateConfig::default()))
+    })
+    .collect();
+
+    let identities = |diagnostics: &[Diagnostic]| {
+        let mut identities: Vec<String> = diagnostics.iter().map(diagnostic_identity).collect();
+        identities.sort();
+        identities
+    };
+    assert_eq!(identities(&engine_diagnostics[0].1), identities(&engine_diagnostics[1].1));
+    assert_eq!(identities(&engine_diagnostics[1].1), identities(&engine_diagnostics[2].1));
+    let locations = |diagnostics: &[Diagnostic]| {
+        let mut locations: Vec<(String, String)> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (diagnostic.resource_logical_id().unwrap_or_default().to_string(), format!("{:?}", diagnostic.location))
+            })
+            .collect();
+        locations.sort();
+        locations
+    };
+    assert_eq!(locations(&engine_diagnostics[0].1), locations(&engine_diagnostics[1].1));
+    assert_eq!(locations(&engine_diagnostics[1].1), locations(&engine_diagnostics[2].1));
+    for (engine_name, diagnostics) in &engine_diagnostics {
+        assert!(
+            diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3044"),
+            "{engine_name} must not duplicate the dedicated rule with F3030: {diagnostics:?}"
+        );
+        let resources: std::collections::BTreeSet<&str> =
+            diagnostics.iter().filter_map(Diagnostic::resource_logical_id).collect();
+        assert_eq!(
+            resources,
+            std::collections::BTreeSet::from([
+                "CodeDeployDaemon",
+                "ConditionalController",
+                "ConditionalFargate",
+                "ConditionalNoValue",
+                "ExternalDaemon",
+                "FargateDaemon",
+            ]),
+            "{engine_name}: {diagnostics:?}"
+        );
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.property_path.as_deref() == Some("Properties.SchedulingStrategy")
+                && diagnostic.message
+                    == "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL"
+        }));
+        for (resource_id, expected_conditions) in [
+            ("ConditionalFargate", HashMap::from([("UseDaemon".to_string(), true), ("UseFargate".to_string(), true)])),
+            ("ConditionalNoValue", HashMap::from([("UseDaemon".to_string(), true)])),
+            ("ConditionalController", HashMap::from([("UseController".to_string(), true)])),
+        ] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.resource_logical_id() == Some(resource_id))
+                .unwrap_or_else(|| panic!("{engine_name} missing {resource_id}: {diagnostics:?}"));
+            assert_eq!(diagnostic.condition_scenario, Some(expected_conditions), "{engine_name}: {resource_id}");
+        }
+    }
 }
 
 #[test]
@@ -1076,10 +1213,14 @@ Resources:
         - {ReadCapacityUnits: 5, WriteCapacityUnits: 5}
 "#;
     let (rego, cel) = engines();
-    let rego_findings = selected_findings(&rego, template, &["E3639"]);
-    let cel_findings = selected_findings(&cel, template, &["E3639"]);
+    let rego_findings = selected_findings(&rego, template, &["E3639", "F3003"]);
+    let cel_findings = selected_findings(&cel, template, &["E3639", "F3003"]);
     assert_eq!(rego_findings, cel_findings);
     assert_eq!(rego_findings.len(), 4, "every reachable missing-throughput branch must be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.iter().all(|finding| finding.starts_with("E3639|")),
+        "the explicit semantic required owner must suppress generic F3003: {rego_findings:?}"
+    );
     assert_eq!(rego_findings.iter().filter(|finding| finding.contains("defaults")).count(), 2);
     assert_eq!(rego_findings.iter().filter(|finding| !finding.contains("defaults")).count(), 2);
 }
@@ -3938,14 +4079,17 @@ fn conditional_value_constraints_report_under_their_owning_rules() {
 }
 
 #[test]
-fn conditional_value_constraints_stay_silent_within_limits_and_outside_their_condition() {
+fn conditional_value_constraints_respect_limits_and_keep_cluster_members_clean() {
     let template = include_str!("../../resources/templates/good/conditional_constraints_within_limits.yaml");
     let (rego, cel) = engines();
     let rule_ids = ["E3717", "E3718", "E3719", "E3723", "E3031"];
     let rego_findings = selected_findings(&rego, template, &rule_ids);
     let cel_findings = selected_findings(&cel, template, &rule_ids);
     assert_eq!(rego_findings, cel_findings);
-    assert!(rego_findings.is_empty(), "values within the conditional limits must not be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.is_empty(),
+        "values within their limits and Aurora cluster members without instance-owned retention must stay clean: {rego_findings:?}"
+    );
 }
 
 #[test]
@@ -4287,7 +4431,64 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("|Function|Properties.VpcConfig.SubnetIds|"));
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
-    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
+    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|26:13"]);
+
+    let expected_scenario = HashMap::from([("OuterEnabled".to_string(), true), ("OverflowEnabled".to_string(), true)]);
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["F3032"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1, "{engine_name}: expected one cardinality finding");
+        assert_eq!(diagnostics[0].condition_scenario.as_ref(), Some(&expected_scenario));
+    }
+}
+
+#[test]
+fn aurora_cluster_member_backup_retention_is_rejected() {
+    let bad = include_str!("../../resources/templates/bad/E3719_aurora_cluster_member_backup_retention.yaml");
+    let good = include_str!("../../resources/templates/good/aurora_dbinstance.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["E3719"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["E3719"]);
+    assert_eq!(rego_bad, cel_bad, "Aurora cluster-member findings must match, spans included");
+    assert_eq!(rego_bad.len(), 1, "BackupRetentionPeriod must be rejected on a cluster member: {rego_bad:?}");
+    assert!(rego_bad[0].contains("|AuroraClusterMemberWithBackupRetention|Properties.BackupRetentionPeriod|"));
+
+    assert!(selected_findings_with_spans(&rego, good, &["E3719"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["E3719"]).is_empty());
+}
+
+#[test]
+fn aurora_exclusive_properties_are_case_insensitive() {
+    let bad = include_str!("../../resources/templates/bad/E3682_aurora_exclusive_mixed_case.yaml");
+    let good = include_str!("../../resources/templates/good/E3682_aurora_exclusive_mixed_case.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["E3682"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["E3682"]);
+    assert_eq!(rego_bad, cel_bad, "mixed-case Aurora findings must match, spans included");
+    assert_eq!(rego_bad.len(), 1, "AllocatedStorage must be rejected for Aurora: {rego_bad:?}");
+    assert!(rego_bad[0].contains("|Instance|Properties|"));
+
+    assert!(selected_findings_with_spans(&rego, good, &["E3682"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["E3682"]).is_empty());
+}
+
+#[test]
+fn whole_properties_negated_constraints_are_enforced() {
+    let bad = include_str!("../../resources/templates/bad/F3002_whole_properties_negated_constraints.yaml");
+    let good = include_str!("../../resources/templates/good/F3002_whole_properties_negated_constraints.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["F3002"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["F3002"]);
+    assert_eq!(rego_bad, cel_bad, "whole-Properties schema diagnostics must match, spans included");
+    assert_eq!(rego_bad.len(), 3, "each invalid resource must violate its root negated constraint: {rego_bad:?}");
+    for resource in ["InvalidFlowLog", "InvalidPlacementGroup", "InvalidTargetGroup"] {
+        assert!(rego_bad.iter().any(|finding| finding.contains(&format!("|{resource}|Properties|"))));
+    }
+
+    assert!(selected_findings_with_spans(&rego, good, &["F3002"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["F3002"]).is_empty());
 }
 
 #[test]
@@ -4338,10 +4539,14 @@ fn route53_record_checks_expand_members_independently() {
 fn route53_cname_record_count_reports_each_invalid_branch() {
     let template = include_str!("../../resources/templates/bad/E3023_cname_conditional_record_counts.yaml");
     let (rego, cel) = engines();
-    let rego_findings = selected_findings_with_spans(&rego, template, &["E3023"]);
-    let cel_findings = selected_findings_with_spans(&cel, template, &["E3023"]);
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E3023", "F3032"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E3023", "F3032"]);
 
     assert_eq!(rego_findings, cel_findings, "conditional CNAME count diagnostics must match, spans included");
+    assert!(
+        rego_findings.iter().all(|finding| finding.starts_with("E3023|")),
+        "E3023 must be the sole owner of CNAME cardinality: {rego_findings:?}"
+    );
     assert_eq!(
         rego_findings.len(),
         3,

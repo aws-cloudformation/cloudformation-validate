@@ -89,13 +89,12 @@ Resources:
           HttpMethod: GET
   AuroraLongBackupRetention:
     Type: AWS::RDS::DBInstance
-    UpdateReplacePolicy: Snapshot
-    DeletionPolicy: Snapshot
+    UpdateReplacePolicy: Delete
+    DeletionPolicy: Delete
     Properties:
       Engine: aurora-mysql
       DBInstanceClass: db.r6g.large
       DBClusterIdentifier: my-aurora-cluster
-      BackupRetentionPeriod: 40
   MysqlBackupRetentionAtTheLimit:
     Type: AWS::RDS::DBInstance
     UpdateReplacePolicy: Snapshot

@@ -20,10 +20,11 @@
 //!
 //! | Field kind | Rule |
 //! |------------|------|
-//! | Keyed collections - `properties`, `definitions`, `patternProperties` | deep-merged by key: new keys are added, shared keys recurse |
+//! | Keyed collections - `properties`, `definitions`, `patternProperties`, schema-form `dependencies` | deep-merged by key: new keys are added, shared keys recurse |
 //! | `required` | replaced when the overlay states the keyword (even as `[]` - that is how a requirement is cleared, and a removal is logged); unioned into the base when the keyword is omitted |
 //! | Independent-fact collections - the `/properties/...` lifecycle metadata lists, and each key of `dependentRequired`/`dependentExcluded` | unioned, order-preserving, deduplicated |
 //! | Single-valued constraints - `type`, `pattern`, `const`, numeric bounds, lengths, item and property counts, `uniqueItems`, `format`, `additionalProperties`, `not.enum` | replaced when the overlay supplies them, inherited otherwise |
+//! | Schema-valued constraints - general `not`, `contains`, `propertyNames` | replaced as one constraint when supplied; deep-merging would invent semantics neither schema states |
 //! | Logical groups - `requiredOr`, `requiredXor`, `primaryIdentifier` | replaced as a whole when supplied. Each is *one* group ("at least one of", "exactly one of", "these properties identify the resource"), so unioning two groups would fabricate a third constraint that neither schema states |
 //! | Composition - `allOf`/`anyOf`/`oneOf`/`if`-`then`-`else` | replaced when supplied, because a complete overlay restates the whole composition and appending would duplicate branches. `allOf` splits into plain and conditional entries during compilation, so an overlay supplying `allOf` replaces both halves together |
 //! | Singleton subschemas - `items` (the schema every array element must satisfy) | deep-merged, like one keyed entry: an overlay stating only `pattern` narrows the element schema without discarding the rest of it |
@@ -64,10 +65,10 @@
 //! - Constructs the compiled model does not represent - a `$ref` outside
 //!   `#/definitions/`, tuple-form `items`, an unknown property type, malformed
 //!   keyword values, or invalid regular expressions - are rejected.
-//! - Validation keywords with no compiled representation (`propertyNames`,
-//!   `contains`, and `not` other than `not.enum`) are rejected.
-//!   `multipleOf` and `dependencies` (array-form property dependencies) ARE
-//!   represented and accepted.
+//! - Validation keywords without a compiled representation, including
+//!   `minContains`, `maxContains`, tuple-form items, and schema-valued
+//!   `additionalProperties`, are rejected. General `not`, `contains`,
+//!   `propertyNames`, and both forms of draft-07 `dependencies` are represented.
 //! - Constraint siblings beside a `$ref` are accepted when they have a compiled
 //!   representation (e.g. `pattern`, `maxLength`, `enum`). Only genuinely
 //!   unrepresented keywords are rejected. Annotation-only siblings
@@ -106,7 +107,7 @@
 //! the merged store around. The overlay catalog exposes overlay-aware metadata
 //! (type names, GetAtt/Ref types, primary identifiers) without re-merging.
 
-use crate::compiled::{CompiledSchema, ConditionSchema, MAX_REF_CHAIN, PropSchema};
+use crate::compiled::{CompiledSchema, ConditionSchema, MAX_REF_CHAIN, PropSchema, SchemaDependencies};
 use data_source::compiled_schema::compile_schema;
 use data_source::compiled_schema::keywords;
 use log::warn;
@@ -126,8 +127,7 @@ const REF_ANNOTATION_KEYWORDS: &[&str] = keywords::REF_ANNOTATION_KEYWORDS;
 /// Validation keywords the compiled schema model has no field for, so nothing
 /// enforces them. An overlay stating one would silently weaken the author's
 /// intent - rejected so embedders cannot accidentally rely on a constraint that
-/// nothing checks. `not` is handled separately because only its nested `enum` is
-/// modelled.
+/// nothing checks.
 ///
 /// Sourced from the shared vocabulary in `data_source::compiled_schema::keywords`.
 const UNREPRESENTED_CONSTRAINT_KEYWORDS: &[&str] = keywords::UNREPRESENTED_VALIDATION_KEYWORDS;
@@ -162,7 +162,9 @@ const COMPOSITION_ALLOWED_FIELDS: &[&str] = &[
     keywords::PROPERTIES,
     keywords::ADDITIONAL_PROPERTIES,
     keywords::PATTERN_PROPERTIES,
+    keywords::PROPERTY_NAMES,
     keywords::ITEMS,
+    keywords::CONTAINS,
     keywords::ALL_OF,
     keywords::ANY_OF,
     keywords::ONE_OF,
@@ -181,27 +183,22 @@ const COMPOSITION_ALLOWED_FIELDS: &[&str] = &[
 /// `type` on the `if` schema constrains the instance type: the evaluation
 /// point is always a property object, so `"object"` is a no-op and any other
 /// type makes the condition unsatisfiable there.
-const CONDITION_ALLOWED_FIELDS: [&str; 3] = [keywords::PROPERTIES, keywords::REQUIRED, keywords::TYPE];
-
-/// Fields `condition_matches` evaluates for a property named by an `if` schema.
-/// Every listed field participates in matching: value constraints
-/// (`enum`/`not`/`const`/`pattern`/`type`), nested `required`, and the
-/// length/count bounds (each scoped to its instance type per draft-07).
-const CONDITION_PROPERTY_ALLOWED_FIELDS: [&str; 13] = [
-    keywords::REF,
-    keywords::TYPE,
-    keywords::ENUM,
-    keywords::NOT,
-    keywords::CONST,
-    keywords::PATTERN,
+const CONDITION_ALLOWED_FIELDS: &[&str] = &[
+    keywords::PROPERTIES,
     keywords::REQUIRED,
-    keywords::MIN_ITEMS,
-    keywords::MAX_ITEMS,
-    keywords::MIN_LENGTH,
-    keywords::MAX_LENGTH,
-    keywords::MIN_PROPERTIES,
-    keywords::MAX_PROPERTIES,
+    keywords::TYPE,
+    keywords::ALL_OF,
+    keywords::ANY_OF,
+    keywords::ONE_OF,
+    keywords::NOT,
 ];
+
+fn condition_field_is_supported(field: &str) -> bool {
+    CONDITION_ALLOWED_FIELDS.contains(&field) || keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&field)
+}
+
+/// Fields the conditional matcher evaluates for a property named by an `if` schema.
+const CONDITION_PROPERTY_ALLOWED_FIELDS: &[&str] = COMPOSITION_ALLOWED_FIELDS;
 
 /// JSON/property type names enforced by `schema-validator`.
 const SUPPORTED_PROPERTY_TYPES: [&str; 9] =
@@ -357,6 +354,8 @@ pub(crate) fn compile(type_name: &str, raw: &Value) -> Result<CompiledSchema, Sc
     check_depth(type_name, raw)?;
     check_supported(type_name, raw)?;
     let mut compiled: CompiledSchema = compile_schema(type_name, raw).into();
+    compiled.all_of_present = raw.get(keywords::ALL_OF).is_some();
+    compiled.direct_condition_present = raw.get(keywords::IF).is_some();
     // Track whether the overlay explicitly stated `required` (even as `[]`), so
     // merging knows whether to replace the base's required list authoritatively.
     compiled.required_present = raw.get(keywords::REQUIRED).is_some();
@@ -390,8 +389,24 @@ fn mark_conditionals_for_full_enforcement(schema: &mut CompiledSchema) {
 
 fn mark_ite(ite: &mut crate::compiled::IfThenElse) {
     ite.enforce_full_branch = true;
+    mark_condition_conditionals(&mut ite.condition);
     for branch in ite.then_schema.iter_mut().chain(ite.else_schema.iter_mut()) {
         mark_prop_conditionals(branch);
+    }
+}
+
+fn mark_condition_conditionals(condition: &mut ConditionSchema) {
+    if let Some(value_schema) = condition.value_schema.as_mut() {
+        mark_prop_conditionals(value_schema);
+    }
+    for property in condition.properties.values_mut() {
+        mark_prop_conditionals(property);
+    }
+    for nested in condition.all_of.iter_mut().chain(condition.any_of.iter_mut()).chain(condition.one_of.iter_mut()) {
+        mark_condition_conditionals(nested);
+    }
+    if let Some(negated) = condition.not.as_mut() {
+        mark_condition_conditionals(negated);
     }
 }
 
@@ -400,6 +415,14 @@ fn mark_prop_conditionals(prop: &mut PropSchema) {
         mark_ite(ite);
     }
     for child in prop.properties.values_mut().chain(prop.pattern_properties.values_mut()) {
+        mark_prop_conditionals(child);
+    }
+    if let Some(dependencies) = prop.schema_dependencies.as_mut() {
+        for child in dependencies.values_mut() {
+            mark_prop_conditionals(child);
+        }
+    }
+    for child in prop.not_schema.iter_mut().chain(&mut prop.contains).chain(&mut prop.property_names) {
         mark_prop_conditionals(child);
     }
     if let Some(items) = prop.items.as_mut() {
@@ -424,6 +447,8 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
         properties,
         definitions,
         required,
+        all_of_present: _,
+        direct_condition_present: _,
         required_present,
         additional_properties,
         read_only_properties,
@@ -441,6 +466,7 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
         if_then_else,
         dependent_required,
         dependent_excluded,
+        schema_dependencies,
         required_or,
         required_xor,
     } = schema;
@@ -461,6 +487,7 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
         && if_then_else.is_empty()
         && dependent_required.is_empty()
         && dependent_excluded.is_empty()
+        && schema_dependencies.is_empty()
         && required_or.is_empty()
         && required_xor.is_empty()
 }
@@ -516,6 +543,12 @@ fn check_depth(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayError> {
     Ok(())
 }
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum OverlaySchemaContext {
+    Schema,
+    Condition,
+}
+
 /// Rejects schema constructs the compiled model cannot represent.
 ///
 /// The compiler was written for the curated schemas the build pipeline produces
@@ -532,20 +565,30 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
         detail: detail.to_string(),
     };
 
-    let mut stack: Vec<(String, &Value)> = Vec::new();
-    push_schema_children(String::new(), raw, &mut stack);
+    let mut stack: Vec<(String, &Value, OverlaySchemaContext)> = Vec::new();
+    push_schema_children(String::new(), raw, OverlaySchemaContext::Schema, &mut stack);
 
     // Also validate root-level keywords directly.
     if let Some(root_obj) = raw.as_object() {
         validate_keyword_types(type_name, "", root_obj)?;
         reject_unrepresented_keywords(type_name, "", root_obj)?;
-        reject_direct_if_then_else(type_name, "", root_obj)?;
     }
 
-    while let Some((path, value)) = stack.pop() {
+    while let Some((path, value, context)) = stack.pop() {
+        if context == OverlaySchemaContext::Condition && value.is_boolean() {
+            continue;
+        }
         let Some(members) = value.as_object() else {
+            if context == OverlaySchemaContext::Condition {
+                return Err(reject(&path, "condition must be a JSON object or boolean"));
+            }
             continue;
         };
+        if context == OverlaySchemaContext::Condition {
+            validate_condition_node(type_name, &path, members)?;
+            push_schema_children(path, value, context, &mut stack);
+            continue;
+        }
         if let Some(reference) = members.get(keywords::REF) {
             match reference.as_str() {
                 Some(target) if target.starts_with(keywords::DEFINITIONS_REF_PREFIX) => {}
@@ -580,12 +623,14 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
         }
         if let Some(items) = members.get(keywords::ITEMS)
             && !items.is_object()
+            && !items.is_boolean()
         {
-            return Err(reject(&path, "'items' must be a single schema object; tuple form is not supported"));
+            return Err(reject(
+                &path,
+                "'items' must be a single schema object or boolean; tuple form is not supported",
+            ));
         }
-        if !members.contains_key(keywords::REF) {
-            reject_unrepresented_keywords(type_name, &path, members)?;
-        }
+        reject_unrepresented_keywords(type_name, &path, members)?;
         if let Some(prop_type) = members.get(keywords::TYPE) {
             let type_names: Vec<&str> = match prop_type {
                 Value::String(name) => vec![name.as_str()],
@@ -604,9 +649,71 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
         }
         // Validate keyword types for every schema position (not only root).
         validate_keyword_types(type_name, &path, members)?;
-        // Reject direct if/then/else at property level.
-        reject_direct_if_then_else(type_name, &path, members)?;
-        push_schema_children(path, value, &mut stack);
+        push_schema_children(path, value, context, &mut stack);
+    }
+    Ok(())
+}
+
+fn validate_condition_node(
+    type_name: &str,
+    path: &str,
+    members: &serde_json::Map<String, Value>,
+) -> Result<(), SchemaOverlayError> {
+    let reject = |detail: &str| SchemaOverlayError::Unsupported {
+        type_name: type_name.to_string(),
+        path: path.to_string(),
+        detail: detail.to_string(),
+    };
+    let unsupported: Vec<&str> = members
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !condition_field_is_supported(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
+        .collect();
+    if !unsupported.is_empty() {
+        return Err(reject(&format!(
+            "condition contains fields the matcher does not enforce: '{}'",
+            unsupported.join("', '")
+        )));
+    }
+    let value_members: serde_json::Map<String, Value> = members
+        .iter()
+        .filter(|(field, _)| keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&field.as_str()))
+        .map(|(field, value)| (field.clone(), value.clone()))
+        .collect();
+    validate_keyword_types(type_name, path, &value_members)?;
+    if let Some(required) = members.get(keywords::REQUIRED) {
+        let entries = required.as_array().ok_or_else(|| reject("'required' must be an array"))?;
+        if entries.iter().any(|entry| !entry.is_string()) {
+            return Err(reject("'required' must be an array of strings"));
+        }
+    }
+    if let Some(property_type) = members.get(keywords::TYPE) {
+        let valid = property_type.is_string()
+            || property_type
+                .as_array()
+                .is_some_and(|entries| !entries.is_empty() && entries.iter().all(Value::is_string));
+        if !valid {
+            return Err(reject("'type' must be a string or a non-empty array of strings"));
+        }
+    }
+    if let Some(properties) = members.get(keywords::PROPERTIES)
+        && !properties.is_object()
+    {
+        return Err(reject("'properties' must be an object"));
+    }
+    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
+        if let Some(value) = members.get(keyword) {
+            let entries = value.as_array().ok_or_else(|| reject(&format!("'{keyword}' must be an array")))?;
+            if entries.is_empty() || entries.iter().any(|entry| !entry.is_object() && !entry.is_boolean()) {
+                return Err(reject(&format!("'{keyword}' must contain at least one condition object or boolean")));
+            }
+        }
+    }
+    if let Some(negated) = members.get(keywords::NOT)
+        && !negated.is_object()
+        && !negated.is_boolean()
+    {
+        return Err(reject("'not' must be a condition object or boolean"));
     }
     Ok(())
 }
@@ -666,24 +773,11 @@ fn validate_keyword_types(
             }
         }
     }
-    if let Some(negated) = members.get(keywords::NOT) {
-        let negated_members =
-            negated.as_object().ok_or_else(|| reject("'not' must be an object containing an enum"))?;
-        let unsupported: Vec<&str> = negated_members
-            .keys()
-            .map(String::as_str)
-            .filter(|key| *key != keywords::ENUM && !REF_ANNOTATION_KEYWORDS.contains(key))
-            .collect();
-        if !unsupported.is_empty() {
-            return Err(reject("'not' is only supported when it contains an enum"));
-        }
-        let values = negated_members
-            .get(keywords::ENUM)
-            .and_then(Value::as_array)
-            .ok_or_else(|| reject("'not.enum' must be an array"))?;
-        if values.is_empty() {
-            return Err(reject("'not.enum' must contain at least one value"));
-        }
+    if let Some(negated) = members.get(keywords::NOT)
+        && !negated.is_object()
+        && !negated.is_boolean()
+    {
+        return Err(reject("'not' must be a schema object or boolean"));
     }
 
     // Dependent maps: { "trigger": ["dep1", "dep2"] }
@@ -726,26 +820,16 @@ fn validate_keyword_types(
         }
     }
 
-    // dependencies: object where values are arrays of strings (property deps)
-    // or schema objects (schema-form, rejected as unrepresented)
-    if let Some(val) = members.get(keywords::DEPENDENCIES) {
-        let obj = val.as_object().ok_or_else(|| reject("'dependencies' must be an object"))?;
-        for (key, dep_value) in obj {
-            if dep_value.is_array() {
-                // Array-form: property dependencies - accepted
-                let arr = dep_value.as_array().expect("confirmed array");
-                for item in arr {
-                    if !item.is_string() {
-                        return Err(reject(&format!("'dependencies.{key}' array items must be strings")));
-                    }
+    // Draft-07 dependencies allow either property-name arrays or schemas.
+    if let Some(value) = members.get(keywords::DEPENDENCIES) {
+        let dependencies = value.as_object().ok_or_else(|| reject("'dependencies' must be an object"))?;
+        for (key, dependency) in dependencies {
+            if let Some(required_properties) = dependency.as_array() {
+                if required_properties.iter().any(|property| !property.is_string()) {
+                    return Err(reject(&format!("'dependencies.{key}' array items must be strings")));
                 }
-            } else if dep_value.is_object() {
-                // Schema-form: not represented in the compiled model
-                return Err(reject(&format!(
-                    "'dependencies.{key}' is a schema-form dependency which has no representation in the compiled model"
-                )));
-            } else {
-                return Err(reject(&format!("'dependencies.{key}' must be an array or object")));
+            } else if !dependency.is_object() && !dependency.is_boolean() {
+                return Err(reject(&format!("'dependencies.{key}' must be an array of strings or a schema")));
             }
         }
     }
@@ -789,8 +873,8 @@ fn validate_keyword_types(
         if let Some(val) = members.get(*keyword) {
             if let Some(obj) = val.as_object() {
                 for (name, child) in obj {
-                    if !child.is_object() {
-                        return Err(reject(&format!("'{keyword}.{name}' must be a JSON object")));
+                    if !child.is_object() && !child.is_boolean() {
+                        return Err(reject(&format!("'{keyword}.{name}' must be a JSON object or boolean")));
                     }
                 }
             } else {
@@ -808,20 +892,39 @@ fn validate_keyword_types(
         }
     }
 
-    // Items must be an object (tuple form already checked above)
-    if let Some(val) = members.get(keywords::ITEMS)
-        && !val.is_object()
-    {
-        return Err(reject("'items' must be a single schema object; tuple form is not supported"));
+    for keyword in [keywords::CONTAINS, keywords::PROPERTY_NAMES] {
+        if let Some(schema) = members.get(keyword)
+            && !schema.is_object()
+            && !schema.is_boolean()
+        {
+            return Err(reject(&format!("'{keyword}' must be a schema object or boolean")));
+        }
     }
 
-    // Composition arrays: entries must be objects
+    // Items must be one schema (tuple form remains unsupported).
+    if let Some(value) = members.get(keywords::ITEMS)
+        && !value.is_object()
+        && !value.is_boolean()
+    {
+        return Err(reject("'items' must be a single schema object or boolean; tuple form is not supported"));
+    }
+
+    for keyword in [keywords::THEN, keywords::ELSE] {
+        if let Some(branch) = members.get(keyword)
+            && !branch.is_object()
+            && !branch.is_boolean()
+        {
+            return Err(reject(&format!("'{keyword}' must be a JSON object or boolean")));
+        }
+    }
+
+    // Composition arrays: entries must be schema objects or booleans.
     for keyword in keywords::COMPOSITION {
         if let Some(val) = members.get(*keyword) {
             if let Some(arr) = val.as_array() {
                 for (i, entry) in arr.iter().enumerate() {
-                    if !entry.is_object() {
-                        return Err(reject(&format!("'{keyword}[{i}]' must be a JSON object")));
+                    if !entry.is_object() && !entry.is_boolean() {
+                        return Err(reject(&format!("'{keyword}[{i}]' must be a JSON object or boolean")));
                     }
                 }
                 // Validate composition entries contain only enforced fields
@@ -879,10 +982,9 @@ fn validate_composition_entries(
 
 /// Validates a conditional `allOf` entry (`if`/`then`/`else`).
 ///
-/// The condition (`if`) may use `properties` and `required`; property conditions
-/// are limited to fields `condition_matches` evaluates. The `then`/`else`
-/// branches are restricted to `dependentRequired`/`dependentExcluded`, the only
-/// fields conditional branch evaluation enforces.
+/// The condition and branches may use every constraint represented by the
+/// compiled model. The recursive overlay preflight validates nested shapes and
+/// rejects anything compilation would otherwise drop.
 fn validate_conditional_allof_entry(
     type_name: &str,
     path: &str,
@@ -898,7 +1000,7 @@ fn validate_conditional_allof_entry(
     let unsupported_entry_fields: Vec<&str> = entry_members
         .keys()
         .map(String::as_str)
-        .filter(|key| !keywords::CONDITIONALS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
+        .filter(|key| !COMPOSITION_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
         .collect();
     if !unsupported_entry_fields.is_empty() {
         return Err(reject(&format!(
@@ -907,40 +1009,45 @@ fn validate_conditional_allof_entry(
         )));
     }
 
-    let condition = entry_members
-        .get(keywords::IF)
-        .and_then(Value::as_object)
-        .ok_or_else(|| reject(&format!("'allOf[{index}].if' must be a JSON object")))?;
-    let unsupported_condition_fields: Vec<&str> = condition
-        .keys()
-        .map(String::as_str)
-        .filter(|key| !CONDITION_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
-        .collect();
-    if !unsupported_condition_fields.is_empty() {
-        return Err(reject(&format!(
-            "'allOf[{index}].if' contains fields the conditional matcher does not enforce: '{}'",
-            unsupported_condition_fields.join("', '")
-        )));
-    }
-    if let Some(properties) = condition.get(keywords::PROPERTIES).and_then(Value::as_object) {
-        for (property_name, property_schema) in properties {
-            let property_members = property_schema.as_object().ok_or_else(|| {
-                reject(&format!("'allOf[{index}].if.properties.{property_name}' must be a JSON object"))
-            })?;
-            let unsupported_property_fields: Vec<&str> = property_members
-                .keys()
-                .map(String::as_str)
-                .filter(|key| {
-                    !CONDITION_PROPERTY_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key)
-                })
-                .collect();
-            if !unsupported_property_fields.is_empty() {
-                return Err(reject(&format!(
-                    "'allOf[{index}].if.properties.{property_name}' contains fields the conditional matcher does not enforce: '{}'",
-                    unsupported_property_fields.join("', '")
-                )));
+    let condition_value =
+        entry_members.get(keywords::IF).ok_or_else(|| reject(&format!("'allOf[{index}]' is missing 'if'")))?;
+    if let Some(condition) = condition_value.as_object() {
+        let unsupported_condition_fields: Vec<&str> = condition
+            .keys()
+            .map(String::as_str)
+            .filter(|key| !condition_field_is_supported(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
+            .collect();
+        if !unsupported_condition_fields.is_empty() {
+            return Err(reject(&format!(
+                "'allOf[{index}].if' contains fields the conditional matcher does not enforce: '{}'",
+                unsupported_condition_fields.join("', '")
+            )));
+        }
+        if let Some(properties) = condition.get(keywords::PROPERTIES).and_then(Value::as_object) {
+            for (property_name, property_schema) in properties {
+                if property_schema.is_boolean() {
+                    continue;
+                }
+                let property_members = property_schema.as_object().ok_or_else(|| {
+                    reject(&format!("'allOf[{index}].if.properties.{property_name}' must be a JSON object or boolean"))
+                })?;
+                let unsupported_property_fields: Vec<&str> = property_members
+                    .keys()
+                    .map(String::as_str)
+                    .filter(|key| {
+                        !CONDITION_PROPERTY_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key)
+                    })
+                    .collect();
+                if !unsupported_property_fields.is_empty() {
+                    return Err(reject(&format!(
+                        "'allOf[{index}].if.properties.{property_name}' contains fields the conditional matcher does not enforce: '{}'",
+                        unsupported_property_fields.join("', '")
+                    )));
+                }
             }
         }
+    } else if !condition_value.is_boolean() {
+        return Err(reject(&format!("'allOf[{index}].if' must be a JSON object or boolean")));
     }
 
     if !entry_members.contains_key(keywords::THEN) && !entry_members.contains_key(keywords::ELSE) {
@@ -950,52 +1057,22 @@ fn validate_conditional_allof_entry(
         let Some(branch_value) = entry_members.get(branch_name) else {
             continue;
         };
-        let branch = branch_value
-            .as_object()
-            .ok_or_else(|| reject(&format!("'allOf[{index}].{branch_name}' must be a JSON object")))?;
-        let unsupported: Vec<&str> = branch
-            .keys()
-            .map(String::as_str)
-            .filter(|key| !CONDITIONAL_THEN_ELSE_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key))
-            .collect();
-        if !unsupported.is_empty() {
-            return Err(reject(&format!(
-                "'allOf[{index}].{branch_name}' contains unsupported fields: '{}'",
-                unsupported.join("', '")
-            )));
-        }
-    }
-    Ok(())
-}
-
-/// Rejects direct `if`/`then`/`else` at root or property level.
-///
-/// Standalone `if`/`then`/`else` (outside `allOf`) is not supported in the
-/// compiled model - it is only recognized inside `allOf` entries. Accepting it
-/// silently would drop the constraint.
-fn reject_direct_if_then_else(
-    type_name: &str,
-    path: &str,
-    members: &serde_json::Map<String, Value>,
-) -> Result<(), SchemaOverlayError> {
-    for keyword in keywords::CONDITIONALS {
-        if members.contains_key(*keyword) && !members.contains_key(keywords::REF) {
-            // Direct if/then/else is supported at property level (compiled into
-            // if_then_else) and inside allOf entries. At the schema root the
-            // compiler only reads conditionals from inside `allOf`, so a
-            // root-level standalone conditional would be silently dropped - a
-            // sibling `allOf` key does not move the root conditional into that
-            // array.
-            if path.is_empty() {
-                return Err(SchemaOverlayError::Unsupported {
-                    type_name: type_name.to_string(),
-                    path: path.to_string(),
-                    detail: format!(
-                        "standalone '{keyword}' is not supported at the root level; place conditional logic \
-                         inside an allOf array or at property level"
-                    ),
-                });
+        if let Some(branch) = branch_value.as_object() {
+            let unsupported: Vec<&str> = branch
+                .keys()
+                .map(String::as_str)
+                .filter(|key| {
+                    !CONDITIONAL_THEN_ELSE_ALLOWED_FIELDS.contains(key) && !REF_ANNOTATION_KEYWORDS.contains(key)
+                })
+                .collect();
+            if !unsupported.is_empty() {
+                return Err(reject(&format!(
+                    "'allOf[{index}].{branch_name}' contains unsupported fields: '{}'",
+                    unsupported.join("', '")
+                )));
             }
+        } else if !branch_value.is_boolean() {
+            return Err(reject(&format!("'allOf[{index}].{branch_name}' must be a JSON object or boolean")));
         }
     }
     Ok(())
@@ -1010,6 +1087,13 @@ fn reject_unrepresented_keywords(
     path: &str,
     members: &serde_json::Map<String, Value>,
 ) -> Result<(), SchemaOverlayError> {
+    if members.contains_key(keywords::DIAGNOSTIC_RULE) {
+        return Err(SchemaOverlayError::Unsupported {
+            type_name: type_name.to_string(),
+            path: path.to_string(),
+            detail: format!("'{}' is reserved for generated schemas", keywords::DIAGNOSTIC_RULE),
+        });
+    }
     let unrepresented: Vec<&str> =
         members.keys().map(String::as_str).filter(|key| UNREPRESENTED_CONSTRAINT_KEYWORDS.contains(key)).collect();
     if !unrepresented.is_empty() {
@@ -1022,20 +1106,16 @@ fn reject_unrepresented_keywords(
             ),
         });
     }
-    if members.get(keywords::NOT).is_some_and(|negated| negated.get(keywords::ENUM).is_none()) {
-        return Err(SchemaOverlayError::Unsupported {
-            type_name: type_name.to_string(),
-            path: path.to_string(),
-            detail: "'not' is only enforced when it contains an 'enum'; this form would silently \
-                     weaken the overlay"
-                .to_string(),
-        });
-    }
     Ok(())
 }
 
 /// Pushes every child of `value` that is itself in a schema position.
-fn push_schema_children<'a>(path: String, value: &'a Value, stack: &mut Vec<(String, &'a Value)>) {
+fn push_schema_children<'a>(
+    path: String,
+    value: &'a Value,
+    context: OverlaySchemaContext,
+    stack: &mut Vec<(String, &'a Value, OverlaySchemaContext)>,
+) {
     let Some(members) = value.as_object() else {
         return;
     };
@@ -1044,24 +1124,44 @@ fn push_schema_children<'a>(path: String, value: &'a Value, stack: &mut Vec<(Str
     for keyword in keywords::SCHEMA_MAPS {
         if let Some(map) = members.get(*keyword).and_then(Value::as_object) {
             for (name, child) in map {
-                stack.push((child_path(&format!("{keyword}.{name}")), child));
+                stack.push((child_path(&format!("{keyword}.{name}")), child, OverlaySchemaContext::Schema));
             }
         }
     }
-    if let Some(items) = members.get(keywords::ITEMS) {
-        stack.push((child_path("items"), items));
+    for keyword in [keywords::ITEMS, keywords::CONTAINS, keywords::PROPERTY_NAMES] {
+        if let Some(schema) = members.get(keyword) {
+            stack.push((child_path(keyword), schema, OverlaySchemaContext::Schema));
+        }
     }
     for keyword in keywords::COMPOSITION {
         if let Some(entries) = members.get(*keyword).and_then(Value::as_array) {
             for (index, entry) in entries.iter().enumerate() {
-                stack.push((child_path(&format!("{keyword}[{index}]")), entry));
+                stack.push((child_path(&format!("{keyword}[{index}]")), entry, context));
             }
         }
     }
-    for keyword in keywords::CONDITIONALS {
-        if let Some(branch) = members.get(*keyword) {
-            stack.push((child_path(keyword), branch));
+    if let Some(dependencies) = members.get(keywords::DEPENDENCIES).and_then(Value::as_object) {
+        for (trigger, dependency) in dependencies {
+            if dependency.is_object() || dependency.is_boolean() {
+                stack.push((child_path(&format!("dependencies.{trigger}")), dependency, OverlaySchemaContext::Schema));
+            }
         }
+    }
+    if let Some(condition) = members.get(keywords::IF) {
+        stack.push((child_path(keywords::IF), condition, OverlaySchemaContext::Condition));
+    }
+    for keyword in [keywords::THEN, keywords::ELSE] {
+        if let Some(branch) = members.get(keyword) {
+            stack.push((child_path(keyword), branch, OverlaySchemaContext::Schema));
+        }
+    }
+    if let Some(negated) = members.get(keywords::NOT) {
+        let negated_context = if context == OverlaySchemaContext::Condition {
+            OverlaySchemaContext::Condition
+        } else {
+            OverlaySchemaContext::Schema
+        };
+        stack.push((child_path(keywords::NOT), negated, negated_context));
     }
 }
 
@@ -1084,31 +1184,12 @@ pub(crate) fn validate_schema(schema: &CompiledSchema) -> Result<(), SchemaOverl
         }
         None => {}
     }
-    // Collect all conflicting-enum paths, including from composition property
-    // maps, then sort deterministically before reporting the first one.
-    let mut conflicts: Vec<String> = Vec::new();
-    for (name, prop) in schema.properties.iter().chain(schema.definitions.iter()) {
-        collect_conflicting_enums(name, prop, &mut conflicts);
-    }
-    // Traverse composition/condition property maps too.
-    for sub in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
-        for (name, prop) in &sub.properties {
-            collect_conflicting_enums(&format!("allOf.{name}"), prop, &mut conflicts);
+    let mut conflicts = Vec::new();
+    walk_compiled_schema(schema, &mut |path, property| {
+        if !property.enum_values.is_empty() && !property.enum_case_insensitive.is_empty() {
+            conflicts.push(path.to_string());
         }
-    }
-    for ite in &schema.if_then_else {
-        collect_conflicting_enums_in_condition("if", &ite.condition, &mut conflicts);
-        if let Some(then_sub) = &ite.then_schema {
-            for (name, prop) in &then_sub.properties {
-                collect_conflicting_enums(&format!("then.{name}"), prop, &mut conflicts);
-            }
-        }
-        if let Some(else_sub) = &ite.else_schema {
-            for (name, prop) in &else_sub.properties {
-                collect_conflicting_enums(&format!("else.{name}"), prop, &mut conflicts);
-            }
-        }
-    }
+    });
     conflicts.sort();
     if let Some(first) = conflicts.into_iter().next() {
         return Err(SchemaOverlayError::ConflictingEnums { type_name: schema.type_name.clone(), property: first });
@@ -1130,26 +1211,95 @@ enum RefChainDefect {
     TooLong { start: String, hops: usize },
 }
 
-/// Returns the first defect in the definition `$ref` graph, or `None` when every
-/// chain is acyclic and short enough to resolve in full.
-fn find_ref_chain_defect(defs: &HashMap<String, PropSchema>) -> Option<RefChainDefect> {
-    let mut names: Vec<&String> = defs.keys().collect();
+fn collect_same_instance_ref_targets(schema: &PropSchema, targets: &mut Vec<String>) {
+    if let Some(target) = &schema.ref_name {
+        targets.push(target.clone());
+    }
+    if let Some(negated) = &schema.not_schema {
+        collect_same_instance_ref_targets(negated, targets);
+    }
+    for dependency in schema.schema_dependencies.values() {
+        collect_same_instance_ref_targets(dependency, targets);
+    }
+    for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+        collect_same_instance_ref_targets(branch, targets);
+    }
+    for conditional in &schema.if_then_else {
+        for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+            collect_same_instance_ref_targets(branch, targets);
+        }
+    }
+}
+
+/// Returns the first defect in the complete same-instance definition `$ref`
+/// graph, or `None` when every chain is acyclic and short enough to resolve in
+/// full. References below `properties` or `items` are recursive data structures,
+/// not same-instance expansion, so input depth bounds them independently.
+fn find_ref_chain_defect(definitions: &HashMap<String, PropSchema>) -> Option<RefChainDefect> {
+    let mut edges: HashMap<String, Vec<String>> = HashMap::new();
+    for (name, definition) in definitions {
+        let mut targets = Vec::new();
+        collect_same_instance_ref_targets(definition, &mut targets);
+        targets.retain(|target| definitions.contains_key(target));
+        targets.sort();
+        targets.dedup();
+        edges.insert(name.clone(), targets);
+    }
+
+    #[derive(Clone)]
+    struct Frame {
+        name: String,
+        next_edge: usize,
+        longest_chain: usize,
+    }
+
+    let mut states: HashMap<String, u8> = HashMap::new();
+    let mut longest_from: HashMap<String, usize> = HashMap::new();
+    let mut names: Vec<String> = definitions.keys().cloned().collect();
     names.sort();
     for start in names {
-        let mut chain: Vec<String> = Vec::new();
-        let mut current = start.clone();
-        loop {
-            if chain.contains(&current) {
-                chain.push(current);
-                return Some(RefChainDefect::Cycle(chain));
+        if states.get(&start) == Some(&2) {
+            continue;
+        }
+        states.insert(start.clone(), 1);
+        let mut path = vec![start.clone()];
+        let mut stack = vec![Frame { name: start.clone(), next_edge: 0, longest_chain: 1 }];
+        while let Some(frame) = stack.last_mut() {
+            let targets = edges.get(&frame.name).map(Vec::as_slice).unwrap_or_default();
+            if let Some(target) = targets.get(frame.next_edge).cloned() {
+                frame.next_edge += 1;
+                match states.get(&target).copied().unwrap_or_default() {
+                    1 => {
+                        let cycle_start = path.iter().position(|name| name == &target).unwrap_or(0);
+                        let mut cycle = path[cycle_start..].to_vec();
+                        cycle.push(target);
+                        return Some(RefChainDefect::Cycle(cycle));
+                    }
+                    2 => {
+                        frame.longest_chain =
+                            frame.longest_chain.max(1 + longest_from.get(&target).copied().unwrap_or(1));
+                    }
+                    _ => {
+                        states.insert(target.clone(), 1);
+                        path.push(target.clone());
+                        stack.push(Frame { name: target, next_edge: 0, longest_chain: 1 });
+                    }
+                }
+                continue;
             }
-            chain.push(current.clone());
-            match defs.get(&current).and_then(|def| def.ref_name.clone()) {
-                Some(next) => current = next,
-                None => break,
+
+            let Some(completed) = stack.pop() else {
+                break;
+            };
+            path.pop();
+            states.insert(completed.name.clone(), 2);
+            longest_from.insert(completed.name.clone(), completed.longest_chain);
+            let hops = completed.longest_chain.saturating_sub(1);
+            if hops > MAX_DEFINITION_REF_CHAIN {
+                return Some(RefChainDefect::TooLong { start, hops });
             }
-            if chain.len() > MAX_DEFINITION_REF_CHAIN {
-                return Some(RefChainDefect::TooLong { start: start.clone(), hops: chain.len() });
+            if let Some(parent) = stack.last_mut() {
+                parent.longest_chain = parent.longest_chain.max(1 + completed.longest_chain);
             }
         }
     }
@@ -1250,78 +1400,103 @@ pub(crate) fn warn_dangling_refs(schema: &CompiledSchema) {
 /// rejected - a property referencing nothing validates nothing, which is the
 /// silent weakening this module exists to prevent.
 pub(crate) fn find_dangling_refs(schema: &CompiledSchema) -> Vec<(String, String)> {
-    let mut dangling: Vec<(String, String)> = Vec::new();
-    let mut stack: Vec<(String, &PropSchema)> =
-        schema.properties.iter().chain(schema.definitions.iter()).map(|(name, prop)| (name.clone(), prop)).collect();
-    // Also traverse composition/condition property maps.
-    for sub in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
-        for (name, prop) in &sub.properties {
-            stack.push((format!("allOf.{name}"), prop));
-        }
-    }
-    for ite in &schema.if_then_else {
-        push_condition_props("if", &ite.condition, &mut stack);
-        if let Some(then_sub) = &ite.then_schema {
-            for (name, prop) in &then_sub.properties {
-                stack.push((format!("then.{name}"), prop));
-            }
-        }
-        if let Some(else_sub) = &ite.else_schema {
-            for (name, prop) in &else_sub.properties {
-                stack.push((format!("else.{name}"), prop));
-            }
-        }
-    }
-    while let Some((path, current)) = stack.pop() {
+    let mut dangling = Vec::new();
+    walk_compiled_schema(schema, &mut |path, current| {
         if let Some(target) = &current.ref_name
             && !schema.definitions.contains_key(target)
         {
-            dangling.push((path.clone(), target.clone()));
+            dangling.push((path.to_string(), target.clone()));
         }
-        for (name, child) in current.properties.iter().chain(current.pattern_properties.iter()) {
-            stack.push((format!("{path}.{name}"), child));
-        }
-        if let Some(items) = &current.items {
-            stack.push((format!("{path}[]"), items));
-        }
-    }
+    });
     dangling.sort();
     dangling
 }
 
-/// Helper: push condition schema properties onto the traversal stack.
-fn push_condition_props<'a>(prefix: &str, cond: &'a ConditionSchema, stack: &mut Vec<(String, &'a PropSchema)>) {
-    for (name, prop) in &cond.properties {
-        stack.push((format!("{prefix}.{name}"), prop));
+fn walk_compiled_schema(schema: &CompiledSchema, visitor: &mut impl FnMut(&str, &PropSchema)) {
+    for (name, property) in &schema.properties {
+        walk_prop_schema(name, property, visitor);
     }
-    for (i, sub_cond) in cond.any_of.iter().enumerate() {
-        push_condition_props(&format!("{prefix}.anyOf[{i}]"), sub_cond, stack);
+    for (name, definition) in &schema.definitions {
+        walk_prop_schema(name, definition, visitor);
     }
-}
-
-/// Collect all conflicting-enum paths into the `out` vec (does not short-circuit).
-fn collect_conflicting_enums(name: &str, prop: &PropSchema, out: &mut Vec<String>) {
-    let mut stack = vec![(name.to_string(), prop)];
-    while let Some((path, current)) = stack.pop() {
-        if !current.enum_values.is_empty() && !current.enum_case_insensitive.is_empty() {
-            out.push(path.clone());
+    for (trigger, dependency) in &schema.schema_dependencies {
+        walk_prop_schema(&format!("dependencies.{trigger}"), dependency, visitor);
+    }
+    walk_composition_branches("allOf", &schema.all_of, visitor);
+    walk_composition_branches("anyOf", &schema.any_of, visitor);
+    walk_composition_branches("oneOf", &schema.one_of, visitor);
+    for (index, conditional) in schema.if_then_else.iter().enumerate() {
+        walk_condition_schema(&format!("ifThenElse[{index}].if"), &conditional.condition, visitor);
+        if let Some(branch) = &conditional.then_schema {
+            walk_prop_schema(&format!("ifThenElse[{index}].then"), branch, visitor);
         }
-        for (child_name, child) in current.properties.iter().chain(current.pattern_properties.iter()) {
-            stack.push((format!("{path}.{child_name}"), child));
-        }
-        if let Some(items) = current.items.as_deref() {
-            stack.push((format!("{path}[]"), items));
+        if let Some(branch) = &conditional.else_schema {
+            walk_prop_schema(&format!("ifThenElse[{index}].else"), branch, visitor);
         }
     }
 }
 
-/// Collect conflicting enums from a condition schema.
-fn collect_conflicting_enums_in_condition(prefix: &str, cond: &ConditionSchema, out: &mut Vec<String>) {
-    for (name, prop) in &cond.properties {
-        collect_conflicting_enums(&format!("{prefix}.{name}"), prop, out);
+fn walk_prop_schema(path: &str, schema: &PropSchema, visitor: &mut impl FnMut(&str, &PropSchema)) {
+    visitor(path, schema);
+    for (name, property) in &schema.properties {
+        walk_prop_schema(&format!("{path}.{name}"), property, visitor);
     }
-    for (i, sub_cond) in cond.any_of.iter().enumerate() {
-        collect_conflicting_enums_in_condition(&format!("{prefix}.anyOf[{i}]"), sub_cond, out);
+    for (pattern, property) in &schema.pattern_properties {
+        walk_prop_schema(&format!("{path}.{pattern}"), property, visitor);
+    }
+    for (trigger, dependency) in &schema.schema_dependencies {
+        walk_prop_schema(&format!("{path}.dependencies.{trigger}"), dependency, visitor);
+    }
+    for (keyword, nested) in [
+        ("not", schema.not_schema.as_deref()),
+        ("contains", schema.contains.as_deref()),
+        ("propertyNames", schema.property_names.as_deref()),
+    ] {
+        if let Some(nested) = nested {
+            walk_prop_schema(&format!("{path}.{keyword}"), nested, visitor);
+        }
+    }
+    if let Some(items) = &schema.items {
+        walk_prop_schema(&format!("{path}[]"), items, visitor);
+    }
+    walk_composition_branches(&format!("{path}.allOf"), &schema.all_of, visitor);
+    walk_composition_branches(&format!("{path}.anyOf"), &schema.any_of, visitor);
+    walk_composition_branches(&format!("{path}.oneOf"), &schema.one_of, visitor);
+    for (index, conditional) in schema.if_then_else.iter().enumerate() {
+        walk_condition_schema(&format!("{path}.ifThenElse[{index}].if"), &conditional.condition, visitor);
+        if let Some(branch) = &conditional.then_schema {
+            walk_prop_schema(&format!("{path}.ifThenElse[{index}].then"), branch, visitor);
+        }
+        if let Some(branch) = &conditional.else_schema {
+            walk_prop_schema(&format!("{path}.ifThenElse[{index}].else"), branch, visitor);
+        }
+    }
+}
+
+fn walk_composition_branches(path: &str, branches: &[PropSchema], visitor: &mut impl FnMut(&str, &PropSchema)) {
+    for (index, branch) in branches.iter().enumerate() {
+        walk_prop_schema(&format!("{path}[{index}]"), branch, visitor);
+    }
+}
+
+fn walk_condition_schema(path: &str, condition: &ConditionSchema, visitor: &mut impl FnMut(&str, &PropSchema)) {
+    if let Some(value_schema) = &condition.value_schema {
+        walk_prop_schema(&format!("{path}.value"), value_schema, visitor);
+    }
+    for (name, property) in &condition.properties {
+        walk_prop_schema(&format!("{path}.{name}"), property, visitor);
+    }
+    for (keyword, conditions) in [
+        ("allOf", condition.all_of.as_slice()),
+        ("anyOf", condition.any_of.as_slice()),
+        ("oneOf", condition.one_of.as_slice()),
+    ] {
+        for (index, nested) in conditions.iter().enumerate() {
+            walk_condition_schema(&format!("{path}.{keyword}[{index}]"), nested, visitor);
+        }
+    }
+    if let Some(negated) = &condition.not {
+        walk_condition_schema(&format!("{path}.not"), negated, visitor);
     }
 }
 
@@ -1361,18 +1536,14 @@ pub(crate) fn merge_into(base: &mut CompiledSchema, overlay: CompiledSchema) {
     // facts, so a supplied one replaces the bundled tuple.
     replace_if_present(&mut base.primary_identifier, overlay.primary_identifier);
 
-    // `allOf` is split during compilation into plain subschemas and conditional
-    // `if`/`then`/`else` entries. They come from one keyword, so an overlay that
-    // supplies it replaces both halves together - replacing only the half it
-    // happens to populate would leave a composition matching neither schema.
-    //
-    // This replacement does NOT suppress extension-origin findings: conditional
-    // constraints from the build pipeline's extension fragments are stored in a
-    // separately embedded ExtensionStore that overlays do not merge into. An
-    // overlay replacing `allOf` here only affects the main schema's composition
-    // - the extension-contributed conditionals remain validated independently.
-    if !overlay.all_of.is_empty() || !overlay.if_then_else.is_empty() {
+    // Compilation splits an authored `allOf` into plain and conditional halves,
+    // so that keyword replaces both halves together. A direct root conditional
+    // replaces only root conditionals and leaves unrelated bundled `allOf`
+    // branches intact.
+    if overlay.all_of_present {
         base.all_of = overlay.all_of;
+        base.if_then_else = overlay.if_then_else;
+    } else if overlay.direct_condition_present {
         base.if_then_else = overlay.if_then_else;
     }
     replace_if_present(&mut base.any_of, overlay.any_of);
@@ -1380,6 +1551,7 @@ pub(crate) fn merge_into(base: &mut CompiledSchema, overlay: CompiledSchema) {
 
     merge_dependency_map(&mut base.dependent_required, overlay.dependent_required);
     merge_dependency_map(&mut base.dependent_excluded, overlay.dependent_excluded);
+    merge_prop_map(&mut base.schema_dependencies, overlay.schema_dependencies);
 
     // Each of these is a single logical group, so a supplied group replaces the
     // bundled one; unioning would state a constraint neither schema makes.
@@ -1408,6 +1580,11 @@ fn merge_definitions(base: &mut HashMap<String, PropSchema>, overlay: HashMap<St
 /// Deep-merge an overlay property schema into an existing one in place.
 pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     let mut overlay = overlay;
+    if overlay.boolean_schema == Some(false) {
+        base.boolean_schema = Some(false);
+        return;
+    }
+    overlay.boolean_schema = None;
     // An overlay that supplies a `$ref` updates the reference target, and its
     // remaining fields merge normally below - constraint siblings the overlay
     // states beside its reference are preserved, not discarded. The base's
@@ -1419,6 +1596,9 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     if is_no_op(&overlay) {
         return;
     }
+    if base.boolean_schema == Some(true) {
+        base.boolean_schema = None;
+    }
 
     // A `$ref` on the base is deliberately left in place. The overlay's fields are
     // merged beside it and combined with the referenced definition when validation
@@ -1427,6 +1607,9 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     replace_if_some(&mut base.prop_type, overlay.prop_type);
     merge_enums(base, overlay.enum_values, overlay.enum_case_insensitive);
     replace_if_present(&mut base.not_enum, overlay.not_enum);
+    replace_optional_prop(&mut base.not_schema, overlay.not_schema);
+    replace_optional_prop(&mut base.contains, overlay.contains);
+    replace_optional_prop(&mut base.property_names, overlay.property_names);
     replace_if_some(&mut base.const_value, overlay.const_value);
     replace_if_some(&mut base.pattern, overlay.pattern);
     replace_if_some(&mut base.minimum, overlay.minimum);
@@ -1452,22 +1635,33 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
         union_extend(&mut base.required, overlay.required);
     }
 
-    if let Some(overlay_items) = overlay.items {
-        match base.items.as_mut() {
-            Some(base_items) => merge_prop(base_items, *overlay_items),
-            None => base.items = Some(overlay_items),
-        }
-    }
+    merge_optional_prop(&mut base.items, overlay.items);
     replace_if_present(&mut base.all_of, overlay.all_of);
     replace_if_present(&mut base.any_of, overlay.any_of);
     replace_if_present(&mut base.one_of, overlay.one_of);
     replace_if_present(&mut base.if_then_else, overlay.if_then_else);
     merge_dependency_map(&mut base.dependent_required, overlay.dependent_required);
     merge_dependency_map(&mut base.dependent_excluded, overlay.dependent_excluded);
+    merge_schema_dependencies(&mut base.schema_dependencies, overlay.schema_dependencies);
     // Each is a single logical group, so a supplied group replaces the base;
     // unioning would fabricate a constraint neither schema states.
     replace_if_present(&mut base.required_or, overlay.required_or);
     replace_if_present(&mut base.required_xor, overlay.required_xor);
+}
+
+fn replace_optional_prop(base: &mut Option<Box<PropSchema>>, overlay: Option<Box<PropSchema>>) {
+    if overlay.is_some() {
+        *base = overlay;
+    }
+}
+
+fn merge_optional_prop(base: &mut Option<Box<PropSchema>>, overlay: Option<Box<PropSchema>>) {
+    if let Some(overlay_schema) = overlay {
+        match base.as_mut() {
+            Some(base_schema) => merge_prop(base_schema, *overlay_schema),
+            None => *base = Some(overlay_schema),
+        }
+    }
 }
 
 /// Applies the overlay's allowed-value list, keeping the two enum
@@ -1505,6 +1699,12 @@ fn merge_prop_map(base: &mut HashMap<String, PropSchema>, overlay: HashMap<Strin
     }
 }
 
+fn merge_schema_dependencies(base: &mut SchemaDependencies, overlay: SchemaDependencies) {
+    if let Some(overlay) = overlay.into_map() {
+        merge_prop_map(base.get_or_insert_default(), overlay);
+    }
+}
+
 /// Unions each trigger's dependency list rather than replacing it, so an overlay
 /// naming one dependency of an existing trigger keeps the bundled ones.
 fn merge_dependency_map(base: &mut HashMap<String, Vec<String>>, overlay: HashMap<String, Vec<String>>) {
@@ -1519,11 +1719,16 @@ fn merge_dependency_map(base: &mut HashMap<String, Vec<String>>, overlay: HashMa
 /// overlay silently look empty.
 fn is_no_op(prop: &PropSchema) -> bool {
     let PropSchema {
+        diagnostic_rule: _,
+        boolean_schema,
         ref_name,
         prop_type,
         enum_values,
         enum_case_insensitive,
         not_enum,
+        not_schema,
+        contains,
+        property_names,
         const_value,
         pattern,
         minimum,
@@ -1551,14 +1756,19 @@ fn is_no_op(prop: &PropSchema) -> bool {
         if_then_else,
         dependent_required,
         dependent_excluded,
+        schema_dependencies,
         required_or,
         required_xor,
     } = prop;
-    ref_name.is_none()
+    boolean_schema.is_none()
+        && ref_name.is_none()
         && prop_type.is_none()
         && enum_values.is_empty()
         && enum_case_insensitive.is_empty()
         && not_enum.is_empty()
+        && not_schema.is_none()
+        && contains.is_none()
+        && property_names.is_none()
         && const_value.is_none()
         && pattern.is_none()
         && minimum.is_none()
@@ -1586,6 +1796,7 @@ fn is_no_op(prop: &PropSchema) -> bool {
         && if_then_else.is_empty()
         && dependent_required.is_empty()
         && dependent_excluded.is_empty()
+        && schema_dependencies.is_empty()
         && required_or.is_empty()
         && required_xor.is_empty()
 }
@@ -1620,6 +1831,105 @@ mod tests {
 
     fn compiled(raw: Value) -> CompiledSchema {
         compile("AWS::Test::T", &raw).expect("test schema must compile")
+    }
+
+    #[test]
+    fn validation_rejects_nested_reference_cycles_and_accepts_shared_dags() {
+        let cyclic = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            definitions: HashMap::from([(
+                "D".to_string(),
+                PropSchema {
+                    all_of: vec![PropSchema { ref_name: Some("D".to_string()), ..Default::default() }],
+                    ..Default::default()
+                },
+            )]),
+            ..Default::default()
+        };
+        assert!(matches!(validate_schema(&cyclic), Err(SchemaOverlayError::CyclicRef { .. })));
+
+        let shared = PropSchema { ref_name: Some("Leaf".to_string()), ..Default::default() };
+        let acyclic = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            definitions: HashMap::from([
+                (
+                    "Leaf".to_string(),
+                    PropSchema {
+                        prop_type: Some(crate::compiled::PropType::Single("string".to_string())),
+                        ..Default::default()
+                    },
+                ),
+                ("Left".to_string(), PropSchema { all_of: vec![shared.clone()], ..Default::default() }),
+                ("Right".to_string(), PropSchema { any_of: vec![shared], ..Default::default() }),
+            ]),
+            ..Default::default()
+        };
+        assert!(validate_schema(&acyclic).is_ok());
+    }
+
+    #[test]
+    fn validation_traverses_branch_root_and_condition_references() {
+        let missing_branch = PropSchema { ref_name: Some("MissingBranch".to_string()), ..Default::default() };
+        let missing_condition = PropSchema { ref_name: Some("MissingCondition".to_string()), ..Default::default() };
+        let schema = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            all_of: vec![missing_branch],
+            if_then_else: vec![crate::compiled::IfThenElse {
+                condition: ConditionSchema {
+                    all_of: vec![ConditionSchema {
+                        properties: HashMap::from([("Selector".to_string(), missing_condition)]),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                then_schema: None,
+                else_schema: None,
+                diagnostic_rule: None,
+                enforce_full_branch: true,
+            }],
+            ..Default::default()
+        };
+
+        let dangling = find_dangling_refs(&schema);
+        assert!(dangling.iter().any(|(_, target)| target == "MissingBranch"), "{dangling:?}");
+        assert!(dangling.iter().any(|(_, target)| target == "MissingCondition"), "{dangling:?}");
+    }
+
+    #[test]
+    fn validation_rejects_conflicting_enums_in_composition_and_condition_branches() {
+        let conflicting = PropSchema {
+            enum_values: vec![json!("exact")],
+            enum_case_insensitive: vec![json!("insensitive")],
+            ..Default::default()
+        };
+        let composition_schema = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            any_of: vec![PropSchema {
+                properties: HashMap::from([("Value".to_string(), conflicting.clone())]),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        assert!(matches!(validate_schema(&composition_schema), Err(SchemaOverlayError::ConflictingEnums { .. })));
+
+        let condition_schema = CompiledSchema {
+            type_name: "AWS::Test::T".to_string(),
+            if_then_else: vec![crate::compiled::IfThenElse {
+                condition: ConditionSchema {
+                    not: Some(Box::new(ConditionSchema {
+                        properties: HashMap::from([("Value".to_string(), conflicting)]),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+                then_schema: None,
+                else_schema: None,
+                diagnostic_rule: None,
+                enforce_full_branch: true,
+            }],
+            ..Default::default()
+        };
+        assert!(matches!(validate_schema(&condition_schema), Err(SchemaOverlayError::ConflictingEnums { .. })));
     }
 
     #[test]
@@ -2001,6 +2311,18 @@ mod tests {
     }
 
     #[test]
+    fn merge_prop_handles_boolean_schemas_without_weakening_constraints() {
+        let mut open_base = PropSchema { boolean_schema: Some(true), ..Default::default() };
+        merge_prop(&mut open_base, PropSchema { pattern: Some("^value$".to_string()), ..Default::default() });
+        assert_eq!(open_base.boolean_schema, None);
+        assert_eq!(open_base.pattern.as_deref(), Some("^value$"));
+
+        let mut constrained_base = PropSchema { pattern: Some("^value$".to_string()), ..Default::default() };
+        merge_prop(&mut constrained_base, PropSchema { boolean_schema: Some(false), ..Default::default() });
+        assert_eq!(constrained_base.boolean_schema, Some(false));
+    }
+
+    #[test]
     fn merge_prop_overrides_all_scalar_constraints() {
         let mut base = compiled(json!({ "properties": { "P": { "type": "string" } } }));
         merge_into(
@@ -2294,6 +2616,23 @@ mod tests {
     }
 
     #[test]
+    fn merge_direct_root_conditional_preserves_bundled_all_of() {
+        let mut base = compiled(json!({ "allOf": [{ "required": ["Bundled"] }] }));
+
+        merge_into(
+            &mut base,
+            compiled(json!({
+                "if": { "required": ["Mode"] },
+                "then": { "required": ["Overlay"] }
+            })),
+        );
+
+        assert_eq!(base.all_of.len(), 1, "a direct conditional must not erase bundled allOf branches");
+        assert_eq!(base.all_of[0].required, ["Bundled"]);
+        assert_eq!(base.if_then_else.len(), 1);
+    }
+
+    #[test]
     fn merge_keeps_composition_when_overlay_omits_it() {
         let mut base = compiled(json!({ "oneOf": [{ "required": ["A"] }] }));
         merge_into(&mut base, compiled(json!({ "properties": { "P": { "type": "string" } } })));
@@ -2388,13 +2727,17 @@ mod tests {
     }
 
     #[test]
-    fn compile_rejects_root_not_without_enum() {
-        let error = compile(
+    fn compile_accepts_general_not_schema() {
+        let compiled = compile(
             "AWS::Test::T",
             &json!({ "properties": { "P": { "type": "string", "not": { "pattern": "^x" } } } }),
         )
-        .expect_err("'not' without 'enum' must be rejected as unsupported");
-        assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}");
+        .expect("general not schema must be represented");
+
+        assert_eq!(
+            compiled.properties["P"].not_schema.as_ref().and_then(|schema| schema.pattern.as_deref()),
+            Some("^x")
+        );
     }
 
     // ------------------------------------------ composition rejection
@@ -2420,6 +2763,119 @@ mod tests {
             }),
         )
         .expect("scalar constraints inside composition entries are accepted and evaluated");
+    }
+
+    #[test]
+    fn compile_marks_condition_property_conditionals_for_full_enforcement() {
+        let compiled = compiled(json!({
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "properties": {
+                        "Selector": { "type": "object" },
+                        "ThenValue": { "type": "string" },
+                        "ElseValue": { "type": "string" }
+                    },
+                    "if": {
+                        "properties": {
+                            "Selector": {
+                                "type": "object",
+                                "if": true,
+                                "then": { "required": ["Marker"] }
+                            }
+                        }
+                    },
+                    "then": { "required": ["ThenValue"] },
+                    "else": { "required": ["ElseValue"] }
+                }
+            }
+        }));
+
+        let nested = &compiled.properties["Config"].if_then_else[0].condition.properties["Selector"].if_then_else[0];
+        assert!(nested.enforce_full_branch);
+    }
+
+    #[test]
+    fn compile_preserves_boolean_conditions() {
+        let false_condition = compiled(json!({
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "if": false,
+                    "then": { "required": ["NeverRequired"] }
+                }
+            }
+        }));
+        assert_eq!(false_condition.properties["Config"].if_then_else[0].condition.constant, Some(false));
+
+        let true_condition = compiled(json!({
+            "properties": {
+                "Config": {
+                    "type": "object",
+                    "if": true,
+                    "then": { "required": ["AlwaysRequired"] }
+                }
+            }
+        }));
+        assert_eq!(true_condition.properties["Config"].if_then_else[0].condition.constant, Some(true));
+    }
+
+    #[test]
+    fn compile_accepts_boolean_condition_property_schemas() {
+        let compiled = compiled(json!({
+            "properties": { "Forbidden": { "type": "string" }, "RequiredWhenAbsent": { "type": "string" } },
+            "allOf": [{
+                "if": { "properties": { "Forbidden": false } },
+                "then": { "required": ["RequiredWhenAbsent"] }
+            }]
+        }));
+
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert_eq!(compiled.if_then_else[0].condition.absent, ["Forbidden"]);
+    }
+
+    #[test]
+    fn compile_accepts_conditional_allof_with_representable_siblings() {
+        let compiled = compiled(json!({
+            "properties": {
+                "Mode": { "type": "string" },
+                "Always": { "type": "string" },
+                "Conditional": { "type": "string" }
+            },
+            "allOf": [{
+                "required": ["Always"],
+                "if": { "required": ["Mode"] },
+                "then": { "required": ["Conditional"] }
+            }]
+        }));
+
+        assert_eq!(compiled.all_of.len(), 1);
+        assert_eq!(compiled.all_of[0].required, ["Always"]);
+        assert_eq!(compiled.if_then_else.len(), 1);
+    }
+
+    #[test]
+    fn compile_accepts_nested_logical_condition_predicates() {
+        let compiled = compiled(json!({
+            "properties": { "Mode": { "type": "string" }, "Value": { "type": "string" } },
+            "allOf": [{
+                "if": {
+                    "allOf": [{
+                        "not": {
+                            "anyOf": [
+                                { "properties": { "Mode": { "const": "disabled" } } },
+                                { "required": ["Missing"] }
+                            ]
+                        }
+                    }]
+                },
+                "then": { "required": ["Value"] }
+            }]
+        }));
+
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert_eq!(compiled.if_then_else[0].condition.all_of.len(), 1);
+        assert!(compiled.if_then_else[0].condition.all_of[0].not.is_some());
     }
 
     #[test]
@@ -2452,8 +2908,8 @@ mod tests {
     }
 
     #[test]
-    fn compile_rejects_direct_root_if_then_else() {
-        let error = compile(
+    fn compile_accepts_direct_root_if_then_else() {
+        let compiled = compile(
             "AWS::Test::T",
             &json!({
                 "properties": { "A": { "type": "string" } },
@@ -2461,8 +2917,10 @@ mod tests {
                 "then": { "required": ["B"] }
             }),
         )
-        .expect_err("direct root if/then/else must be rejected");
-        assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}");
+        .expect("direct root if/then/else must use the compiler's supported representation");
+
+        assert_eq!(compiled.if_then_else.len(), 1);
+        assert!(compiled.if_then_else[0].enforce_full_branch);
     }
 
     #[test]
@@ -2522,17 +2980,16 @@ mod tests {
         assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}");
     }
 
-    // ------------------------------------------ unrepresented keywords now error
+    // ------------------------------------------ schema-valued keyword validation
 
     #[test]
-    fn compile_rejects_unrepresented_constraint_keywords() {
+    fn compile_rejects_malformed_schema_valued_keywords() {
         for keyword in ["propertyNames", "contains"] {
             let schema = json!({ "properties": { "P": { "type": "string", keyword: 42 } } });
-            let error =
-                compile("AWS::Test::T", &schema).expect_err(&format!("'{keyword}' must be rejected, not warned"));
+            let error = compile("AWS::Test::T", &schema).expect_err(&format!("'{keyword}' must contain a schema"));
             assert!(
                 matches!(error, SchemaOverlayError::Unsupported { .. }),
-                "expected Unsupported for '{keyword}', got {error:?}"
+                "expected Unsupported for malformed '{keyword}', got {error:?}"
             );
         }
     }
@@ -2581,15 +3038,13 @@ mod tests {
     }
 
     #[test]
-    fn compile_rejects_conditional_fields_the_matcher_does_not_evaluate() {
-        // anyOf inside a condition `if` block is still not supported (nested
-        // condition schemas are not reachable from caller-supplied overlays).
-        let error = compile(
+    fn compile_accepts_logical_condition_fields_the_matcher_evaluates() {
+        let compiled = compile(
             "AWS::Test::T",
             &json!({ "allOf": [{ "if": { "anyOf": [{ "required": ["A"] }] }, "then": { "dependentRequired": { "A": ["B"] } } }] }),
         )
-        .expect_err("unsupported conditional fields must be rejected");
-        assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}");
+        .expect("logical condition fields supported by the matcher must compile");
+        assert_eq!(compiled.if_then_else[0].condition.any_of.len(), 1);
     }
 
     #[test]
@@ -2654,13 +3109,20 @@ mod tests {
     }
 
     #[test]
-    fn compile_rejects_malformed_not_enum() {
-        for negated in [json!({ "enum": "x" }), json!({ "enum": [] }), json!({ "type": "string" })] {
+    fn compile_rejects_malformed_not_enum_and_accepts_general_not() {
+        for negated in [json!({ "enum": "x" }), json!({ "enum": [] })] {
             let error =
                 compile("AWS::Test::T", &json!({ "properties": { "P": { "type": "string", "not": negated } } }))
-                    .expect_err("only a non-empty not.enum array is enforceable");
+                    .expect_err("a malformed not.enum must be rejected");
             assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}");
         }
+
+        let schema = compile(
+            "AWS::Test::T",
+            &json!({ "properties": { "P": { "type": "string", "not": { "type": "string" } } } }),
+        )
+        .expect("general not schemas are represented");
+        assert!(schema.properties["P"].not_schema.is_some());
     }
 
     #[test]
