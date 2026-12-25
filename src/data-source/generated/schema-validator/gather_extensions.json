@@ -46,7 +46,7 @@
                 "asg": {
                   "properties": {
                     "MaxSize": {
-                      "exclusiveMinimum": {
+                      "minimum": {
                         "$data": "/asg/MinSize"
                       }
                     }

@@ -4,6 +4,7 @@ use crate::compiled_schema::keywords;
 use crate::extensions::EXTENSION_MANIFEST_FILE;
 use crate::types::PRIMARY_IDENTIFIER_OVERRIDES;
 use log::info;
+use rules::lookup_rule;
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -250,6 +251,135 @@ fn extension_target_pointer(schema: &serde_json::Value, target_path: &[String]) 
     Ok(pointer)
 }
 
+/// Promotes exact constraints for one property throughout an extension fragment.
+/// Some extension rules normalize selectors before evaluating their JSON Schema;
+/// compiled fragments preserve that behavior with the case-insensitive enum keyword.
+fn promote_property_constraints_to_case_insensitive(
+    schema: &mut serde_json::Value,
+    property_name: &str,
+) -> anyhow::Result<usize> {
+    let mut promoted = 0;
+    match schema {
+        serde_json::Value::Object(object) => {
+            if let Some(property_schema) = object
+                .get_mut(keywords::PROPERTIES)
+                .and_then(serde_json::Value::as_object_mut)
+                .and_then(|properties| properties.get_mut(property_name))
+                .and_then(serde_json::Value::as_object_mut)
+            {
+                let exact_const = property_schema.remove(keywords::CONST);
+                let exact_enum = property_schema.remove(keywords::ENUM);
+                anyhow::ensure!(
+                    !(exact_const.is_some() && exact_enum.is_some()),
+                    "property '{property_name}' contains both const and enum constraints"
+                );
+                let values = match (exact_const, exact_enum) {
+                    (Some(value), _) => {
+                        anyhow::ensure!(
+                            value.as_str().is_some(),
+                            "property '{property_name}' const constraint must be a string"
+                        );
+                        Some(serde_json::Value::Array(vec![value]))
+                    }
+                    (None, Some(values)) => {
+                        anyhow::ensure!(
+                            values.as_array().is_some_and(|entries| {
+                                !entries.is_empty() && entries.iter().all(|entry| entry.as_str().is_some())
+                            }),
+                            "property '{property_name}' enum constraint must contain non-empty strings"
+                        );
+                        Some(values)
+                    }
+                    (None, None) => None,
+                };
+                let existing = property_schema.get(keywords::ENUM_CASE_INSENSITIVE);
+                if let Some(existing) = existing {
+                    anyhow::ensure!(
+                        values.is_none(),
+                        "property '{property_name}' contains both exact and case-insensitive constraints"
+                    );
+                    anyhow::ensure!(
+                        existing.as_array().is_some_and(|entries| {
+                            !entries.is_empty() && entries.iter().all(|entry| entry.as_str().is_some())
+                        }),
+                        "property '{property_name}' case-insensitive enum constraint must contain non-empty strings"
+                    );
+                    promoted += 1;
+                } else if let Some(values) = values {
+                    property_schema.insert(keywords::ENUM_CASE_INSENSITIVE.to_string(), values);
+                    promoted += 1;
+                }
+            }
+            for value in object.values_mut() {
+                promoted += promote_property_constraints_to_case_insensitive(value, property_name)?;
+            }
+        }
+        serde_json::Value::Array(array) => {
+            for value in array {
+                promoted += promote_property_constraints_to_case_insensitive(value, property_name)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(promoted)
+}
+
+fn promote_property_patterns_to_case_insensitive(
+    schema: &mut serde_json::Value,
+    property_name: &str,
+) -> anyhow::Result<usize> {
+    let mut promoted = 0;
+    match schema {
+        serde_json::Value::Object(object) => {
+            if let Some(property_schema) = object
+                .get_mut(keywords::PROPERTIES)
+                .and_then(serde_json::Value::as_object_mut)
+                .and_then(|properties| properties.get_mut(property_name))
+                .and_then(serde_json::Value::as_object_mut)
+                && let Some(pattern) = property_schema.get_mut(keywords::PATTERN)
+            {
+                let pattern = pattern
+                    .as_str()
+                    .ok_or_else(|| anyhow::anyhow!("property '{property_name}' pattern constraint must be a string"))?
+                    .to_string();
+                anyhow::ensure!(!pattern.is_empty(), "property '{property_name}' pattern constraint must not be empty");
+                if !(pattern.starts_with("(?i:") && pattern.ends_with(')')) {
+                    property_schema
+                        .insert(keywords::PATTERN.to_string(), serde_json::Value::String(format!("(?i:{pattern})")));
+                }
+                promoted += 1;
+            }
+            for value in object.values_mut() {
+                promoted += promote_property_patterns_to_case_insensitive(value, property_name)?;
+            }
+        }
+        serde_json::Value::Array(array) => {
+            for value in array {
+                promoted += promote_property_patterns_to_case_insensitive(value, property_name)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(promoted)
+}
+
+fn preserve_extension_rule_preprocessing(entry: &mut ExtensionManifestEntry) -> anyhow::Result<()> {
+    let promoted = match entry.rule_id.as_str() {
+        "E3682" | "E3691" => {
+            let exact = promote_property_constraints_to_case_insensitive(&mut entry.schema, "Engine")?;
+            exact + promote_property_patterns_to_case_insensitive(&mut entry.schema, "Engine")?
+        }
+        _ => return Ok(()),
+    };
+    anyhow::ensure!(
+        promoted > 0,
+        "{}: extension rule '{}' contains no Engine selector constraints",
+        entry.resource_type,
+        entry.rule_id
+    );
+    Ok(())
+}
+
 fn apply_extension_fragment(
     resource_schema: &mut serde_json::Value,
     entry: &mut ExtensionManifestEntry,
@@ -326,11 +456,7 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
     )?;
     let mut applied_extensions = 0usize;
     for entry in &mut manifest.extensions {
-        anyhow::ensure!(
-            rules::lookup_rule(&entry.rule_id).is_some(),
-            "extension rule '{}' is not registered",
-            entry.rule_id
-        );
+        anyhow::ensure!(lookup_rule(&entry.rule_id).is_some(), "extension rule '{}' is not registered", entry.rule_id);
         if entry.resource_type == "*"
             || entry.schema.get("cfnGather").is_some()
             || extension_rule_has_dedicated_implementation(&entry.rule_id)
@@ -344,6 +470,7 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
                 entry.resource_type
             )
         })?;
+        preserve_extension_rule_preprocessing(entry)?;
         apply_extension_fragment(resource_schema, entry)?;
         applied_extensions += 1;
     }
@@ -941,6 +1068,163 @@ mod tests {
         let fragment = &resource["definitions"]["Logging"]["allOf"][0];
         assert_eq!(fragment[keywords::DIAGNOSTIC_RULE]["ruleId"], "E3046");
         assert_eq!(fragment[keywords::DIAGNOSTIC_RULE]["allMatches"], true);
+    }
+
+    #[test]
+    fn extension_preprocessing_promotes_only_engine_constraints() {
+        let mut entry = ExtensionManifestEntry {
+            resource_type: "AWS::RDS::DBInstance".to_string(),
+            target_path: Vec::new(),
+            rule_id: "E3691".to_string(),
+            all_matches: false,
+            schema: json!({
+                "if": {
+                    "properties": {
+                        "Engine": { "const": "mysql" },
+                        "EngineVersion": { "enum": ["8.0"] }
+                    }
+                },
+                "then": {
+                    "properties": {
+                        "Engine": { "enum": ["mysql", "mariadb"] }
+                    }
+                }
+            }),
+        };
+
+        preserve_extension_rule_preprocessing(&mut entry).unwrap();
+
+        assert_eq!(entry.schema["if"]["properties"]["Engine"]["enumCaseInsensitive"], json!(["mysql"]));
+        assert!(entry.schema["if"]["properties"]["Engine"].get("const").is_none());
+        assert_eq!(entry.schema["then"]["properties"]["Engine"]["enumCaseInsensitive"], json!(["mysql", "mariadb"]));
+        assert!(entry.schema["then"]["properties"]["Engine"].get("enum").is_none());
+        assert_eq!(entry.schema["if"]["properties"]["EngineVersion"]["enum"], json!(["8.0"]));
+    }
+
+    #[test]
+    fn extension_preprocessing_promotes_engine_pattern_case_insensitively() {
+        let mut entry = ExtensionManifestEntry {
+            resource_type: "AWS::RDS::DBInstance".to_string(),
+            target_path: Vec::new(),
+            rule_id: "E3682".to_string(),
+            all_matches: false,
+            schema: json!({
+                "if": {
+                    "properties": {
+                        "Engine": { "pattern": "(aurora|aurora-mysql|aurora-postgresql)" }
+                    }
+                }
+            }),
+        };
+
+        preserve_extension_rule_preprocessing(&mut entry).unwrap();
+
+        assert_eq!(
+            entry.schema["if"]["properties"]["Engine"]["pattern"],
+            "(?i:(aurora|aurora-mysql|aurora-postgresql))"
+        );
+    }
+
+    #[test]
+    fn extension_preprocessing_normalizes_every_engine_selector_form_for_both_rules() {
+        for rule_id in ["E3682", "E3691"] {
+            let mut entry = ExtensionManifestEntry {
+                resource_type: "AWS::RDS::DBInstance".to_string(),
+                target_path: Vec::new(),
+                rule_id: rule_id.to_string(),
+                all_matches: false,
+                schema: json!({
+                    "allOf": [
+                        { "properties": { "Engine": { "const": "mysql" } } },
+                        { "properties": { "Engine": { "pattern": "aurora.*" } } },
+                        { "properties": { "Engine": { "enumCaseInsensitive": ["postgres"] } } }
+                    ]
+                }),
+            };
+
+            preserve_extension_rule_preprocessing(&mut entry).unwrap();
+
+            assert_eq!(entry.schema["allOf"][0]["properties"]["Engine"]["enumCaseInsensitive"], json!(["mysql"]));
+            assert_eq!(entry.schema["allOf"][1]["properties"]["Engine"]["pattern"], "(?i:aurora.*)");
+            assert_eq!(entry.schema["allOf"][2]["properties"]["Engine"]["enumCaseInsensitive"], json!(["postgres"]));
+        }
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_non_string_engine_pattern() {
+        let mut schema = json!({ "properties": { "Engine": { "pattern": 42 } } });
+
+        let error = promote_property_patterns_to_case_insensitive(&mut schema, "Engine").unwrap_err();
+        assert!(error.to_string().contains("pattern constraint must be a string"));
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_empty_engine_pattern() {
+        let mut schema = json!({ "properties": { "Engine": { "pattern": "" } } });
+
+        let error = promote_property_patterns_to_case_insensitive(&mut schema, "Engine").unwrap_err();
+        assert!(error.to_string().contains("pattern constraint must not be empty"));
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_missing_e3682_engine_pattern() {
+        let mut entry = ExtensionManifestEntry {
+            resource_type: "AWS::RDS::DBInstance".to_string(),
+            target_path: Vec::new(),
+            rule_id: "E3682".to_string(),
+            all_matches: false,
+            schema: json!({ "properties": { "EngineVersion": { "pattern": ".+" } } }),
+        };
+
+        let error = preserve_extension_rule_preprocessing(&mut entry).unwrap_err();
+        assert!(error.to_string().contains("contains no Engine selector constraints"));
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_missing_engine_selector() {
+        let mut entry = ExtensionManifestEntry {
+            resource_type: "AWS::RDS::DBInstance".to_string(),
+            target_path: Vec::new(),
+            rule_id: "E3691".to_string(),
+            all_matches: false,
+            schema: json!({ "properties": { "EngineVersion": { "enum": ["8.0"] } } }),
+        };
+
+        let error = preserve_extension_rule_preprocessing(&mut entry).unwrap_err();
+        assert!(error.to_string().contains("contains no Engine selector constraints"));
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_ambiguous_engine_selector() {
+        let mut schema = json!({
+            "properties": { "Engine": { "const": "mysql", "enum": ["mysql"] } }
+        });
+
+        let error = promote_property_constraints_to_case_insensitive(&mut schema, "Engine").unwrap_err();
+        assert!(error.to_string().contains("contains both const and enum constraints"));
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_invalid_engine_enum() {
+        let mut schema = json!({ "properties": { "Engine": { "enum": [] } } });
+
+        let error = promote_property_constraints_to_case_insensitive(&mut schema, "Engine").unwrap_err();
+        assert!(error.to_string().contains("enum constraint must contain non-empty strings"));
+    }
+
+    #[test]
+    fn extension_preprocessing_rejects_duplicate_case_insensitive_selector() {
+        let mut schema = json!({
+            "properties": {
+                "Engine": {
+                    "const": "mysql",
+                    "enumCaseInsensitive": ["mysql"]
+                }
+            }
+        });
+
+        let error = promote_property_constraints_to_case_insensitive(&mut schema, "Engine").unwrap_err();
+        assert!(error.to_string().contains("contains both exact and case-insensitive constraints"));
     }
 
     #[test]

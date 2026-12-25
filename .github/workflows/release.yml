@@ -204,7 +204,7 @@ jobs:
           printf '  %s\n' "${missing_refs[@]}"
 
   release:
-    needs: [ version-and-tag ]
+    needs: [ resolve-ref, version-and-tag ]
     runs-on: ubuntu-latest
     environment: release-github
     permissions:
@@ -216,7 +216,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
           fetch-depth: 0
 
       - name: Check existing GitHub release
@@ -378,23 +378,25 @@ jobs:
         uses: softprops/action-gh-release@v3.0.2
         with:
           tag_name: ${{ inputs.tag }}
+          target_commitish: ${{ needs.resolve-ref.outputs.sha }}
           prerelease: ${{ env.RELEASE_KIND == 'beta' }}
           generate_release_notes: true
           files: release/*
           fail_on_unmatched_files: true
 
   verify-release:
-    needs: [ version-and-tag, release ]
+    needs: [ resolve-ref, version-and-tag, release ]
     runs-on: ubuntu-latest
     permissions:
       contents: read
     env:
+      EXPECTED_SOURCE_SHA: ${{ needs.resolve-ref.outputs.sha }}
       RELEASE_KIND: ${{ needs.version-and-tag.outputs.release-kind }}
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
 
       - name: Verify published GitHub release artifacts
         env:
@@ -417,6 +419,18 @@ jobs:
             <<< "$release_metadata" >/dev/null; then
             echo "::error::GitHub release metadata does not match tag $RELEASE_TAG and release kind $RELEASE_KIND."
             jq . <<< "$release_metadata"
+            exit 1
+          fi
+
+          encoded_tag_ref="$(jq -rn --arg ref "refs/tags/$RELEASE_TAG" '$ref | @uri')"
+          published_tag_commit="$(
+            gh api \
+              --method GET \
+              "repos/$GITHUB_REPOSITORY/commits/$encoded_tag_ref" \
+              --jq '.sha'
+          )"
+          if [ "$published_tag_commit" != "$EXPECTED_SOURCE_SHA" ]; then
+            echo "::error::Tag $RELEASE_TAG resolves to $published_tag_commit, expected $EXPECTED_SOURCE_SHA."
             exit 1
           fi
 
@@ -508,7 +522,7 @@ jobs:
           echo "GitHub release metadata, inventory, signing keys, and all artifact signatures are valid."
 
   publish-crates:
-    needs: [ version-and-tag, verify-release ]
+    needs: [ resolve-ref, version-and-tag, verify-release ]
     runs-on: ubuntu-latest
     environment: release-crates
     permissions:
@@ -517,8 +531,8 @@ jobs:
     env:
       CRATE_PACKAGES: >-
         cloudformation-validate-template-model
-        cloudformation-validate-data-source
         cloudformation-validate-rules
+        cloudformation-validate-data-source
         cloudformation-validate-diagnostics
         cloudformation-validate-guard-translator
         cloudformation-validate-schema-validator
@@ -533,7 +547,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
           fetch-depth: 0
 
       - name: Load build configs
@@ -661,8 +675,8 @@ jobs:
     env:
       CRATE_PACKAGES: >-
         cloudformation-validate-template-model
-        cloudformation-validate-data-source
         cloudformation-validate-rules
+        cloudformation-validate-data-source
         cloudformation-validate-diagnostics
         cloudformation-validate-guard-translator
         cloudformation-validate-schema-validator
@@ -808,7 +822,7 @@ jobs:
           exit 1
 
   publish-maven:
-    needs: [ version-and-tag, verify-release ]
+    needs: [ resolve-ref, version-and-tag, verify-release ]
     runs-on: ubuntu-latest
     environment: release-maven
     permissions:
@@ -819,7 +833,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
 
       - name: Load build configs
         id: configs
@@ -1052,7 +1066,7 @@ jobs:
 
   publish-python-beta:
     if: needs.version-and-tag.outputs.release-kind == 'beta'
-    needs: [ version-and-tag, verify-release ]
+    needs: [ resolve-ref, version-and-tag, verify-release ]
     runs-on: ubuntu-latest
     environment: release-python-beta
     permissions:
@@ -1064,7 +1078,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
 
       - name: Load build configs
         id: configs
@@ -1147,7 +1161,7 @@ jobs:
 
   verify-publish-python-beta:
     if: needs.version-and-tag.outputs.release-kind == 'beta'
-    needs: [ version-and-tag, publish-python-beta ]
+    needs: [ resolve-ref, version-and-tag, publish-python-beta ]
     runs-on: ubuntu-latest
     env:
       PYTHON_VERSION: ${{ needs.version-and-tag.outputs.python-version }}
@@ -1155,7 +1169,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
           sparse-checkout: |
             .github
             src/bindings-python
@@ -1228,7 +1242,7 @@ jobs:
 
   publish-python-prod:
     if: needs.version-and-tag.outputs.release-kind == 'production'
-    needs: [ version-and-tag, verify-release ]
+    needs: [ resolve-ref, version-and-tag, verify-release ]
     runs-on: ubuntu-latest
     environment: release-python-prod
     permissions:
@@ -1240,7 +1254,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
 
       - name: Load build configs
         id: configs
@@ -1322,7 +1336,7 @@ jobs:
 
   verify-publish-python-prod:
     if: needs.version-and-tag.outputs.release-kind == 'production'
-    needs: [ version-and-tag, publish-python-prod ]
+    needs: [ resolve-ref, version-and-tag, publish-python-prod ]
     runs-on: ubuntu-latest
     env:
       PYTHON_VERSION: ${{ needs.version-and-tag.outputs.python-version }}
@@ -1330,7 +1344,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
           sparse-checkout: |
             .github
             src/bindings-python
@@ -1402,7 +1416,7 @@ jobs:
           exit 1
 
   publish-npm:
-    needs: [ version-and-tag, verify-release ]
+    needs: [ resolve-ref, version-and-tag, verify-release ]
     runs-on: ubuntu-latest
     environment: release-npm
     permissions:
@@ -1414,7 +1428,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
 
       - name: Load build configs
         id: configs
@@ -1518,14 +1532,14 @@ jobs:
           npm publish "${publish_options[@]}"
 
   verify-publish-npm:
-    needs: [ version-and-tag, publish-npm ]
+    needs: [ resolve-ref, version-and-tag, publish-npm ]
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ needs.resolve-ref.outputs.sha }}
           sparse-checkout: .github
 
       - name: Load build configs

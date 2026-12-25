@@ -107,7 +107,7 @@
 //! the merged store around. The overlay catalog exposes overlay-aware metadata
 //! (type names, GetAtt/Ref types, primary identifiers) without re-merging.
 
-use crate::compiled::{CompiledSchema, ConditionSchema, MAX_REF_CHAIN, PropSchema};
+use crate::compiled::{CompiledSchema, ConditionSchema, MAX_REF_CHAIN, PropSchema, SchemaDependencies};
 use data_source::compiled_schema::compile_schema;
 use data_source::compiled_schema::keywords;
 use log::warn;
@@ -414,13 +414,13 @@ fn mark_prop_conditionals(prop: &mut PropSchema) {
     for ite in &mut prop.if_then_else {
         mark_ite(ite);
     }
-    for child in prop
-        .properties
-        .values_mut()
-        .chain(prop.pattern_properties.values_mut())
-        .chain(prop.schema_dependencies.values_mut())
-    {
+    for child in prop.properties.values_mut().chain(prop.pattern_properties.values_mut()) {
         mark_prop_conditionals(child);
+    }
+    if let Some(dependencies) = prop.schema_dependencies.as_mut() {
+        for child in dependencies.values_mut() {
+            mark_prop_conditionals(child);
+        }
     }
     for child in prop.not_schema.iter_mut().chain(&mut prop.contains).chain(&mut prop.property_names) {
         mark_prop_conditionals(child);
@@ -1642,7 +1642,7 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     replace_if_present(&mut base.if_then_else, overlay.if_then_else);
     merge_dependency_map(&mut base.dependent_required, overlay.dependent_required);
     merge_dependency_map(&mut base.dependent_excluded, overlay.dependent_excluded);
-    merge_prop_map(&mut base.schema_dependencies, overlay.schema_dependencies);
+    merge_schema_dependencies(&mut base.schema_dependencies, overlay.schema_dependencies);
     // Each is a single logical group, so a supplied group replaces the base;
     // unioning would fabricate a constraint neither schema states.
     replace_if_present(&mut base.required_or, overlay.required_or);
@@ -1696,6 +1696,12 @@ fn merge_prop_map(base: &mut HashMap<String, PropSchema>, overlay: HashMap<Strin
                 base.insert(name, prop);
             }
         }
+    }
+}
+
+fn merge_schema_dependencies(base: &mut SchemaDependencies, overlay: SchemaDependencies) {
+    if let Some(overlay) = overlay.into_map() {
+        merge_prop_map(base.get_or_insert_default(), overlay);
     }
 }
 

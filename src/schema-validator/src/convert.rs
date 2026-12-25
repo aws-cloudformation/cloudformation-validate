@@ -125,7 +125,7 @@ impl From<build::PropSchema> for PropSchema {
             required_xor,
         } = source;
         PropSchema {
-            diagnostic_rule: diagnostic_rule.map(Into::into),
+            diagnostic_rule: diagnostic_rule.map(|rule| Box::new((*rule).into())),
             boolean_schema,
             ref_name,
             prop_type: prop_type.map(Into::into),
@@ -162,7 +162,7 @@ impl From<build::PropSchema> for PropSchema {
             if_then_else: if_then_else.into_iter().map(Into::into).collect(),
             dependent_required: map(dependent_required),
             dependent_excluded: map(dependent_excluded),
-            schema_dependencies: props(schema_dependencies),
+            schema_dependencies: props(schema_dependencies).into(),
             required_or,
             required_xor,
         }

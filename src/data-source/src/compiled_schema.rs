@@ -398,7 +398,7 @@ pub struct ConditionSchema {
 #[derive(Serialize, Deserialize, Default)]
 pub struct PropSchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub diagnostic_rule: Option<DiagnosticRule>,
+    pub diagnostic_rule: Option<Box<DiagnosticRule>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boolean_schema: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -708,7 +708,7 @@ fn compile_diagnostic_rule(raw: &serde_json::Value) -> Option<DiagnosticRule> {
 }
 
 fn propagate_diagnostic_rule(schema: &mut PropSchema, inherited_rule: &DiagnosticRule) {
-    let rule = schema.diagnostic_rule.as_ref().unwrap_or(inherited_rule).clone();
+    let rule = schema.diagnostic_rule.as_deref().unwrap_or(inherited_rule).clone();
     for nested in schema.not_schema.iter_mut().chain(&mut schema.contains).chain(&mut schema.property_names) {
         propagate_diagnostic_rule(nested, &rule);
     }
@@ -1430,7 +1430,7 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
     // `PropSchema::resolve`. Under [`RefSiblings::Ignore`] - draft-07
     // evaluation, used for bundled schemas - everything beside the reference is
     // dropped. Annotations beside a $ref are ignored either way.
-    let diagnostic_rule = compile_diagnostic_rule(raw);
+    let diagnostic_rule = compile_diagnostic_rule(raw).map(Box::new);
     let raw_ref = obj.get(keywords::REF).and_then(|v| v.as_str());
     let ref_name = raw_ref.and_then(|ref_str| ref_str.strip_prefix(keywords::DEFINITIONS_REF_PREFIX).map(String::from));
     if raw_ref.is_some() && ref_siblings == RefSiblings::Ignore {

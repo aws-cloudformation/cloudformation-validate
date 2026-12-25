@@ -17,7 +17,11 @@ cargo run -p cloudformation-validate-data-source --features maintenance --exampl
 ```
 
 The examples require the `maintenance` feature, which enables dependencies used only by the data maintenance
-pipeline. `sync` is the complete schema/rule workflow: it clears `upstream/`, `generated/patched_schemas/`, and
+pipeline. Before running `sync`, activate the Python virtual environment that contains the selected cfn-lint checkout,
+or prepend that environment's `bin` directory to `PATH`. The `cfn-lint` command and Python package must both resolve
+from that environment; for example, `PATH=/path/to/venv/bin:$PATH cargo run ...`.
+
+`sync` is the complete schema/rule workflow: it clears `upstream/`, `generated/patched_schemas/`, and
 `generated/data/` so no stale artifact survives, refreshes every upstream source, records source versions, and
 generates all outputs. `generate` reruns code generation from the existing upstream data without network access.
 
@@ -40,9 +44,10 @@ effect for tagged runs after the next successful production release includes the
 After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It verifies the immutable candidate,
 validated PR head, merge tree, and current release-branch head recorded by the originating Data Sync run. Before tags
 exist, it verifies automation parity and dispatches the Release workflow from protected `main` with the exact merge
-commit pinned as its source. Once tags exist, publication retries run the workflow from the verified release tag so a
-later automation change on `main` cannot alter the resumed release. Beta releases are excluded, and unreleased
-minor-version work on `main` is unaffected.
+commit pinned as its source. Once tags exist, publication retries still dispatch the protected `main` workflow only after
+verifying that its automation files exactly match the reviewed merge commit; later automation drift therefore blocks a
+resume instead of changing the in-progress release. Beta releases are excluded, and unreleased minor-version work on
+`main` is unaffected.
 
 `--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. A successful sync records
 its source-qualified versions only after all source processing succeeds. Developers advance the cfn-lint or AWS CLI

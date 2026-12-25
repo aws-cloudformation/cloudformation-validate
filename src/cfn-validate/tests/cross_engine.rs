@@ -663,8 +663,6 @@ fn iam_action_resource_findings_target_authored_fields_in_all_engines() {
 }
 
 const GOOD_FIXTURES_WITH_EXPECTED_ERRORS: &[&str] = &[
-    "aurora_dbinstance.yaml",
-    "conditional_constraints_within_limits.yaml",
     "core/conditions.yaml",
     "core/config_cfn_lint.json",
     "core/config_cfn_lint.yaml",
@@ -686,7 +684,6 @@ const GOOD_FIXTURES_WITH_EXPECTED_ERRORS: &[&str] = &[
     "parameters/not_used_parameters.yaml",
     "parameters/used_transforms.yaml",
     "properties_ec2_vpc.yaml",
-    "redshift_private.yaml",
     "resources/cloudformation/stack_nested.yaml",
     "resources/dynamodb/attributes_transform.yaml",
     "resources/elasticache/cache_cluster_failover.yaml",
@@ -695,11 +692,7 @@ const GOOD_FIXTURES_WITH_EXPECTED_ERRORS: &[&str] = &[
     "resources/properties/az_cdk.yaml",
     "resources/properties/exclusive.yaml",
     "resources/properties/list_duplicates.yaml",
-    "resources/properties/password.yaml",
-    "resources_deletionpolicy.yaml",
-    "resources_updatereplacepolicy.yaml",
     "some_logs_stream_lambda.yaml",
-    "transform/language_extension.yaml",
     "transform_serverless_globals.yaml",
     "transform_serverless_ignore_globals.yaml",
 ];

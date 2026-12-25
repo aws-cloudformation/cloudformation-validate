@@ -65,7 +65,8 @@ jobs:
               "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
               | jq -r \
                 --arg prefix "Release $release_tag " \
-                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix)) | select(.status == "completed" and .conclusion == "success")] | length'
+                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix)) | select(.status == "completed" and .conclusion == "success")] | length' \
+              || exit 1
           )"
           if [ "$successful_release_count" -eq 0 ]; then
             echo "Production release $release_tag has not completed successfully; waiting before starting Data Sync."
@@ -73,7 +74,7 @@ jobs:
           fi
           gh workflow run data-sync.yml \
             --repo "$GITHUB_REPOSITORY" \
-            --ref "$release_tag"
+            --ref "refs/tags/$release_tag"
           echo "Dispatched Data Sync from production tag $release_tag."
 
       - name: Verify the production tag workflow source
@@ -116,7 +117,8 @@ jobs:
               "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
               | jq -r \
                 --arg prefix "Release $GITHUB_REF_NAME " \
-                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix)) | select(.status == "completed" and .conclusion == "success")] | length'
+                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix)) | select(.status == "completed" and .conclusion == "success")] | length' \
+              || exit 1
           )"
           if [ "$successful_release_count" -eq 0 ]; then
             echo 'should-run=false' >> "$GITHUB_OUTPUT"
@@ -124,7 +126,7 @@ jobs:
             exit 0
           fi
           release_branch="release/${GITHUB_REF_NAME%.*}"
-          tag_sha="$(git rev-parse "$GITHUB_REF_NAME^{commit}")"
+          tag_sha="$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")"
           release_branch_sha="$(git ls-remote --heads origin "refs/heads/$release_branch" | awk '{print $1}')"
           if [ -n "$release_branch_sha" ] && [ "$release_branch_sha" != "$tag_sha" ]; then
             echo 'should-run=false' >> "$GITHUB_OUTPUT"
@@ -143,7 +145,8 @@ jobs:
                 | {
                     current_run: [.[] | select(.head.ref | endswith($run_suffix))] | length,
                     other_runs: [.[] | select((.head.ref | endswith($run_suffix)) | not)] | length
-                  }'
+                  }' \
+              || exit 1
           )"
           current_run_pr_count="$(jq -r '.current_run' <<< "$open_pr_counts")"
           other_run_pr_count="$(jq -r '.other_runs' <<< "$open_pr_counts")"
@@ -448,7 +451,17 @@ jobs:
               .github/data-sync-release.json|\
               src/Cargo.toml|\
               src/Cargo.lock|\
-              src/data-source/generated/*|\
+              src/data-source/generated/data/aws_cli_operation_catalog.json|\
+              src/data-source/generated/data/getatt_attributes.json|\
+              src/data-source/generated/data/known_resource_types.json|\
+              src/data-source/generated/data/primary_identifiers.json|\
+              src/data-source/generated/data/region_resource_types.json|\
+              src/data-source/generated/data/resource_lifecycle.json|\
+              src/data-source/generated/data/schema_metadata.json|\
+              src/data-source/generated/data/source_versions.json|\
+              src/data-source/generated/schema-validator/compiled_schemas.json|\
+              src/data-source/generated/schema-validator/ref_types.json|\
+              src/data-source/generated/schema-validator/region_enums.json|\
               src/resources/expected/version.txt|\
               src/resources/expected/validation_reports*.json)
                 ;;
@@ -487,6 +500,7 @@ jobs:
     if: needs.prepare.outputs.has-changes == 'true'
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     outputs:
       candidate-branch: ${{ steps.candidate.outputs.branch }}
@@ -539,6 +553,23 @@ jobs:
             exit 1
           fi
 
+      - name: Verify prepare artifact inventory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifacts="$(gh api \
+            --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | .name' \
+            | LC_ALL=C sort)" \
+            || exit 1
+          if [ "$artifacts" != 'data-sync-patch' ]; then
+            echo '::error::Prepare produced a missing, duplicate, or unexpected artifact inventory.'
+            printf 'Observed artifacts:\n%s\n' "$artifacts"
+            exit 1
+          fi
+
       - uses: actions/download-artifact@v8
         with:
           name: data-sync-patch
@@ -546,6 +577,7 @@ jobs:
 
       - name: Apply and verify the generated change set
         env:
+          BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
           BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
           RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
           RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
@@ -567,28 +599,143 @@ jobs:
               }
             ' <<< "$cargo_manifest"
           )"
-          if [ "$(jq -er '.base_tag' <<< "$release_intent")" != "$BASE_TAG" ] \
+          IFS=. read -r major minor patch <<< "$BASE_TAG"
+          expected_release_version="$major.$minor.$((10#$patch + 1))"
+          if [ "$RELEASE_VERSION" != "$expected_release_version" ] \
+            || [ "$(jq -er '.base_tag' <<< "$release_intent")" != "$BASE_TAG" ] \
             || [ "$(jq -er '.release_branch' <<< "$release_intent")" != "$RELEASE_BRANCH" ] \
-            || [ "$(jq -er '.version' <<< "$release_intent")" != "$RELEASE_VERSION" ] \
-            || [ "$manifest_version" != "$RELEASE_VERSION" ]; then
-            echo '::error::Data synchronization patch does not match the verified release line and version.'
+            || [ "$(jq -er '.version' <<< "$release_intent")" != "$expected_release_version" ] \
+            || [ "$manifest_version" != "$expected_release_version" ] \
+            || [ "$(git show ':./src/resources/expected/version.txt')" != "$expected_release_version" ]; then
+            echo '::error::Data synchronization patch does not match the independently derived release line and version.'
             exit 1
           fi
-          while IFS= read -r -d '' changed_path; do
+
+          base_source_versions="$(git show "$BASE_SHA:src/data-source/generated/data/source_versions.json")"
+          pinned_aws_cli_source="$(jq -er '.aws_cli_version' <<< "$base_source_versions")"
+          pinned_cfn_lint_source="$(jq -er '.cfn_lint_version' <<< "$base_source_versions")"
+          staged_source_versions="$RUNNER_TEMP/staged-source_versions.json"
+          git show ':./src/data-source/generated/data/source_versions.json' > "$staged_source_versions"
+          source_versions="$(<"$staged_source_versions")"
+          if ! jq -e \
+            --arg aws_cli_source "$pinned_aws_cli_source" \
+            --arg cfn_lint_source "$pinned_cfn_lint_source" \
+            '
+              keys == ["aws_cli_version", "cfn_lint_version", "resource_schema_version"]
+              and .aws_cli_version == $aws_cli_source
+              and .cfn_lint_version == $cfn_lint_source
+              and (.resource_schema_version | test("^https://github\\.com/aws-cloudformation/resource-provider-enhanced-schemas@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
+            ' <<< "$source_versions" >/dev/null
+          then
+            echo '::error::Candidate source provenance differs from the independently resolved cfn-lint or AWS CLI pins.'
+            exit 1
+          fi
+          source_versions_sha256="$(sha256sum "$staged_source_versions" | awk '{print $1}')"
+          expected_release_intent="$RUNNER_TEMP/expected-data-sync-release.json"
+          jq -n \
+            --arg base_tag "$BASE_TAG" \
+            --arg release_branch "$RELEASE_BRANCH" \
+            --arg source_versions_sha256 "$source_versions_sha256" \
+            --arg version "$expected_release_version" \
+            '{base_tag: $base_tag, release_branch: $release_branch, source_versions_sha256: $source_versions_sha256, version: $version}' \
+            > "$expected_release_intent"
+          if ! git show ':./.github/data-sync-release.json' | cmp -s "$expected_release_intent" -; then
+            echo '::error::Candidate release intent differs from the independently reconstructed manifest.'
+            exit 1
+          fi
+
+          expected_manifest="$RUNNER_TEMP/expected-Cargo.toml"
+          git show "$BASE_SHA:src/Cargo.toml" > "$expected_manifest"
+          WORKSPACE_VERSION="$BASE_TAG" RELEASE_VERSION="$RELEASE_VERSION" perl -0pi -e '
+            my $workspace = $ENV{"WORKSPACE_VERSION"};
+            my $release = $ENV{"RELEASE_VERSION"};
+            my $workspace_updates = s{(\[workspace\.package\]\s*\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
+            die "expected one workspace version update\n" unless $workspace_updates == 1;
+            my $dependency_updates = s{version = "=\Q$workspace\E"}{qq{version = "=$release"}}ge;
+            die "expected ten internal dependency updates\n" unless $dependency_updates == 10;
+          ' "$expected_manifest"
+          if ! git show ':./src/Cargo.toml' | cmp -s "$expected_manifest" -; then
+            echo '::error::Candidate Cargo.toml contains changes beyond the expected workspace and internal dependency version bump.'
+            exit 1
+          fi
+
+          expected_lock="$RUNNER_TEMP/expected-Cargo.lock"
+          git show "$BASE_SHA:src/Cargo.lock" > "$expected_lock"
+          mapfile -t workspace_packages < <(
+            WORKSPACE_VERSION="$BASE_TAG" python3 - "$expected_lock" <<'PY'
+          import os
+          from pathlib import Path
+          import sys
+          import tomllib
+
+          lock = tomllib.loads(Path(sys.argv[1]).read_text())
+          for package in lock.get("package", []):
+              if package.get("version") == os.environ["WORKSPACE_VERSION"] and "source" not in package:
+                  print(package["name"])
+          PY
+          )
+          if [ ${#workspace_packages[@]} -eq 0 ]; then
+            echo '::error::Base Cargo.lock contains no workspace packages at the release version.'
+            exit 1
+          fi
+          for package in "${workspace_packages[@]}"; do
+            PACKAGE="$package" WORKSPACE_VERSION="$BASE_TAG" RELEASE_VERSION="$RELEASE_VERSION" perl -0pi -e '
+              my $package = $ENV{"PACKAGE"};
+              my $workspace = $ENV{"WORKSPACE_VERSION"};
+              my $release = $ENV{"RELEASE_VERSION"};
+              my $updates = s{(\[\[package\]\]\nname = "\Q$package\E"\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
+              die "expected one lock entry for $package\n" unless $updates == 1;
+            ' "$expected_lock"
+          done
+          if ! git show ':./src/Cargo.lock' | cmp -s "$expected_lock" -; then
+            echo '::error::Candidate Cargo.lock contains changes beyond the expected workspace package version bump.'
+            exit 1
+          fi
+
+          staged_diff="$RUNNER_TEMP/staged-diff.raw"
+          git diff --cached --no-renames --raw -z > "$staged_diff"
+          while IFS= read -r -d '' metadata && IFS= read -r -d '' changed_path; do
+            read -r old_mode new_mode _ _ status <<< "$metadata"
+            old_mode="${old_mode#:}"
+            if [ "$new_mode" != '100644' ] || { [ "$status" != 'M' ] && [ "$status" != 'A' ]; }; then
+              echo "::error::Data synchronization patch has unsupported status or mode for $changed_path: $status $old_mode->$new_mode"
+              exit 1
+            fi
             case "$changed_path" in
               .github/data-sync-release.json|\
               src/Cargo.toml|\
               src/Cargo.lock|\
-              src/data-source/generated/*|\
-              src/resources/expected/version.txt|\
+              src/data-source/generated/data/aws_cli_operation_catalog.json|\
+              src/data-source/generated/data/getatt_attributes.json|\
+              src/data-source/generated/data/known_resource_types.json|\
+              src/data-source/generated/data/primary_identifiers.json|\
+              src/data-source/generated/data/region_resource_types.json|\
+              src/data-source/generated/data/resource_lifecycle.json|\
+              src/data-source/generated/data/schema_metadata.json|\
+              src/data-source/generated/data/source_versions.json|\
+              src/data-source/generated/schema-validator/compiled_schemas.json|\
+              src/data-source/generated/schema-validator/ref_types.json|\
+              src/data-source/generated/schema-validator/region_enums.json|\
+              src/resources/expected/version.txt)
+                ;;
               src/resources/expected/validation_reports*.json)
+                if [[ ! "$changed_path" =~ ^src/resources/expected/validation_reports[0-9]+\.json$ ]]; then
+                  echo "::error::Data synchronization patch contains an invalid snapshot path: $changed_path"
+                  exit 1
+                fi
                 ;;
               *)
                 echo "::error::Data synchronization patch contains an unapproved path: $changed_path"
                 exit 1
                 ;;
             esac
-          done < <(git diff --cached --no-renames --name-only -z)
+            if [ "$status" = 'A' ] \
+              && [ "$changed_path" != '.github/data-sync-release.json' ] \
+              && [[ ! "$changed_path" =~ ^src/resources/expected/validation_reports[0-9]+\.json$ ]]; then
+              echo "::error::Data synchronization patch unexpectedly adds $changed_path"
+              exit 1
+            fi
+          done < "$staged_diff"
 
       - name: Push or reuse the artifact build candidate
         id: candidate

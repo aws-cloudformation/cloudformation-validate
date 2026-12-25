@@ -1205,7 +1205,7 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
     RuleDefinition {
         id: "E3712",
         category: Category::Resource,
-        description: "Target tracking policies require Auto Scaling group MaxSize greater than MinSize",
+        description: "Target tracking policies require Auto Scaling group MaxSize at least MinSize",
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {

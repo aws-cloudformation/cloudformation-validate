@@ -235,6 +235,33 @@ fn generate_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Re
     Ok(())
 }
 
+fn apply_gather_semantic_corrections(rule_id: &str, schema: &mut serde_json::Value) -> anyhow::Result<()> {
+    if rule_id != "E3712" {
+        return Ok(());
+    }
+    let maximum_schema = schema
+        .pointer_mut("/cfnGather/schema/then/properties/asg/properties/MaxSize")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing Auto Scaling maximum schema"))?;
+    let expected_minimum = serde_json::json!({"$data": "/asg/MinSize"});
+    let exclusive_minimum = maximum_schema
+        .get("exclusiveMinimum")
+        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing exclusive minimum constraint"))?;
+    anyhow::ensure!(
+        exclusive_minimum == &expected_minimum,
+        "{rule_id}: unexpected exclusive minimum constraint: {exclusive_minimum}"
+    );
+    anyhow::ensure!(
+        !maximum_schema.contains_key("minimum"),
+        "{rule_id}: maximum schema already has an inclusive minimum"
+    );
+    let minimum = maximum_schema
+        .remove("exclusiveMinimum")
+        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing exclusive minimum constraint"))?;
+    maximum_schema.insert("minimum".to_string(), minimum);
+    Ok(())
+}
+
 /// Preserve non-standard gather schemas with their exact rule ownership. These
 /// schemas depend on cross-resource context and cannot be represented by the
 /// compiled JSON Schema model used for ordinary targeted extensions.
@@ -250,7 +277,7 @@ fn generate_gather_extension_data(upstream_dir: &Path, output_dir: &Path) -> any
         .ok_or_else(|| anyhow::anyhow!("{} is missing its extensions array", manifest_path.display()))?;
     let mut gather_extensions: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
     for entry in entries {
-        let Some(schema) = entry.get("schema").filter(|schema| schema.get("cfnGather").is_some()) else {
+        let Some(raw_schema) = entry.get("schema").filter(|schema| schema.get("cfnGather").is_some()) else {
             continue;
         };
         let resource_type = entry
@@ -269,6 +296,8 @@ fn generate_gather_extension_data(upstream_dir: &Path, output_dir: &Path) -> any
         if extension_rule_has_dedicated_implementation(rule_id) {
             continue;
         }
+        let mut schema = raw_schema.clone();
+        apply_gather_semantic_corrections(rule_id, &mut schema)?;
         let all_matches = entry
             .get("allMatches")
             .and_then(serde_json::Value::as_bool)
@@ -441,5 +470,103 @@ fn rewrite_refs(value: &mut serde_json::Value) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_gather_semantic_corrections;
+    use serde_json::json;
+
+    #[test]
+    fn target_tracking_bounds_use_an_inclusive_minimum() {
+        let mut schema = json!({
+            "cfnGather": {
+                "schema": {
+                    "then": {
+                        "properties": {
+                            "asg": {
+                                "properties": {
+                                    "MaxSize": {
+                                        "exclusiveMinimum": {"$data": "/asg/MinSize"}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        apply_gather_semantic_corrections("E3712", &mut schema).unwrap();
+
+        let maximum = schema.pointer("/cfnGather/schema/then/properties/asg/properties/MaxSize").unwrap();
+        assert_eq!(maximum.get("minimum"), Some(&json!({"$data": "/asg/MinSize"})));
+        assert!(maximum.get("exclusiveMinimum").is_none());
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_a_missing_maximum_schema() {
+        let mut schema = json!({"cfnGather": {"schema": {"then": {}}}});
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("missing Auto Scaling maximum schema"));
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_a_missing_exclusive_minimum() {
+        let mut schema = target_tracking_maximum(json!({}));
+        let original = schema.clone();
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("missing exclusive minimum constraint"));
+        assert_eq!(schema, original);
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_a_changed_data_reference() {
+        let mut schema = target_tracking_maximum(json!({
+            "exclusiveMinimum": {"$data": "/asg/DesiredCapacity"}
+        }));
+        let original = schema.clone();
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("unexpected exclusive minimum constraint"));
+        assert_eq!(schema, original);
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_an_existing_inclusive_minimum() {
+        let mut schema = target_tracking_maximum(json!({
+            "exclusiveMinimum": {"$data": "/asg/MinSize"},
+            "minimum": {"$data": "/asg/MinSize"}
+        }));
+        let original = schema.clone();
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("already has an inclusive minimum"));
+        assert_eq!(schema, original);
+    }
+
+    fn target_tracking_maximum(maximum: serde_json::Value) -> serde_json::Value {
+        json!({
+            "cfnGather": {
+                "schema": {
+                    "then": {
+                        "properties": {
+                            "asg": {
+                                "properties": {
+                                    "MaxSize": maximum
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
     }
 }

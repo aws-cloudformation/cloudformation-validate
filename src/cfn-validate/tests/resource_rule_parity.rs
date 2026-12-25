@@ -4079,18 +4079,16 @@ fn conditional_value_constraints_report_under_their_owning_rules() {
 }
 
 #[test]
-fn conditional_value_constraints_respect_limits_and_report_cluster_retention_ownership() {
+fn conditional_value_constraints_respect_limits_and_keep_cluster_members_clean() {
     let template = include_str!("../../resources/templates/good/conditional_constraints_within_limits.yaml");
     let (rego, cel) = engines();
     let rule_ids = ["E3717", "E3718", "E3719", "E3723", "E3031"];
     let rego_findings = selected_findings(&rego, template, &rule_ids);
     let cel_findings = selected_findings(&cel, template, &rule_ids);
     assert_eq!(rego_findings, cel_findings);
-    assert_eq!(rego_findings.len(), 1, "only cluster-owned backup retention must be reported: {rego_findings:?}");
     assert!(
-        rego_findings[0].starts_with("E3719|")
-            && rego_findings[0].contains("|AuroraLongBackupRetention|Properties.BackupRetentionPeriod|"),
-        "{rego_findings:?}"
+        rego_findings.is_empty(),
+        "values within their limits and Aurora cluster members without instance-owned retention must stay clean: {rego_findings:?}"
     );
 }
 
@@ -4433,7 +4431,64 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("|Function|Properties.VpcConfig.SubnetIds|"));
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
-    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
+    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|26:13"]);
+
+    let expected_scenario = HashMap::from([("OuterEnabled".to_string(), true), ("OverflowEnabled".to_string(), true)]);
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["F3032"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1, "{engine_name}: expected one cardinality finding");
+        assert_eq!(diagnostics[0].condition_scenario.as_ref(), Some(&expected_scenario));
+    }
+}
+
+#[test]
+fn aurora_cluster_member_backup_retention_is_rejected() {
+    let bad = include_str!("../../resources/templates/bad/E3719_aurora_cluster_member_backup_retention.yaml");
+    let good = include_str!("../../resources/templates/good/aurora_dbinstance.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["E3719"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["E3719"]);
+    assert_eq!(rego_bad, cel_bad, "Aurora cluster-member findings must match, spans included");
+    assert_eq!(rego_bad.len(), 1, "BackupRetentionPeriod must be rejected on a cluster member: {rego_bad:?}");
+    assert!(rego_bad[0].contains("|AuroraClusterMemberWithBackupRetention|Properties.BackupRetentionPeriod|"));
+
+    assert!(selected_findings_with_spans(&rego, good, &["E3719"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["E3719"]).is_empty());
+}
+
+#[test]
+fn aurora_exclusive_properties_are_case_insensitive() {
+    let bad = include_str!("../../resources/templates/bad/E3682_aurora_exclusive_mixed_case.yaml");
+    let good = include_str!("../../resources/templates/good/E3682_aurora_exclusive_mixed_case.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["E3682"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["E3682"]);
+    assert_eq!(rego_bad, cel_bad, "mixed-case Aurora findings must match, spans included");
+    assert_eq!(rego_bad.len(), 1, "AllocatedStorage must be rejected for Aurora: {rego_bad:?}");
+    assert!(rego_bad[0].contains("|Instance|Properties|"));
+
+    assert!(selected_findings_with_spans(&rego, good, &["E3682"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["E3682"]).is_empty());
+}
+
+#[test]
+fn whole_properties_negated_constraints_are_enforced() {
+    let bad = include_str!("../../resources/templates/bad/F3002_whole_properties_negated_constraints.yaml");
+    let good = include_str!("../../resources/templates/good/F3002_whole_properties_negated_constraints.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["F3002"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["F3002"]);
+    assert_eq!(rego_bad, cel_bad, "whole-Properties schema diagnostics must match, spans included");
+    assert_eq!(rego_bad.len(), 3, "each invalid resource must violate its root negated constraint: {rego_bad:?}");
+    for resource in ["InvalidFlowLog", "InvalidPlacementGroup", "InvalidTargetGroup"] {
+        assert!(rego_bad.iter().any(|finding| finding.contains(&format!("|{resource}|Properties|"))));
+    }
+
+    assert!(selected_findings_with_spans(&rego, good, &["F3002"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["F3002"]).is_empty());
 }
 
 #[test]

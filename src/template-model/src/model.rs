@@ -383,6 +383,7 @@ pub struct SemanticModel {
         Mutex<HashMap<(String, Option<BTreeSet<String>>), Arc<Vec<(ResolvedValue, HashMap<String, bool>)>>>>,
     list_member_scenario_cache: Mutex<HashMap<(String, String), Arc<Vec<ListMemberScenario>>>>,
     scenario_memo: Mutex<HashMap<(String, String), Arc<Vec<(serde_json::Value, HashMap<String, bool>)>>>>,
+    properties_json_scenario_cache: Mutex<HashMap<String, Arc<Vec<(serde_json::Value, HashMap<String, bool>)>>>>,
     lifecycle_policy_scenario_cache: Mutex<HashMap<(String, String), Vec<(serde_json::Value, HashMap<String, bool>)>>>,
     /// Cumulative count of scenarios materialized by `resolve_scenarios` across
     /// the whole validation, charged against `MAX_TOTAL_SCENARIO_COMBINATIONS`.
@@ -1221,6 +1222,7 @@ impl SemanticModel {
                 properties_scenario_cache: Mutex::new(HashMap::new()),
                 list_member_scenario_cache: Mutex::new(HashMap::new()),
                 scenario_memo: Mutex::new(HashMap::new()),
+                properties_json_scenario_cache: Mutex::new(HashMap::new()),
                 lifecycle_policy_scenario_cache: Mutex::new(HashMap::new()),
                 scenario_combinations_used: AtomicU64::new(0),
                 scenario_product_compatibility_checks_used: AtomicU64::new(0),
@@ -2925,6 +2927,37 @@ impl SemanticModel {
             .collect()
     }
 
+    /// Returns cached whole-`Properties` scenarios for schema branch matching.
+    /// Internal unresolved markers stay in the JSON so an unknown property value
+    /// cannot hide constraints on concrete siblings or prove a negated branch.
+    pub fn resolve_properties_json_scenarios_preserving_markers_shared(
+        &self,
+        resource_id: &str,
+    ) -> Arc<Vec<(serde_json::Value, HashMap<String, bool>)>> {
+        {
+            let cache = self.properties_json_scenario_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(scenarios) = cache.get(resource_id) {
+                return Arc::clone(scenarios);
+            }
+        }
+        let scenarios = self
+            .resolve_properties_scenarios_shared(resource_id)
+            .iter()
+            .filter_map(|(value, conditions)| {
+                if !conditions.is_empty() {
+                    let assumptions: Vec<(String, bool)> =
+                        conditions.iter().map(|(name, expected)| (name.clone(), *expected)).collect();
+                    if !self.conditions.is_satisfiable(&assumptions) {
+                        return None;
+                    }
+                }
+                Some((crate::serialization::resolved_value_to_json(value), conditions.clone()))
+            })
+            .collect();
+        let mut cache = self.properties_json_scenario_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        Arc::clone(cache.entry(resource_id.to_string()).or_insert_with(|| Arc::new(scenarios)))
+    }
+
     fn cache_json_scenarios(
         &self,
         memo_key: (String, String),
@@ -2934,7 +2967,9 @@ impl SemanticModel {
         Arc::clone(memo.entry(memo_key).or_insert_with(|| Arc::new(scenarios)))
     }
 
-    /// Returns one immutable scenario allocation shared across read-only callers.
+    /// Returns one immutable allocation of concrete JSON scenarios shared across
+    /// read-only callers. Scenarios containing references, dynamic values, or
+    /// internal unresolved markers are omitted.
     pub fn resolve_scenarios_json_shared(
         &self,
         resource_id: &str,
@@ -4915,6 +4950,36 @@ Resources:
             combinations_after_first,
             "a cached shared access must not consume additional scenario budget"
         );
+    }
+
+    #[test]
+    fn whole_properties_json_scenarios_preserve_unresolved_siblings_for_schema_matching() {
+        let model = SemanticModel::from_bytes(
+            br#"
+Parameters:
+  ClusterIdentifier:
+    Type: String
+Resources:
+  R:
+    Type: Custom::Resource
+    Properties:
+      Engine: Aurora-MySQL
+      DBClusterIdentifier: !Ref ClusterIdentifier
+"#,
+        )
+        .expect("template parses");
+
+        assert!(
+            model.resolve_scenarios_json("R", KEY_PROPERTIES).is_empty(),
+            "the public concrete-JSON API must not expose unresolved marker objects"
+        );
+        let first = model.resolve_properties_json_scenarios_preserving_markers_shared("R");
+        let second = model.resolve_properties_json_scenarios_preserving_markers_shared("R");
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(first.len(), 1);
+        let properties = first[0].0.as_object().expect("whole Properties is an object");
+        assert_eq!(properties.get("Engine"), Some(&serde_json::Value::String("Aurora-MySQL".to_string())));
+        assert!(properties.get("DBClusterIdentifier").is_some_and(json_contains_markers));
     }
 
     #[test]

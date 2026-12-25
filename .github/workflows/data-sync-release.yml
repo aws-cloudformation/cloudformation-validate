@@ -32,7 +32,8 @@ jobs:
               "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=100" \
               | jq -cr \
                 --arg repository "$GITHUB_REPOSITORY" \
-                '[.[][] | select(.merged_at != null and .head.repo.full_name == $repository and (.head.ref | startswith("automated/data-sync-")))] | sort_by(.merged_at) | last // empty'
+                '[.[][] | select(.merged_at != null and .head.repo.full_name == $repository and (.head.ref | startswith("automated/data-sync-")))] | sort_by(.merged_at) | last // empty' \
+            || exit 1
           )"
           if [ -z "$merged_pr" ]; then
             echo 'found=false' >> "$GITHUB_OUTPUT"
@@ -146,7 +147,8 @@ jobs:
                 '[.[] | .workflow_runs[]
                   | select(.display_title | startswith($prefix))
                   | select(.head_branch == "main" or .head_branch == $release_ref)]
-                 | sort_by(.created_at)'
+                 | sort_by(.created_at)' \
+            || exit 1
           )"
           latest_release_run="$(jq -cr 'last // empty' <<< "$release_runs")"
           successful_release_run="$(jq -cr '[.[] | select(.status == "completed" and .conclusion == "success")] | last // empty' <<< "$release_runs")"
@@ -171,8 +173,9 @@ jobs:
           data_sync_run_status="$(jq -r '.status' <<< "$data_sync_run")"
           data_sync_run_conclusion="$(jq -r '.conclusion // ""' <<< "$data_sync_run")"
           data_sync_run_head="$(jq -r '.head_sha' <<< "$data_sync_run")"
+          intent_base_ref="$(jq -rn --arg ref "refs/tags/$intent_base_tag" '$ref | @uri')" || exit 1
           base_tag_commit="$(gh api \
-            "repos/$GITHUB_REPOSITORY/commits/$intent_base_tag" \
+            "repos/$GITHUB_REPOSITORY/commits/$intent_base_ref" \
             --jq '.sha')"
           expected_data_sync_workflow_id="$(gh api \
             "repos/$GITHUB_REPOSITORY/actions/workflows/data-sync.yml" \
@@ -364,23 +367,26 @@ jobs:
             exit 0
           fi
 
-          if [ -z "$release_tag_commit" ]; then
-            automation_manifest() {
-              local ref="$1"
-              for path in .github/workflows .github/actions .github/versions.env; do
-                gh api \
-                  --method GET \
-                  "repos/$GITHUB_REPOSITORY/contents/$path" \
-                  -f ref="$ref" \
-                  | jq -r 'if type == "array" then .[] else . end | [.path, .sha, .type] | @tsv'
-              done | LC_ALL=C sort
-            }
-            release_automation="$(automation_manifest "$MERGE_COMMIT")"
-            main_automation="$(automation_manifest main)"
-            if [ "$release_automation" != "$main_automation" ]; then
-              echo "::warning::Release $release_version is waiting because its automation files no longer match main."
-              exit 0
+          automation_manifest() {
+            local ref="$1"
+            for path in .github/workflows .github/actions .github/versions.env; do
+              gh api \
+                --method GET \
+                "repos/$GITHUB_REPOSITORY/contents/$path" \
+                -f ref="$ref" \
+                | jq -r 'if type == "array" then .[] else . end | [.path, .sha, .type] | @tsv' \
+                || return 1
+            done | LC_ALL=C sort
+          }
+          release_automation="$(automation_manifest "$MERGE_COMMIT")"
+          main_automation="$(automation_manifest refs/heads/main)"
+          if [ "$release_automation" != "$main_automation" ]; then
+            if [ -n "$release_tag_commit" ]; then
+              echo "::error::Incomplete release $release_version cannot resume because its automation files no longer match main."
+              exit 1
             fi
+            echo "::warning::Release $release_version is waiting because its automation files no longer match main."
+            exit 0
           fi
 
           release_branch_commit="$(
@@ -395,14 +401,11 @@ jobs:
             exit 1
           fi
 
-          release_workflow_ref=main
-          if [ -n "$release_tag_commit" ]; then
-            release_workflow_ref="$release_version"
-          fi
+          release_workflow_ref='refs/heads/main'
           gh workflow run release.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "$release_workflow_ref" \
             --field tag="$release_version" \
             --field ref="$MERGE_COMMIT" \
             --field source-branch="$BASE_BRANCH"
-          echo "Dispatched release $release_version from $BASE_BRANCH @ $MERGE_COMMIT using $release_workflow_ref automation."
+          echo "Dispatched release $release_version from $BASE_BRANCH @ $MERGE_COMMIT using protected main automation ($release_workflow_ref)."

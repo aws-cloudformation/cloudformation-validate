@@ -21,7 +21,8 @@ use template_model::message::{render_value, render_value_list};
 use template_model::model::ResolvedResource;
 use template_model::region_enums;
 use template_model::resolved_value::{
-    contains_dynamic_resolved, effective_path_from_scenario_source_path, is_resolved_null, json_contains_markers,
+    contains_dynamic_resolved, effective_path_from_scenario_source_path, is_json_marker_object, is_resolved_null,
+    json_contains_markers,
 };
 use template_model::resolver::{RefKind, ResolvedValue};
 use template_model::{
@@ -78,6 +79,22 @@ fn is_unresolved_intrinsic(val: &serde_json::Value) -> bool {
         return false;
     }
     is_intrinsic_key(obj.keys().next().unwrap())
+}
+
+fn is_unresolved_value_marker(value: &serde_json::Value) -> bool {
+    is_json_marker_object(value)
+}
+
+fn schema_value_scenarios_json_shared(
+    model: &SemanticModel,
+    resource_id: &str,
+    property_path: &str,
+) -> Arc<Vec<(serde_json::Value, HashMap<String, bool>)>> {
+    if property_path == KEY_PROPERTIES {
+        model.resolve_properties_json_scenarios_preserving_markers_shared(resource_id)
+    } else {
+        model.resolve_scenarios_json_shared(resource_id, property_path)
+    }
 }
 
 fn condition_context_matches_scenario(
@@ -1163,13 +1180,56 @@ fn required_group_scenario_assignments(
 const MAX_GROUP_PROPERTY_SCENARIOS: usize = MAX_GROUP_SCENARIO_ASSIGNMENTS + 1;
 const MAX_GROUP_WITNESS_MERGE_ATTEMPTS: usize = MAX_GROUP_SCENARIO_MERGE_ATTEMPTS;
 
+fn assignments_describe_same_worlds(current: &[HashMap<String, bool>], alternatives: &[HashMap<String, bool>]) -> bool {
+    if current.len() != alternatives.len() {
+        return false;
+    }
+    let current_worlds: HashSet<_> = current.iter().map(canonical_assignment).collect();
+    current_worlds.len() == current.len()
+        && alternatives.iter().all(|assignment| current_worlds.contains(&canonical_assignment(assignment)))
+}
+
+/// Returns the already-complete assignments that are compatible with a set of
+/// projected assignments. This avoids a Cartesian merge when every projected
+/// condition variable is already bound by every complete assignment.
+fn merge_projected_assignments(
+    complete: &[HashMap<String, bool>],
+    projected: &[HashMap<String, bool>],
+) -> Option<Vec<HashMap<String, bool>>> {
+    let projected_variables: HashSet<&str> =
+        projected.iter().flat_map(|assignment| assignment.keys().map(String::as_str)).collect();
+    if !complete.iter().all(|assignment| projected_variables.iter().all(|variable| assignment.contains_key(*variable)))
+    {
+        return None;
+    }
+
+    let mut seen_assignments = HashSet::new();
+    let matching_assignments: Vec<_> = complete
+        .iter()
+        .filter(|assignment| {
+            projected.iter().any(|projection| {
+                projection.iter().all(|(name, value)| assignment.get(name).is_some_and(|actual| actual == value))
+            })
+        })
+        .filter(|assignment| seen_assignments.insert(canonical_assignment(assignment)))
+        .cloned()
+        .collect();
+    (!matching_assignments.is_empty()).then_some(matching_assignments)
+}
+
 fn merge_scenario_assignments(
     model: &Arc<SemanticModel>,
     current: &[HashMap<String, bool>],
     alternatives: &[HashMap<String, bool>],
 ) -> Option<Vec<HashMap<String, bool>>> {
-    if alternatives.is_empty() {
+    if alternatives.is_empty() || assignments_describe_same_worlds(current, alternatives) {
         return Some(current.to_vec());
+    }
+    if let Some(merged) = merge_projected_assignments(current, alternatives) {
+        return Some(merged);
+    }
+    if let Some(merged) = merge_projected_assignments(alternatives, current) {
+        return Some(merged);
     }
     let mut merged_assignments = Vec::new();
     let mut seen_assignments = HashSet::new();
@@ -1537,7 +1597,7 @@ fn validate_object_keys_inner(
     for sub in all_of {
         let first_diagnostic = out.len();
         validate_sub(out, m, rid, rtype, actual_keys, sub, defs, base_path, 0);
-        apply_diagnostic_rule(out, first_diagnostic, sub.diagnostic_rule.as_ref());
+        apply_diagnostic_rule(out, first_diagnostic, sub.diagnostic_rule.as_deref());
     }
 
     // anyOf/oneOf group decisions are made per template condition scenario. A
@@ -1881,7 +1941,7 @@ fn validate_sub(
         effective_sub,
         defs,
         base_path,
-        sub.diagnostic_rule.as_ref().is_some_and(|rule| rule.all_matches),
+        sub.diagnostic_rule.as_deref().is_some_and(|rule| rule.all_matches),
     );
 
     if !effective_sub.if_then_else.is_empty() {
@@ -1928,14 +1988,111 @@ fn schema_value_match_state(
     definitions: &HashMap<String, PropSchema>,
     depth: usize,
 ) -> ConditionMatchState {
-    if is_unresolved_intrinsic(value) || json_contains_markers(value) {
-        return ConditionMatchState::Unknown;
+    if depth > MAX_MATCH_DEPTH || value.is_null() {
+        if depth > MAX_MATCH_DEPTH {
+            record_schema_budget_exhaustion(BudgetKind::SchemaMatchDepth);
+            return ConditionMatchState::Unknown;
+        }
+        return ConditionMatchState::ProvenTrue;
     }
-    if schema_value_failure_reasons(value, schema, definitions, depth, "").is_empty() {
-        ConditionMatchState::ProvenTrue
+
+    let resolved;
+    let effective = if schema.ref_name.is_some() {
+        resolved = schema.resolve(definitions);
+        if resolved.ref_name.is_some() {
+            return ConditionMatchState::Unknown;
+        }
+        &*resolved
     } else {
-        ConditionMatchState::ProvenFalse
+        schema
+    };
+    if effective.boolean_schema == Some(false) {
+        return ConditionMatchState::ProvenFalse;
     }
+    if is_unresolved_intrinsic(value) || is_unresolved_value_marker(value) {
+        return if effective.constrains_value() {
+            ConditionMatchState::Unknown
+        } else {
+            ConditionMatchState::ProvenTrue
+        };
+    }
+    if !schema_value_failure_reasons(value, effective, definitions, depth, "").is_empty() {
+        return ConditionMatchState::ProvenFalse;
+    }
+
+    let mut states = Vec::new();
+    if let Some(negated_schema) = &effective.not_schema {
+        states.push(schema_value_match_state(value, negated_schema, definitions, depth + 1).negate());
+    }
+    if let Some(items) = value.as_array() {
+        if effective.unique_items == Some(true) && items.iter().any(json_contains_markers) {
+            states.push(ConditionMatchState::Unknown);
+        }
+        if let Some(contains_schema) = &effective.contains {
+            states.push(ConditionMatchState::any(
+                items
+                    .iter()
+                    .filter(|item| !item.is_null())
+                    .map(|item| schema_value_match_state(item, contains_schema, definitions, depth + 1)),
+            ));
+        }
+        if let Some(item_schema) = &effective.items {
+            states.extend(
+                items
+                    .iter()
+                    .filter(|item| !item.is_null())
+                    .map(|item| schema_value_match_state(item, item_schema, definitions, depth + 1)),
+            );
+        }
+    }
+    if let Some(object) = value.as_object() {
+        let property_present = |property: &str| object.get(property).is_some_and(|candidate| !candidate.is_null());
+        for (trigger, dependency_schema) in &effective.schema_dependencies {
+            if property_present(trigger) {
+                states.push(schema_value_match_state(value, dependency_schema, definitions, depth + 1));
+            }
+        }
+        for (property, property_schema) in &effective.properties {
+            if let Some(property_value) = object.get(property) {
+                states.push(schema_value_match_state(property_value, property_schema, definitions, depth + 1));
+            }
+        }
+        for (pattern, property_schema) in &effective.pattern_properties {
+            let Some(compiled) = compile_pattern(pattern) else {
+                continue;
+            };
+            states.extend(object.iter().filter(|(property, _)| compiled.is_match(property)).map(
+                |(_, property_value)| schema_value_match_state(property_value, property_schema, definitions, depth + 1),
+            ));
+        }
+    }
+    states
+        .extend(effective.all_of.iter().map(|branch| schema_value_match_state(value, branch, definitions, depth + 1)));
+    if !effective.any_of.is_empty() {
+        states.push(ConditionMatchState::any(
+            effective.any_of.iter().map(|branch| schema_value_match_state(value, branch, definitions, depth + 1)),
+        ));
+    }
+    if !effective.one_of.is_empty() {
+        states.push(ConditionMatchState::exactly_one(
+            effective.one_of.iter().map(|branch| schema_value_match_state(value, branch, definitions, depth + 1)),
+        ));
+    }
+    for conditional in effective.if_then_else.iter().filter(|conditional| conditional.enforce_full_branch) {
+        let branch = match condition_schema_value_match_state(&conditional.condition, value, definitions, depth + 1) {
+            ConditionMatchState::ProvenTrue => &conditional.then_schema,
+            ConditionMatchState::ProvenFalse => &conditional.else_schema,
+            ConditionMatchState::Unknown => {
+                states.push(ConditionMatchState::Unknown);
+                continue;
+            }
+        };
+        if let Some(branch_schema) = branch {
+            states.push(schema_value_match_state(value, branch_schema, definitions, depth + 1));
+        }
+    }
+
+    ConditionMatchState::all(states)
 }
 
 fn evaluate_value_composition_branches(
@@ -2003,6 +2160,9 @@ fn schema_value_failure_reasons(
         if !boolean_schema {
             reasons.push(CompositionFailureReason::new("Value is rejected by a false schema", property_path));
         }
+        return reasons;
+    }
+    if is_unresolved_intrinsic(value) || is_unresolved_value_marker(value) {
         return reasons;
     }
     if let Some(ref expected_type) = effective.prop_type
@@ -2157,10 +2317,13 @@ fn schema_value_failure_reasons(
         if effective.unique_items == Some(true) {
             let mut duplicate_found = false;
             for (index, item) in items.iter().enumerate() {
-                if item.is_null() {
+                if item.is_null() || json_contains_markers(item) {
                     continue;
                 }
-                if items[..index].iter().any(|previous| !previous.is_null() && previous == item) {
+                if items[..index]
+                    .iter()
+                    .any(|previous| !previous.is_null() && !json_contains_markers(previous) && previous == item)
+                {
                     duplicate_found = true;
                     break;
                 }
@@ -2352,28 +2515,39 @@ fn schema_value_failure_reasons(
         }
     }
     if !effective.any_of.is_empty() {
-        let branch_reasons: Vec<Vec<CompositionFailureReason>> = effective
+        let branch_results: Vec<_> = effective
             .any_of
             .iter()
-            .map(|branch| schema_value_failure_reasons(value, branch, defs, depth + 1, property_path))
+            .map(|branch| {
+                (
+                    schema_value_match_state(value, branch, defs, depth + 1),
+                    schema_value_failure_reasons(value, branch, defs, depth + 1, property_path),
+                )
+            })
             .collect();
-        if branch_reasons.iter().all(|failures| !failures.is_empty()) {
-            reasons.extend(branch_reasons.into_iter().flatten());
+        if branch_results.iter().all(|(state, _)| *state == ConditionMatchState::ProvenFalse) {
+            reasons.extend(branch_results.into_iter().flat_map(|(_, failures)| failures));
         }
     }
     if !effective.one_of.is_empty() {
-        let branch_reasons: Vec<Vec<CompositionFailureReason>> = effective
+        let branch_results: Vec<_> = effective
             .one_of
             .iter()
-            .map(|branch| schema_value_failure_reasons(value, branch, defs, depth + 1, property_path))
+            .map(|branch| {
+                (
+                    schema_value_match_state(value, branch, defs, depth + 1),
+                    schema_value_failure_reasons(value, branch, defs, depth + 1, property_path),
+                )
+            })
             .collect();
-        let matching: Vec<usize> = branch_reasons
+        let matching: Vec<usize> = branch_results
             .iter()
             .enumerate()
-            .filter_map(|(index, failures)| failures.is_empty().then_some(index + 1))
+            .filter_map(|(index, (state, _))| (*state == ConditionMatchState::ProvenTrue).then_some(index + 1))
             .collect();
-        if matching.is_empty() {
-            reasons.extend(branch_reasons.into_iter().flatten());
+        let has_unknown = branch_results.iter().any(|(state, _)| *state == ConditionMatchState::Unknown);
+        if matching.is_empty() && !has_unknown {
+            reasons.extend(branch_results.into_iter().flat_map(|(_, failures)| failures));
         } else if matching.len() > 1 {
             reasons.push(CompositionFailureReason::new(
                 format!(
@@ -2716,7 +2890,7 @@ fn validate_sub_property_constraint(
     all_matches: bool,
 ) {
     let resolved = property_schema.resolve(definitions);
-    let shared_scenarios = model.resolve_scenarios_json_shared(resource_id, property_path);
+    let shared_scenarios = schema_value_scenarios_json_shared(model, resource_id, property_path);
     let scenarios: Vec<_> =
         shared_scenarios.iter().filter(|(_, conditions)| scenario_consistent_with_filter(model, conditions)).collect();
     if scenarios.is_empty() {
@@ -2873,7 +3047,7 @@ fn validate_sub_value_constraints(
     // validation above already enforces them.
     if sub_self_constrains_value(sub) {
         let self_schema = schema_for_self_value_constraints(sub);
-        let shared_scenarios = m.resolve_scenarios_json_shared(rid, base_path);
+        let shared_scenarios = schema_value_scenarios_json_shared(m, rid, base_path);
         let scenarios: Vec<_> =
             shared_scenarios.iter().filter(|(_, conds)| scenario_consistent_with_filter(m, conds)).collect();
         if !scenarios.is_empty() {
@@ -4395,11 +4569,10 @@ fn validate_direct_bundled_conditional_constraints(
     is_targeted_extension: bool,
 ) {
     let resolved = branch.resolve(definitions);
-    let shared_scenarios = model.resolve_scenarios_json_shared(resource_id, base_path);
-    let reusable_scenarios = (!shared_scenarios.is_empty()).then_some(shared_scenarios.as_slice());
     let mut constraints = BTreeSet::new();
     collect_direct_conditional_constraint_atoms(&resolved, &mut constraints);
     let property_name = base_path.rsplit('.').next().unwrap_or(base_path);
+    let mut reusable_scenarios = None;
     for constraint in constraints.into_iter().filter(|constraint| is_direct_value_constraint(*constraint)) {
         if matches!(
             constraint,
@@ -4419,6 +4592,9 @@ fn validate_direct_bundled_conditional_constraints(
             validate_item_cardinality(out, model, resource_id, base_path, &projected);
             continue;
         }
+        let shared_scenarios =
+            reusable_scenarios.get_or_insert_with(|| schema_value_scenarios_json_shared(model, resource_id, base_path));
+        let reusable_scenario_slice = (!shared_scenarios.is_empty()).then_some(shared_scenarios.as_slice());
         validate_conditional_constraint_values(
             out,
             model,
@@ -4426,7 +4602,7 @@ fn validate_direct_bundled_conditional_constraints(
             base_path,
             &projected,
             definitions,
-            reusable_scenarios,
+            reusable_scenario_slice,
             owner.map_or_else(|| constraint.rule_id(), |rule| rule.value_rule_id),
             owner.and_then(|rule| rule.context),
         );
@@ -4484,7 +4660,7 @@ fn validate_bundled_conditional_constraints(
         &branch.pattern_properties,
         &branch.dependent_required,
         &branch.dependent_excluded,
-        &branch.schema_dependencies,
+        branch.schema_dependencies.as_map(),
         &branch.required_or,
         &branch.required_xor,
         &branch.all_of,
@@ -4558,7 +4734,7 @@ fn validate_bundled_conditional_constraints(
                 continue;
             }
             let shared_scenarios =
-                reusable_scenarios.get_or_insert_with(|| m.resolve_scenarios_json_shared(rid, &property_path));
+                reusable_scenarios.get_or_insert_with(|| schema_value_scenarios_json_shared(m, rid, &property_path));
             let reusable_scenario_slice = (!shared_scenarios.is_empty()).then_some(shared_scenarios.as_slice());
             validate_conditional_constraint_values(
                 out,
@@ -4599,7 +4775,7 @@ fn validate_owned_conditional_constraints(
             continue;
         };
         let property_path = format!("{base_path}.{property_name}");
-        let shared_scenarios = m.resolve_scenarios_json_shared(rid, &property_path);
+        let shared_scenarios = schema_value_scenarios_json_shared(m, rid, &property_path);
         let reusable_scenarios = (!shared_scenarios.is_empty()).then_some(shared_scenarios.as_slice());
         for (value_constraint, expected_value) in rule.owned_values {
             let projection = ConditionalConstraintProjection::Only(*expected_value);
@@ -4960,7 +5136,7 @@ fn validate_conditional_constraint_values(
     let scenarios: &[(serde_json::Value, HashMap<String, bool>)] = if let Some(scenarios) = reusable_scenarios {
         scenarios
     } else {
-        shared_storage = m.resolve_scenarios_json_shared(rid, property_path);
+        shared_storage = schema_value_scenarios_json_shared(m, rid, property_path);
         if shared_storage.is_empty() {
             owned_storage = validation_scenarios(m, rid, property_path, constraint);
             &owned_storage
@@ -5686,7 +5862,7 @@ fn validate_prop(
                 &schema.pattern_properties,
                 &schema.dependent_required,
                 &schema.dependent_excluded,
-                &schema.schema_dependencies,
+                schema.schema_dependencies.as_map(),
                 &schema.required_or,
                 &schema.required_xor,
                 &schema.all_of,
@@ -5717,7 +5893,7 @@ fn validate_prop(
                         &schema.pattern_properties,
                         &schema.dependent_required,
                         &schema.dependent_excluded,
-                        &schema.schema_dependencies,
+                        schema.schema_dependencies.as_map(),
                         &schema.required_or,
                         &schema.required_xor,
                         &schema.all_of,
@@ -5968,8 +6144,9 @@ impl ItemSlots {
     /// Backtracking search for one deployment extending `seed` whose item count
     /// violates `bound`. Every optional member is decided explicitly, so a
     /// witness fixes each member's presence and its count holds in every world
-    /// that extends it. Each added assumption must be proven satisfiable, and
-    /// the decisions tried are capped by the schema witness merge budget.
+    /// that extends it. Every newly extended assignment is proven satisfiable
+    /// before it is pushed, so each complete candidate inherits that proof. The
+    /// decisions tried are capped by the schema witness merge budget.
     fn find_violation(
         &self,
         m: &Arc<SemanticModel>,
@@ -7039,7 +7216,7 @@ fn validate_prop_composition(
                     None,
                     condition_map(conds),
                 ));
-                apply_diagnostic_rule(out, first_diagnostic, branch.diagnostic_rule.as_ref());
+                apply_diagnostic_rule(out, first_diagnostic, branch.diagnostic_rule.as_deref());
                 break;
             }
         }
@@ -7686,13 +7863,13 @@ fn enforce_full_branch_conditionals(schema: &mut PropSchema) {
     for nested in schema.not_schema.iter_mut().chain(&mut schema.contains).chain(&mut schema.property_names) {
         enforce_full_branch_conditionals(nested);
     }
-    for nested in schema
-        .properties
-        .values_mut()
-        .chain(schema.pattern_properties.values_mut())
-        .chain(schema.schema_dependencies.values_mut())
-    {
+    for nested in schema.properties.values_mut().chain(schema.pattern_properties.values_mut()) {
         enforce_full_branch_conditionals(nested);
+    }
+    if let Some(dependencies) = schema.schema_dependencies.as_mut() {
+        for nested in dependencies.values_mut() {
+            enforce_full_branch_conditionals(nested);
+        }
     }
     if let Some(items) = schema.items.as_mut() {
         enforce_full_branch_conditionals(items);
@@ -7835,6 +8012,7 @@ fn build_diagnostic_conditional(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiled::SchemaDependencies;
     use data_source::compiled_schema::{RefSiblings, compile_schema_with};
     use serde_json::json;
 
@@ -7878,6 +8056,25 @@ mod tests {
     }
 
     #[test]
+    fn projected_assignment_sets_do_not_require_a_cartesian_merge() {
+        let complete = vec![
+            HashMap::from([("A".to_string(), true), ("B".to_string(), true), ("C".to_string(), true)]),
+            HashMap::from([("A".to_string(), true), ("B".to_string(), false), ("C".to_string(), true)]),
+            HashMap::from([("A".to_string(), false), ("B".to_string(), true), ("C".to_string(), false)]),
+        ];
+        let projected = vec![
+            HashMap::from([("A".to_string(), true), ("B".to_string(), true)]),
+            HashMap::from([("A".to_string(), false), ("B".to_string(), true)]),
+        ];
+
+        assert_eq!(
+            merge_projected_assignments(&complete, &projected),
+            Some(vec![complete[0].clone(), complete[2].clone()])
+        );
+        assert!(merge_projected_assignments(&projected, &complete).is_none());
+    }
+
+    #[test]
     fn key_scenario_minimization_merges_only_complementary_worlds() {
         let mut complementary = vec![
             HashMap::from([("A".to_string(), true), ("B".to_string(), true)]),
@@ -7893,6 +8090,15 @@ mod tests {
         minimize_key_scenario_assignments(&mut diagonal);
         assert_eq!(diagonal.len(), 2);
         assert!(diagonal.iter().all(|assignment| assignment.len() == 2));
+    }
+
+    #[test]
+    fn identical_assignment_sets_describe_the_same_worlds_regardless_of_order() {
+        let first = HashMap::from([("A".to_string(), true), ("B".to_string(), false)]);
+        let second = HashMap::from([("A".to_string(), false), ("B".to_string(), true)]);
+
+        assert!(assignments_describe_same_worlds(&[first.clone(), second.clone()], &[second.clone(), first.clone()]));
+        assert!(!assignments_describe_same_worlds(&[first], &[second]));
     }
 
     #[test]
@@ -9752,7 +9958,8 @@ mod tests {
             schema_dependencies: HashMap::from([(
                 "Mode".to_string(),
                 PropSchema { required: vec!["Detail".to_string()], ..Default::default() },
-            )]),
+            )])
+            .into(),
             required_or: vec!["E".to_string()],
             required_xor: vec!["F".to_string()],
             ..Default::default()
@@ -10354,6 +10561,45 @@ mod tests {
                 "Group": {
                     "Type": "AWS::AutoScaling::AutoScalingGroup",
                     "Properties": {
+                        "MinSize": "2",
+                        "MaxSize": "1",
+                        "VPCZoneIdentifier": ["subnet-12345678"]
+                    }
+                },
+                "Policy": {
+                    "Type": "AWS::AutoScaling::ScalingPolicy",
+                    "Properties": {
+                        "AutoScalingGroupName": { "Ref": "Group" },
+                        "PolicyType": "TargetTrackingScaling",
+                        "TargetTrackingConfiguration": {
+                            "PredefinedMetricSpecification": {
+                                "PredefinedMetricType": "ASGAverageCPUUtilization"
+                            },
+                            "TargetValue": 50
+                        }
+                    }
+                }
+            }
+
+        });
+        let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).unwrap());
+        let diagnostics = validate_all_resources(&CompiledSchemaStore::new(), &model, None);
+
+        let finding = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.rule_id == "E3712")
+            .unwrap_or_else(|| panic!("missing target-tracking gather finding: {diagnostics:?}"));
+        assert_eq!(finding.resource_logical_id(), Some("Group"));
+        assert_eq!(finding.property_path.as_deref(), Some("Properties.MaxSize"));
+    }
+
+    #[test]
+    fn target_tracking_allows_equal_capacity_bounds() {
+        let template = json!({
+            "Resources": {
+                "Group": {
+                    "Type": "AWS::AutoScaling::AutoScalingGroup",
+                    "Properties": {
                         "MinSize": "1",
                         "MaxSize": "1",
                         "VPCZoneIdentifier": ["subnet-12345678"]
@@ -10377,12 +10623,10 @@ mod tests {
         let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).unwrap());
         let diagnostics = validate_all_resources(&CompiledSchemaStore::new(), &model, None);
 
-        let finding = diagnostics
-            .iter()
-            .find(|diagnostic| diagnostic.rule_id == "E3712")
-            .unwrap_or_else(|| panic!("missing target-tracking gather finding: {diagnostics:?}"));
-        assert_eq!(finding.resource_logical_id(), Some("Group"));
-        assert_eq!(finding.property_path.as_deref(), Some("Properties.MaxSize"));
+        assert!(
+            diagnostics.iter().all(|diagnostic| diagnostic.rule_id != "E3712"),
+            "CloudFormation accepts target tracking when MinSize equals MaxSize: {diagnostics:?}"
+        );
     }
 
     fn gather_failure_messages(schema: &serde_json::Value, context: &serde_json::Value) -> Vec<String> {
@@ -10504,5 +10748,162 @@ mod tests {
         let (combinations, curtailed) = required_property_combinations(&branch, &HashMap::new(), None);
         assert_eq!(combinations.len(), MAX_REQUIRED_PROPERTY_COMBINATIONS);
         assert!(curtailed, "17 × 16 combinations must visibly hit the explanation limit");
+    }
+
+    #[test]
+    fn nested_unresolved_markers_keep_negation_and_schema_dependencies_unknown() {
+        let value = json!({
+            "Trigger": true,
+            "Nested": { "__ref": "DeploymentTimeValue" }
+        });
+        let nested_exclusion = PropSchema {
+            not_schema: Some(Box::new(PropSchema { enum_values: vec![json!("excluded")], ..Default::default() })),
+            ..Default::default()
+        };
+        let negated_object =
+            PropSchema { properties: HashMap::from([("Nested".to_string(), nested_exclusion)]), ..Default::default() };
+        let double_negation = PropSchema { not_schema: Some(Box::new(negated_object)), ..Default::default() };
+        assert_eq!(
+            schema_value_match_state(&value, &double_negation, &HashMap::new(), 0),
+            ConditionMatchState::Unknown
+        );
+
+        let mut schema_dependencies = SchemaDependencies::default();
+        schema_dependencies.insert(
+            "Trigger".to_string(),
+            PropSchema {
+                properties: HashMap::from([(
+                    "Nested".to_string(),
+                    PropSchema { prop_type: Some(PropType::Single("string".to_string())), ..Default::default() },
+                )]),
+                ..Default::default()
+            },
+        );
+        let dependent_schema = PropSchema { schema_dependencies, ..Default::default() };
+        assert_eq!(
+            schema_value_match_state(&value, &dependent_schema, &HashMap::new(), 0),
+            ConditionMatchState::Unknown
+        );
+    }
+
+    #[test]
+    fn null_property_values_are_absent_from_recursive_schema_matching() {
+        let definitions = HashMap::new();
+        let schemas = [
+            PropSchema { boolean_schema: Some(false), ..Default::default() },
+            PropSchema {
+                not_schema: Some(Box::new(PropSchema { enum_values: vec![json!("excluded")], ..Default::default() })),
+                ..Default::default()
+            },
+            PropSchema {
+                one_of: vec![
+                    PropSchema { boolean_schema: Some(true), ..Default::default() },
+                    PropSchema { boolean_schema: Some(true), ..Default::default() },
+                ],
+                ..Default::default()
+            },
+        ];
+
+        for schema in schemas {
+            assert_eq!(
+                schema_value_match_state(&serde_json::Value::Null, &schema, &definitions, 0),
+                ConditionMatchState::ProvenTrue,
+                "AWS::NoValue removes the property before any nested schema is evaluated"
+            );
+        }
+    }
+
+    fn mutually_exclusive_item_witness_model(member_count: usize) -> (Arc<SemanticModel>, ItemSlots) {
+        let values = (0..member_count).map(|index| format!("v{index:02}")).collect::<Vec<_>>();
+        let conditions = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| format!("  Choice{index:02}: !Equals [!Ref Choice, {value}]"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let template = format!(
+            "Parameters:\n  Choice:\n    Type: String\n    AllowedValues: [{}]\n\
+             Conditions:\n{conditions}\n\
+             Resources:\n  R:\n    Type: Custom::Resource\n",
+            values.join(", ")
+        );
+        let model = Arc::new(SemanticModel::from_bytes(template.as_bytes()).expect("witness model parses"));
+        let optional_members = (0..member_count)
+            .map(|index| MemberDecisions::from_presence_literals(&[(format!("Choice{index:02}"), true)]))
+            .collect();
+        (model, ItemSlots { always_present: 0, optional_members })
+    }
+
+    #[test]
+    fn item_count_witness_prunes_unsatisfiable_partial_worlds() {
+        let (model, mut slots) = mutually_exclusive_item_witness_model(17);
+        slots.always_present = 6;
+        slots.optional_members.truncate(13);
+        match slots.find_violation(&model, ItemCountBound::Maximum(5), &HashMap::new()) {
+            WitnessSearch::Found((_, count)) => assert!(count > 5),
+            WitnessSearch::NotFound => panic!("six unconditional members always violate maxItems 5"),
+            WitnessSearch::BudgetExhausted => {
+                panic!("mutually exclusive partial worlds must be pruned before exhausting the witness budget")
+            }
+        }
+
+        let (model, slots) = mutually_exclusive_item_witness_model(17);
+        assert!(
+            matches!(
+                slots.find_violation(&model, ItemCountBound::Maximum(5), &HashMap::new()),
+                WitnessSearch::NotFound
+            ),
+            "at most one mutually exclusive member can be present, so maxItems 5 cannot be violated"
+        );
+    }
+
+    #[test]
+    fn bundled_e3682_rejects_aurora_exclusive_properties() {
+        let store = CompiledSchemaStore::new();
+        let schema = store.get("AWS::RDS::DBInstance").expect("RDS DBInstance schema");
+        let conditional = schema
+            .if_then_else
+            .iter()
+            .find(|conditional| conditional.diagnostic_rule.as_ref().is_some_and(|rule| rule.rule_id == "E3682"))
+            .expect("compiled E3682 conditional");
+        let template = json!({
+            "Resources": {
+                "Cluster": {
+                    "Type": "AWS::RDS::DBCluster",
+                    "Properties": { "Engine": "aurora-mysql" }
+                },
+                "Database": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": {
+                        "Engine": "Aurora-MySQL",
+                        "DBClusterIdentifier": { "Ref": "Cluster" },
+                        "DBInstanceClass": "db.r6g.large",
+                        "AllocatedStorage": "100"
+                    }
+                }
+            }
+        });
+        let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).unwrap());
+        let resource = model.resources.get("Database").expect("database resource");
+        let actual_keys: Vec<String> = resource.properties.keys().cloned().collect();
+        assert_eq!(
+            condition_match_state(&conditional.condition, &actual_keys, &model, "Database", &schema.definitions),
+            ConditionMatchState::ProvenTrue,
+            "the lowercase Aurora engine must select the E3682 branch"
+        );
+        let properties = model
+            .resolve_properties_scenarios("Database")
+            .into_iter()
+            .next()
+            .map(|(value, _)| resolved_value_to_json(&value))
+            .expect("resolved Properties value");
+        let branch = conditional.then_schema.as_ref().expect("E3682 then branch");
+        assert!(
+            !schema_value_failure_reasons(&properties, branch, &schema.definitions, 0, KEY_PROPERTIES).is_empty(),
+            "AllocatedStorage must violate the selected E3682 branch"
+        );
+
+        let diagnostics = validate_all_resources(&store, &model, None);
+        assert!(diagnostics.iter().any(|diagnostic| diagnostic.rule_id == "E3682"), "{diagnostics:#?}");
     }
 }

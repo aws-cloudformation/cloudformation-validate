@@ -7,7 +7,7 @@ use crate::ir::*;
 use crate::model::PseudoParameterOverrides;
 use crate::resolver::{MappingData, ParameterInfo};
 use log::{debug, info};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
@@ -319,6 +319,10 @@ impl ConditionModel {
         if assumed.is_empty() {
             return Satisfiability::Satisfiable;
         }
+        if let Some((satisfiable, steps)) = self.simple_parameter_equality_satisfiability(&assumed, param_overrides) {
+            self.charge_satisfiability_work(steps);
+            return if satisfiable { Satisfiability::Satisfiable } else { Satisfiability::Unsatisfiable };
+        }
         debug!("Checking satisfiability of {:?} against {} conditions", assumptions, self.conditions.len());
 
         let mut query = SatisfiabilityQuery::prepare(self, &assumed, param_overrides);
@@ -349,6 +353,41 @@ impl ConditionModel {
             return Satisfiability::Unknown;
         }
         if satisfiable { Satisfiability::Satisfiable } else { Satisfiability::Unsatisfiable }
+    }
+
+    /// Decides assumptions that each constrain one parameter with a literal
+    /// equality. Distinct parameters are independent, so intersecting their
+    /// candidate values is exact and avoids enumerating their Cartesian product.
+    fn simple_parameter_equality_satisfiability(
+        &self,
+        assumed: &HashMap<&str, bool>,
+        param_overrides: &HashMap<String, Vec<String>>,
+    ) -> Option<(bool, u64)> {
+        if !self.rule_implications.is_empty() {
+            return None;
+        }
+        let mut constraints: BTreeMap<&str, Vec<(&str, bool)>> = BTreeMap::new();
+        for (condition_name, expected) in assumed {
+            let expression = self.conditions.get(*condition_name)?;
+            let (parameter, literal) = parameter_literal_equality(expression)?;
+            constraints.entry(parameter).or_default().push((literal, *expected));
+        }
+
+        let mut steps = assumed.len() as u64;
+        for (parameter, parameter_constraints) in constraints {
+            let candidates =
+                param_overrides.get(parameter).or_else(|| self.referenced_param_values().get(parameter))?.as_slice();
+            if candidates.is_empty() {
+                return None;
+            }
+            steps = steps.saturating_add(candidates.len() as u64 * parameter_constraints.len() as u64);
+            if !candidates.iter().any(|candidate| {
+                parameter_constraints.iter().all(|(literal, expected)| (candidate.as_str() == *literal) == *expected)
+            }) {
+                return Some((false, steps));
+            }
+        }
+        Some((true, steps))
     }
 
     /// Charges satisfiability work to this model's cumulative budget, reporting the
@@ -1698,6 +1737,19 @@ impl<'model> SatisfiabilityQuery<'model> {
     }
 }
 
+fn parameter_literal_equality(expression: &ConditionExpr) -> Option<(&str, &str)> {
+    let ConditionExpr::Equals(left, right) = expression else {
+        return None;
+    };
+    match (left, right) {
+        (ValueExpr::ParamRef(parameter) | ValueExpr::PseudoParam(parameter), ValueExpr::Literal(literal))
+        | (ValueExpr::Literal(literal), ValueExpr::ParamRef(parameter) | ValueExpr::PseudoParam(parameter)) => {
+            Some((parameter, literal))
+        }
+        _ => None,
+    }
+}
+
 /// Names of the conditions `expr` references, borrowed from `expr` so the
 /// satisfiability hot path collects them without allocating.
 fn condition_ref_names<'expr>(expr: &'expr ConditionExpr, out: &mut Vec<&'expr str>) {
@@ -2930,6 +2982,53 @@ Resources:
         }
         s.push_str("Resources:\n  R:\n    Type: T\n");
         s
+    }
+
+    #[test]
+    fn independent_parameter_equality_assumptions_avoid_cartesian_search() {
+        const PARAMETER_COUNT: usize = 18;
+        let model = build_condition_model(&wide_parameter_closure(PARAMETER_COUNT));
+        let assumptions: Vec<(String, bool)> =
+            (0..PARAMETER_COUNT).map(|index| (format!("Base{index:02}"), index % 2 == 0)).collect();
+
+        assert_eq!(model.satisfiability(&assumptions), Satisfiability::Satisfiable);
+        assert!(
+            model.sat_iterations_used() <= (PARAMETER_COUNT * 3) as u64,
+            "simple independent equalities must be decided without enumerating their Cartesian product"
+        );
+
+        let contradictory = build_condition_model(
+            "Parameters:\n  Env:\n    Type: String\n    AllowedValues: [prod, dev]\n\
+             Conditions:\n  IsProd: !Equals [!Ref Env, prod]\n  IsDev: !Equals [!Ref Env, dev]\n\
+             Resources:\n  R:\n    Type: T\n",
+        );
+        assert_eq!(
+            contradictory.satisfiability(&[("IsProd".to_string(), true), ("IsDev".to_string(), true)]),
+            Satisfiability::Unsatisfiable
+        );
+    }
+
+    #[test]
+    fn parameter_without_candidate_values_remains_undetermined() {
+        for allowed_values in ["[]", "[[], {}]"] {
+            let template = format!(
+                "Parameters:\n  Mode:\n    Type: String\n    AllowedValues: {allowed_values}\n\
+                 Conditions:\n  IsFast: !Equals [!Ref Mode, fast]\n\
+                 Resources:\n  R:\n    Type: T\n"
+            );
+            let model = build_condition_model(&template);
+
+            assert_eq!(
+                model.satisfiability(&[("IsFast".to_string(), true)]),
+                Satisfiability::Satisfiable,
+                "a parameter without scalar candidates must not make its condition impossible"
+            );
+            assert_eq!(
+                model.satisfiability(&[("IsFast".to_string(), false)]),
+                Satisfiability::Satisfiable,
+                "the negated condition must remain possible for the same undetermined parameter"
+            );
+        }
     }
 
     #[test]

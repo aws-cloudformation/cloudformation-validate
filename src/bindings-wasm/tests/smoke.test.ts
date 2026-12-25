@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import type { ValidateConfig } from '@aws/cloudformation-validate';
 
 const {
     RegoEngine,
@@ -148,6 +149,46 @@ const LAMBDA_OVERLAY_SCHEMA = `{
   "properties": {"TestForOverride": {"type": "string"}}
 }`;
 
+const UNENCRYPTED_BUCKET = `
+Resources:
+  MyBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: my-test-bucket
+`;
+
+const OPEN_SSH_TEMPLATE = `
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  BucketSuffix:
+    Type: String
+    MinLength: 3
+    MaxLength: 10
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "example-bucket-\${BucketSuffix}"
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow inbound web traffic
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+`;
+const OPEN_SSH_RULE_ID = 'W2508';
+
+const BROKEN_REGO_RULE = { name: 'broken.rego', content: 'not valid rego {{{' };
+
+const ALL_ENGINES = [
+    ['rego', REGO],
+    ['cel', CEL],
+    ['composite', COMPOSITE],
+] as const;
+
 function loadSnapshot(rel: string): unknown {
     return COMBINED_SNAPSHOTS[rel];
 }
@@ -277,12 +318,17 @@ describe('CompositeEngine', () => {
         });
 
         const report = engine.validateTemplate(loadTemplate(BUCKET_TEMPLATE));
-        const custom = report.diagnostics.find((d: any) => d.ruleId === 'CUSTOM001');
-        expect(custom, 'CUSTOM001 diagnostic must fire').toBeDefined();
+        const customFindings = report.diagnostics.filter((d: any) => d.ruleId === 'CUSTOM001');
+        expect(customFindings, 'CUSTOM001 must fire exactly once').toHaveLength(1);
+        const [custom] = customFindings;
         expect(custom.severity).toBe('ERROR');
         expect(custom.source).toBe('CUSTOM');
         expect(custom.entity?.logicalId).toBe('Bucket');
         expect(custom.entity?.resourceType).toBe('AWS::S3::Bucket');
+        expect(
+            report.diagnostics.filter((d: any) => d.source !== 'CUSTOM'),
+            'built-in diagnostics must match a standalone built-in run exactly',
+        ).toEqual(CEL.validateTemplate(loadTemplate(BUCKET_TEMPLATE)).diagnostics);
 
         const rules = engine.listRules();
         const registered = rules.find((r: any) => r.id === 'CUSTOM001');
@@ -402,6 +448,40 @@ describe('TemplateModel', () => {
         expect(model.conditions()).toHaveLength(0);
         model.free();
     });
+
+    it('sourceLocation returns the span of a recorded path and null for a missing one', () => {
+        const model = new TemplateModel(new TemplateContent(UNENCRYPTED_BUCKET));
+        try {
+            const span = model.sourceLocation('Resources/MyBucket/Properties/BucketName');
+            expect(span, 'a recorded path must have a span').not.toBeNull();
+            expect(span.startLine).toBeGreaterThan(0);
+            expect(model.sourceLocation('Resources/DoesNotExist')).toBeNull();
+        } finally {
+            model.free();
+        }
+    });
+
+    it('parameters exposes each declared parameter with its type and length constraints', () => {
+        const model = new TemplateModel(new TemplateContent(OPEN_SSH_TEMPLATE));
+        try {
+            const parameters = model.parameters();
+            expect(Object.keys(parameters)).toEqual(['BucketSuffix']);
+            expect(parameters.BucketSuffix.paramType).toBe('String');
+            expect(parameters.BucketSuffix.minLength).toBe(3);
+            expect(parameters.BucketSuffix.maxLength).toBe(10);
+        } finally {
+            model.free();
+        }
+    });
+
+    it('parameters is empty for a template that declares none', () => {
+        const model = new TemplateModel(new TemplateContent(UNENCRYPTED_BUCKET));
+        try {
+            expect(model.parameters()).toEqual({});
+        } finally {
+            model.free();
+        }
+    });
 });
 
 // ── Invalid input ────────────────────────────────────────────────────────────
@@ -432,7 +512,7 @@ describe('invalid input', () => {
 // ── Valid input ──────────────────────────────────────────────────────────────
 
 describe('valid template', () => {
-    const GOOD_TEMPLATE = 'good/generic.yaml';
+    const GOOD_TEMPLATE = 'good/minimal.yaml';
 
     it('all engines agree on an OK report for a good template', () => {
         const rego = REGO.validateTemplate(loadTemplate(GOOD_TEMPLATE));
@@ -440,6 +520,60 @@ describe('valid template', () => {
         expect(CEL.validateTemplate(loadTemplate(GOOD_TEMPLATE)).diagnostics).toEqual(rego.diagnostics);
         expect(COMPOSITE.validateTemplate(loadTemplate(GOOD_TEMPLATE)).diagnostics).toEqual(rego.diagnostics);
     });
+
+    it('every engine reports OK with no error or fatal diagnostics, labeled with the template path', () => {
+        const template = loadTemplate(GOOD_TEMPLATE);
+        for (const [engineName, engine] of ALL_ENGINES) {
+            const report = engine.validateTemplate(template);
+            expect(report.status, `${engineName}: good template status`).toBe('OK');
+            expect(report.filePath, `${engineName}: report filePath`).toBe(template.path);
+            const errors = report.diagnostics.filter((d: any) => d.severity === 'ERROR' || d.severity === 'FATAL');
+            expect(errors, `${engineName}: good template must have no errors`).toEqual([]);
+        }
+    });
+});
+
+// ── Validation config ────────────────────────────────────────────────────────
+
+describe('validateTemplate config', () => {
+    it('severityLevel ERROR excludes WARN, INFO, and DEBUG diagnostics', () => {
+        const isBelowError = (d: any) => d.severity === 'WARN' || d.severity === 'INFO' || d.severity === 'DEBUG';
+        const unfiltered = REGO.validateTemplate(new TemplateContent(UNENCRYPTED_BUCKET));
+        expect(unfiltered.diagnostics.some(isBelowError), 'fixture must produce below-ERROR diagnostics').toBe(true);
+
+        const report = REGO.validateTemplate(new TemplateContent(UNENCRYPTED_BUCKET), { severityLevel: 'ERROR' });
+
+        expect(report.diagnostics.filter(isBelowError)).toEqual([]);
+    });
+
+    it('a typed logicalIds exclude filter scoped by entityType removes the matching entity diagnostics', () => {
+        const targetsBucket = (d: any) => d.entity?.logicalId === 'MyBucket';
+        const unfiltered = REGO.validateTemplate(new TemplateContent(UNENCRYPTED_BUCKET));
+        expect(unfiltered.diagnostics.some(targetsBucket), 'fixture must produce MyBucket diagnostics').toBe(true);
+        const config: ValidateConfig = {
+            exclude: { logicalIds: [{ logicalId: 'MyBucket', entityType: 'Resource' }] },
+        };
+
+        const report = REGO.validateTemplate(new TemplateContent(UNENCRYPTED_BUCKET), config);
+
+        expect(report.diagnostics.filter(targetsBucket)).toEqual([]);
+    });
+
+    for (const [engineName, engine] of ALL_ENGINES) {
+        it(`${engineName} strict promotes warnings to errors and records strict in the metadata`, () => {
+            const template = new TemplateContent(OPEN_SSH_TEMPLATE);
+
+            const lenient = engine.validateTemplate(template, { severityLevel: 'WARN' });
+            const strict = engine.validateTemplate(template, { severityLevel: 'WARN', strict: true });
+
+            expect(lenient.diagnostics.map((d: any) => [d.ruleId, d.severity])).toEqual([[OPEN_SSH_RULE_ID, 'WARN']]);
+            expect(lenient.metadata.strict).toBe(false);
+            expect(strict.diagnostics.map((d: any) => [d.ruleId, d.severity])).toEqual([[OPEN_SSH_RULE_ID, 'ERROR']]);
+            expect(strict.metadata.strict).toBe(true);
+            expect(strict.metadata.counts.warnings).toBe(0);
+            expect(strict.metadata.counts.errors).toBe(1);
+        });
+    }
 });
 
 // ── In-memory templates ──────────────────────────────────────────────────────
@@ -815,8 +949,9 @@ describe('custom rule', () => {
 
         for (const [name, engine] of engines) {
             const report = (engine as any).validateTemplate(loadTemplate('bad/invalid_deletion_policy.yaml'));
-            const d = report.diagnostics.find((d: any) => d.ruleId === 'CUSTOM001');
-            expect(d, `${name}: CUSTOM001 diagnostic must fire`).toBeDefined();
+            const customFindings = report.diagnostics.filter((d: any) => d.ruleId === 'CUSTOM001');
+            expect(customFindings, `${name}: CUSTOM001 diagnostic must fire exactly once`).toHaveLength(1);
+            const [d] = customFindings;
             expect(d.severity).toBe('ERROR');
             expect(d.entity?.logicalId).toBe('Bucket');
             expect(d.entity?.resourceType).toBe('AWS::S3::Bucket');
@@ -838,6 +973,25 @@ describe('custom rule', () => {
         cel.free();
         rego.free();
         composite.free();
+    });
+});
+
+// ── Invalid custom rules ────────────────────────────────────────────────────
+
+describe('invalid custom rule', () => {
+    it('fails engine construction with a catchable error naming the rule source', () => {
+        expect(() => new RegoEngine({ customRules: [BROKEN_REGO_RULE] })).toThrow(BROKEN_REGO_RULE.name);
+    });
+
+    it('leaves a fresh engine able to validate after the failed construction', () => {
+        expect(() => new RegoEngine({ customRules: [BROKEN_REGO_RULE] })).toThrow();
+
+        const fresh = new RegoEngine();
+        try {
+            expect(fresh.validateTemplate(loadTemplate('good/minimal.yaml')).status).toBe('OK');
+        } finally {
+            fresh.free();
+        }
     });
 });
 
@@ -1066,7 +1220,7 @@ describe('snapshot validation', () => {
                         severityLevel: 'DEBUG',
                         detailLevel: 'STANDARD',
                     });
-                    expect(stripSnapshotExcludedFields(stripEnrichmentFields(actual), rel)).toEqual(
+                    expect(stripSnapshotExcludedFields(actual, rel)).toEqual(
                         stripSnapshotExcludedFields(stripEnrichmentFields(loadSnapshot(rel))),
                     );
                 });
@@ -1102,7 +1256,9 @@ describe('report fields excluded from snapshot', () => {
         expect(report.performance).toBeDefined();
         for (const phase of phases) {
             expect(typeof report.performance[phase].durationMs, `performance.${phase}.durationMs`).toBe('number');
+            expect(report.performance[phase].durationMs, `performance.${phase}.durationMs`).toBeGreaterThanOrEqual(0);
         }
+        expect(report.performance.validateTotal.durationMs, 'validateTotal must be recorded').toBeGreaterThan(0);
     });
 });
 

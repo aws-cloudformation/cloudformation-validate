@@ -10,11 +10,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	cfnvalidate "github.com/aws-cloudformation/cloudformation-validate/src/bindings-go/go"
 )
@@ -45,9 +47,36 @@ const lambdaOverlaySchema = `{
   "properties": {"TestForOverride": {"type": "string"}}
 }`
 
+const openSSHTemplate = `
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  BucketSuffix:
+    Type: String
+    MinLength: 3
+    MaxLength: 10
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "example-bucket-${BucketSuffix}"
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow inbound web traffic
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+`
+
+const openSSHRuleID = "W2508"
+
+var brokenRegoRule = cfnvalidate.ExternalRuleSource{Name: "broken.rego", Content: "not valid rego {{{"}
+
 var (
 	workspaceDir = filepath.Join("..", "..")
-	goodTemplate = filepath.Join(workspaceDir, "resources", "templates", "good", "aurora_dbinstance.yaml")
+	goodTemplate = filepath.Join(workspaceDir, "resources", "templates", "good", "minimal.yaml")
 	rulesDir     = filepath.Join(workspaceDir, "resources", "rules")
 )
 
@@ -353,6 +382,46 @@ func TestLogicalIDFilterScopesByEntityType(t *testing.T) {
 	}
 }
 
+func ruleSeverities(report *cfnvalidate.ValidationReport) []string {
+	pairs := make([]string, 0, len(report.Diagnostics))
+	for _, d := range report.Diagnostics {
+		pairs = append(pairs, d.RuleID+"/"+string(d.Severity))
+	}
+	return pairs
+}
+
+func TestStrictPromotesWarningsToErrorsOnAllEngines(t *testing.T) {
+	lenientConfig := &cfnvalidate.ValidateConfig{SeverityLevel: cfnvalidate.SeverityWarn}
+	strictConfig := &cfnvalidate.ValidateConfig{SeverityLevel: cfnvalidate.SeverityWarn, Strict: boolPtr(true)}
+
+	for name, engine := range allEngines(t) {
+		lenient, err := engine.ValidateTemplate([]byte(openSSHTemplate), lenientConfig, "")
+		if err != nil {
+			t.Fatalf("%s: lenient validation failed: %v", name, err)
+		}
+		strict, err := engine.ValidateTemplate([]byte(openSSHTemplate), strictConfig, "")
+		if err != nil {
+			t.Fatalf("%s: strict validation failed: %v", name, err)
+		}
+
+		if got, want := ruleSeverities(lenient), []string{openSSHRuleID + "/WARN"}; !equalStrings(got, want) {
+			t.Errorf("%s: lenient diagnostics = %v, want %v", name, got, want)
+		}
+		if lenient.Metadata.Strict {
+			t.Errorf("%s: metadata.strict must be false without strict", name)
+		}
+		if got, want := ruleSeverities(strict), []string{openSSHRuleID + "/ERROR"}; !equalStrings(got, want) {
+			t.Errorf("%s: strict diagnostics = %v, want %v", name, got, want)
+		}
+		if !strict.Metadata.Strict {
+			t.Errorf("%s: metadata.strict must be true under strict", name)
+		}
+		if strict.Metadata.Counts.Warnings != 0 || strict.Metadata.Counts.Errors != 1 {
+			t.Errorf("%s: strict counts = %+v, want 0 warnings and 1 error", name, strict.Metadata.Counts)
+		}
+	}
+}
+
 func TestDetailedCountsMatchDiagnostics(t *testing.T) {
 	engine := mustEngine(t, cfnvalidate.NewCelEngine, nil)
 	report, err := engine.ValidateTemplate([]byte(unencryptedBucket), nil, "")
@@ -458,14 +527,28 @@ func TestGuardRulesFireOnAllEngines(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: validation failed: %v", name, err)
 		}
-		hits := 0
-		for _, d := range report.Diagnostics {
-			if strings.Contains(strings.ToLower(d.Message), "encryption") {
-				hits++
+		var finding *cfnvalidate.Diagnostic
+		for i := range report.Diagnostics {
+			if report.Diagnostics[i].RuleID == "check_bucket_encryption" {
+				finding = &report.Diagnostics[i]
+				break
 			}
 		}
-		if hits == 0 {
-			t.Errorf("%s: guard rule must fire", name)
+		if finding == nil {
+			t.Errorf("%s: guard rule check_bucket_encryption must fire", name)
+			continue
+		}
+		if finding.Source != cfnvalidate.RuleOriginGuard {
+			t.Errorf("%s: guard finding source = %s, want GUARD", name, finding.Source)
+		}
+		if finding.Severity != cfnvalidate.SeverityError {
+			t.Errorf("%s: guard finding severity = %s, want ERROR", name, finding.Severity)
+		}
+		if finding.Entity == nil || finding.Entity.LogicalID != "MyBucket" {
+			t.Errorf("%s: guard finding entity = %+v, want MyBucket", name, finding.Entity)
+		}
+		if !strings.Contains(strings.ToLower(finding.Message), "encryption") {
+			t.Errorf("%s: guard finding message = %q, want the encryption rule message", name, finding.Message)
 		}
 	}
 }
@@ -530,17 +613,50 @@ func TestCompositeWithCustomRegoAddsFindingToBuiltins(t *testing.T) {
 		t.Errorf("CUSTOM001 fired %d times, want 1", hits)
 	}
 
-	// The custom finding layers on top of the built-ins: every built-in
-	// diagnostic from a standalone CEL run must still be present.
+	// The custom finding layers on top of the built-ins: the remaining
+	// diagnostics must be exactly the built-ins of a standalone CEL run.
 	cel := mustEngine(t, cfnvalidate.NewCelEngine, nil)
 	celReport, err := cel.ValidateTemplate([]byte(unencryptedBucket), nil, "")
 	if err != nil {
 		t.Fatalf("cel validation failed: %v", err)
 	}
-	compositeKeys := diagnosticKeys(report)
-	for _, builtin := range diagnosticKeys(celReport) {
-		if !containsString(compositeKeys, builtin) {
-			t.Errorf("composite must retain built-in diagnostic %q", builtin)
+	builtins := &cfnvalidate.ValidationReport{}
+	for _, d := range report.Diagnostics {
+		if d.Source != cfnvalidate.RuleOriginCustom {
+			builtins.Diagnostics = append(builtins.Diagnostics, d)
+		}
+	}
+	if got, want := diagnosticKeys(builtins), diagnosticKeys(celReport); !equalStrings(got, want) {
+		t.Errorf("composite must leave the built-in diagnostics unchanged\ncomposite: %v\ncel:       %v", got, want)
+	}
+}
+
+func TestCompositeDisableBuiltinRulesLeavesOnlyTheExternalGuardFinding(t *testing.T) {
+	composite := mustCompositeEngine(t, &cfnvalidate.CompositeEngineConfig{
+		GuardRules: []cfnvalidate.ExternalRuleSource{
+			{Name: "guard_encryption.guard", Content: loadRule(t, "guard_encryption.guard")},
+		},
+	})
+
+	report, err := composite.ValidateTemplateFile(
+		filepath.Join(templatesRoot, "bad", "invalid_deletion_policy.yaml"),
+		&cfnvalidate.ValidateConfig{DisableBuiltinRules: boolPtr(true)},
+	)
+	if err != nil {
+		t.Fatalf("validation failed: %v", err)
+	}
+
+	ruleIDs := make([]string, 0, len(report.Diagnostics))
+	for _, d := range report.Diagnostics {
+		ruleIDs = append(ruleIDs, d.RuleID)
+	}
+	if !containsString(ruleIDs, "check_bucket_encryption") {
+		t.Errorf("the Guard finding must remain with built-in rules disabled, got %v", ruleIDs)
+	}
+	for _, ruleID := range ruleIDs {
+		if ruleID != "check_bucket_encryption" {
+			t.Errorf("disableBuiltinRules must leave only the external Guard finding, got %v", ruleIDs)
+			break
 		}
 	}
 }
@@ -593,6 +709,50 @@ func TestTemplateModel(t *testing.T) {
 	}
 }
 
+func TestTemplateModelParameters(t *testing.T) {
+	type parameter struct {
+		ParamType string  `json:"paramType"`
+		MinLength *uint64 `json:"minLength"`
+		MaxLength *uint64 `json:"maxLength"`
+	}
+	decodeParameters := func(template string) map[string]parameter {
+		t.Helper()
+		model, err := cfnvalidate.ParseTemplate([]byte(template))
+		if err != nil {
+			t.Fatalf("parse failed: %v", err)
+		}
+		defer model.Destroy()
+		parametersJSON, err := model.Parameters()
+		if err != nil {
+			t.Fatalf("Parameters failed: %v", err)
+		}
+		var parameters map[string]parameter
+		if err := json.Unmarshal(parametersJSON, &parameters); err != nil {
+			t.Fatalf("decoding parameters: %v", err)
+		}
+		return parameters
+	}
+
+	declared := decodeParameters(openSSHTemplate)
+	suffix, ok := declared["BucketSuffix"]
+	if !ok || len(declared) != 1 {
+		t.Fatalf("parameters = %+v, want only BucketSuffix", declared)
+	}
+	if suffix.ParamType != "String" {
+		t.Errorf("BucketSuffix paramType = %q, want String", suffix.ParamType)
+	}
+	if suffix.MinLength == nil || *suffix.MinLength != 3 {
+		t.Errorf("BucketSuffix minLength = %v, want 3", suffix.MinLength)
+	}
+	if suffix.MaxLength == nil || *suffix.MaxLength != 10 {
+		t.Errorf("BucketSuffix maxLength = %v, want 10", suffix.MaxLength)
+	}
+
+	if undeclared := decodeParameters(unencryptedBucket); len(undeclared) != 0 {
+		t.Errorf("parameters = %+v, want none for a template that declares none", undeclared)
+	}
+}
+
 func TestUnparseableTemplateReportsErrorStatus(t *testing.T) {
 	engine := mustEngine(t, cfnvalidate.NewRegoEngine, nil)
 	report, err := engine.ValidateTemplate([]byte("not: a: valid: yaml: ["), nil, "")
@@ -617,6 +777,25 @@ func TestErrorsSurfaceAsGoErrors(t *testing.T) {
 	}
 	if _, err := cfnvalidate.NewRegoEngine(config); err == nil {
 		t.Error("invalid custom rule must fail engine construction")
+	} else if !strings.Contains(err.Error(), "broken.rego") {
+		t.Errorf("construction error must name the failing rule source, got %v", err)
+	}
+}
+
+func TestFreshEngineValidatesAfterAFailedConstruction(t *testing.T) {
+	broken, err := cfnvalidate.NewRegoEngine(&cfnvalidate.EngineConfig{CustomRules: []cfnvalidate.ExternalRuleSource{brokenRegoRule}})
+	if err == nil {
+		broken.Destroy()
+		t.Fatal("invalid custom rule must fail engine construction")
+	}
+
+	fresh := mustEngine(t, cfnvalidate.NewRegoEngine, nil)
+	report, err := fresh.ValidateTemplateFile(goodTemplate, nil)
+	if err != nil {
+		t.Fatalf("a fresh engine must validate after a failed construction: %v", err)
+	}
+	if report.Status != cfnvalidate.StatusOK {
+		t.Errorf("status = %s, want OK", report.Status)
 	}
 }
 
@@ -795,6 +974,76 @@ func TestValidateAWSCLICommandDoesNotGuessNoncanonicalServiceAlias(t *testing.T)
 		}
 		if aliasValidation.Template != nil {
 			t.Errorf("%s: an unresolved alias must not synthesize a template", name)
+		}
+	}
+}
+
+func TestValidateAWSCLICommandMarksUnsupportedValuesConservativelyInsteadOfCoercingThem(t *testing.T) {
+	request := cfnvalidate.AWSCLICommand{
+		ServiceName:   "s3",
+		OperationName: "CreateBucket",
+		Parameters:    map[string]any{"Bucket": struct{ Name string }{Name: "synthetic-bucket"}},
+	}
+
+	for name, engine := range allEngines(t) {
+		validation, err := engine.ValidateAWSCLICommand(request)
+		if err != nil {
+			t.Fatalf("%s: ValidateAWSCLICommand failed: %v", name, err)
+		}
+		if validation.Status != cfnvalidate.AWSCLICommandValidationStatusSkipped {
+			t.Errorf("%s: status = %s, want SKIPPED for an unsupported value", name, validation.Status)
+		}
+		if validation.Report != nil {
+			t.Errorf("%s: an unsupported value must not produce a report", name)
+		}
+		if validation.Template != nil {
+			t.Errorf("%s: an unsupported value must not synthesize a template, got %q", name, validation.Template)
+		}
+	}
+}
+
+func TestValidateAWSCLICommandPreservesSignedAndUnsigned64BitExtremes(t *testing.T) {
+	request := cfnvalidate.AWSCLICommand{
+		ServiceName:   "lambda",
+		OperationName: "CreateFunction",
+		Parameters:    map[string]any{"MemorySize": uint64(math.MaxUint64), "Timeout": int64(math.MinInt64)},
+	}
+
+	for name, engine := range allEngines(t) {
+		validation, err := engine.ValidateAWSCLICommand(request)
+		if err != nil {
+			t.Fatalf("%s: ValidateAWSCLICommand failed: %v", name, err)
+		}
+		if validation.Status != cfnvalidate.AWSCLICommandValidationStatusValidated {
+			t.Errorf("%s: status = %s, want VALIDATED", name, validation.Status)
+		}
+		template := string(validation.Template)
+		for _, want := range []string{`"MemorySize":18446744073709551615`, `"Timeout":-9223372036854775808`} {
+			if !strings.Contains(template, want) {
+				t.Errorf("%s: synthesized template must contain %s exactly, got %s", name, want, template)
+			}
+		}
+	}
+}
+
+func TestValidateAWSCLICommandEncodesTimeValuesAsRFC3339UTC(t *testing.T) {
+	timestamp := time.Date(2024, time.January, 2, 5, 4, 5, 0, time.FixedZone("UTC+2", 2*60*60))
+	request := cfnvalidate.AWSCLICommand{
+		ServiceName:   "lambda",
+		OperationName: "CreateFunction",
+		Parameters:    map[string]any{"Description": timestamp},
+	}
+
+	for name, engine := range allEngines(t) {
+		validation, err := engine.ValidateAWSCLICommand(request)
+		if err != nil {
+			t.Fatalf("%s: ValidateAWSCLICommand failed: %v", name, err)
+		}
+		if validation.Status != cfnvalidate.AWSCLICommandValidationStatusValidated {
+			t.Errorf("%s: status = %s, want VALIDATED", name, validation.Status)
+		}
+		if want := `"Description":"2024-01-02T03:04:05Z"`; !strings.Contains(string(validation.Template), want) {
+			t.Errorf("%s: synthesized template must carry the UTC timestamp %s, got %s", name, want, validation.Template)
 		}
 	}
 }

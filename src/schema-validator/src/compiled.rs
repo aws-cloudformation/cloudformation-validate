@@ -161,11 +161,90 @@ impl ConditionSchema {
     }
 }
 
+/// Stores rare schema-form dependencies out of line. The extra allocation on
+/// populated nodes is intentional: empty dependency maps dominate the compiled
+/// corpus, so empty nodes carry one nullable pointer instead of an inline map.
+#[allow(clippy::box_collection)]
+#[derive(Debug, Clone, Default)]
+pub struct SchemaDependencies(Option<Box<HashMap<String, PropSchema>>>);
+
+static EMPTY_SCHEMA_DEPENDENCIES: std::sync::LazyLock<HashMap<String, PropSchema>> =
+    std::sync::LazyLock::new(HashMap::new);
+
+impl SchemaDependencies {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.as_deref().is_none_or(HashMap::is_empty)
+    }
+
+    pub(crate) fn values(&self) -> std::collections::hash_map::Values<'_, String, PropSchema> {
+        self.0.as_deref().unwrap_or(&EMPTY_SCHEMA_DEPENDENCIES).values()
+    }
+
+    pub(crate) fn as_map(&self) -> &HashMap<String, PropSchema> {
+        self.0.as_deref().unwrap_or(&EMPTY_SCHEMA_DEPENDENCIES)
+    }
+
+    pub(crate) fn iter(&self) -> std::collections::hash_map::Iter<'_, String, PropSchema> {
+        self.0.as_deref().unwrap_or(&EMPTY_SCHEMA_DEPENDENCIES).iter()
+    }
+
+    pub(crate) fn as_mut(&mut self) -> Option<&mut HashMap<String, PropSchema>> {
+        self.0.as_deref_mut()
+    }
+
+    pub(crate) fn get_or_insert_default(&mut self) -> &mut HashMap<String, PropSchema> {
+        self.0.get_or_insert_with(|| Box::new(HashMap::new())).as_mut()
+    }
+
+    pub(crate) fn insert(&mut self, name: String, schema: PropSchema) -> Option<PropSchema> {
+        self.get_or_insert_default().insert(name, schema)
+    }
+    pub(crate) fn into_map(self) -> Option<HashMap<String, PropSchema>> {
+        self.0.map(|map| *map)
+    }
+}
+
+impl From<HashMap<String, PropSchema>> for SchemaDependencies {
+    fn from(dependencies: HashMap<String, PropSchema>) -> Self {
+        if dependencies.is_empty() { Self::default() } else { Self(Some(Box::new(dependencies))) }
+    }
+}
+
+impl Serialize for SchemaDependencies {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self.0.as_deref() {
+            Some(dependencies) => dependencies.serialize(serializer),
+            None => HashMap::<String, PropSchema>::new().serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for SchemaDependencies {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        HashMap::<String, PropSchema>::deserialize(deserializer).map(Into::into)
+    }
+}
+
+impl<'a> IntoIterator for &'a SchemaDependencies {
+    type Item = (&'a String, &'a PropSchema);
+    type IntoIter = std::collections::hash_map::Iter<'a, String, PropSchema>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 /// `$ref` is stored as `ref_name` and resolved at validation time against the parent schema's `definitions`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PropSchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub diagnostic_rule: Option<DiagnosticRule>,
+    pub diagnostic_rule: Option<Box<DiagnosticRule>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub boolean_schema: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -250,8 +329,8 @@ pub struct PropSchema {
     pub dependent_required: HashMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub dependent_excluded: HashMap<String, Vec<String>>,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub schema_dependencies: HashMap<String, PropSchema>,
+    #[serde(default, skip_serializing_if = "SchemaDependencies::is_empty")]
+    pub schema_dependencies: SchemaDependencies,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_or: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -356,13 +435,13 @@ impl PropSchema {
         for nested in self.not_schema.iter_mut().chain(&mut self.contains).chain(&mut self.property_names) {
             nested.clear_required_replacement_flags();
         }
-        for property in self
-            .properties
-            .values_mut()
-            .chain(self.pattern_properties.values_mut())
-            .chain(self.schema_dependencies.values_mut())
-        {
+        for property in self.properties.values_mut().chain(self.pattern_properties.values_mut()) {
             property.clear_required_replacement_flags();
+        }
+        if let Some(dependencies) = self.schema_dependencies.as_mut() {
+            for property in dependencies.values_mut() {
+                property.clear_required_replacement_flags();
+            }
         }
         if let Some(items) = self.items.as_mut() {
             items.clear_required_replacement_flags();
@@ -583,6 +662,13 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::ptr;
+
+    #[test]
+    fn prop_schema_memory_layout_is_compact() {
+        const MAX_PROP_SCHEMA_SIZE_BYTES: usize = 840;
+        let size = std::mem::size_of::<PropSchema>();
+        assert!(size <= MAX_PROP_SCHEMA_SIZE_BYTES, "PropSchema grew to {size} bytes");
+    }
 
     #[test]
     fn primary_single_returns_the_type() {
