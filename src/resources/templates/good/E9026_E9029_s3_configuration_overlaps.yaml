@@ -1,0 +1,205 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Lifecycle expirations after every transition date, replication rules that
+  use disjoint prefixes or Priority, notification configurations separated by
+  event, prefix or suffix, and directory buckets whose name and LocationName
+  agree. Values only known at deployment and conditional values that never
+  coincide are accepted.
+Parameters:
+  ExpirationDateParam:
+    Type: String
+  PrefixParam:
+    Type: String
+  ZoneParam:
+    Type: String
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: after
+            Status: Enabled
+            ExpirationDate: "2030-01-02T00:00:00Z"
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionDate: "2030-01-01T00:00:00Z"
+          - Id: after-singular
+            Status: Enabled
+            ExpirationDate: "2031-01-01T00:00:00Z"
+            Transition:
+              StorageClass: STANDARD_IA
+              TransitionDate: "2030-06-01T00:00:00Z"
+          - Id: parameter
+            Status: Enabled
+            ExpirationDate: !Ref ExpirationDateParam
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionDate: "2030-06-01T00:00:00Z"
+          - Id: conditional
+            Status: Enabled
+            ExpirationDate: !If [UseSharedValues, "2031-01-01T00:00:00Z", "2032-01-01T00:00:00Z"]
+            Transitions:
+              - StorageClass: GLACIER
+                TransitionDate: !If [UseSharedValues, "2030-06-01T00:00:00Z", "2031-06-01T00:00:00Z"]
+          - Id: other-rule-dates
+            Status: Enabled
+            ExpirationDate: "2029-01-01T00:00:00Z"
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Status: Enabled
+            Prefix: logs/
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Prefix: logt/
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Prefix: !Ref PrefixParam
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Prefix: !If [UseSharedValues, data/, archive/]
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt Queue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: images/
+                  - Name: suffix
+                    Value: .jpg
+          - Event: s3:ObjectCreated:Put
+            Queue: !GetAtt Queue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: images/
+                  - Name: suffix
+                    Value: .png
+          - Event: s3:ObjectRemoved:*
+            Queue: !GetAtt Queue.Arn
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: images/
+        TopicConfigurations:
+          - Event: s3:ObjectCreated:*
+            Topic: !Ref Topic
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: videos/
+          - Event: s3:ObjectRestore:Completed
+            Topic: !Ref Topic
+            Filter:
+              S3Key:
+                Rules:
+                  - Name: prefix
+                    Value: !If [UseSharedValues, docs/, videos/]
+  ReplicatedBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      ReplicationConfiguration:
+        Role: !GetAtt ReplicationRole.Arn
+        Rules:
+          - Status: Enabled
+            Priority: 1
+            DeleteMarkerReplication:
+              Status: Disabled
+            Filter:
+              Prefix: ""
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+          - Status: Enabled
+            Priority: 2
+            DeleteMarkerReplication:
+              Status: Disabled
+            Filter:
+              Prefix: logs/
+            Destination:
+              Bucket: !GetAtt DestinationBucket.Arn
+  DestinationBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+  ReplicationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sts:AssumeRole
+  Queue:
+    Type: AWS::SQS::Queue
+  Topic:
+    Type: AWS::SNS::Topic
+  DirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: logs--use1-az4--x-s3
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: use1-az4
+  ParameterDirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: !Sub "data--${ZoneParam}--x-s3"
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: !Ref ZoneParam
+  ConditionalDirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: !If [UseSharedValues, media--use1-az4--x-s3, media--use1-az6--x-s3]
+      DataRedundancy: SingleAvailabilityZone
+      LocationName: !If [UseSharedValues, use1-az4, use1-az6]
+  LocalZoneDirectoryBucket:
+    Type: AWS::S3Express::DirectoryBucket
+    Properties:
+      BucketName: local--usw2-lax1-az1--x-s3
+      DataRedundancy: SingleLocalZone
+      LocationName: usw2-lax1-az1
+  QueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - !Ref Queue
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: !GetAtt Queue.Arn
+  TopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - !Ref Topic
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sns:Publish
+            Resource: !Ref Topic
+Conditions:
+  UseSharedValues: !Equals [!Ref AWS::Region, us-east-1]

@@ -1,5 +1,6 @@
 use crate::authored_template::render_authored_json;
 use crate::budget::{BudgetKind, BudgetTracker};
+use crate::coercion::coerce_to_string;
 use crate::conditions::{ConditionModel, Satisfiability};
 use crate::consts::*;
 use crate::defect::{DefectPhase, ParseDefect};
@@ -2217,9 +2218,9 @@ impl SemanticModel {
                 }
                 if !parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX)
                     && self.parameter_overrides.contains(target)
-                    && let Some(value) = resolved_value_to_json(resolved).as_str()
+                    && let Some(value) = coerce_to_string(&resolved_value_to_json(resolved))
                 {
-                    return Some(ScenarioStringIdentity::Concrete(value.to_string()));
+                    return Some(ScenarioStringIdentity::Concrete(value));
                 }
             }
             if PSEUDO_PARAMETERS.contains(&target)
@@ -2250,9 +2251,9 @@ impl SemanticModel {
         let as_json = resolved_value_to_json(resolved);
         if !has_unfixed_reference
             && !json_contains_markers(&as_json)
-            && let Some(value) = as_json.as_str()
+            && let Some(value) = coerce_to_string(&as_json)
         {
-            return Some(ScenarioStringIdentity::Concrete(value.to_string()));
+            return Some(ScenarioStringIdentity::Concrete(value));
         }
         self.resolved_value_identity(resource_id, &source_path, resolved).map(ScenarioStringIdentity::Expression)
     }
