@@ -216,18 +216,39 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Preparing the next patch after $base_tag from $release_branch @ $base_sha."
 
-      - name: Check out latest cfn-lint
+      - name: Load pinned data source versions
+        id: source-versions
+        run: |
+          set -euo pipefail
+          source_versions_file='src/data-source/generated/data/source_versions.json'
+          cfn_lint_version="$(
+            jq -er \
+              '.cfn_lint_version | capture("^https://github\\.com/aws-cloudformation/cfn-lint@(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version' \
+              "$source_versions_file"
+          )"
+          aws_cli_version="$(
+            jq -er \
+              '.aws_cli_version | capture("^https://github\\.com/aws/aws-cli@(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)$").version' \
+              "$source_versions_file"
+          )"
+          {
+            echo "cfn-lint-ref=refs/tags/v$cfn_lint_version"
+            echo "aws-cli-ref=refs/tags/$aws_cli_version"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Check out pinned cfn-lint
         uses: actions/checkout@v6
         with:
           repository: aws-cloudformation/cfn-lint
+          ref: ${{ steps.source-versions.outputs.cfn-lint-ref }}
           path: external/cfn-lint
           persist-credentials: false
 
-      - name: Check out AWS CLI v2
+      - name: Check out pinned AWS CLI
         uses: actions/checkout@v6
         with:
           repository: aws/aws-cli
-          ref: v2
+          ref: ${{ steps.source-versions.outputs.aws-cli-ref }}
           path: external/aws-cli
           persist-credentials: false
 

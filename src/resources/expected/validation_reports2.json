@@ -1,4 +1,68 @@
 {
+  "bad/core/config_invalid_json.json": {
+    "filePath": "bad/core/config_invalid_json.json",
+    "status": "ERROR",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 1,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F1101",
+        "severity": "FATAL",
+        "message": "JSON parse error: expected `,` or `]` at line 8 column 6",
+        "source": "SCHEMA",
+        "category": "Structure",
+        "startLine": 8,
+        "startColumn": 6,
+        "endLine": 8,
+        "endColumn": 6,
+        "ruleDescription": "Invalid YAML/JSON syntax",
+        "phase": "PARSE"
+      }
+    ]
+  },
+  "bad/core/config_invalid_yaml.yaml": {
+    "filePath": "bad/core/config_invalid_yaml.yaml",
+    "status": "ERROR",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 1,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F1101",
+        "severity": "FATAL",
+        "message": "YAML parse error: while parsing a block mapping, did not find expected key at byte 113 line 8 column 9",
+        "source": "SCHEMA",
+        "category": "Structure",
+        "startLine": 8,
+        "startColumn": 9,
+        "endLine": 8,
+        "endColumn": 9,
+        "ruleDescription": "Invalid YAML/JSON syntax",
+        "phase": "PARSE"
+      }
+    ]
+  },
   "bad/core/config_parameters.yaml": {
     "filePath": "bad/core/config_parameters.yaml",
     "status": "OK",
@@ -81,6 +145,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -137,6 +202,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -193,6 +259,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -249,6 +316,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -496,6 +564,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -552,6 +621,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -608,6 +678,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -664,6 +735,7 @@
               "BucketNamePrefix",
               "BucketNamespace",
               "CorsConfiguration",
+              "DefaultStorageClass",
               "DomainName",
               "DualStackDomainName",
               "IntelligentTieringConfigurations",
@@ -9015,6 +9087,7 @@
               "Description",
               "ManagedPolicyArns",
               "MaxSessionDuration",
+              "MaxSigninSessionDuration",
               "Path",
               "PermissionsBoundary",
               "Policies",
@@ -9051,6 +9124,7 @@
               "AdditionalInfo",
               "Affinity",
               "AvailabilityZone",
+              "AvailabilityZoneId",
               "BlockDeviceMappings",
               "CpuOptions",
               "CreditSpecification",
@@ -9126,6 +9200,7 @@
               "AdditionalInfo",
               "Affinity",
               "AvailabilityZone",
+              "AvailabilityZoneId",
               "BlockDeviceMappings",
               "CpuOptions",
               "CreditSpecification",
@@ -9201,6 +9276,7 @@
               "AdditionalInfo",
               "Affinity",
               "AvailabilityZone",
+              "AvailabilityZoneId",
               "BlockDeviceMappings",
               "CpuOptions",
               "CreditSpecification",
@@ -9278,6 +9354,7 @@
               "Description",
               "ManagedPolicyArns",
               "MaxSessionDuration",
+              "MaxSigninSessionDuration",
               "Path",
               "PermissionsBoundary",
               "Policies",
@@ -79587,7 +79664,7 @@
       {
         "ruleId": "W3030",
         "severity": "WARN",
-        "message": "'magnetic' is not one of ['gp2', 'gp3', 'io1', 'io2', 'sc1', 'st1', 'standard']",
+        "message": "'magnetic' is not one of ['gp2', 'gp3', 'gp3a', 'io1', 'io2', 'io2a', 'sc1', 'st1', 'standard']",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyEC2Instance",
@@ -79609,8 +79686,10 @@
             "allowed_values": [
               "gp2",
               "gp3",
+              "gp3a",
               "io1",
               "io2",
+              "io2a",
               "sc1",
               "st1",
               "standard"
@@ -81153,1250 +81232,6 @@
             "replacement_strategy": "delete_then_create"
           }
         }
-      }
-    ]
-  },
-  "bad/properties_sg_ingress.yaml": {
-    "filePath": "bad/properties_sg_ingress.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 9,
-      "counts": {
-        "fatal": 5,
-        "errors": 13,
-        "warnings": 7,
-        "informational": 21,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'IpProtocol' is a required property",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "mySecurityGroupIngressExclusive",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add the required property 'IpProtocol'",
-        "category": "Schema",
-        "startLine": 73,
-        "startColumn": 5,
-        "endLine": 73,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3014",
-        "severity": "FATAL",
-        "message": "Exactly one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] must be specified",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.1",
-        "category": "Schema",
-        "startLine": 38,
-        "startColumn": 19,
-        "endLine": 38,
-        "endColumn": 20,
-        "ruleDescription": "Exactly one of properties required (requiredXor)",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3014",
-        "severity": "FATAL",
-        "message": "Exactly one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] must be specified",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.4",
-        "category": "Schema",
-        "startLine": 48,
-        "startColumn": 19,
-        "endLine": 48,
-        "endColumn": 20,
-        "ruleDescription": "Exactly one of properties required (requiredXor)",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3014",
-        "severity": "FATAL",
-        "message": "Exactly one of ['CidrIp', 'CidrIpv6', 'SourcePrefixListId', 'SourceSecurityGroupId', 'SourceSecurityGroupName'] must be specified",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "mySecurityGroupIngressExclusive",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties",
-        "category": "Schema",
-        "startLine": 73,
-        "startColumn": 5,
-        "endLine": 73,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Exactly one of properties required (requiredXor)",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3031",
-        "severity": "FATAL",
-        "message": "'Special charaters like ^ and \" are not supported' does not match pattern '^([a-z,A-Z,0-9,. _\\-:/()#,@[\\]+=&;\\{\\}!$*])*$'",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "mySecurityGroupNonVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.GroupDescription",
-        "category": "Schema",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 23,
-        "ruleDescription": "Value does not match pattern",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "Special charaters like ^ and \" are not supported",
-          "expectedConstraint": "^([a-z,A-Z,0-9,. _\\-:/()#,@[\\]+=&;\\{\\}!$*])*$"
-        }
-      },
-      {
-        "ruleId": "E1041",
-        "severity": "ERROR",
-        "message": "{'Ref': 'mySecurityGroupNonVpc'} with formats ['AWS::EC2::SecurityGroup.Name'] does not match destination format of 'AWS::EC2::SecurityGroup.Id'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.3.SourceSecurityGroupId",
-        "suggestedFix": "Use a Ref to a resource whose type matches the expected format",
-        "category": "Intrinsic Function",
-        "startLine": 46,
-        "startColumn": 9,
-        "endLine": 46,
-        "endColumn": 30,
-        "ruleDescription": "Check if Ref matches destination format",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E1041",
-        "severity": "ERROR",
-        "message": "{'Ref': 'mySecurityGroupNonVpc'} with formats ['AWS::EC2::SecurityGroup.Name'] does not match destination format of 'AWS::EC2::SecurityGroup.Id'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.SourceSecurityGroupId",
-        "suggestedFix": "Use a Ref to a resource whose type matches the expected format",
-        "category": "Intrinsic Function",
-        "startLine": 64,
-        "startColumn": 7,
-        "endLine": 64,
-        "endColumn": 28,
-        "ruleDescription": "Check if Ref matches destination format",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E1150",
-        "severity": "ERROR",
-        "message": "'sg-1234567' does not match format 'AWS::EC2::SecurityGroup.Id'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupNonVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0.SourceSecurityGroupId",
-        "category": "Intrinsic Function",
-        "startLine": 27,
-        "startColumn": 9,
-        "endLine": 27,
-        "endColumn": 30,
-        "ruleDescription": "Validate security group format",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "sg-1234567"
-        }
-      },
-      {
-        "ruleId": "E1150",
-        "severity": "ERROR",
-        "message": "'vpc-1234567' does not match format 'AWS::EC2::SecurityGroup.Id'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.4.SourceSecurityGroupId",
-        "category": "Intrinsic Function",
-        "startLine": 49,
-        "startColumn": 9,
-        "endLine": 49,
-        "endColumn": 30,
-        "ruleDescription": "Validate security group format",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "vpc-1234567"
-        }
-      },
-      {
-        "ruleId": "E1152",
-        "severity": "ERROR",
-        "message": "'ami-123456' does not match format 'AWS::EC2::Image.Id'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myInstance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.ImageId",
-        "category": "Intrinsic Function",
-        "startLine": 79,
-        "startColumn": 7,
-        "endLine": 79,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Validate AMI id format",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "ami-123456"
-        }
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupNonVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0",
-        "category": "Resource",
-        "startLine": 26,
-        "startColumn": 19,
-        "endLine": 26,
-        "endColumn": 20,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0",
-        "category": "Resource",
-        "startLine": 35,
-        "startColumn": 19,
-        "endLine": 35,
-        "endColumn": 20,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.1",
-        "category": "Resource",
-        "startLine": 38,
-        "startColumn": 19,
-        "endLine": 38,
-        "endColumn": 20,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.2",
-        "category": "Resource",
-        "startLine": 42,
-        "startColumn": 19,
-        "endLine": 42,
-        "endColumn": 20,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.3",
-        "category": "Resource",
-        "startLine": 45,
-        "startColumn": 19,
-        "endLine": 45,
-        "endColumn": 20,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.4",
-        "category": "Resource",
-        "startLine": 48,
-        "startColumn": 19,
-        "endLine": 48,
-        "endColumn": 20,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties",
-        "category": "Resource",
-        "startLine": 61,
-        "startColumn": 5,
-        "endLine": 61,
-        "endColumn": 15,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3687",
-        "severity": "ERROR",
-        "message": "['FromPort', 'ToPort'] are required properties when using 'IpProtocol' value 1",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties",
-        "category": "Resource",
-        "startLine": 67,
-        "startColumn": 5,
-        "endLine": 67,
-        "endColumn": 15,
-        "ruleDescription": "Validate to and from ports based on the protocol",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupNonVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 26,
-        "startColumn": 9,
-        "endLine": 26,
-        "endColumn": 19,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 35,
-        "startColumn": 9,
-        "endLine": 35,
-        "endColumn": 19,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.1.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 38,
-        "startColumn": 9,
-        "endLine": 38,
-        "endColumn": 19,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.3.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 45,
-        "startColumn": 9,
-        "endLine": 45,
-        "endColumn": 19,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.4.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 48,
-        "startColumn": 9,
-        "endLine": 48,
-        "endColumn": 19,
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 63,
-        "startColumn": 7,
-        "endLine": 63,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W9003",
-        "severity": "WARN",
-        "message": "1 is not of type 'string' - automatically coerced (number to string)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 69,
-        "startColumn": 7,
-        "endLine": 69,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Property type coercion warning",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupNonVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.GroupDescription",
-        "category": "Best Practice",
-        "startLine": 23,
-        "startColumn": 7,
-        "endLine": 23,
-        "endColumn": 23,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.GroupDescription",
-        "category": "Best Practice",
-        "startLine": 31,
-        "startColumn": 7,
-        "endLine": 31,
-        "endColumn": 23,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'VpcId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.VpcId",
-        "category": "Best Practice",
-        "startLine": 32,
-        "startColumn": 7,
-        "endLine": 32,
-        "endColumn": 12,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "parameter 'myVpcId' (type AWS::EC2::VPC::Id)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroupRuleSSM",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.GroupId",
-        "category": "Best Practice",
-        "startLine": 54,
-        "startColumn": 7,
-        "endLine": 54,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'mySecurityGroupVpc'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'IpProtocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroupRuleSSM",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 55,
-        "startColumn": 7,
-        "endLine": 55,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'FromPort' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroupRuleSSM",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.FromPort",
-        "category": "Best Practice",
-        "startLine": 56,
-        "startColumn": 7,
-        "endLine": 56,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ToPort' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroupRuleSSM",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.ToPort",
-        "category": "Best Practice",
-        "startLine": 57,
-        "startColumn": 7,
-        "endLine": 57,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'CidrIp' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "SecurityGroupRuleSSM",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.CidrIp",
-        "category": "Best Practice",
-        "startLine": 58,
-        "startColumn": 7,
-        "endLine": 58,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "dynamic (dynamic reference: {{resolve:ssm:mysubnet}})"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.GroupId",
-        "category": "Best Practice",
-        "startLine": 62,
-        "startColumn": 7,
-        "endLine": 62,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'mySecurityGroupVpc'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'IpProtocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 63,
-        "startColumn": 7,
-        "endLine": 63,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SourceSecurityGroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.SourceSecurityGroupId",
-        "category": "Best Practice",
-        "startLine": 64,
-        "startColumn": 7,
-        "endLine": 64,
-        "endColumn": 28,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'mySecurityGroupNonVpc'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.GroupId",
-        "category": "Best Practice",
-        "startLine": 68,
-        "startColumn": 7,
-        "endLine": 68,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'mySecurityGroupVpc'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'IpProtocol' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.IpProtocol",
-        "category": "Best Practice",
-        "startLine": 69,
-        "startColumn": 7,
-        "endLine": 69,
-        "endColumn": 17,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SourceSecurityGroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngress2",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.SourceSecurityGroupId",
-        "category": "Best Practice",
-        "startLine": 70,
-        "startColumn": 7,
-        "endLine": 70,
-        "endColumn": 28,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "parameter 'mySecurity3Group' (type String)"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngressExclusive",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.GroupId",
-        "category": "Best Practice",
-        "startLine": 74,
-        "startColumn": 7,
-        "endLine": 74,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only",
-          "resolutionSource": "Ref to 'mySecurityGroupVpc'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'GroupName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupIngressExclusive",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupIngress"
-        },
-        "propertyPath": "Properties.GroupName",
-        "category": "Best Practice",
-        "startLine": 75,
-        "startColumn": 7,
-        "endLine": 75,
-        "endColumn": 16,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'ImageId' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myInstance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.ImageId",
-        "category": "Best Practice",
-        "startLine": 79,
-        "startColumn": 7,
-        "endLine": 79,
-        "endColumn": 14,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'SecurityGroupIds' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myInstance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.SecurityGroupIds",
-        "category": "Best Practice",
-        "startLine": 80,
-        "startColumn": 7,
-        "endLine": 80,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'mySecurityGroupNonVpc' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupNonVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 22,
-        "startColumn": 5,
-        "endLine": 22,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'mySecurityGroupVpc' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "mySecurityGroupVpc",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 30,
-        "startColumn": 5,
-        "endLine": 30,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'myInstance' of type 'AWS::EC2::Instance' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "myInstance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 78,
-        "startColumn": 5,
-        "endLine": 78,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/rds_dbclusterinstanceclass_invalid.yaml": {
-    "filePath": "bad/rds_dbclusterinstanceclass_invalid.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 3,
-        "errors": 1,
-        "warnings": 1,
-        "informational": 7,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'AllocatedStorage' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'AllocatedStorage'",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'Iops' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'Iops'",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3003",
-        "severity": "FATAL",
-        "message": "'StorageType' is a required property (from extension)",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add 'StorageType'",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Required property missing",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "E3694",
-        "severity": "ERROR",
-        "message": "'db.bogus.class' is not one of ['db.c6gd.12xlarge', 'db.c6gd.16xlarge', 'db.c6gd.2xlarge', 'db.c6gd.4xlarge', 'db.c6gd.8xlarge', 'db.c6gd.large', 'db.c6gd.medium', 'db.c6gd.xlarge', 'db.m5d.12xlarge', 'db.m5d.16xlarge', 'db.m5d.24xlarge', 'db.m5d.2xlarge', 'db.m5d.4xlarge', 'db.m5d.8xlarge', 'db.m5d.large', 'db.m5d.xlarge', 'db.m6gd.12xlarge', 'db.m6gd.16xlarge', 'db.m6gd.2xlarge', 'db.m6gd.4xlarge', 'db.m6gd.8xlarge', 'db.m6gd.large', 'db.m6gd.xlarge', 'db.m6id.12xlarge', 'db.m6id.16xlarge', 'db.m6id.24xlarge', 'db.m6id.2xlarge', 'db.m6id.32xlarge', 'db.m6id.4xlarge', 'db.m6id.8xlarge', 'db.m6id.large', 'db.m6id.xlarge', 'db.m6idn.12xlarge', 'db.m6idn.16xlarge', 'db.m6idn.24xlarge', 'db.m6idn.2xlarge', 'db.m6idn.32xlarge', 'db.m6idn.4xlarge', 'db.m6idn.8xlarge', 'db.m6idn.large', 'db.m6idn.xlarge', 'db.m8gd.12xlarge', 'db.m8gd.16xlarge', 'db.m8gd.24xlarge', 'db.m8gd.2xlarge', 'db.m8gd.48xlarge', 'db.m8gd.4xlarge', 'db.m8gd.8xlarge', 'db.m8gd.large', 'db.m8gd.xlarge', 'db.r5d.12xlarge', 'db.r5d.16xlarge', 'db.r5d.24xlarge', 'db.r5d.2xlarge', 'db.r5d.4xlarge', 'db.r5d.8xlarge', 'db.r5d.large', 'db.r5d.xlarge', 'db.r6gd.12xlarge', 'db.r6gd.16xlarge', 'db.r6gd.2xlarge', 'db.r6gd.4xlarge', 'db.r6gd.8xlarge', 'db.r6gd.large', 'db.r6gd.xlarge', 'db.r6id.12xlarge', 'db.r6id.16xlarge', 'db.r6id.24xlarge', 'db.r6id.2xlarge', 'db.r6id.32xlarge', 'db.r6id.4xlarge', 'db.r6id.8xlarge', 'db.r6id.large', 'db.r6id.xlarge', 'db.r6idn.12xlarge', 'db.r6idn.16xlarge', 'db.r6idn.24xlarge', 'db.r6idn.2xlarge', 'db.r6idn.32xlarge', 'db.r6idn.4xlarge', 'db.r6idn.8xlarge', 'db.r6idn.large', 'db.r6idn.xlarge', 'db.r8gd.12xlarge', 'db.r8gd.16xlarge', 'db.r8gd.24xlarge', 'db.r8gd.2xlarge', 'db.r8gd.48xlarge', 'db.r8gd.4xlarge', 'db.r8gd.8xlarge', 'db.r8gd.large', 'db.r8gd.xlarge', 'db.x2idn.16xlarge', 'db.x2idn.24xlarge', 'db.x2idn.32xlarge', 'db.x2iedn.16xlarge', 'db.x2iedn.24xlarge', 'db.x2iedn.2xlarge', 'db.x2iedn.32xlarge', 'db.x2iedn.4xlarge', 'db.x2iedn.8xlarge', 'db.x2iedn.xlarge'] when Engine is 'mysql' in any region",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.DBClusterInstanceClass",
-        "category": "Resource",
-        "startLine": 9,
-        "startColumn": 7,
-        "endLine": 9,
-        "endColumn": 29,
-        "ruleDescription": "Validates RDS DB Cluster instance class",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2501",
-        "severity": "WARN",
-        "message": "Property 'MasterUserPassword' should not be a hardcoded string - use a parameter with NoEcho or a dynamic reference",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.MasterUserPassword",
-        "category": "Security",
-        "startLine": 11,
-        "startColumn": 7,
-        "endLine": 11,
-        "endColumn": 25,
-        "ruleDescription": "Check if Password Properties are correctly configured",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 3,
-        "endLine": 5,
-        "endColumn": 10,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3011",
-        "severity": "INFO",
-        "message": "'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 3,
-        "endLine": 5,
-        "endColumn": 10,
-        "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I3013",
-        "severity": "INFO",
-        "message": "'BackupRetentionPeriod' is a required property (The default retention period will delete the data after a pre-defined time. Set an explicit values to avoid data loss on resource)",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties",
-        "category": "Best Practice",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "ruleDescription": "Check resources with auto expiring content have explicit retention period",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Engine' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.Engine",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 7,
-        "endLine": 8,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.MasterUsername",
-        "category": "Best Practice",
-        "startLine": 10,
-        "startColumn": 7,
-        "endLine": 10,
-        "endColumn": 21,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "conditional-create-only"
-        }
-      },
-      {
-        "ruleId": "I9003",
-        "severity": "INFO",
-        "message": "No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against it specifically.",
-        "source": "ENGINE",
-        "category": "Best Practice",
-        "ruleDescription": "Region-scoped values validated against all regions because no region was supplied",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Cluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Cluster",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBCluster"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 7,
-        "startColumn": 5,
-        "endLine": 7,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
       }
     ]
   }

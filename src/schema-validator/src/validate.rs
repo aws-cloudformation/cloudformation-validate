@@ -716,7 +716,6 @@ fn validate_resource(
         validate_prop(out, store, m, rid, &res.resource_type, &prop_path, &resolved, defs, region);
     }
 
-    let actual_keys: Vec<String> = res.properties.keys().cloned().collect();
     for ite in &schema.if_then_else {
         // A condition stating nothing is the trace of a source `if` the compiler
         // could not represent; read as always-true it would apply the branch to
@@ -733,31 +732,47 @@ fn validate_resource(
             continue;
         };
         for assignment in assignments {
-            let _scenario_filter_scope = ScenarioFilterScope::enter(assignment.clone());
-            let effective_keys: Vec<String> = actual_keys
-                .iter()
-                .filter(|key| property_present_under(m, rid, base, key, &assignment))
-                .cloned()
-                .collect();
-            let matches = condition_matches(&ite.condition, &effective_keys, m, rid, defs);
-            let sub = if matches { &ite.then_schema } else { &ite.else_schema };
-            let Some(sub) = sub else {
-                continue;
-            };
-            if ite.enforce_full_branch {
-                // An overlay-stated conditional is enforced in full - its
-                // `required` list, `additionalProperties`, dependency maps, and
-                // property value constraints - so nothing the author wrote is
-                // silently dropped.
-                validate_sub(out, m, rid, &res.resource_type, &effective_keys, sub, defs, base, 0);
-            } else {
-                // Bundled conditionals enforce co-dependencies only: their
-                // richer semantics are owned by dedicated resource-specific
-                // rules, and enforcing them generically would double-report
-                // (see `IfThenElse::enforce_full_branch`). Value constraints
-                // with a named owning rule are the exception.
-                validate_sub_dependencies(out, m, rid, &effective_keys, sub, base);
-                validate_owned_conditional_value_constraints(out, m, rid, &res.resource_type, sub, defs, base);
+            for (effective_keys, world) in
+                resource_property_key_worlds_under_assignment(m, rid, base, &key_scenarios, &assignment)
+            {
+                let diagnostics_before_world = out.len();
+                let _scenario_filter_scope = ScenarioFilterScope::enter(world.clone());
+                let matches = condition_matches(&ite.condition, &effective_keys, m, rid, defs);
+                let sub = if matches { &ite.then_schema } else { &ite.else_schema };
+                let Some(sub) = sub else {
+                    continue;
+                };
+                if ite.enforce_full_branch {
+                    // An overlay-stated conditional is enforced in full - its
+                    // `required` list, `additionalProperties`, dependency maps, and
+                    // property value constraints - so nothing the author wrote is
+                    // silently dropped.
+                    validate_sub(out, m, rid, &res.resource_type, &effective_keys, sub, defs, base, 0);
+                } else {
+                    // Bundled conditionals enforce co-dependencies only: their
+                    // richer semantics are owned by dedicated resource-specific
+                    // rules, and enforcing them generically would double-report
+                    // (see `IfThenElse::enforce_full_branch`). Required and value
+                    // constraints with a named owning rule are the exception.
+                    validate_sub_dependencies(out, m, rid, &effective_keys, sub, base);
+                    validate_owned_conditional_constraints(
+                        out,
+                        m,
+                        rid,
+                        &res.resource_type,
+                        &effective_keys,
+                        sub,
+                        defs,
+                        base,
+                    );
+                }
+                if let Some(condition_scenario) = condition_map(&world) {
+                    for diagnostic in out.iter_mut().skip(diagnostics_before_world) {
+                        if diagnostic.condition_scenario.is_none() {
+                            diagnostic.condition_scenario = Some(condition_scenario.clone());
+                        }
+                    }
+                }
             }
         }
     }
@@ -1542,6 +1557,35 @@ fn resource_property_key_scenarios(
         return vec![(Vec::new(), HashMap::new())];
     }
     scenarios
+}
+
+/// Keeps mutually exclusive whole-`Properties` key sets in separate worlds.
+/// A missing path in another branch and an unresolved authored value both
+/// resolve dynamically; only the authored key must remain present.
+fn resource_property_key_worlds_under_assignment(
+    m: &Arc<SemanticModel>,
+    rid: &str,
+    base_path: &str,
+    key_scenarios: &[(Vec<String>, HashMap<String, bool>)],
+    assignment: &HashMap<String, bool>,
+) -> Vec<(Vec<String>, HashMap<String, bool>)> {
+    if key_scenarios.is_empty() {
+        return vec![(Vec::new(), assignment.clone())];
+    }
+
+    let mut key_worlds = Vec::new();
+    for (keys, key_conditions) in key_scenarios {
+        let Some(world) = try_merge_assignments(key_conditions, assignment) else {
+            continue;
+        };
+        if !is_satisfiable(m, &world) {
+            continue;
+        }
+        let present_keys =
+            keys.iter().filter(|key| property_present_under(m, rid, base_path, key, &world)).cloned().collect();
+        key_worlds.push((present_keys, world));
+    }
+    key_worlds
 }
 
 fn validate_sub(
@@ -3037,20 +3081,21 @@ fn validate_sub_dependencies(
     }
 }
 
-/// A conditional value constraint in the bundled schemas together with the rule
-/// that reports it.
+/// A conditional constraint in the bundled schemas together with the rule that
+/// reports it.
 ///
 /// Bundled conditionals are dependencies-only in general (see
-/// `IfThenElse::enforce_full_branch`), so a `then`/`else` value constraint is
-/// enforced only when this table names its rule. That keeps every enforced
-/// constraint with exactly one owner: a constraint listed here, a dedicated
-/// native rule (the application load balancer subnet minimum, the ephemeral
-/// device name pattern, the ZipFile runtime pattern), or the extension enum
-/// path - never two of them for the same property.
+/// `IfThenElse::enforce_full_branch`), so a `then`/`else` required or value
+/// constraint is enforced only when this table names its rule. That keeps every
+/// enforced constraint with exactly one owner: a constraint listed here, a
+/// dedicated native rule (the application load balancer subnet minimum, the
+/// ephemeral device name pattern, the ZipFile runtime pattern), or the extension
+/// enum path - never two of them for the same property.
 struct ConditionalConstraintRule {
     resource_type: &'static str,
     property_name: &'static str,
-    rule_id: &'static str,
+    value_rule_id: &'static str,
+    required_rule_id: Option<&'static str>,
     /// Names the configuration under which the constraint applies, so the
     /// finding does not read as contradicting the unconditional schema bounds
     /// (a Lambda `Timeout` of 1801 is valid in general, just not for a function
@@ -3059,57 +3104,73 @@ struct ConditionalConstraintRule {
     context: Option<&'static str>,
 }
 
-const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 8] = [
+const CONDITIONAL_CONSTRAINT_RULES: [ConditionalConstraintRule; 9] = [
+    ConditionalConstraintRule {
+        resource_type: "AWS::Batch::ComputeEnvironment",
+        property_name: "ServiceRole",
+        value_rule_id: "F3033",
+        required_rule_id: Some("F3003"),
+        context: Some("for an unmanaged compute environment"),
+    },
     ConditionalConstraintRule {
         resource_type: "AWS::Cognito::UserPoolDomain",
         property_name: "Domain",
-        rule_id: "E3031",
+        value_rule_id: "E3031",
+        required_rule_id: None,
         context: None,
     },
     ConditionalConstraintRule {
         resource_type: "AWS::DynamoDB::GlobalTable",
         property_name: "AttributeDefinitions",
-        rule_id: "E3032",
+        value_rule_id: "E3032",
+        required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
     ConditionalConstraintRule {
         resource_type: "AWS::DynamoDB::GlobalTable",
         property_name: "KeySchema",
-        rule_id: "E3032",
+        value_rule_id: "E3032",
+        required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
     ConditionalConstraintRule {
         resource_type: "AWS::DynamoDB::Table",
         property_name: "AttributeDefinitions",
-        rule_id: "E3032",
+        value_rule_id: "E3032",
+        required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
     ConditionalConstraintRule {
         resource_type: "AWS::DynamoDB::Table",
         property_name: "KeySchema",
-        rule_id: "E3032",
+        value_rule_id: "E3032",
+        required_rule_id: None,
         context: Some("for a table with local secondary indexes"),
     },
     ConditionalConstraintRule {
         resource_type: "AWS::ApiGateway::Authorizer",
         property_name: "AuthorizerResultTtlInSeconds",
-        rule_id: "E3718",
+        value_rule_id: "E3718",
+        required_rule_id: None,
         context: Some("for a TOKEN or REQUEST authorizer"),
     },
     ConditionalConstraintRule {
         resource_type: "AWS::RDS::DBCluster",
         property_name: "MasterUsername",
-        rule_id: "E3002",
+        value_rule_id: "E3002",
+        required_rule_id: None,
         context: Some("for a PostgreSQL-compatible engine, where it is a reserved word"),
     },
     ConditionalConstraintRule {
         resource_type: "AWS::RDS::DBInstance",
         property_name: "BackupRetentionPeriod",
-        rule_id: "E3719",
+        value_rule_id: "E3719",
+        required_rule_id: None,
         context: Some("for a non-Aurora engine"),
     },
 ];
 
+#[cfg(test)]
 fn conditional_constraint_rule(resource_type: &str, property_name: &str) -> Option<&'static ConditionalConstraintRule> {
     CONDITIONAL_CONSTRAINT_RULES
         .iter()
@@ -3141,21 +3202,27 @@ fn schema_for_conditional_value_constraints(resolved: &PropSchema) -> PropSchema
     }
 }
 
-/// Enforces the value constraints of a selected conditional branch whose
-/// properties have an owning rule in [`CONDITIONAL_CONSTRAINT_RULES`]. Every
-/// reachable scenario value must satisfy the constraint; each failing value is
-/// reported once, tagged with the template conditions that reach it.
-fn validate_owned_conditional_value_constraints(
+/// Enforces the required and value constraints of a selected conditional branch
+/// whose properties have an owning rule in [`CONDITIONAL_CONSTRAINT_RULES`].
+/// Every reachable scenario must satisfy the complete owned constraint.
+#[allow(clippy::too_many_arguments)]
+fn validate_owned_conditional_constraints(
     out: &mut Vec<Diagnostic>,
     m: &Arc<SemanticModel>,
     rid: &str,
     resource_type: &str,
+    actual_keys: &[String],
     branch: &SubSchema,
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
 ) {
-    for (property_name, property_schema) in &branch.properties {
-        let Some(rule) = conditional_constraint_rule(resource_type, property_name) else {
+    for rule in CONDITIONAL_CONSTRAINT_RULES.iter().filter(|rule| rule.resource_type == resource_type) {
+        let property_name = rule.property_name;
+        if branch.required.iter().any(|required| required == property_name) {
+            validate_owned_conditional_required_property(out, m, rid, actual_keys, property_name, rule, base_path);
+        }
+
+        let Some(property_schema) = branch.properties.get(property_name) else {
             continue;
         };
         let constraint = schema_for_conditional_value_constraints(&property_schema.resolve(defs));
@@ -3170,10 +3237,47 @@ fn validate_owned_conditional_value_constraints(
             &property_path,
             &constraint,
             defs,
-            rule.rule_id,
+            rule.value_rule_id,
             rule.context,
         );
     }
+}
+
+fn validate_owned_conditional_required_property(
+    out: &mut Vec<Diagnostic>,
+    m: &Arc<SemanticModel>,
+    rid: &str,
+    actual_keys: &[String],
+    property_name: &str,
+    rule: &ConditionalConstraintRule,
+    base_path: &str,
+) {
+    let Some(rule_id) = rule.required_rule_id else {
+        return;
+    };
+    let message = match rule.context {
+        Some(context) => format!("'{property_name}' is a required property {context}"),
+        None => format!("'{property_name}' is a required property"),
+    };
+    let suggested_fix = format!("Add '{property_name}'");
+
+    if !actual_keys.iter().any(|key| key == property_name) {
+        let Some(world) = merged_scenario_filter(&HashMap::new()) else {
+            return;
+        };
+        out.push(build_diagnostic_conditional(
+            rule_id,
+            &message,
+            m,
+            rid,
+            base_path,
+            Some(&suggested_fix),
+            condition_map(&world),
+        ));
+        return;
+    }
+
+    validate_required_property_scenarios(out, m, rid, base_path, property_name, rule_id, &message, &suggested_fix);
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -4476,19 +4580,39 @@ fn enum_matches_case_insensitive(val: &serde_json::Value, allowed: &[serde_json:
 }
 
 fn check_required_not_null(out: &mut Vec<Diagnostic>, m: &Arc<SemanticModel>, rid: &str, base: &str, req: &str) {
-    for (value, conds) in &outer_resolved_scenarios(m, rid, &format!("{}.{}", base, req)) {
-        if !is_satisfiable(m, conds) || !scenario_consistent_with_filter(m, conds) {
+    let message = format!("'{req}' is a required property");
+    let suggested_fix = format!("Add the required property '{req}'");
+    validate_required_property_scenarios(out, m, rid, base, req, "F3003", &message, &suggested_fix);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_required_property_scenarios(
+    out: &mut Vec<Diagnostic>,
+    m: &Arc<SemanticModel>,
+    rid: &str,
+    base_path: &str,
+    property_name: &str,
+    rule_id: &str,
+    message: &str,
+    suggested_fix: &str,
+) {
+    let property_path = format!("{base_path}.{property_name}");
+    for (value, conditions) in &outer_resolved_scenarios(m, rid, &property_path) {
+        if !is_satisfiable(m, conditions) || !scenario_consistent_with_filter(m, conditions) {
             continue;
         }
         if matches!(value, ResolvedValue::Concrete { value } if value.is_null()) {
+            let Some(world) = merged_scenario_filter(conditions) else {
+                continue;
+            };
             out.push(build_diagnostic_conditional(
-                "F3003",
-                &format!("'{}' is a required property", req),
+                rule_id,
+                message,
                 m,
                 rid,
-                base,
-                Some(&format!("Add the required property '{}'", req)),
-                condition_map(conds),
+                base_path,
+                Some(suggested_fix),
+                condition_map(&world),
             ));
         }
     }
@@ -4729,6 +4853,7 @@ fn condition_matches_at(
         let scenarios = m.resolve_scenarios_json(rid, &property_path);
         let has_concrete_constraint = resolved_schema.pattern.is_some()
             || !resolved_schema.enum_values.is_empty()
+            || !resolved_schema.enum_case_insensitive.is_empty()
             || !resolved_schema.not_enum.is_empty()
             || resolved_schema.const_value.is_some();
         if scenarios.is_empty() {
@@ -4753,6 +4878,11 @@ fn condition_matches_at(
                 return true;
             }
             if !resolved_schema.enum_values.is_empty() && !enum_matches(value, &resolved_schema.enum_values) {
+                return false;
+            }
+            if !resolved_schema.enum_case_insensitive.is_empty()
+                && !enum_matches_case_insensitive(value, &resolved_schema.enum_case_insensitive)
+            {
                 return false;
             }
             if !resolved_schema.not_enum.is_empty() && enum_matches(value, &resolved_schema.not_enum) {
@@ -6576,6 +6706,187 @@ mod tests {
             resources
         };
         assert_eq!(dependency_findings, vec!["Application", "DefaultType"], "{diagnostics:?}");
+    }
+
+    #[test]
+    fn whole_properties_key_scenarios_remain_separate_when_the_schema_selector_is_absent() {
+        let template = json!({
+            "Conditions": {
+                "IncludeSecurityGroups": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-east-1"] }
+            },
+            "Resources": {
+                "ConditionalKeys": {
+                    "Type": "AWS::Test::LoadBalancer",
+                    "Properties": {
+                        "Fn::If": [
+                            "IncludeSecurityGroups",
+                            { "Subnets": ["subnet-a"], "SecurityGroups": ["sg-a"] },
+                            { "Subnets": ["subnet-a"] }
+                        ]
+                    }
+                }
+            }
+        });
+        let store = store_with_bundled_schema(
+            "AWS::Test::LoadBalancer",
+            load_balancer_schema_with_dependency_under_exclusive_condition(),
+        );
+        let diagnostics = diagnostics_for_template(&store, template);
+        let dependency_findings: Vec<&Diagnostic> = diagnostics.iter().filter(|d| d.rule_id == "F3021").collect();
+
+        assert_eq!(dependency_findings.len(), 1, "{diagnostics:?}");
+        assert_eq!(dependency_findings[0].resource_logical_id(), Some("ConditionalKeys"));
+        assert_eq!(
+            dependency_findings[0].condition_scenario,
+            Some(HashMap::from([("IncludeSecurityGroups".to_string(), false)]))
+        );
+    }
+
+    #[test]
+    fn unmanaged_batch_compute_environments_require_present_nonempty_service_roles() {
+        let template = json!({
+            "Resources": {
+                "MissingServiceRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": { "Type": "UNMANAGED" }
+                },
+                "EmptyServiceRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": { "Type": "unmanaged", "ServiceRole": "" }
+                },
+                "RoleName": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": { "Type": "Unmanaged", "ServiceRole": "batchServiceRole" }
+                },
+                "RoleArn": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Type": "UNMANAGED",
+                        "ServiceRole": "arn:aws:iam::123456789012:role/batchServiceRole"
+                    }
+                },
+                "ManagedWithoutRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": { "Type": "MANAGED" }
+                }
+            }
+        });
+        let diagnostics = diagnostics_for_template(&CompiledSchemaStore::new(), template);
+
+        assert_eq!(
+            findings_by_resource(&diagnostics, "F3003"),
+            vec![(
+                "MissingServiceRole".to_string(),
+                "'ServiceRole' is a required property for an unmanaged compute environment".to_string()
+            )]
+        );
+        assert_eq!(
+            findings_by_resource(&diagnostics, "F3033"),
+            vec![(
+                "EmptyServiceRole".to_string(),
+                "String length 0 is below minimum 1 for an unmanaged compute environment".to_string()
+            )]
+        );
+        assert!(
+            diagnostics
+                .iter()
+                .filter(|diagnostic| matches!(diagnostic.rule_id.as_str(), "F3003" | "F3033"))
+                .all(|diagnostic| diagnostic.severity == rules::Severity::Fatal),
+            "provider-schema violations remain Fatal: {diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn batch_service_role_conditionals_report_only_the_reachable_unmanaged_worlds() {
+        let template = json!({
+            "Conditions": {
+                "UseUnmanaged": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-east-1"] },
+                "IncludeRole": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "us-west-2"] },
+                "UseEmptyRole": { "Fn::Equals": [{ "Ref": "AWS::Region" }, "eu-west-1"] }
+            },
+            "Resources": {
+                "ConditionalType": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Type": { "Fn::If": ["UseUnmanaged", "UNMANAGED", "MANAGED"] }
+                    }
+                },
+                "ConditionalPresence": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Type": "UNMANAGED",
+                        "ServiceRole": {
+                            "Fn::If": ["IncludeRole", "batchServiceRole", { "Ref": "AWS::NoValue" }]
+                        }
+                    }
+                },
+                "ConditionalValue": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Type": "UNMANAGED",
+                        "ServiceRole": { "Fn::If": ["UseEmptyRole", "", "batchServiceRole"] }
+                    }
+                },
+                "WholeProperties": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Fn::If": [
+                            "UseUnmanaged",
+                            { "Type": "UNMANAGED" },
+                            { "Type": "MANAGED" }
+                        ]
+                    }
+                },
+                "ManagedBranchOnlyRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Fn::If": [
+                            "UseUnmanaged",
+                            { "Type": "UNMANAGED" },
+                            { "Type": "MANAGED", "ServiceRole": "batchServiceRole" }
+                        ]
+                    }
+                },
+                "UnmanagedBranchRole": {
+                    "Type": "AWS::Batch::ComputeEnvironment",
+                    "Properties": {
+                        "Fn::If": [
+                            "UseUnmanaged",
+                            { "Type": "unmanaged", "ServiceRole": "batchServiceRole" },
+                            { "Type": "managed" }
+                        ]
+                    }
+                }
+            }
+        });
+        let diagnostics = diagnostics_for_template(&CompiledSchemaStore::new(), template);
+        let conditional_findings: Vec<&Diagnostic> =
+            diagnostics.iter().filter(|diagnostic| matches!(diagnostic.rule_id.as_str(), "F3003" | "F3033")).collect();
+
+        assert_eq!(conditional_findings.len(), 5, "{conditional_findings:?}");
+        for (resource, rule_id, condition, value) in [
+            ("ConditionalType", "F3003", "UseUnmanaged", true),
+            ("ConditionalPresence", "F3003", "IncludeRole", false),
+            ("ConditionalValue", "F3033", "UseEmptyRole", true),
+            ("WholeProperties", "F3003", "UseUnmanaged", true),
+            ("ManagedBranchOnlyRole", "F3003", "UseUnmanaged", true),
+        ] {
+            let finding = conditional_findings
+                .iter()
+                .find(|diagnostic| diagnostic.rule_id == rule_id && diagnostic.resource_logical_id() == Some(resource))
+                .unwrap_or_else(|| panic!("missing {rule_id} for {resource}: {conditional_findings:?}"));
+            assert_eq!(
+                finding.condition_scenario,
+                Some(HashMap::from([(condition.to_string(), value)])),
+                "{resource} must identify only its violating world"
+            );
+        }
+        assert!(
+            conditional_findings
+                .iter()
+                .all(|diagnostic| diagnostic.resource_logical_id() != Some("UnmanagedBranchRole")),
+            "a role present in the unmanaged branch must satisfy the conditional requirement: {conditional_findings:?}"
+        );
     }
 
     /// Root conditional value constraints a dedicated native rule already

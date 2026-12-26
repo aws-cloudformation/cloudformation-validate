@@ -284,6 +284,23 @@ Resources:
     assert!(!has_rule(&diagnostics, "E1156"), "E1156 format must accept an unrestricted role name: {diagnostics:?}");
 }
 
+/// ECS accepts a task execution role name and normalizes it to the full ARN, so a value satisfying
+/// the role-name branch must not fail the role identifier composition.
+#[test]
+fn ecs_execution_role_accepts_role_name_schema_alternative() {
+    let template = r#"
+Resources:
+  TaskDef:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ExecutionRoleArn: not-an-arn
+"#;
+    let diagnostics = diagnostics_all_engines(template);
+    for rule_id in ["F3017", "E1156", "E1165"] {
+        assert!(!has_rule(&diagnostics, rule_id), "a valid role name must not fire {rule_id}: {diagnostics:?}");
+    }
+}
+
 /// An IAM role ARN with an empty/non-`aws` partition (`arn::iam::…`) violates the E1156 format,
 /// which requires the `aws` partition. E1156 must fire in both engines.
 #[test]
