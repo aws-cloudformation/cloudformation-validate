@@ -2481,7 +2481,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
     // S3 rejects an Intelligent-Tiering configuration that lists one access
     // tier more than once. Status is not read, as for the lifecycle checks
     // above.
-    if ctx.builtin_rule_active("E9024") {
+    if ctx.builtin_rule_active("E9034") {
         for name in m.resources_of_type("AWS::S3::Bucket") {
             let configuration_members =
                 m.resolve_list_member_scenarios_shared(name, S3_INTELLIGENT_TIERING_CONFIGURATIONS_PATH);
@@ -2504,7 +2504,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     m,
                     name,
                     candidates,
-                    "E9024",
+                    "E9034",
                     &format!(
                         "AccessTier appears more than once in Intelligent-Tiering configuration {}",
                         configuration_member.index

@@ -137,7 +137,7 @@ _s3_duplicate_candidates contains candidate if {
 # S3 rejects an Intelligent-Tiering configuration that lists one access tier
 # more than once. Status is not read, as for the lifecycle checks above.
 _s3_duplicate_candidates contains candidate if {
-	cfn_rule_active("E9024")
+	cfn_rule_active("E9034")
 	some name in resources_of_type("AWS::S3::Bucket")
 	some configuration_member in list_member_scenarios(name, _s3_duplicates_intelligent_tiering_path)
 	configuration_idx := configuration_member.index
@@ -150,7 +150,7 @@ _s3_duplicate_candidates contains candidate if {
 		configuration_member.conditions,
 	)
 	candidate := object.union(value_candidate, {
-		"rule_id": "E9024",
+		"rule_id": "E9034",
 		"group": [
 			name,
 			configuration_idx,
@@ -339,16 +339,16 @@ violation contains make_diag_at_source_conditional("E9023", "ERROR", candidate.n
 	some conditions in _s3_duplicate_diagnostic_conditions(candidate)
 }
 
-violation contains make_diag_at_source_conditional("E9024", "ERROR", candidate.name,
+violation contains make_diag_at_source_conditional("E9034", "ERROR", candidate.name,
 	candidate.path,
 	candidate.source_path,
 	candidate.message,
 	candidate.fix,
 	conditions,
 ) if {
-	cfn_rule_active("E9024")
+	cfn_rule_active("E9034")
 	some candidate in _s3_duplicate_candidates
-	candidate.rule_id == "E9024"
+	candidate.rule_id == "E9034"
 	some conditions in _s3_duplicate_diagnostic_conditions(candidate)
 }
 

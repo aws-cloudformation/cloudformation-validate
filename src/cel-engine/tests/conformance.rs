@@ -212,21 +212,21 @@ Resources:
     }
 
     #[test]
-    fn duplicate_s3_intelligent_tiering_access_tiers_trigger_e9024_once_each() {
-        let ids = validate_file("bad/E9024_E9025_s3_configuration_duplicates.yaml");
-        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9024").count();
-        assert_eq!(findings, 4, "Expected one E9024 per repeated access tier scenario, got: {ids:?}");
+    fn duplicate_s3_intelligent_tiering_access_tiers_trigger_e9034_once_each() {
+        let ids = validate_file("bad/E9025_E9034_s3_configuration_duplicates.yaml");
+        let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9034").count();
+        assert_eq!(findings, 4, "Expected one E9034 per repeated access tier scenario, got: {ids:?}");
     }
 
     #[test]
-    fn distinct_s3_intelligent_tiering_access_tiers_do_not_trigger_e9024() {
-        let ids = validate_file("good/E9024_E9025_s3_configuration_duplicates.yaml");
-        assert!(!ids.contains(&"E9024".to_string()), "Expected no E9024, got: {ids:?}");
+    fn distinct_s3_intelligent_tiering_access_tiers_do_not_trigger_e9034() {
+        let ids = validate_file("good/E9025_E9034_s3_configuration_duplicates.yaml");
+        assert!(!ids.contains(&"E9034".to_string()), "Expected no E9034, got: {ids:?}");
     }
 
     #[test]
     fn duplicate_s3_replication_rule_priorities_trigger_e9025_once_per_later_rule_scenario() {
-        let ids = validate_file("bad/E9024_E9025_s3_configuration_duplicates.yaml");
+        let ids = validate_file("bad/E9025_E9034_s3_configuration_duplicates.yaml");
         let findings = ids.iter().filter(|rule_id| rule_id.as_str() == "E9025").count();
         assert_eq!(findings, 4, "Expected one E9025 per later duplicate priority scenario, got: {ids:?}");
     }
@@ -298,7 +298,7 @@ Resources:
 
     #[test]
     fn unique_s3_replication_rule_priorities_do_not_trigger_e9025() {
-        let ids = validate_file("good/E9024_E9025_s3_configuration_duplicates.yaml");
+        let ids = validate_file("good/E9025_E9034_s3_configuration_duplicates.yaml");
         assert!(!ids.contains(&"E9025".to_string()), "Expected no E9025, got: {ids:?}");
     }
 

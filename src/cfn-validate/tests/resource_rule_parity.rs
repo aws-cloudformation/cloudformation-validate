@@ -3538,23 +3538,23 @@ Resources:
 
 #[test]
 fn duplicate_s3_intelligent_tiering_access_tiers_are_reported_at_the_later_tiering() {
-    let template = include_str!("../../resources/templates/bad/E9024_E9025_s3_configuration_duplicates.yaml");
+    let template = include_str!("../../resources/templates/bad/E9025_E9034_s3_configuration_duplicates.yaml");
     let (rego, cel) = engines();
-    let rego_findings = selected_findings_with_spans(&rego, template, &["E9024"]);
-    let cel_findings = selected_findings_with_spans(&cel, template, &["E9024"]);
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E9034"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E9034"]);
     assert_eq!(rego_findings, cel_findings, "duplicate access tier diagnostics must be identical across engines");
 
     let fix = "List each access tier at most once per Intelligent-Tiering configuration";
     let expected_findings: Vec<String> = (0..4)
         .map(|configuration_index| {
             format!(
-                "E9024|Error|Bucket|Properties.IntelligentTieringConfigurations.{configuration_index}.Tierings.1.\
+                "E9034|Error|Bucket|Properties.IntelligentTieringConfigurations.{configuration_index}.Tierings.1.\
                  AccessTier|AccessTier appears more than once in Intelligent-Tiering configuration \
                  {configuration_index}|{fix}"
             )
         })
         .collect();
-    assert_eq!(selected_findings(&rego, template, &["E9024"]), expected_findings);
+    assert_eq!(selected_findings(&rego, template, &["E9034"]), expected_findings);
 
     let expected_anchors = vec![
         "Bucket|Properties.IntelligentTieringConfigurations.0.Tierings.1.AccessTier|20:15",
@@ -3562,23 +3562,23 @@ fn duplicate_s3_intelligent_tiering_access_tiers_are_reported_at_the_later_tieri
         "Bucket|Properties.IntelligentTieringConfigurations.2.Tierings.1.AccessTier|34:49",
         "Bucket|Properties.IntelligentTieringConfigurations.3.Tierings.1.AccessTier|41:15",
     ];
-    assert_eq!(selected_finding_anchors(&rego, template, &["E9024"]), expected_anchors);
-    assert_eq!(selected_finding_anchors(&cel, template, &["E9024"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&rego, template, &["E9034"]), expected_anchors);
+    assert_eq!(selected_finding_anchors(&cel, template, &["E9034"]), expected_anchors);
 }
 
 #[test]
 fn distinct_s3_intelligent_tiering_access_tiers_are_not_reported() {
-    let template = include_str!("../../resources/templates/good/E9024_E9025_s3_configuration_duplicates.yaml");
+    let template = include_str!("../../resources/templates/good/E9025_E9034_s3_configuration_duplicates.yaml");
     let (rego, cel) = engines();
-    let rego_findings = selected_findings(&rego, template, &["E9024"]);
-    let cel_findings = selected_findings(&cel, template, &["E9024"]);
+    let rego_findings = selected_findings(&rego, template, &["E9034"]);
+    let cel_findings = selected_findings(&cel, template, &["E9034"]);
     assert_eq!(rego_findings, cel_findings);
     assert!(rego_findings.is_empty(), "no access tier here is provably repeated: {rego_findings:?}");
 }
 
 #[test]
 fn duplicate_s3_replication_rule_priorities_are_reported_at_the_later_rule() {
-    let template = include_str!("../../resources/templates/bad/E9024_E9025_s3_configuration_duplicates.yaml");
+    let template = include_str!("../../resources/templates/bad/E9025_E9034_s3_configuration_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings_with_spans(&rego, template, &["E9025"]);
     let cel_findings = selected_findings_with_spans(&cel, template, &["E9025"]);
@@ -3607,7 +3607,7 @@ fn duplicate_s3_replication_rule_priorities_are_reported_at_the_later_rule() {
 
 #[test]
 fn unique_s3_replication_rule_priorities_are_not_reported() {
-    let template = include_str!("../../resources/templates/good/E9024_E9025_s3_configuration_duplicates.yaml");
+    let template = include_str!("../../resources/templates/good/E9025_E9034_s3_configuration_duplicates.yaml");
     let (rego, cel) = engines();
     let rego_findings = selected_findings(&rego, template, &["E9025"]);
     let cel_findings = selected_findings(&cel, template, &["E9025"]);
@@ -5644,7 +5644,7 @@ Resources:
       DataRedundancy: SingleAvailabilityZone
       LocationName: use1-az5
 "#;
-    let rule_ids = ["E9024", "E9026", "E9027", "E9028", "E9029"];
+    let rule_ids = ["E9026", "E9027", "E9028", "E9029", "E9034"];
     let expected_scenario = Some(HashMap::from([("IsProd".to_string(), true)]));
     let (rego, cel) = engines();
     assert_eq!(selected_findings(&rego, template, &rule_ids), selected_findings(&cel, template, &rule_ids));

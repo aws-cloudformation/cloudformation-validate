@@ -975,12 +975,6 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::Engine,
     },
     RuleDefinition {
-        id: "E9024",
-        category: Category::Resource,
-        description: "S3 Intelligent-Tiering configuration access tiers must be unique within the configuration",
-        origin: RuleOrigin::Engine,
-    },
-    RuleDefinition {
         id: "E9025",
         category: Category::Resource,
         description: "S3 replication rule priorities must be unique within the bucket",
@@ -1014,6 +1008,12 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         id: "E9033",
         category: Category::Resource,
         description: "S3 directory bucket access point must be in its bucket's zone",
+        origin: RuleOrigin::Engine,
+    },
+    RuleDefinition {
+        id: "E9034",
+        category: Category::Resource,
+        description: "S3 Intelligent-Tiering configuration access tiers must be unique within the configuration",
         origin: RuleOrigin::Engine,
     },
     RuleDefinition {
