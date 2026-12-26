@@ -1,6 +1,7 @@
 name: Feature request
 description: Suggest a new capability or improvement
 title: "feature: "
+labels: ["feature-request", "needs-triage"]
 body:
   - type: markdown
     attributes:

@@ -1,6 +1,7 @@
 name: Bug report
 description: Report incorrect validation, crashes, or other unexpected behavior
 title: "bug: "
+labels: ["bug", "needs-triage"]
 body:
   - type: markdown
     attributes:

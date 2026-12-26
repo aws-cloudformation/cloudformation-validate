@@ -7,6 +7,21 @@
       "CertificateAuthorityArn",
       "Principal"
     ],
+    "AWS::APIPortal::DiscoveryEnablement": [
+      "Id"
+    ],
+    "AWS::APIPortal::PortalPublication": [
+      "PortalArn"
+    ],
+    "AWS::APIPortal::ProductDisplayOrder": [
+      "ProductId"
+    ],
+    "AWS::APIPortal::ProductManagedApiAssociation": [
+      "ProductId"
+    ],
+    "AWS::APIPortal::ProductSharingPolicy": [
+      "ProductId"
+    ],
     "AWS::APS::ResourcePolicy": [
       "WorkspaceArn"
     ],
@@ -115,6 +130,9 @@
       "StatementName",
       "WorkGroup"
     ],
+    "AWS::Athena::SystemTables": [
+      "TableName"
+    ],
     "AWS::Athena::WorkGroup": [
       "Name"
     ],
@@ -146,6 +164,9 @@
     ],
     "AWS::Backup::TieringConfiguration": [
       "TieringConfigurationName"
+    ],
+    "AWS::BackupExternal::ResourceTarget": [
+      "Arn"
     ],
     "AWS::Batch::JobDefinition": [
       "JobDefinitionName"
@@ -182,6 +203,9 @@
     ],
     "AWS::CloudFormation::ModuleDefaultVersion": [
       "Arn"
+    ],
+    "AWS::CloudFormation::TypePolicy": [
+      "TypeArn"
     ],
     "AWS::CloudFront::KeyValueStore": [
       "Name"
@@ -248,6 +272,10 @@
       "IdentityPoolId",
       "IdentityProviderName"
     ],
+    "AWS::Cognito::UserPoolClientSessionConfigurationAttachment": [
+      "UserPoolId",
+      "ClientId"
+    ],
     "AWS::Cognito::UserPoolDomain": [
       "UserPoolId",
       "Domain"
@@ -274,6 +302,9 @@
     "AWS::Cognito::UserPoolRiskConfigurationAttachment": [
       "UserPoolId",
       "ClientId"
+    ],
+    "AWS::Cognito::UserPoolSessionConfigurationAttachment": [
+      "UserPoolId"
     ],
     "AWS::Cognito::UserPoolUICustomizationAttachment": [
       "UserPoolId",
@@ -337,6 +368,13 @@
       "InstanceArn",
       "Name"
     ],
+    "AWS::ConnectCampaignsV2::InstanceIntegration": [
+      "ConnectInstanceId",
+      "IntegrationArn"
+    ],
+    "AWS::ConnectCampaignsV2::InstanceOnboarding": [
+      "ConnectInstanceId"
+    ],
     "AWS::ControlTower::EnabledControl": [
       "TargetIdentifier",
       "ControlIdentifier"
@@ -363,6 +401,10 @@
     "AWS::CustomerProfiles::Integration": [
       "DomainName",
       "Uri"
+    ],
+    "AWS::CustomerProfiles::IntentDefinition": [
+      "DomainName",
+      "IntentDomain"
     ],
     "AWS::CustomerProfiles::ObjectType": [
       "DomainName",
@@ -409,10 +451,6 @@
     "AWS::DataBrew::Schedule": [
       "Name"
     ],
-    "AWS::DataZone::ProjectMembership": [
-      "DomainIdentifier",
-      "ProjectIdentifier"
-    ],
     "AWS::Deadline::QueueFleetAssociation": [
       "FarmId",
       "FleetId",
@@ -435,6 +473,9 @@
     ],
     "AWS::DocDB::DBClusterParameterGroup": [
       "Name"
+    ],
+    "AWS::DocDB::DBInstance": [
+      "DBInstanceIdentifier"
     ],
     "AWS::DocDB::DBSubnetGroup": [
       "DBSubnetGroupName"
@@ -540,6 +581,9 @@
       "VolumeId",
       "InstanceId"
     ],
+    "AWS::ECR::PublicPremiumRepository": [
+      "RepositoryName"
+    ],
     "AWS::ECR::PublicRepository": [
       "RepositoryName"
     ],
@@ -629,6 +673,9 @@
     ],
     "AWS::ElasticLoadBalancing::LoadBalancer": [
       "LoadBalancerName"
+    ],
+    "AWS::Elasticsearch::Domain": [
+      "DomainName"
     ],
     "AWS::EntityResolution::IdMappingWorkflow": [
       "WorkflowName"
@@ -1193,6 +1240,10 @@
     "AWS::NetworkFirewall::LoggingConfiguration": [
       "FirewallArn"
     ],
+    "AWS::NetworkManager::ContextStoreAssociation": [
+      "ContextStoreId",
+      "ResourceArn"
+    ],
     "AWS::NetworkManager::CoreNetworkPrefixListAssociation": [
       "CoreNetworkId",
       "PrefixListArn"
@@ -1266,6 +1317,10 @@
     ],
     "AWS::OpenSearchService::Domain": [
       "DomainName"
+    ],
+    "AWS::OpenSearchService::ReplicationPeer": [
+      "DomainName",
+      "PeerDomainArn"
     ],
     "AWS::PCAConnectorAD::ServicePrincipalName": [
       "ConnectorArn",
@@ -1469,6 +1524,11 @@
       "Type",
       "SetIdentifier"
     ],
+    "AWS::Route53::RecordSetProtection": [
+      "HostedZoneId",
+      "RecordName",
+      "RecordType"
+    ],
     "AWS::Route53RecoveryReadiness::Cell": [
       "CellName"
     ],
@@ -1620,6 +1680,9 @@
     "AWS::SageMaker::DeviceFleet": [
       "DeviceFleetName"
     ],
+    "AWS::SageMaker::EndpointPolicy": [
+      "EndpointArn"
+    ],
     "AWS::SageMaker::FeatureGroup": [
       "FeatureGroupName"
     ],
@@ -1732,6 +1795,9 @@
     "AWS::WAFv2::WebACLAssociation": [
       "ResourceArn",
       "WebACLArn"
+    ],
+    "AWS::WellArchitected::AgentProfilePolicy": [
+      "ProfileArn"
     ],
     "AWS::WorkspacesInstances::VolumeAssociation": [
       "WorkspaceInstanceId",

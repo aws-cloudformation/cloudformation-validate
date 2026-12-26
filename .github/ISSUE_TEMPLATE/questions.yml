@@ -1,0 +1,67 @@
+name: Question
+description: Ask a question about using or integrating cloudformation-validate
+title: "question: "
+labels: ["question", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for your question about cloudformation-validate.
+
+        **Do not include credentials, account IDs, secrets, security vulnerabilities, or other sensitive information.** Report security vulnerabilities privately through [AWS Vulnerability Reporting](https://aws.amazon.com/security/vulnerability-reporting/).
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What would you like to know?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Describe what you are trying to accomplish and why.
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: Provide the exact release version or Git commit when relevant.
+      placeholder: v0.1.0 or 0123456789abcdef
+    validations:
+      required: false
+
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Relevant interface
+      description: Where are you using cloudformation-validate?
+      options:
+        - CLI
+        - Rust library
+        - Node.js / WASM
+        - Python
+        - Go
+        - JVM / Kotlin / Java
+        - Custom rules / Guard DSL
+        - Not interface-specific
+    validations:
+      required: false
+
+  - type: textarea
+    id: attempted
+    attributes:
+      label: What have you tried?
+      description: Share the documentation, commands, or approaches you already tried and what remains unclear.
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional_context
+    attributes:
+      label: Additional context
+      description: Add examples, logs, or related issues that may help answer the question.

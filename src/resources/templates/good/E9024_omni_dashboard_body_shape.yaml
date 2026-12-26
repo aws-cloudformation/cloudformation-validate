@@ -1,0 +1,102 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Dashboard bodies that CloudWatch Omni accepts or that are only known at
+  deployment: an empty panels array, panels with definitions, surrounding
+  whitespace, a block scalar, deeply nested panel contents, Fn::Sub and Fn::If
+  bodies whose every outcome is a panels document, bodies from a parameter, a
+  pseudo parameter or another resource, and a bad body on a resource whose
+  Condition is never true.
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [prod, dev]
+  DashboardBody:
+    Type: String
+    Default: '{"widgets": []}'
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+  NeverCreate: !Equals [one, two]
+Resources:
+  EmptyPanelsDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: empty-panels
+      Body: '{"panels": []}'
+  PanelsDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: panels
+      Description: Panel contents are not checked
+      Body: >-
+        {"panels":[{"type":"markdown","title":"Overview","layout":{"x":0,"y":0,"w":60,"h":120},
+        "config":{"content":"Service health"}}]}
+  WhitespaceDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: whitespace
+      Body: '  { "panels" : [ ] }  '
+  BlockScalarDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: block-scalar
+      Body: |
+        {
+          "panels": [
+            {"type": "markdown", "config": {"content": "Notes"}}
+          ]
+        }
+  DeepPanelsDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: deep-panels
+      Body: '{"panels": [[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}'
+  SubDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: sub
+      Body: !Sub
+        - '{"panels": ${Panels}}'
+        - Panels: "[]"
+  ConditionalDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: conditional
+      Body: !If [IsProd, '{"panels": []}', '{"panels": [{"type": "markdown"}]}']
+  ParameterBodyDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: parameter-body
+      Body: !Ref DashboardBody
+  ParameterSubDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: parameter-sub
+      Body: !Sub '{"widgets": ${DashboardBody}}'
+  PseudoParameterDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: pseudo-parameter
+      Body: !Sub '{"panels": [${AWS::AccountId}]}'
+  ResourceAttributeDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: resource-attribute
+      Body: !Join ["", ['{"widgets": ', !GetAtt EmptyPanelsDashboard.Arn, "}"]]
+  NeverCreatedDashboard:
+    Type: AWS::CloudWatch::OmniDashboard
+    Condition: NeverCreate
+    Properties:
+      SpaceId: a1b2c3d4-5e6f-4a3b-8c9d-0e1f2a3b4c5d
+      Name: never-created
+      Body: '{"widgets": []}'

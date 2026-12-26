@@ -262,6 +262,7 @@ v := {
 | `resolve_all`                     | `(resource_id, path) -> [value]`                               | Returns all concrete enum and conditional outcomes. A property that is itself a reference or dynamic value contributes no values; a reference inside a resolved list is rendered as in `resolve`.                     |
 | `resolve_scenarios`               | `(resource_id, path) -> [{value, conditions, path?}]`          | Returns values with their condition assignments. A `.{}.` path segment expands array indices and adds the concrete `path`.                                 |
 | `scenario_uses_unresolved_parameter` | `(resource_id, path, conditions) -> bool`                 | Whether the selected scenario depends on a parameter whose deployed value remains unknown. Ordinary overrides are fixed; SSM value parameter overrides remain lookup names. |
+| `scenario_uses_pseudo_parameter` | `(resource_id, path, conditions) -> bool`                     | Whether the selected scenario is authored from an AWS pseudo parameter, whose deployed value the template does not fix. |
 | `properties_scenarios`            | `(resource_id, [property_name]) -> [{properties, conditions}]` | Returns satisfiable property scenarios projected to the requested top-level fields; null fields are omitted.                                               |
 | `is_dynamic`                      | `(resource_id, path) -> bool`                                  | Whether the value or a nested value contains a dynamic value or unresolved reference; missing paths return `false`.                                        |
 | `is_from_parameter`               | `(resource_id, path) -> bool`                                  | Whether resolution originated from a parameter.                                                                                                            |
@@ -359,6 +360,7 @@ do not fetch regional data themselves.
 | `ensure_list`           | `(value) -> [value]`             | Returns arrays unchanged and wraps every other value, including `null`, in an array.                                                                 |
 | `render_list`           | `(value) -> string`              | Human-readable rendering of a list, or of a scalar treated as a one-item list.                                                                       |
 | `render_value`          | `(value) -> string`              | Human-readable rendering of one value for diagnostic messages.                                                                                       |
+| `json_top_level`        | `(text) -> {kind, members}`      | Top level of a JSON document held in a string: `kind` is `object`, `array`, `string`, `number`, `boolean`, or `null`, and `members` maps each top-level object member to its kind (last repeated name wins). `null` when the text is not valid JSON; nesting depth is not limited. |
 
 ### Specialized Analysis Helpers
 

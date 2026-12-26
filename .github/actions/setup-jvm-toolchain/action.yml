@@ -42,7 +42,10 @@ runs:
         VER="${{ inputs.kotlin-version }}"
         curl -fsSL -o "$RUNNER_TEMP/kotlin-compiler.zip" \
           "https://github.com/JetBrains/kotlin/releases/download/v${VER}/kotlin-compiler-${VER}.zip"
-        unzip -q -o "$RUNNER_TEMP/kotlin-compiler.zip" -d "$RUNNER_TEMP/kotlin"
+        rm -rf "$RUNNER_TEMP/kotlin"
+        mkdir -p "$RUNNER_TEMP/kotlin"
+        ( cd "$RUNNER_TEMP/kotlin" && jar xf "$RUNNER_TEMP/kotlin-compiler.zip" )
+        chmod +x "$RUNNER_TEMP/kotlin/kotlinc/bin/"*
         echo "$RUNNER_TEMP/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
 
     - name: Install ktlint ${{ inputs.ktlint-version }}
