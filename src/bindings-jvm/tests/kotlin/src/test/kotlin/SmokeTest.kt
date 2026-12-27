@@ -365,6 +365,7 @@ class SmokeTest {
             "fixture must produce MyBucket diagnostics",
         )
         val config = ValidateConfig(
+            severityLevel = Severity.DEBUG,
             exclude = RuleFilterConfig(
                 logicalIds = listOf(LogicalIdFilter(logicalId = "MyBucket", entityType = EntityType.RESOURCE)),
             ),
@@ -485,10 +486,26 @@ class SmokeTest {
             }
             val customFindings = report.diagnostics.filter { it.ruleId == "CUSTOM001" }
             assertEquals(1, customFindings.size, "$name: CUSTOM001 diagnostic must fire exactly once")
+            assertEquals(
+                listOf("CUSTOM001"),
+                report.diagnostics.filter { it.source == RuleOrigin.CUSTOM }.map { it.ruleId },
+                "$name: no other custom-origin diagnostic may appear",
+            )
             val d = customFindings.single()
             assertEquals(Severity.ERROR, d.severity, "$name: diagnostic severity")
+            assertEquals(RuleOrigin.CUSTOM, d.source, "$name: diagnostic source")
             assertEquals("Bucket", d.entity?.logicalId, "$name: entity logicalId")
             assertEquals("AWS::S3::Bucket", d.entity?.resourceType, "$name: entity resourceType")
+            assertEquals("S3 bucket must have encryption configured", d.message, "$name: diagnostic message")
+            if (name == "composite") {
+                val builtins = report.diagnostics.filter { it.source != RuleOrigin.CUSTOM }
+                val standalone = CEL.validateTemplate(templateBytes(badTemplate), defaultConfig(), badTemplate).diagnostics
+                assertEquals(
+                    gson.toJson(standalone),
+                    gson.toJson(builtins),
+                    "composite custom CEL rules must leave built-in diagnostics unchanged",
+                )
+            }
         }
 
         val baselineCount = CEL.listRules().size
@@ -550,10 +567,13 @@ class SmokeTest {
                 is JvmCompositeEngine -> engine.validateTemplate(templateBytes(badTemplate), defaultConfig(), badTemplate)
                 else -> error("")
             }
-            val d = report.diagnostics.find { it.ruleId == "check_bucket_encryption" } ?: fail("$name: diagnostic must fire")
+            val guardFindings = report.diagnostics.filter { it.ruleId == "check_bucket_encryption" }
+            assertEquals(1, guardFindings.size, "$name: diagnostic must fire exactly once")
+            val d = guardFindings.single()
             assertEquals(Severity.ERROR, d.severity, "$name: diagnostic severity")
             assertEquals(RuleOrigin.GUARD, d.source, "$name: diagnostic source")
             assertEquals("Bucket", d.entity?.logicalId, "$name: entity logicalId")
+            assertEquals("S3 bucket must have encryption configured", d.message, "$name: diagnostic message")
         }
 
         assertEquals(gson.toJson(cel.listRules()), gson.toJson(rego.listRules()), "guard: listRules must be identical")
@@ -677,10 +697,17 @@ class SmokeTest {
 
         val custom = report.diagnostics.filter { it.ruleId == "CUSTOM001" }
         assertEquals(1, custom.size, "the custom Rego rule must fire exactly once")
-        assertEquals(Severity.ERROR, custom[0].severity, "CUSTOM001 severity")
-        assertEquals(RuleOrigin.CUSTOM, custom[0].source, "CUSTOM001 source")
-        assertEquals("Bucket", custom[0].entity?.logicalId, "CUSTOM001 entity logicalId")
-        assertEquals("AWS::S3::Bucket", custom[0].entity?.resourceType, "CUSTOM001 entity resourceType")
+        assertEquals(
+            listOf("CUSTOM001"),
+            report.diagnostics.filter { it.source == RuleOrigin.CUSTOM }.map { it.ruleId },
+            "no other custom-origin diagnostic may appear",
+        )
+        val customFinding = custom.single()
+        assertEquals(Severity.ERROR, customFinding.severity, "CUSTOM001 severity")
+        assertEquals(RuleOrigin.CUSTOM, customFinding.source, "CUSTOM001 source")
+        assertEquals("Bucket", customFinding.entity?.logicalId, "CUSTOM001 entity logicalId")
+        assertEquals("AWS::S3::Bucket", customFinding.entity?.resourceType, "CUSTOM001 entity resourceType")
+        assertEquals("S3 bucket must have encryption configured", customFinding.message, "CUSTOM001 message")
 
         val builtinDiagnostics = report.diagnostics.filter { it.source != RuleOrigin.CUSTOM }
         val standaloneBuiltins = CEL.validateTemplate(templateFile(badTemplate), defaultConfig()).diagnostics
@@ -705,8 +732,7 @@ class SmokeTest {
         )
 
         val ruleIds = report.diagnostics.map { it.ruleId }
-        assertTrue(ruleIds.contains("check_bucket_encryption"), "the Guard finding must remain: $ruleIds")
-        assertTrue(ruleIds.all { it == "check_bucket_encryption" }, "only the Guard finding may remain: $ruleIds")
+        assertEquals(listOf("check_bucket_encryption"), ruleIds)
     }
 
     @Test
@@ -1048,9 +1074,13 @@ class SmokeTest {
 
     @Test
     fun awsCliMarksUnsupportedRequestValuesConservativelyInsteadOfCoercingThem() {
-        val request = AwsCliCommand("s3", "CreateBucket", mapOf("Bucket" to Any()))
+        val supportedRequest = AwsCliCommand("s3", "CreateBucket", mapOf("Bucket" to "synthetic-bucket"))
+        val unsupportedRequest = AwsCliCommand("s3", "CreateBucket", mapOf("Bucket" to Any()))
         for ((name, engine) in awsCliEngines) {
-            val validation = engine.validateAwsCliCommand(request)
+            val supported = engine.validateAwsCliCommand(supportedRequest)
+            assertEquals(AwsCliCommandValidationStatus.VALIDATED, supported.status, "$name: supported control status")
+
+            val validation = engine.validateAwsCliCommand(unsupportedRequest)
             assertEquals(AwsCliCommandValidationStatus.SKIPPED, validation.status, "$name: status")
             assertNull(validation.report, "$name: an unsupported value must not produce a report")
             assertNull(validation.template, "$name: an unsupported value must not synthesize a template")

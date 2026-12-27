@@ -298,10 +298,21 @@ describe('CompositeEngine', () => {
         });
 
         const report = engine.validateTemplate(loadTemplate(BUCKET_TEMPLATE));
-        const custom = report.diagnostics.find((d: any) => d.ruleId === 'CUSTOM001');
-        expect(custom, 'CUSTOM001 diagnostic must fire').toBeDefined();
+        const customFindings = report.diagnostics.filter((d: any) => d.ruleId === 'CUSTOM001');
+        expect(customFindings, 'CUSTOM001 must fire exactly once').toHaveLength(1);
+        const [custom] = customFindings;
         expect(custom.severity).toBe('ERROR');
         expect(custom.source).toBe('CUSTOM');
+        expect(custom.entity?.logicalId).toBe('Bucket');
+        expect(custom.entity?.resourceType).toBe('AWS::S3::Bucket');
+        expect(custom.message).toBe('S3 bucket must have encryption configured');
+        expect(report.diagnostics.filter((d: any) => d.source === 'CUSTOM').map((d: any) => d.ruleId)).toEqual([
+            'CUSTOM001',
+        ]);
+        expect(
+            report.diagnostics.filter((d: any) => d.source !== 'CUSTOM'),
+            'built-in diagnostics must match a standalone built-in run exactly',
+        ).toEqual(CEL.validateTemplate(loadTemplate(BUCKET_TEMPLATE)).diagnostics);
 
         const rules = engine.listRules();
         const registered = rules.find((r: any) => r.id === 'CUSTOM001');
@@ -325,6 +336,10 @@ describe('CompositeEngine', () => {
         expect(custom.source).toBe('CUSTOM');
         expect(custom.entity?.logicalId).toBe('Bucket');
         expect(custom.entity?.resourceType).toBe('AWS::S3::Bucket');
+        expect(custom.message).toBe('S3 bucket must have encryption configured');
+        expect(report.diagnostics.filter((d: any) => d.source === 'CUSTOM').map((d: any) => d.ruleId)).toEqual([
+            'CUSTOM001',
+        ]);
         expect(
             report.diagnostics.filter((d: any) => d.source !== 'CUSTOM'),
             'built-in diagnostics must match a standalone built-in run exactly',
@@ -344,11 +359,13 @@ describe('CompositeEngine', () => {
         });
 
         const report = engine.validateTemplate(loadTemplate(BUCKET_TEMPLATE));
-        const guard = report.diagnostics.find((d: any) => d.ruleId === 'check_bucket_encryption');
-        expect(guard, 'check_bucket_encryption diagnostic must fire').toBeDefined();
+        const guardFindings = report.diagnostics.filter((d: any) => d.ruleId === 'check_bucket_encryption');
+        expect(guardFindings, 'check_bucket_encryption must fire exactly once').toHaveLength(1);
+        const [guard] = guardFindings;
         expect(guard.severity).toBe('ERROR');
         expect(guard.source).toBe('GUARD');
         expect(guard.entity?.logicalId).toBe('Bucket');
+        expect(guard.message).toBe('S3 bucket must have encryption configured');
 
         const listed = engine.listRules().find((r: any) => r.id === 'check_bucket_encryption');
         expect(listed, 'check_bucket_encryption must be listed').toBeDefined();
@@ -363,8 +380,7 @@ describe('CompositeEngine', () => {
 
         const report = engine.validateTemplate(loadTemplate(BUCKET_TEMPLATE), { disableBuiltinRules: true });
         const ruleIds = report.diagnostics.map((d: any) => d.ruleId);
-        expect(ruleIds).toContain('check_bucket_encryption');
-        expect(ruleIds.every((id: string) => id === 'check_bucket_encryption')).toBe(true);
+        expect(ruleIds).toEqual(['check_bucket_encryption']);
         engine.free();
     });
 });
@@ -512,13 +528,14 @@ describe('invalid input', () => {
 // ── Valid input ──────────────────────────────────────────────────────────────
 
 describe('valid template', () => {
+    const PARITY_TEMPLATE = 'good/generic.yaml';
     const GOOD_TEMPLATE = 'good/minimal.yaml';
 
     it('all engines agree on an OK report for a good template', () => {
-        const rego = REGO.validateTemplate(loadTemplate(GOOD_TEMPLATE));
+        const rego = REGO.validateTemplate(loadTemplate(PARITY_TEMPLATE));
         expect(rego.status).toBe('OK');
-        expect(CEL.validateTemplate(loadTemplate(GOOD_TEMPLATE)).diagnostics).toEqual(rego.diagnostics);
-        expect(COMPOSITE.validateTemplate(loadTemplate(GOOD_TEMPLATE)).diagnostics).toEqual(rego.diagnostics);
+        expect(CEL.validateTemplate(loadTemplate(PARITY_TEMPLATE)).diagnostics).toEqual(rego.diagnostics);
+        expect(COMPOSITE.validateTemplate(loadTemplate(PARITY_TEMPLATE)).diagnostics).toEqual(rego.diagnostics);
     });
 
     it('every engine reports OK with no error or fatal diagnostics, labeled with the template path', () => {
@@ -763,12 +780,18 @@ describe('AWS CLI command validation', () => {
     });
 
     it('marks unsupported request values conservatively instead of coercing them', () => {
-        const request = new AwsCliCommand('s3', 'CreateBucket', {
+        const supportedRequest = new AwsCliCommand('s3', 'CreateBucket', {
+            Bucket: 'synthetic-bucket',
+        });
+        const unsupportedRequest = new AwsCliCommand('s3', 'CreateBucket', {
             Bucket: Symbol('not-a-bucket-name'),
         });
 
         for (const [name, engine] of engines) {
-            const validation = engine.validateAwsCliCommand(request);
+            const supported = engine.validateAwsCliCommand(supportedRequest);
+            expect(supported.status, `${name}: supported control status`).toBe('VALIDATED');
+
+            const validation = engine.validateAwsCliCommand(unsupportedRequest);
             expect(validation.status, name).toBe('SKIPPED');
             expect(validation.report, name).toBeNull();
             expect(validation.template, name).toBeNull();
@@ -952,9 +975,17 @@ describe('custom rule', () => {
             const customFindings = report.diagnostics.filter((d: any) => d.ruleId === 'CUSTOM001');
             expect(customFindings, `${name}: CUSTOM001 diagnostic must fire exactly once`).toHaveLength(1);
             const [d] = customFindings;
-            expect(d.severity).toBe('ERROR');
-            expect(d.entity?.logicalId).toBe('Bucket');
-            expect(d.entity?.resourceType).toBe('AWS::S3::Bucket');
+            expect(d.severity, name).toBe('ERROR');
+            expect(d.source, name).toBe('CUSTOM');
+            expect(d.entity?.logicalId, name).toBe('Bucket');
+            expect(d.entity?.resourceType, name).toBe('AWS::S3::Bucket');
+            expect(d.message, name).toBe('S3 bucket must have encryption configured');
+            expect(
+                report.diagnostics
+                    .filter((finding: any) => finding.source === 'CUSTOM')
+                    .map((finding: any) => finding.ruleId),
+                name,
+            ).toEqual(['CUSTOM001']);
         }
 
         const baselineCount = CEL.listRules().length;
@@ -962,10 +993,10 @@ describe('custom rule', () => {
             const rules = (engine as any).listRules();
             const c = rules.find((r: any) => r.id === 'CUSTOM001');
             expect(c, `${name}: CUSTOM001 must exist`).toBeDefined();
-            expect(c.severity).toBe('ERROR');
-            expect(c.origin).toBe('CUSTOM');
-            expect(c.description).toBe('S3 bucket must have encryption configured');
-            expect(rules.filter((r: any) => r.origin !== 'CUSTOM').length).toBe(baselineCount);
+            expect(c.severity, name).toBe('ERROR');
+            expect(c.origin, name).toBe('CUSTOM');
+            expect(c.description, name).toBe('S3 bucket must have encryption configured');
+            expect(rules.filter((r: any) => r.origin !== 'CUSTOM').length, name).toBe(baselineCount);
         }
 
         expect(cel.listRules()).toEqual(rego.listRules());
@@ -1018,17 +1049,21 @@ describe('guard rule', () => {
             const rules = (engine as any).listRules();
             const g = rules.find((r: any) => r.id === 'check_bucket_encryption');
             expect(g, `${name}: check_bucket_encryption must exist`).toBeDefined();
-            expect(g.severity).toBe('ERROR');
-            expect(g.origin).toBe('GUARD');
-            expect(g.description).toBe('S3 bucket must have encryption configured');
-            expect(rules.filter((r: any) => r.origin !== 'GUARD').length).toBe(baselineCount);
+            expect(g.severity, name).toBe('ERROR');
+            expect(g.origin, name).toBe('GUARD');
+            expect(g.description, name).toBe('S3 bucket must have encryption configured');
+            expect(rules.filter((r: any) => r.origin !== 'GUARD').length, name).toBe(baselineCount);
 
             const report = (engine as any).validateTemplate(loadTemplate('bad/invalid_deletion_policy.yaml'));
-            const d = report.diagnostics.find((d: any) => d.ruleId === 'check_bucket_encryption');
-            expect(d, `${name}: check_bucket_encryption diagnostic must fire`).toBeDefined();
-            expect(d.severity).toBe('ERROR');
-            expect(d.source).toBe('GUARD');
-            expect(d.entity?.logicalId).toBe('Bucket');
+            const guardFindings = report.diagnostics.filter(
+                (finding: any) => finding.ruleId === 'check_bucket_encryption',
+            );
+            expect(guardFindings, `${name}: check_bucket_encryption must fire exactly once`).toHaveLength(1);
+            const [d] = guardFindings;
+            expect(d.severity, name).toBe('ERROR');
+            expect(d.source, name).toBe('GUARD');
+            expect(d.entity?.logicalId, name).toBe('Bucket');
+            expect(d.message, name).toBe('S3 bucket must have encryption configured');
         }
 
         expect(cel.listRules()).toEqual(rego.listRules());

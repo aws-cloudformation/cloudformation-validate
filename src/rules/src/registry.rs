@@ -1389,12 +1389,6 @@ pub const RULE_REGISTRY: &[RuleDefinition] = &[
         origin: RuleOrigin::CfnLint,
     },
     RuleDefinition {
-        id: "E9006",
-        category: Category::Schema,
-        description: "Property value not valid for conditional extension enum",
-        origin: RuleOrigin::CfnLint,
-    },
-    RuleDefinition {
         id: "E3698",
         category: Category::Resource,
         description: "API Gateway Stage and Deployment must use the same RestApi",

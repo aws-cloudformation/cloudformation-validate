@@ -1,8 +1,8 @@
 use anyhow::Context;
 use data_source::{
-    AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, generate_all, generate_aws_cli_catalog,
-    preserve_aws_cli_catalog, restore_aws_cli_catalog, sync_upstream, verify_aws_cli_checkout,
-    verify_cfn_lint_checkout,
+    AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, SourceCheckoutMode, SourceCheckoutProvenance, generate_all,
+    generate_aws_cli_catalog_with_provenance, preserve_aws_cli_catalog, resolve_aws_cli_checkout,
+    resolve_cfn_lint_checkout, restore_aws_cli_catalog, sync_upstream_with_provenance,
 };
 use log::{error, info};
 use std::env;
@@ -17,6 +17,7 @@ fn main() -> anyhow::Result<()> {
 
     let mut rule_source_root: Option<String> = None;
     let mut aws_cli_root: Option<PathBuf> = None;
+    let mut checkout_mode = SourceCheckoutMode::Manual;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -36,6 +37,9 @@ fn main() -> anyhow::Result<()> {
                 }
                 aws_cli_root = Some(PathBuf::from(&args[i]));
             }
+            "--pinned-source-releases" => {
+                checkout_mode = SourceCheckoutMode::Pinned;
+            }
             "--help" | "-h" => {
                 print_usage();
                 return Ok(());
@@ -50,10 +54,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     let rule_source_root = rule_source_root.ok_or_else(|| anyhow::anyhow!("--cfn-lint-root <DIR> is required"))?;
-    verify_cfn_lint_checkout(Path::new(&rule_source_root))?;
-    if let Some(aws_cli_root) = &aws_cli_root {
-        verify_aws_cli_checkout(aws_cli_root)?;
-    }
+    let cfn_lint_provenance = resolve_cfn_lint_checkout(Path::new(&rule_source_root), checkout_mode)?;
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let upstream_dir = manifest.join("upstream");
     let generated_dir = manifest.join("generated");
@@ -64,7 +65,10 @@ fn main() -> anyhow::Result<()> {
     // catalog is carried across the sync; the build script cannot compile the
     // data-source crate without one, so a first sync must supply the checkout.
     let catalog_step = match aws_cli_root {
-        Some(aws_cli_root) => CatalogStep::Generate(aws_cli_root),
+        Some(aws_cli_root) => {
+            let provenance = resolve_aws_cli_checkout(&aws_cli_root, checkout_mode)?;
+            CatalogStep::Generate { aws_cli_root, provenance }
+        }
         None => CatalogStep::Restore(preserve_aws_cli_catalog(&generated_dir)?.ok_or_else(|| {
             anyhow::anyhow!(
                 "no AWS CLI operation catalog exists at generated/data/{AWS_CLI_OPERATION_CATALOG_FILE}; \
@@ -81,10 +85,12 @@ fn main() -> anyhow::Result<()> {
         clear_cache_directory(&cache_directory)?;
     }
 
-    sync_upstream(&upstream_dir, &rule_source_root)?;
+    sync_upstream_with_provenance(&upstream_dir, &rule_source_root, &cfn_lint_provenance)?;
     generate_all(&upstream_dir, &generated_dir, &handwritten_dir)?;
     match catalog_step {
-        CatalogStep::Generate(aws_cli_root) => generate_aws_cli_catalog(&upstream_dir, &generated_dir, &aws_cli_root)?,
+        CatalogStep::Generate { aws_cli_root, provenance } => {
+            generate_aws_cli_catalog_with_provenance(&upstream_dir, &generated_dir, &aws_cli_root, &provenance)?
+        }
         CatalogStep::Restore(preserved) => restore_aws_cli_catalog(&generated_dir, preserved)?,
     }
 
@@ -95,7 +101,7 @@ fn main() -> anyhow::Result<()> {
 /// How the sync ends up with an AWS CLI operation catalog in `generated/data`.
 enum CatalogStep {
     /// Derive a fresh catalog from the botocore models bundled in this AWS CLI checkout.
-    Generate(PathBuf),
+    Generate { aws_cli_root: PathBuf, provenance: SourceCheckoutProvenance },
     /// Carry the committed catalog across the sync and re-verify it against the refreshed schemas.
     Restore(PreservedAwsCliCatalog),
 }
@@ -108,9 +114,11 @@ fn clear_cache_directory(cache_directory: &Path) -> anyhow::Result<()> {
 
 fn print_usage() {
     eprintln!(
-        "Usage: cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <DIR> [--aws-cli-root <DIR>]
+        "Usage: cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <DIR> [--aws-cli-root <DIR>] [--pinned-source-releases]
 
 Refreshes all upstream sources, records their versions, and generates every output.
+By default, local checkout package versions are recorded without release-tag or clean-tree
+requirements. --pinned-source-releases requires numeric X.Y.Z versions at clean exact release tags.
 With --aws-cli-root, the AWS CLI operation catalog is regenerated from that checkout's
 bundled botocore models as the final step; without it, the committed catalog is kept
 and re-verified against the refreshed schemas.
@@ -118,6 +126,7 @@ and re-verified against the refreshed schemas.
 Options:
   --cfn-lint-root <DIR>         Path to cfn-lint repo (required)
   --aws-cli-root <DIR>          Path to a local aws-cli checkout (optional)
+  --pinned-source-releases      Require clean exact release tags for supplied checkouts
   -h, --help                    Show this help"
     );
 }

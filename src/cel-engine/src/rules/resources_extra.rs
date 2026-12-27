@@ -1751,7 +1751,7 @@ fn ecs_scheduling_strategy_diagnostics(model: &SemanticModel) -> Vec<Diagnostic>
                 );
             for trigger_conditions in triggers {
                 if let Some(conditions) =
-                    merge_reachable_scenario_conditions(model, resource_id, strategy_conditions, trigger_conditions)
+                    model.merge_provably_reachable_conditions(resource_id, strategy_conditions, trigger_conditions)
                 {
                     let mut identity: Vec<(String, bool)> =
                         conditions.iter().map(|(name, value)| (name.clone(), *value)).collect();

@@ -713,7 +713,7 @@ def fmt_diag(d, template):
             loc += f"-{d['end_line']}"
         parts.append(loc)
     parts.append(f"in `{template}`")
-    msg = d["message"][:200]
+    msg = re.sub(r"\s+", " ", d["message"]).strip()[:200].rstrip()
     return f"- {' '.join(parts)}\n  > {msg}"
 
 

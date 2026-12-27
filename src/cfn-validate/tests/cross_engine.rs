@@ -186,8 +186,8 @@ fn default_list_rules_identical_between_engines() {
     assert!(builtin_count > 0, "must have built-in rules");
     assert_eq!(builtin_count, RULE_REGISTRY.len(), "engine rule count must match registry");
     assert!(rules.iter().any(|rule| rule.id == "E3510"), "active IAM policy rule must be advertised");
-    for dead_id in ["E9005", "E3514", "W3515"] {
-        assert!(!rules.iter().any(|rule| rule.id == dead_id), "dead IAM rule {dead_id} must not be advertised");
+    for dead_id in ["E9005", "E9006", "E3514", "W3515"] {
+        assert!(!rules.iter().any(|rule| rule.id == dead_id), "dead built-in rule {dead_id} must not be advertised");
     }
 }
 

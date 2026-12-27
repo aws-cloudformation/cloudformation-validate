@@ -1106,3 +1106,65 @@ fn a_ref_overlay_with_siblings_on_an_occupied_property_applies_both() {
         "the overlay's minLength sibling beside its $ref must be enforced: {after:?}"
     );
 }
+
+#[test]
+fn root_all_of_overlay_preserves_bundled_extension_diagnostics() {
+    let template = r#"
+Resources:
+  Group:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: lambda
+      Port: 80
+"#;
+    let baseline = validate(&SchemaValidator::default(), template);
+    assert!(mentions(&baseline, "E3681", "Port"), "baseline must exercise the bundled extension: {baseline:?}");
+
+    let sv = validator(vec![(
+        "AWS::ElasticLoadBalancingV2::TargetGroup",
+        json!({ "allOf": [{ "properties": { "Tags": { "type": "array" } } }] }),
+    )]);
+    let diagnostics = validate(&sv, template);
+
+    assert!(
+        mentions(&diagnostics, "E3681", "Port"),
+        "an overlay must not remove a diagnostic-owned bundled branch: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn nested_conditional_overlay_preserves_bundled_extension_diagnostics() {
+    let template = r#"
+Resources:
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: test
+      SecurityGroupIngress:
+        - IpProtocol: icmp
+          FromPort: -1
+          ToPort: 0
+"#;
+    let baseline = validate(&SchemaValidator::default(), template);
+    assert!(mentions(&baseline, "E3688", "ToPort"), "baseline must exercise the nested extension: {baseline:?}");
+
+    let sv = validator(vec![(
+        "AWS::EC2::SecurityGroup",
+        json!({
+            "definitions": {
+                "Ingress": {
+                    "allOf": [{
+                        "if": { "required": ["Description"] },
+                        "then": { "properties": { "Description": { "maxLength": 255 } } }
+                    }]
+                }
+            }
+        }),
+    )]);
+    let diagnostics = validate(&sv, template);
+
+    assert!(
+        mentions(&diagnostics, "E3688", "ToPort"),
+        "a nested overlay conditional must not remove a diagnostic-owned bundled branch: {diagnostics:?}"
+    );
+}

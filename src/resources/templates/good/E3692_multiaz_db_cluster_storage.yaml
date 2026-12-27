@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Multi-AZ DB cluster with allocated storage and provisioned IOPS
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: mysql
+      DBClusterInstanceClass: db.m6gd.large
+      AllocatedStorage: 100
+      StorageType: io1
+      Iops: 3000
+      ManageMasterUserPassword: true
+  SnapshotRestore:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: mysql
+      SnapshotIdentifier: multi-az-cluster-snapshot
+  PointInTimeRestore:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: postgres
+      SourceDBClusterIdentifier: source-multi-az-cluster
+      UseLatestRestorableTime: true

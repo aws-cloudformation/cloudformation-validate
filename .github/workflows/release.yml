@@ -19,6 +19,16 @@ on:
         required: false
         type: string
         default: ''
+      verify-source-branch:
+        description: "Verify source-branch still points to ref"
+        required: false
+        type: boolean
+        default: true
+      workflow-source-sha:
+        description: "Optional expected SHA of the branch or tag providing this workflow"
+        required: false
+        type: string
+        default: ''
 
 concurrency:
   group: release-${{ inputs.tag }}
@@ -42,10 +52,31 @@ jobs:
       - name: Pin release source commit
         id: source
         env:
+          EXPECTED_WORKFLOW_SOURCE_SHA: ${{ inputs.workflow-source-sha }}
           RELEASE_SOURCE_REF: ${{ inputs.ref }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          WORKFLOW_SOURCE_REF: ${{ github.ref }}
+          WORKFLOW_SOURCE_SHA: ${{ github.sha }}
+          WORKFLOW_SOURCE_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
           source_commit="$(git rev-parse 'HEAD^{commit}')"
+          if [ -n "$EXPECTED_WORKFLOW_SOURCE_SHA" ] && [ "$WORKFLOW_SOURCE_SHA" != "$EXPECTED_WORKFLOW_SOURCE_SHA" ]; then
+            echo "::error::Release workflow ran at $WORKFLOW_SOURCE_SHA, expected verified automation $EXPECTED_WORKFLOW_SOURCE_SHA."
+            exit 1
+          fi
+          if [ "$WORKFLOW_SOURCE_TYPE" = 'tag' ]; then
+            expected_workflow_ref="refs/tags/$RELEASE_TAG"
+            if [ "$WORKFLOW_SOURCE_REF" != "$expected_workflow_ref" ]; then
+              echo "::error::Tagged release retry uses $WORKFLOW_SOURCE_REF, expected $expected_workflow_ref."
+              exit 1
+            fi
+            if [ "$WORKFLOW_SOURCE_SHA" != "$source_commit" ]; then
+              echo "::error::Workflow tag $WORKFLOW_SOURCE_REF ran at $WORKFLOW_SOURCE_SHA, not release source $source_commit."
+              exit 1
+            fi
+            echo "Verified tagged workflow source $WORKFLOW_SOURCE_REF at $source_commit."
+          fi
           echo "sha=$source_commit" >> "$GITHUB_OUTPUT"
           echo "Resolved release source $RELEASE_SOURCE_REF to commit $source_commit."
 
@@ -85,7 +116,7 @@ jobs:
         uses: ./.github/actions/load-configs
 
       - name: Verify release branch head
-        if: inputs.source-branch != ''
+        if: inputs.source-branch != '' && inputs.verify-source-branch && github.ref_type != 'tag'
         env:
           RELEASE_SOURCE_BRANCH: ${{ inputs.source-branch }}
         run: |
@@ -167,7 +198,7 @@ jobs:
           fi
 
       - name: Verify release automation matches main
-        if: steps.check-tags.outputs.has-missing == 'true'
+        if: steps.check-tags.outputs.has-missing == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           git fetch --no-tags origin refs/heads/main

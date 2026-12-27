@@ -490,9 +490,9 @@ impl SchemaValidator {
         // Every rule ID the schema-validator can emit (see src/validate.rs).
         const SCHEMA_RULE_IDS: &[&str] = &[
             "F3002", "F3003", "F3012", "F3014", "F3017", "F3018", "F3020", "F3021", "F3030", "W3030", "F3031", "F3032",
-            "F3033", "F3034", "F3037", "E3040", "W9054", "F3058", "E3030", "F3006", "E9006", "E2531", "E2533", "E3710",
-            "E1103", "E1158", "E1160", "W9003", "W2531", "W3696", "W3697", "W9009", "I9001", "I9002", "E3002", "E3031",
-            "E3032", "E3717", "E3718", "E3719", "E3720",
+            "F3033", "F3034", "F3037", "E3040", "W9054", "F3058", "E3030", "F3006", "E2531", "E2533", "E3710", "E1103",
+            "E1158", "E1160", "W9003", "W2531", "W3696", "W3697", "W9009", "I9001", "I9002", "E3002", "E3031", "E3032",
+            "E3717", "E3718", "E3719", "E3720",
         ];
         let mut listed_ids: BTreeSet<&str> = SCHEMA_RULE_IDS.iter().copied().collect();
         let mut listed_rules: Vec<RuleInfo> =

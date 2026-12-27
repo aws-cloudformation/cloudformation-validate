@@ -1,8 +1,93 @@
+use std::fs;
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 use std::process::Command;
 
-fn git_output(checkout: &Path, arguments: &[&str]) -> anyhow::Result<String> {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SourceCheckoutMode {
+    Manual,
+    Pinned,
+}
+
+pub(crate) struct SourceCheckoutRequest<'a> {
+    pub checkout_root: &'a Path,
+    pub release: &'a str,
+    pub source_url: &'a str,
+    pub display_name: &'a str,
+}
+
+pub(crate) const PYTHON_ENVIRONMENT_GUIDANCE: &str = "Activate one Python environment containing the selected cfn-lint checkout and, when supplied, the AWS CLI checkout. Create it with `python3 -m venv <venv>`, activate it, then run `python3 -m pip install <cfn-lint-root> [<aws-cli-root>]` before rerunning sync.";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+struct CheckoutState {
+    head: String,
+    status: String,
+    tags: String,
+    tracked_diff_fingerprint: u64,
+}
+
+impl CheckoutState {
+    fn is_clean(&self) -> bool {
+        self.status.trim().is_empty()
+    }
+
+    fn has_release_tag(&self, release: &str) -> bool {
+        let expected_tags = [release.to_string(), format!("v{release}")];
+        self.tags.lines().any(|tag| expected_tags.iter().any(|expected| expected == tag))
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SourceCheckoutProvenance {
+    checkout_root: std::path::PathBuf,
+    display_name: String,
+    release: String,
+    release_source: String,
+    state: CheckoutState,
+}
+
+impl SourceCheckoutProvenance {
+    pub fn release(&self) -> &str {
+        &self.release
+    }
+
+    pub fn release_source(&self) -> &str {
+        &self.release_source
+    }
+
+    pub fn recorded_source(&self) -> &str {
+        self.release_source()
+    }
+
+    pub(crate) fn verify_checkout_root(&self, checkout_root: &Path) -> anyhow::Result<()> {
+        let checkout_root = fs::canonicalize(checkout_root)
+            .map_err(|error| anyhow::anyhow!("failed to resolve checkout {}: {error}", checkout_root.display()))?;
+        anyhow::ensure!(
+            checkout_root == self.checkout_root,
+            "{} provenance belongs to {}, not {}",
+            self.display_name,
+            self.checkout_root.display(),
+            checkout_root.display()
+        );
+        Ok(())
+    }
+
+    pub fn verify_unchanged(&self) -> anyhow::Result<()> {
+        let checkout_root = validate_checkout_root(&self.checkout_root, &self.display_name)?;
+        let current_state = read_checkout_state(&checkout_root)?;
+        anyhow::ensure!(
+            current_state == self.state,
+            "{} checkout {} changed during synchronization",
+            self.display_name,
+            checkout_root.display()
+        );
+        Ok(())
+    }
+}
+
+fn git_output_bytes(checkout: &Path, arguments: &[&str]) -> anyhow::Result<Vec<u8>> {
     let output = Command::new("git")
+        .arg("--no-optional-locks")
         .arg("-C")
         .arg(checkout)
         .args(arguments)
@@ -16,7 +101,115 @@ fn git_output(checkout: &Path, arguments: &[&str]) -> anyhow::Result<String> {
         output.status,
         String::from_utf8_lossy(&output.stderr).trim()
     );
-    String::from_utf8(output.stdout).map_err(anyhow::Error::msg)
+    Ok(output.stdout)
+}
+
+fn git_output(checkout: &Path, arguments: &[&str]) -> anyhow::Result<String> {
+    String::from_utf8(git_output_bytes(checkout, arguments)?).map_err(|error| {
+        anyhow::anyhow!("git {} returned non-UTF-8 output in {}: {error}", arguments.join(" "), checkout.display())
+    })
+}
+
+fn validate_checkout_root(checkout: &Path, source_name: &str) -> anyhow::Result<std::path::PathBuf> {
+    anyhow::ensure!(checkout.is_dir(), "{source_name} checkout not found at {}", checkout.display());
+    let checkout_root = fs::canonicalize(checkout)
+        .map_err(|error| anyhow::anyhow!("failed to resolve {source_name} checkout {}: {error}", checkout.display()))?;
+    let git_root = git_output(&checkout_root, &["rev-parse", "--show-toplevel"])?;
+    let git_root = fs::canonicalize(git_root.trim())
+        .map_err(|error| anyhow::anyhow!("failed to resolve {source_name} Git root {}: {error}", git_root.trim()))?;
+    anyhow::ensure!(
+        git_root == checkout_root,
+        "{source_name} checkout {} is inside Git repository {}; pass the repository root",
+        checkout.display(),
+        git_root.display()
+    );
+    Ok(checkout_root)
+}
+
+fn read_checkout_state(checkout_root: &Path) -> anyhow::Result<CheckoutState> {
+    let tracked_diff = git_output_bytes(checkout_root, &["diff", "--binary", "HEAD", "--"])?;
+    let mut tracked_diff_hasher = std::collections::hash_map::DefaultHasher::new();
+    tracked_diff.hash(&mut tracked_diff_hasher);
+    Ok(CheckoutState {
+        head: git_output(checkout_root, &["rev-parse", "HEAD"])?.trim().to_string(),
+        status: git_output(checkout_root, &["status", "--porcelain", "--untracked-files=all"])?,
+        tags: git_output(checkout_root, &["tag", "--points-at", "HEAD", "--list"])?,
+        tracked_diff_fingerprint: tracked_diff_hasher.finish(),
+    })
+}
+
+pub(crate) fn read_python_version_assignment(
+    path: &Path,
+    assignment: &str,
+    source_name: &str,
+) -> anyhow::Result<String> {
+    let contents = fs::read_to_string(path)
+        .map_err(|error| anyhow::anyhow!("failed to read {source_name} version from {}: {error}", path.display()))?;
+    let assigned_value = contents.lines().find_map(|line| {
+        let value = line.trim().strip_prefix(assignment)?.trim_start().strip_prefix('=')?.trim();
+        let quote = value.chars().next()?;
+        if matches!(quote, '\'' | '"') { value.strip_prefix(quote)?.strip_suffix(quote) } else { None }
+    });
+    let assigned_value = assigned_value
+        .ok_or_else(|| anyhow::anyhow!("cannot determine {source_name} version from {}", path.display()))?;
+    anyhow::ensure!(!assigned_value.trim().is_empty(), "{source_name} version in {} is blank", path.display());
+    Ok(assigned_value.to_string())
+}
+
+pub(crate) fn resolve_source_checkout(
+    request: SourceCheckoutRequest<'_>,
+    mode: SourceCheckoutMode,
+) -> anyhow::Result<SourceCheckoutProvenance> {
+    anyhow::ensure!(!request.release.trim().is_empty(), "{} release version is blank", request.display_name);
+    anyhow::ensure!(!request.source_url.trim().is_empty(), "{} source URL is blank", request.display_name);
+    let checkout_root = validate_checkout_root(request.checkout_root, request.display_name)?;
+    let state = read_checkout_state(&checkout_root)?;
+
+    if mode == SourceCheckoutMode::Pinned {
+        anyhow::ensure!(
+            is_production_release(request.release),
+            "{} pinned release '{}' must use X.Y.Z",
+            request.display_name,
+            request.release
+        );
+        require_exact_release_state(&checkout_root, request.release, request.display_name, &state)?;
+    }
+    let release_source = format!("{}@{}", request.source_url, request.release);
+
+    Ok(SourceCheckoutProvenance {
+        checkout_root,
+        display_name: request.display_name.to_string(),
+        release: request.release.to_string(),
+        release_source,
+        state,
+    })
+}
+
+fn is_production_release(release: &str) -> bool {
+    let parts: Vec<&str> = release.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
+}
+
+fn require_exact_release_state(
+    checkout_root: &Path,
+    release: &str,
+    source_name: &str,
+    state: &CheckoutState,
+) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        state.has_release_tag(release),
+        "{source_name} checkout {} is at commit {} but not exact release tag '{}' or 'v{}'",
+        checkout_root.display(),
+        state.head,
+        release,
+        release
+    );
+    anyhow::ensure!(
+        state.is_clean(),
+        "{source_name} checkout {} has tracked or untracked changes; use a clean release checkout",
+        checkout_root.display()
+    );
+    Ok(())
 }
 
 /// Require a clean checkout whose HEAD is tagged with the reported release.
@@ -25,29 +218,10 @@ fn git_output(checkout: &Path, arguments: &[&str]) -> anyhow::Result<String> {
 /// is insufficient provenance because projects commonly retain it on commits
 /// made after a release.
 pub fn require_exact_release_checkout(checkout: &Path, release: &str, source_name: &str) -> anyhow::Result<()> {
-    anyhow::ensure!(checkout.is_dir(), "{source_name} checkout not found at {}", checkout.display());
     anyhow::ensure!(!release.trim().is_empty(), "{source_name} release version is blank");
-
-    let head = git_output(checkout, &["rev-parse", "HEAD"])?;
-    let tags = git_output(checkout, &["tag", "--points-at", "HEAD", "--list"])?;
-    let expected_tags = [release.to_string(), format!("v{release}")];
-    let matching_tag = tags.lines().find(|tag| expected_tags.iter().any(|expected| expected == tag));
-    anyhow::ensure!(
-        matching_tag.is_some(),
-        "{source_name} checkout {} is at commit {} but not exact release tag '{}' or 'v{}'",
-        checkout.display(),
-        head.trim(),
-        release,
-        release
-    );
-
-    let status = git_output(checkout, &["status", "--porcelain"])?;
-    anyhow::ensure!(
-        status.trim().is_empty(),
-        "{source_name} checkout {} has tracked or untracked changes; use a clean release checkout",
-        checkout.display()
-    );
-    Ok(())
+    let checkout_root = validate_checkout_root(checkout, source_name)?;
+    let state = read_checkout_state(&checkout_root)?;
+    require_exact_release_state(&checkout_root, release, source_name, &state)
 }
 
 #[cfg(test)]
@@ -89,11 +263,239 @@ mod tests {
     }
 
     #[test]
+    fn manual_exact_release_records_declared_version() {
+        let checkout = temporary_repository("manual-exact-tag");
+
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .expect("manual mode should recognize an exact clean release");
+
+        assert_eq!(provenance.release_source(), "https://example.com/source@1.2.3");
+        assert_eq!(provenance.recorded_source(), provenance.release_source());
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn manual_dirty_checkout_records_declared_version() {
+        let checkout = temporary_repository("manual-dirty");
+        fs::write(checkout.join("source.txt"), "modified\n").unwrap();
+
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .expect("manual mode should accept and identify a dirty checkout");
+
+        assert_eq!(provenance.recorded_source(), "https://example.com/source@1.2.3");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn nested_directory_is_rejected_as_checkout_root() {
+        let checkout = temporary_repository("nested-root");
+        let nested = checkout.join("nested");
+        fs::create_dir(&nested).unwrap();
+
+        let error = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &nested,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .expect_err("a nested source directory must not inherit parent repository provenance");
+
+        assert!(error.to_string().contains("pass the repository root"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn checkout_state_change_is_detected() {
+        let checkout = temporary_repository("state-change");
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .unwrap();
+        fs::write(checkout.join("source.txt"), "changed during sync\n").unwrap();
+
+        let error = provenance.verify_unchanged().expect_err("changed checkout state must fail");
+
+        assert!(error.to_string().contains("changed during synchronization"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn dirty_checkout_content_change_is_detected() {
+        let checkout = temporary_repository("dirty-content-change");
+        fs::write(checkout.join("source.txt"), "dirty before sync\n").unwrap();
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .unwrap();
+        fs::write(checkout.join("source.txt"), "dirty changed during sync\n").unwrap();
+
+        let error = provenance.verify_unchanged().expect_err("changed dirty contents must fail");
+
+        assert!(error.to_string().contains("changed during synchronization"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn provenance_rejects_a_different_checkout_root() {
+        let first = temporary_repository("provenance-first");
+        let second = temporary_repository("provenance-second");
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &first,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .unwrap();
+
+        let error = provenance.verify_checkout_root(&second).expect_err("provenance must bind to one checkout");
+
+        assert!(error.to_string().contains("provenance belongs to"), "{error}");
+        fs::remove_dir_all(first).unwrap();
+        fs::remove_dir_all(second).unwrap();
+    }
+
+    #[test]
+    fn non_utf8_dirty_diff_is_fingerprinted() {
+        let checkout = temporary_repository("non-utf8-diff");
+        fs::write(checkout.join("source.txt"), b"caf\xe9\n").unwrap();
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .expect("binary diff output must not require UTF-8");
+        assert_eq!(provenance.recorded_source(), "https://example.com/source@1.2.3");
+        fs::write(checkout.join("source.txt"), b"caf\xe8\n").unwrap();
+
+        let error = provenance.verify_unchanged().expect_err("changed non-UTF-8 contents must fail");
+
+        assert!(error.to_string().contains("changed during synchronization"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn manual_checkout_accepts_commit_beyond_release_and_records_declared_version() {
+        let checkout = temporary_repository("manual-beyond-tag");
+        commit(&checkout, "after release\n");
+
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .expect("manual mode should accept an untagged local commit");
+
+        assert_eq!(provenance.release(), "1.2.3");
+        assert_eq!(provenance.release_source(), "https://example.com/source@1.2.3");
+        assert_eq!(provenance.recorded_source(), provenance.release_source());
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn pinned_checkout_rejects_commit_beyond_release() {
+        let checkout = temporary_repository("pinned-beyond-tag");
+        commit(&checkout, "after release\n");
+
+        let error = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Pinned,
+        )
+        .expect_err("pinned mode must reject an untagged commit");
+
+        assert!(error.to_string().contains("not exact release tag"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn pinned_checkout_rejects_non_production_version() {
+        let checkout = temporary_repository("pinned-prerelease");
+
+        let error = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3-beta",
+                source_url: "https://example.com/source",
+                display_name: "test source",
+            },
+            SourceCheckoutMode::Pinned,
+        )
+        .expect_err("pinned mode must require X.Y.Z");
+
+        assert!(error.to_string().contains("must use X.Y.Z"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
     fn commit_beyond_reported_release_is_rejected() {
         let checkout = temporary_repository("beyond-tag");
         commit(&checkout, "after release\n");
         let error = require_exact_release_checkout(&checkout, "1.2.3", "test source").unwrap_err();
         assert!(error.to_string().contains("not exact release tag"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn pinned_checkout_rejects_untracked_files_hidden_by_git_config() {
+        let checkout = temporary_repository("hidden-untracked");
+        let config_status = Command::new("git")
+            .arg("-C")
+            .arg(&checkout)
+            .args(["config", "status.showUntrackedFiles", "no"])
+            .status()
+            .unwrap();
+        assert!(config_status.success());
+        fs::write(checkout.join("untracked.txt"), "must remain visible to pinned mode\n").unwrap();
+
+        let error = require_exact_release_checkout(&checkout, "1.2.3", "test source").unwrap_err();
+
+        assert!(error.to_string().contains("has tracked or untracked changes"), "{error}");
         fs::remove_dir_all(checkout).unwrap();
     }
 

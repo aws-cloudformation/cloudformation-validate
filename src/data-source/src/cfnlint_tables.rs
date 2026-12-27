@@ -1,5 +1,9 @@
 use crate::SyncStats;
-use crate::checkout::require_exact_release_checkout;
+use crate::checkout::{
+    PYTHON_ENVIRONMENT_GUIDANCE, SourceCheckoutMode, SourceCheckoutProvenance, SourceCheckoutRequest,
+    read_python_version_assignment, resolve_source_checkout,
+};
+use crate::schema::schema_dir;
 use crate::source_versions::CFN_LINT_SOURCE;
 use log::info;
 use std::path::Path;
@@ -19,21 +23,29 @@ const EXTRACTED_FILES: &[&str] =
 /// lives alongside the other raw synced sources rather than in `generated/`.
 pub const GETATT_ADDITIONS_NAME: &str = "getatt_additions";
 
-/// Read the version exported by the exact cfn-lint checkout used for extraction.
 fn extract_cfn_lint_version(rule_source_dir: &Path) -> anyhow::Result<String> {
     let source_dir = rule_source_dir.join("src");
     anyhow::ensure!(source_dir.is_dir(), "cfn-lint source directory not found at {}", source_dir.display());
 
     let output = Command::new("python3")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .arg("-c")
         .arg("import sys; sys.path.insert(0, sys.argv[1]); from cfnlint.version import __version__; print(__version__)")
         .arg(&source_dir)
-        .output()?;
+        .output()
+        .map_err(|error| {
+            anyhow::anyhow!(
+                "failed to start python3 for cfn-lint checkout {}: {error}. {PYTHON_ENVIRONMENT_GUIDANCE}",
+                rule_source_dir.display()
+            )
+        })?;
     if !output.status.success() {
         anyhow::bail!(
-            "failed to read cfn-lint version ({}):\n{}",
+            "failed to import cfn-lint from checkout {} with python3 ({}):\n{}\n{}",
+            rule_source_dir.display(),
             output.status,
-            String::from_utf8_lossy(&output.stderr)
+            String::from_utf8_lossy(&output.stderr),
+            PYTHON_ENVIRONMENT_GUIDANCE
         );
     }
     parse_cfn_lint_version(&output.stdout)
@@ -47,14 +59,36 @@ fn parse_cfn_lint_version(stdout: &[u8]) -> anyhow::Result<String> {
     Ok(format!("{CFN_LINT_SOURCE}@{version}"))
 }
 
+pub fn resolve_cfn_lint_checkout(
+    rule_source_dir: &Path,
+    mode: SourceCheckoutMode,
+) -> anyhow::Result<SourceCheckoutProvenance> {
+    let version_file = rule_source_dir.join("src/cfnlint/version.py");
+    let release = read_python_version_assignment(&version_file, "__version__", "cfn-lint")?;
+    let provenance = resolve_source_checkout(
+        SourceCheckoutRequest {
+            checkout_root: rule_source_dir,
+            release: &release,
+            source_url: CFN_LINT_SOURCE,
+            display_name: "cfn-lint",
+        },
+        mode,
+    )?;
+
+    let imported_version = extract_cfn_lint_version(rule_source_dir)?;
+    anyhow::ensure!(
+        imported_version == format!("{CFN_LINT_SOURCE}@{release}"),
+        "cfn-lint imported version {imported_version} does not match {}",
+        version_file.display()
+    );
+    info!("Resolved cfn-lint checkout provenance {}", provenance.recorded_source());
+    Ok(provenance)
+}
+
+#[deprecated(note = "use resolve_cfn_lint_checkout with an explicit SourceCheckoutMode")]
 pub fn verify_cfn_lint_checkout(rule_source_dir: &Path) -> anyhow::Result<String> {
-    let qualified_version = extract_cfn_lint_version(rule_source_dir)?;
-    let release = qualified_version
-        .strip_prefix(&format!("{CFN_LINT_SOURCE}@"))
-        .ok_or_else(|| anyhow::anyhow!("cfn-lint version is not source-qualified: {qualified_version}"))?;
-    require_exact_release_checkout(rule_source_dir, release, "cfn-lint")?;
-    info!("Verified clean cfn-lint release checkout {qualified_version}");
-    Ok(qualified_version)
+    resolve_cfn_lint_checkout(rule_source_dir, SourceCheckoutMode::Pinned)
+        .map(|provenance| provenance.recorded_source().to_string())
 }
 
 /// Run `scripts/sync_cfnlint_data.py` to extract data tables embedded in
@@ -73,9 +107,12 @@ pub fn sync_cfnlint_tables(
 
     info!("Extracting cfn-lint data tables via {}", script.display());
     let output = Command::new("python3")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .arg(&script)
         .arg("--cfn-lint-root")
         .arg(rule_source_dir)
+        .arg("--schema-root")
+        .arg(schema_dir(upstream_dir))
         .arg("--out")
         .arg(data_output_dir)
         .arg("--upstream-out")
@@ -138,5 +175,25 @@ mod tests {
     #[test]
     fn cfn_lint_version_rejects_non_utf8_output() {
         assert!(parse_cfn_lint_version(&[0xff]).is_err());
+    }
+
+    #[test]
+    fn cfn_lint_import_error_explains_how_to_activate_the_checkout_environment() {
+        let checkout = std::env::temp_dir().join(format!("cfn-lint-import-error-{}", std::process::id()));
+        let package = checkout.join("src/cfnlint");
+        let _ = std::fs::remove_dir_all(&checkout);
+        std::fs::create_dir_all(&package).unwrap();
+        std::fs::write(package.join("__init__.py"), "import dependency_that_is_not_installed\n").unwrap();
+        std::fs::write(package.join("version.py"), "__version__ = '1.2.3'\n").unwrap();
+
+        let error = extract_cfn_lint_version(&checkout).expect_err("missing dependencies must reject the checkout");
+        let message = error.to_string();
+
+        assert!(
+            message.contains("python3 -m pip install <cfn-lint-root> [<aws-cli-root>]"),
+            "error must give the shared environment command: {message}"
+        );
+        assert!(message.contains(&checkout.display().to_string()), "error must identify the checkout: {message}");
+        std::fs::remove_dir_all(checkout).unwrap();
     }
 }

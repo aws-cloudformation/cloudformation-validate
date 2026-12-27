@@ -261,13 +261,10 @@ class SnapshotValidationTest(unittest.TestCase):
                 expected = strip_snapshot_excluded_fields(copy.deepcopy(SNAPSHOTS[rel]))
                 actual = strip_snapshot_excluded_fields(to_jsonable(report), rel)
                 if not detailed:
-                    # validate_template always yields a ValidationReport shape; at STANDARD
-                    # the shared projection leaves the enrichment fields unset on every
-                    # diagnostic, so they are absent from the actual report. The snapshot
-                    # stores the `DETAILED` projection, so drop those fields from both sides
-                    # before comparing.
+                    # The snapshot stores the DETAILED projection. At STANDARD,
+                    # drop enrichment only from the expected report so any field
+                    # that leaks into the actual STANDARD report remains visible.
                     expected = strip_enrichment_fields(expected)
-                    actual = strip_enrichment_fields(actual)
                 self.assertEqual(expected, actual, f"{rel}: report does not match snapshot")
 
     def test_rego_detailed_matches_snapshot(self):
@@ -305,6 +302,7 @@ class PerformanceMetricsTest(unittest.TestCase):
             metric = getattr(performance, phase)
             self.assertIsInstance(metric.duration_ms, float, f"performance.{phase}.duration_ms")
             self.assertGreaterEqual(metric.duration_ms, 0.0)
+        self.assertGreater(performance.validate_total.duration_ms, 0.0, "validate_total duration must be recorded")
 
 
 class DefaultDetailLevelTest(unittest.TestCase):

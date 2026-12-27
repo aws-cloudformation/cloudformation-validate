@@ -1,0 +1,85 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Same-VPC and deployment-resolved launch template VPC identities
+Parameters:
+  GroupVpc:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-11111111
+  SubnetVpc:
+    Type: AWS::EC2::VPC::Id
+    Default: vpc-22222222
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  SameVpcSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+  SameVpcGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: same VPC
+      VpcId: !GetAtt Vpc.VpcId
+  SameVpcLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: ami-0123456789abcdef0
+        SecurityGroupIds: [!Ref SameVpcGroup]
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SameVpcSubnet
+  ParameterSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref SubnetVpc
+      CidrBlock: 10.1.1.0/24
+  ParameterGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: parameter VPC
+      VpcId: !Ref GroupVpc
+  ParameterLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: ami-0123456789abcdef0
+        SecurityGroupIds: [!Ref ParameterGroup]
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref ParameterSubnet
+  ImportedSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !ImportValue ImportedSubnetVpc
+      CidrBlock: 10.2.1.0/24
+  ImportedGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: imported VPC
+      VpcId: !ImportValue ImportedGroupVpc
+  ImportedLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: ami-0123456789abcdef0
+        SecurityGroupIds: [!Ref ImportedGroup]
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref ImportedSubnet
+  MixedLiteralGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: literal VPC may equal the referenced resource at deployment
+      VpcId: vpc-33333333
+  MixedIdentityLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: ami-0123456789abcdef0
+        SecurityGroupIds: [!Ref MixedLiteralGroup]
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SameVpcSubnet

@@ -56,6 +56,14 @@ const TYPE_CHECK_EXEMPT_PATHS: &[(&str, &str)] = &[
 
 const LAMBDA_FUNCTION_TYPE: &str = "AWS::Lambda::Function";
 const LAMBDA_TIMEOUT_PROPERTY: &str = "Timeout";
+const RDS_DB_CLUSTER_TYPE: &str = "AWS::RDS::DBCluster";
+const RDS_MULTI_AZ_RULE_ID: &str = "E3692";
+const RDS_CLUSTER_RESTORE_PROPERTIES: &[&str] =
+    &["SnapshotIdentifier", "SourceDBClusterIdentifier", "SourceDbClusterResourceId"];
+const RDS_RESTORE_INHERITED_REQUIRED_PROPERTIES: &[&str] = &["AllocatedStorage", "DBClusterInstanceClass"];
+const RDS_RESTORE_INHERITED_STORAGE_REQUIRED_PROPERTIES: &[&str] =
+    &["AllocatedStorage", "DBClusterInstanceClass", "Iops"];
+
 const LAMBDA_CAPACITY_PROVIDER_PROPERTY: &str = "CapacityProviderConfig";
 const LAMBDA_TIMEOUT_WITHOUT_CAPACITY_PROVIDER_MAXIMUM: f64 = 1800.0;
 const LAMBDA_TIMEOUT_WITHOUT_CAPACITY_PROVIDER_CONTEXT: &str = "for a function without CapacityProviderConfig";
@@ -764,6 +772,38 @@ fn attach_condition_world_to_diagnostics(
     }
 }
 
+fn is_multiaz_db_cluster_rule(resource_type: &str, diagnostic_rule: Option<&DiagnosticRule>) -> bool {
+    resource_type == RDS_DB_CLUSTER_TYPE && diagnostic_rule.is_some_and(|rule| rule.rule_id == RDS_MULTI_AZ_RULE_ID)
+}
+
+fn conditional_operation_selector_properties(
+    resource_type: &str,
+    diagnostic_rule: Option<&DiagnosticRule>,
+) -> &'static [&'static str] {
+    if is_multiaz_db_cluster_rule(resource_type, diagnostic_rule) { RDS_CLUSTER_RESTORE_PROPERTIES } else { &[] }
+}
+
+fn is_multiaz_db_cluster_restore_world(
+    resource_type: &str,
+    effective_keys: &[String],
+    diagnostic_rule: Option<&DiagnosticRule>,
+) -> bool {
+    is_multiaz_db_cluster_rule(resource_type, diagnostic_rule)
+        && effective_keys.iter().any(|key| RDS_CLUSTER_RESTORE_PROPERTIES.contains(&key.as_str()))
+}
+
+fn multiaz_restore_required_exclusions(is_restore: bool, effective_keys: &[String]) -> &'static [&'static str] {
+    if !is_restore {
+        return &[];
+    }
+    // Restore APIs inherit omitted storage settings, but explicit provisioned storage still requires Iops.
+    if effective_keys.iter().any(|property| property == "StorageType") {
+        RDS_RESTORE_INHERITED_REQUIRED_PROPERTIES
+    } else {
+        RDS_RESTORE_INHERITED_STORAGE_REQUIRED_PROPERTIES
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn validate_conditional_branches(
     out: &mut Vec<Diagnostic>,
@@ -776,12 +816,23 @@ fn validate_conditional_branches(
     key_scenarios: &[(Vec<String>, HashMap<String, bool>)],
     depth: usize,
 ) {
+    if depth > MAX_MATCH_DEPTH {
+        model.record_budget_exhaustion(BudgetKind::SchemaMatchDepth);
+        return;
+    }
     for conditional in conditionals {
         if conditional.condition.states_nothing() {
             continue;
         }
-        let Some(assignments) = conditional_scenario_assignments(model, resource_id, &conditional.condition, base_path)
-        else {
+        let operation_selector_properties =
+            conditional_operation_selector_properties(resource_type, conditional.diagnostic_rule.as_ref());
+        let Some(assignments) = conditional_scenario_assignments(
+            model,
+            resource_id,
+            &conditional.condition,
+            base_path,
+            operation_selector_properties,
+        ) else {
             continue;
         };
         for assignment in assignments {
@@ -790,6 +841,11 @@ fn validate_conditional_branches(
             {
                 let diagnostics_before_world = out.len();
                 let _scenario_filter_scope = ScenarioFilterScope::enter(world.clone());
+                let is_multiaz_restore = is_multiaz_db_cluster_restore_world(
+                    resource_type,
+                    &effective_keys,
+                    conditional.diagnostic_rule.as_ref(),
+                );
                 let selected_branch = match condition_match_state_at(
                     &conditional.condition,
                     &effective_keys,
@@ -818,6 +874,7 @@ fn validate_conditional_branches(
                         depth,
                     );
                 } else {
+                    let required_exclusions = multiaz_restore_required_exclusions(is_multiaz_restore, &effective_keys);
                     validate_bundled_conditional_constraints(
                         out,
                         model,
@@ -828,7 +885,23 @@ fn validate_conditional_branches(
                         definitions,
                         base_path,
                         conditional.diagnostic_rule.is_some(),
+                        required_exclusions,
                     );
+                    let resolved_branch = branch.resolve(definitions);
+                    if !resolved_branch.if_then_else.is_empty() {
+                        let nested_key_scenarios = [(effective_keys.clone(), world.clone())];
+                        validate_conditional_branches(
+                            out,
+                            model,
+                            resource_id,
+                            resource_type,
+                            &resolved_branch.if_then_else,
+                            definitions,
+                            base_path,
+                            &nested_key_scenarios,
+                            depth + 1,
+                        );
+                    }
                 }
                 apply_diagnostic_rule(out, diagnostics_before_world, conditional.diagnostic_rule.as_ref());
                 attach_condition_world_to_diagnostics(&mut out[diagnostics_before_world..], model, resource_id, &world);
@@ -842,9 +915,11 @@ fn conditional_scenario_assignments(
     rid: &str,
     condition: &ConditionSchema,
     base_path: &str,
+    operation_selector_properties: &[&str],
 ) -> Option<Vec<HashMap<String, bool>>> {
     let mut property_names = BTreeSet::new();
     collect_condition_property_names(condition, &mut property_names);
+    property_names.extend(operation_selector_properties.iter().map(|property| (*property).to_string()));
     let paths: Vec<String> = property_names.into_iter().map(|name| format!("{}.{}", base_path, name)).collect();
     let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
     property_scenario_assignments(m, rid, &refs)
@@ -4622,6 +4697,7 @@ fn validate_bundled_conditional_constraints(
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
     is_targeted_extension: bool,
+    excluded_required_properties: &[&str],
 ) {
     if let Some(boolean_schema) = branch.boolean_schema {
         if !boolean_schema {
@@ -4641,9 +4717,10 @@ fn validate_bundled_conditional_constraints(
         .required
         .iter()
         .filter(|property_name| {
-            is_targeted_extension
-                || (conditional_required_rule(resource_type, property_name).is_none()
-                    && !bundled_conditional_required_has_override(resource_type, property_name))
+            !excluded_required_properties.contains(&property_name.as_str())
+                && (is_targeted_extension
+                    || (conditional_required_rule(resource_type, property_name).is_none()
+                        && !bundled_conditional_required_has_override(resource_type, property_name)))
         })
         .cloned()
         .collect();
@@ -7535,7 +7612,7 @@ fn validate_extensions(
         };
         if schema.get("cfnGather").is_some() {
             let first_diagnostic = out.len();
-            validate_cfn_gather(out, model, rid, schema, rule_id);
+            validate_cfn_gather(out, store, model, rid, schema, rule_id);
             let rule = DiagnosticRule { rule_id: rule_id.to_string(), all_matches };
             apply_diagnostic_rule(out, first_diagnostic, Some(&rule));
         }
@@ -7596,11 +7673,25 @@ struct GatherPropertySource {
     property_path: String,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GatherIdentityKind {
+    Literal,
+    Resource,
+}
+
+#[derive(Clone)]
+struct GatherPropertyScenario {
+    value: serde_json::Value,
+    conditions: HashMap<String, bool>,
+    identity_kind: Option<GatherIdentityKind>,
+}
+
 #[derive(Clone)]
 struct GatherSlotScenario {
     value: serde_json::Value,
     conditions: HashMap<String, bool>,
     sources: HashMap<String, GatherPropertySource>,
+    identity_kinds: HashMap<String, GatherIdentityKind>,
 }
 
 #[derive(Clone)]
@@ -7608,47 +7699,151 @@ struct GatherContextScenario {
     value: serde_json::Map<String, serde_json::Value>,
     conditions: HashMap<String, bool>,
     sources: HashMap<String, GatherPropertySource>,
+    identity_kinds: HashMap<String, GatherIdentityKind>,
+}
+
+fn gather_resource_identity(
+    store: &CompiledSchemaStore,
+    model: &SemanticModel,
+    value: &ResolvedValue,
+    reference_attribute: &str,
+) -> Option<String> {
+    let ResolvedValue::Reference { target, kind } = value else {
+        return None;
+    };
+    let resource = model.resources.get(target)?;
+    let schema = store.get(&resource.resource_type)?;
+    if schema.primary_identifier.len() != 1 || schema.primary_identifier[0] != reference_attribute {
+        return None;
+    }
+    match kind {
+        RefKind::Ref => Some(target.clone()),
+        RefKind::GetAtt { attr } if attr == reference_attribute => Some(target.clone()),
+        RefKind::GetAtt { .. } | RefKind::Sub { .. } | RefKind::DependsOn => None,
+    }
+}
+
+fn gather_identity_scenarios(
+    store: &CompiledSchemaStore,
+    model: &Arc<SemanticModel>,
+    target: &str,
+    target_conditions: &HashMap<String, bool>,
+    property_path: &str,
+    reference_attribute: &str,
+) -> (Vec<GatherPropertyScenario>, bool) {
+    let mut has_reachable_source = false;
+    let scenarios = model
+        .resolve_scenarios_shared(target, property_path)
+        .iter()
+        .filter_map(|(resolved, conditions)| {
+            let world = try_merge_assignments(target_conditions, conditions)?;
+            if !is_satisfiable(model, &world) {
+                return None;
+            }
+            has_reachable_source = true;
+            if let Some(identity) = gather_resource_identity(store, model, resolved, reference_attribute) {
+                return Some(GatherPropertyScenario {
+                    value: serde_json::Value::String(identity),
+                    conditions: world,
+                    identity_kind: Some(GatherIdentityKind::Resource),
+                });
+            }
+            if contains_dynamic_resolved(resolved) {
+                return None;
+            }
+            let value = resolved_value_to_json(resolved);
+            if !value.is_string()
+                || json_contains_markers(&value)
+                || defer_value_constraints(model, target, property_path, &value, &world)
+            {
+                return None;
+            }
+            Some(GatherPropertyScenario { value, conditions: world, identity_kind: Some(GatherIdentityKind::Literal) })
+        })
+        .collect();
+    (scenarios, has_reachable_source)
+}
+
+fn gather_value_scenarios(
+    model: &Arc<SemanticModel>,
+    target: &str,
+    target_conditions: &HashMap<String, bool>,
+    property_path: &str,
+) -> (Vec<GatherPropertyScenario>, bool) {
+    let mut has_reachable_source =
+        value_depends_on_parameter_in_scenario(model, target, property_path, target_conditions)
+            || model.scenario_uses_pseudo_parameter(target, property_path, target_conditions);
+    let scenarios = model
+        .resolve_scenarios_json(target, property_path)
+        .into_iter()
+        .filter_map(|(value, conditions)| {
+            let world = try_merge_assignments(target_conditions, &conditions)?;
+            if !is_satisfiable(model, &world) {
+                return None;
+            }
+            has_reachable_source = true;
+            if defer_value_constraints(model, target, property_path, &value, &world) {
+                return None;
+            }
+            Some(GatherPropertyScenario { value, conditions: world, identity_kind: None })
+        })
+        .collect();
+    (scenarios, has_reachable_source)
 }
 
 fn gather_slot_values(
+    store: &CompiledSchemaStore,
     model: &Arc<SemanticModel>,
     target: &str,
     target_conditions: &HashMap<String, bool>,
     properties: Option<&serde_json::Map<String, serde_json::Value>>,
 ) -> Vec<GatherSlotScenario> {
-    let mut variants = vec![(serde_json::Map::new(), target_conditions.clone(), HashMap::new())];
+    let mut variants = vec![(serde_json::Map::new(), target_conditions.clone(), HashMap::new(), HashMap::new())];
     let Some(properties) = properties else {
         return vec![GatherSlotScenario {
             value: serde_json::Value::Object(serde_json::Map::new()),
             conditions: target_conditions.clone(),
             sources: HashMap::new(),
+            identity_kinds: HashMap::new(),
         }];
     };
 
     for (property_name, definition) in properties {
-        let (path, default_value) = match definition {
-            serde_json::Value::String(path) => (Some(path.as_str()), None),
-            _ => (definition.get("path").and_then(serde_json::Value::as_str), definition.get("default").cloned()),
+        let (path, default_value, reference_attribute) = match definition {
+            serde_json::Value::String(path) => (Some(path.as_str()), None, None),
+            _ => (
+                definition.get("path").and_then(serde_json::Value::as_str),
+                definition.get("default").cloned(),
+                definition.get("resolveReference").and_then(serde_json::Value::as_str),
+            ),
         };
         let resolved_path = path.map(|path| format!("Properties.{}", path.trim_start_matches('/').replace('/', ".")));
-        let mut property_scenarios: Vec<(serde_json::Value, HashMap<String, bool>)> = resolved_path
-            .as_ref()
-            .map(|path| model.resolve_scenarios_json(target, path))
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(value, conditions)| {
-                let world = try_merge_assignments(target_conditions, &conditions)?;
-                is_satisfiable(model, &world).then_some((value, world))
-            })
-            .collect();
+        let (mut property_scenarios, has_reachable_source) = match (resolved_path.as_deref(), reference_attribute) {
+            (Some(property_path), Some(reference_attribute)) => {
+                gather_identity_scenarios(store, model, target, target_conditions, property_path, reference_attribute)
+            }
+            (Some(property_path), None) => gather_value_scenarios(model, target, target_conditions, property_path),
+            (None, _) => (Vec::new(), false),
+        };
         if property_scenarios.is_empty() {
-            property_scenarios.push((default_value.unwrap_or(serde_json::Value::Null), target_conditions.clone()));
+            if has_reachable_source {
+                // Substituting a default for authored but opaque state would turn an unknown deployment value into fact.
+                return Vec::new();
+            }
+            let fallback = default_value.unwrap_or(serde_json::Value::Null);
+            let identity_kind =
+                reference_attribute.filter(|_| fallback.is_string()).map(|_| GatherIdentityKind::Literal);
+            property_scenarios.push(GatherPropertyScenario {
+                value: fallback,
+                conditions: target_conditions.clone(),
+                identity_kind,
+            });
         }
 
         let mut expanded = Vec::new();
-        'variants: for (properties, conditions, sources) in &variants {
-            for (value, value_conditions) in &property_scenarios {
-                let Some(world) = try_merge_assignments(conditions, value_conditions) else {
+        'variants: for (properties, conditions, sources, identity_kinds) in &variants {
+            for property_scenario in &property_scenarios {
+                let Some(world) = try_merge_assignments(conditions, &property_scenario.conditions) else {
                     continue;
                 };
                 if !is_satisfiable(model, &world) {
@@ -7659,7 +7854,7 @@ fn gather_slot_values(
                     break 'variants;
                 }
                 let mut candidate = properties.clone();
-                candidate.insert(property_name.clone(), value.clone());
+                candidate.insert(property_name.clone(), property_scenario.value.clone());
                 let mut candidate_sources = sources.clone();
                 if let Some(property_path) = &resolved_path {
                     candidate_sources.insert(
@@ -7667,7 +7862,11 @@ fn gather_slot_values(
                         GatherPropertySource { resource_id: target.to_string(), property_path: property_path.clone() },
                     );
                 }
-                expanded.push((candidate, world, candidate_sources));
+                let mut candidate_identity_kinds = identity_kinds.clone();
+                if let Some(identity_kind) = property_scenario.identity_kind {
+                    candidate_identity_kinds.insert(property_name.clone(), identity_kind);
+                }
+                expanded.push((candidate, world, candidate_sources, candidate_identity_kinds));
             }
         }
         variants = expanded;
@@ -7678,16 +7877,26 @@ fn gather_slot_values(
 
     variants
         .into_iter()
-        .map(|(value, conditions, sources)| GatherSlotScenario {
+        .map(|(value, conditions, sources, identity_kinds)| GatherSlotScenario {
             value: serde_json::Value::Object(value),
             conditions,
             sources,
+            identity_kinds,
         })
         .collect()
 }
 
+fn gather_identity_kinds_are_mixed(identity_kinds: &HashMap<String, GatherIdentityKind>) -> bool {
+    let mut kinds = identity_kinds.values();
+    let Some(first) = kinds.next() else {
+        return false;
+    };
+    kinds.any(|kind| kind != first)
+}
+
 fn validate_cfn_gather(
     out: &mut Vec<Diagnostic>,
+    store: &CompiledSchemaStore,
     model: &Arc<SemanticModel>,
     rid: &str,
     ext: &serde_json::Value,
@@ -7707,6 +7916,7 @@ fn validate_cfn_gather(
         value: serde_json::Map::new(),
         conditions: HashMap::new(),
         sources: HashMap::new(),
+        identity_kinds: HashMap::new(),
     }];
     for (slot_name, slot_definition) in gather_slots {
         let Some(slot) = slot_definition.as_object() else {
@@ -7733,7 +7943,7 @@ fn validate_cfn_gather(
                     model.resources.get(target).is_some_and(|resource| resource.resource_type == expected)
                 })
             })
-            .flat_map(|(target, conditions)| gather_slot_values(model, target, conditions, properties))
+            .flat_map(|(target, conditions)| gather_slot_values(store, model, target, conditions, properties))
             .collect();
         if slot_values.is_empty() {
             if reference_path.is_some() {
@@ -7764,7 +7974,11 @@ fn validate_cfn_gather(
                         .iter()
                         .map(|(property, source)| (format!("{slot_name}.{property}"), source.clone())),
                 );
-                expanded.push(GatherContextScenario { value: candidate, conditions: world, sources });
+                let mut identity_kinds = context.identity_kinds.clone();
+                identity_kinds.extend(
+                    slot_value.identity_kinds.iter().map(|(property, kind)| (format!("{slot_name}.{property}"), *kind)),
+                );
+                expanded.push(GatherContextScenario { value: candidate, conditions: world, sources, identity_kinds });
             }
         }
         contexts = expanded;
@@ -7774,6 +7988,9 @@ fn validate_cfn_gather(
     }
 
     for context in contexts {
+        if gather_identity_kinds_are_mixed(&context.identity_kinds) {
+            continue;
+        }
         let context_value = serde_json::Value::Object(context.value);
         let resolved_schema = resolve_data_in_schema(schema, &context_value);
         evaluate_gather_schema(
@@ -10490,6 +10707,58 @@ mod tests {
                 ("FirstGroup".to_string(), HashMap::from([("UseFirst".to_string(), true)])),
                 ("SecondGroup".to_string(), HashMap::from([("UseFirst".to_string(), false)])),
             ]
+        );
+    }
+
+    #[test]
+    fn gather_rule_defers_unresolved_parameter_values() {
+        let template = json!({
+            "Parameters": {
+                "ClusterEncrypted": { "Type": "String" },
+                "SharedEncrypted": { "Type": "String", "AllowedValues": ["true", "false"] }
+            },
+            "Resources": {
+                "UnknownCluster": {
+                    "Type": "AWS::RDS::DBCluster",
+                    "Properties": { "Engine": "aurora", "StorageEncrypted": { "Ref": "ClusterEncrypted" } }
+                },
+                "UnknownInstance": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": {
+                        "Engine": "aurora",
+                        "DBInstanceClass": "db.r6g.large",
+                        "DBClusterIdentifier": { "Ref": "UnknownCluster" },
+                        "StorageEncrypted": true
+                    }
+                },
+                "SharedCluster": {
+                    "Type": "AWS::RDS::DBCluster",
+                    "Properties": { "Engine": "aurora", "StorageEncrypted": { "Ref": "SharedEncrypted" } }
+                },
+                "SharedInstance": {
+                    "Type": "AWS::RDS::DBInstance",
+                    "Properties": {
+                        "Engine": "aurora",
+                        "DBInstanceClass": "db.r6g.large",
+                        "DBClusterIdentifier": { "Ref": "SharedCluster" },
+                        "StorageEncrypted": { "Ref": "SharedEncrypted" }
+                    }
+                }
+            }
+        });
+        let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).unwrap());
+        let diagnostics = validate_all_resources(&CompiledSchemaStore::new(), &model, None);
+        let false_positives: Vec<&Diagnostic> = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.rule_id == "E3709"
+                    && matches!(diagnostic.resource_logical_id(), Some("UnknownInstance" | "SharedInstance"))
+            })
+            .collect();
+
+        assert!(
+            false_positives.is_empty(),
+            "parameter-derived encryption state is unknown until deployment: {false_positives:?}"
         );
     }
 

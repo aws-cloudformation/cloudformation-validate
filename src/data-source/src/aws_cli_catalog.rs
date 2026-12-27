@@ -10,7 +10,10 @@
 //! script can embed and a manifest that records the AWS CLI release it derives
 //! from.
 
-use crate::checkout::require_exact_release_checkout;
+use crate::checkout::{
+    PYTHON_ENVIRONMENT_GUIDANCE, SourceCheckoutMode, SourceCheckoutProvenance, SourceCheckoutRequest,
+    read_python_version_assignment, resolve_source_checkout,
+};
 use crate::source_versions::{AWS_CLI_SOURCE, SOURCE_VERSIONS_FILE, SourceVersions};
 use crate::write_source_versions;
 use log::{info, warn};
@@ -77,26 +80,74 @@ fn compiled_schemas_path(generated_dir: &Path) -> PathBuf {
 }
 
 fn extract_aws_cli_release(aws_cli_root: &Path) -> anyhow::Result<String> {
-    let version_file = aws_cli_root.join("awscli").join("__init__.py");
-    let contents = fs::read_to_string(&version_file)
-        .map_err(|error| anyhow::anyhow!("failed to read AWS CLI version from {}: {error}", version_file.display()))?;
-    let release = contents.lines().find_map(|line| {
-        let value = line.trim().strip_prefix("__version__")?.trim_start().strip_prefix('=')?.trim();
-        let quote = value.chars().next()?;
-        if matches!(quote, '\'' | '"') { value.strip_prefix(quote)?.strip_suffix(quote) } else { None }
-    });
-    let release =
-        release.ok_or_else(|| anyhow::anyhow!("cannot determine AWS CLI version from {}", version_file.display()))?;
-    anyhow::ensure!(!release.trim().is_empty(), "AWS CLI version in {} is blank", version_file.display());
-    Ok(release.to_string())
+    read_python_version_assignment(&aws_cli_root.join("awscli/__init__.py"), "__version__", "AWS CLI")
 }
 
-pub fn verify_aws_cli_checkout(aws_cli_root: &Path) -> anyhow::Result<String> {
+fn verify_aws_cli_environment(aws_cli_root: &Path) -> anyhow::Result<()> {
+    let botocore_root = aws_cli_root.join("awscli");
+    let botocore_package = botocore_root.join("botocore/__init__.py");
+    anyhow::ensure!(
+        botocore_package.is_file(),
+        "AWS CLI checkout does not contain bundled botocore at {}",
+        botocore_package.display()
+    );
+    let expected_package = fs::canonicalize(&botocore_package)
+        .map_err(|error| anyhow::anyhow!("failed to resolve {}: {error}", botocore_package.display()))?;
+    let output = std::process::Command::new("python3")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
+        .arg("-c")
+        .arg(
+            "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import botocore, botocore.session; print(pathlib.Path(botocore.__file__).resolve())",
+        )
+        .arg(&botocore_root)
+        .output()
+        .map_err(|error| {
+            anyhow::anyhow!(
+                "failed to start python3 for AWS CLI checkout {}: {error}. {PYTHON_ENVIRONMENT_GUIDANCE}",
+                aws_cli_root.display()
+            )
+        })?;
+    if !output.status.success() {
+        anyhow::bail!(
+            "failed to import AWS CLI botocore from checkout {} with python3 ({}):\n{}\n{}",
+            aws_cli_root.display(),
+            output.status,
+            String::from_utf8_lossy(&output.stderr),
+            PYTHON_ENVIRONMENT_GUIDANCE
+        );
+    }
+    let imported_package = std::str::from_utf8(&output.stdout)?.trim();
+    anyhow::ensure!(
+        imported_package == expected_package.to_string_lossy(),
+        "python3 imported botocore from {imported_package}, expected {}",
+        expected_package.display()
+    );
+    Ok(())
+}
+
+pub fn resolve_aws_cli_checkout(
+    aws_cli_root: &Path,
+    mode: SourceCheckoutMode,
+) -> anyhow::Result<SourceCheckoutProvenance> {
     let release = extract_aws_cli_release(aws_cli_root)?;
-    require_exact_release_checkout(aws_cli_root, &release, "AWS CLI")?;
-    let qualified_version = format!("{AWS_CLI_SOURCE}@{release}");
-    info!("Verified clean AWS CLI release checkout {qualified_version}");
-    Ok(qualified_version)
+    let provenance = resolve_source_checkout(
+        SourceCheckoutRequest {
+            checkout_root: aws_cli_root,
+            release: &release,
+            source_url: AWS_CLI_SOURCE,
+            display_name: "AWS CLI",
+        },
+        mode,
+    )?;
+    verify_aws_cli_environment(aws_cli_root)?;
+    info!("Resolved AWS CLI checkout provenance {}", provenance.recorded_source());
+    Ok(provenance)
+}
+
+#[deprecated(note = "use resolve_aws_cli_checkout with an explicit SourceCheckoutMode")]
+pub fn verify_aws_cli_checkout(aws_cli_root: &Path) -> anyhow::Result<String> {
+    resolve_aws_cli_checkout(aws_cli_root, SourceCheckoutMode::Pinned)
+        .map(|provenance| provenance.recorded_source().to_string())
 }
 
 /// Read the committed catalog and its recorded AWS CLI release before `sync`
@@ -111,10 +162,18 @@ pub fn preserve_aws_cli_catalog(generated_dir: &Path) -> anyhow::Result<Option<P
         .map_err(|error| anyhow::anyhow!("failed to read committed catalog {}: {error}", path.display()))?;
     let catalog = validate_catalog(&catalog_bytes)
         .map_err(|error| anyhow::anyhow!("committed catalog {} cannot be preserved: {error}", path.display()))?;
-    Ok(Some(PreservedAwsCliCatalog {
-        catalog: catalog_bytes,
-        aws_cli_version: format!("{AWS_CLI_SOURCE}@{}", catalog.source.aws_cli_version),
-    }))
+    let source_versions_path = generated_dir.join("data").join(SOURCE_VERSIONS_FILE);
+    let source_versions = SourceVersions::read(&source_versions_path).map_err(anyhow::Error::msg)?;
+    let aws_cli_version = source_versions
+        .aws_cli_version
+        .ok_or_else(|| anyhow::anyhow!("{} does not record aws_cli_version", source_versions_path.display()))?;
+    let catalog_release = format!("{AWS_CLI_SOURCE}@{}", catalog.source.aws_cli_version);
+    anyhow::ensure!(
+        aws_cli_version == catalog_release,
+        "committed catalog reports {catalog_release}, but {} records {aws_cli_version}",
+        source_versions_path.display()
+    );
+    Ok(Some(PreservedAwsCliCatalog { catalog: catalog_bytes, aws_cli_version }))
 }
 
 /// Write a preserved catalog back into `generated_dir/data` after a sync,
@@ -155,6 +214,16 @@ pub fn restore_aws_cli_catalog(generated_dir: &Path, preserved: PreservedAwsCliC
 /// `generated_dir/schema-validator/compiled_schemas.json`; both must already
 /// exist, so this runs as the final `sync` step after `generate_all`.
 pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_cli_root: &Path) -> anyhow::Result<()> {
+    let provenance = resolve_aws_cli_checkout(aws_cli_root, SourceCheckoutMode::Pinned)?;
+    generate_aws_cli_catalog_with_provenance(upstream_dir, generated_dir, aws_cli_root, &provenance)
+}
+
+pub fn generate_aws_cli_catalog_with_provenance(
+    upstream_dir: &Path,
+    generated_dir: &Path,
+    aws_cli_root: &Path,
+    provenance: &SourceCheckoutProvenance,
+) -> anyhow::Result<()> {
     let botocore_root = aws_cli_root.join("awscli");
     let botocore_package = botocore_root.join("botocore").join("__init__.py");
     let provider_schemas = upstream_dir.join("schemas");
@@ -164,10 +233,8 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
 
     anyhow::ensure!(script_path.is_file(), "AWS CLI catalog generator not found at {}", script_path.display());
     anyhow::ensure!(aws_cli_root.is_dir(), "AWS CLI checkout not found at {}", aws_cli_root.display());
-    let verified_aws_cli_version = verify_aws_cli_checkout(aws_cli_root)?;
-    let verified_release = verified_aws_cli_version
-        .strip_prefix(&format!("{AWS_CLI_SOURCE}@"))
-        .ok_or_else(|| anyhow::anyhow!("AWS CLI version is not source-qualified: {verified_aws_cli_version}"))?;
+    provenance.verify_checkout_root(aws_cli_root)?;
+    let verified_release = provenance.release();
     anyhow::ensure!(
         botocore_package.is_file(),
         "AWS CLI checkout does not contain botocore at {}",
@@ -182,6 +249,7 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
 
     info!("Generating AWS CLI operation catalog via {}", script_path.display());
     let status = std::process::Command::new("python3")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .arg(&script_path)
         .arg("--botocore-root")
         .arg(&botocore_root)
@@ -192,7 +260,9 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
         .arg("--output")
         .arg(&catalog_path)
         .status()
-        .map_err(|error| anyhow::anyhow!("failed to start AWS CLI catalog generator: {error}"))?;
+        .map_err(|error| {
+            anyhow::anyhow!("failed to start AWS CLI catalog generator: {error}. {PYTHON_ENVIRONMENT_GUIDANCE}")
+        })?;
     anyhow::ensure!(status.success(), "AWS CLI catalog generator failed with {status}");
 
     let catalog_bytes = fs::read(&catalog_path)
@@ -212,7 +282,8 @@ pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_c
     );
     info!("Generated AWS CLI operation catalog with {} adapters at {}", catalog.adapters.len(), catalog_path.display());
 
-    record_aws_cli_version(generated_dir, verified_aws_cli_version)
+    provenance.verify_unchanged()?;
+    record_aws_cli_version(generated_dir, provenance.release_source().to_string())
 }
 
 fn record_aws_cli_version(generated_dir: &Path, aws_cli_version: String) -> anyhow::Result<()> {
@@ -314,6 +385,48 @@ mod tests {
         fs::remove_dir_all(directory).expect("temp package directory is removable");
     }
 
+    fn write_source_manifest(directory: &Path) {
+        let manifest = serde_json::json!({
+            "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.54.0",
+            "resource_schema_version": "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-08-07T18:20:13Z",
+            "aws_cli_version": "https://github.com/aws/aws-cli@2.36.43"
+        });
+        fs::write(directory.join("data").join(SOURCE_VERSIONS_FILE), serde_json::to_vec_pretty(&manifest).unwrap())
+            .unwrap();
+    }
+
+    #[test]
+    fn aws_cli_import_error_explains_how_to_prepare_the_shared_environment() {
+        let checkout = std::env::temp_dir().join(format!("aws-cli-import-error-{}", std::process::id()));
+        let botocore_package = checkout.join("awscli/botocore");
+        let _ = fs::remove_dir_all(&checkout);
+        fs::create_dir_all(&botocore_package).unwrap();
+        fs::write(botocore_package.join("__init__.py"), "").unwrap();
+        fs::write(botocore_package.join("session.py"), "import dependency_that_is_not_installed\n").unwrap();
+
+        let error = verify_aws_cli_environment(&checkout).expect_err("missing dependencies must reject the checkout");
+        let message = error.to_string();
+
+        assert!(
+            message.contains("python3 -m pip install <cfn-lint-root> [<aws-cli-root>]"),
+            "error must give the combined environment command: {message}"
+        );
+        assert!(message.contains(&checkout.display().to_string()), "error must identify the checkout: {message}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn aws_cli_environment_rejects_missing_bundled_botocore() {
+        let checkout = std::env::temp_dir().join(format!("aws-cli-missing-botocore-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&checkout);
+        fs::create_dir_all(checkout.join("awscli")).unwrap();
+
+        let error = verify_aws_cli_environment(&checkout).expect_err("missing bundled botocore must fail");
+
+        assert!(error.to_string().contains("does not contain bundled botocore"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
     #[test]
     fn current_catalog_format_with_adapters_is_valid() {
         let catalog = validate_catalog(VALID_CATALOG).expect("catalog should be valid");
@@ -378,11 +491,38 @@ mod tests {
     }
 
     #[test]
+    fn preserved_catalog_requires_matching_manifest_release() {
+        let dir = std::env::temp_dir().join(format!("aws-cli-catalog-preserve-release-{}", std::process::id()));
+        fs::create_dir_all(dir.join("data")).unwrap();
+        fs::write(dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE), VALID_CATALOG).unwrap();
+        fs::write(
+            dir.join("data").join(SOURCE_VERSIONS_FILE),
+            r#"{"cfn_lint_version":"https://github.com/aws-cloudformation/cfn-lint@1.54.0","resource_schema_version":"https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-08-07T18:20:13Z"}"#,
+        )
+        .unwrap();
+
+        let missing = preserve_aws_cli_catalog(&dir).expect_err("missing AWS release must fail");
+        assert!(missing.to_string().contains("does not record aws_cli_version"), "{missing}");
+
+        write_source_manifest(&dir);
+        let manifest_path = dir.join("data").join(SOURCE_VERSIONS_FILE);
+        let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&manifest_path).unwrap()).unwrap();
+        manifest["aws_cli_version"] = serde_json::json!("https://github.com/aws/aws-cli@2.99.0");
+        fs::write(&manifest_path, serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let mismatch = preserve_aws_cli_catalog(&dir).expect_err("mismatched AWS release must fail");
+        assert!(mismatch.to_string().contains("catalog reports"), "{mismatch}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn preserved_catalog_carries_bytes_and_source_qualified_version() {
         let dir = std::env::temp_dir().join(format!("aws-cli-catalog-preserve-some-{}", std::process::id()));
         fs::create_dir_all(dir.join("data")).expect("temp dir is writable");
         fs::write(dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE), VALID_CATALOG).expect("catalog is writable");
+        write_source_manifest(&dir);
+
         let preserved = preserve_aws_cli_catalog(&dir).expect("valid catalog preserves").expect("catalog exists");
+
         assert_eq!(preserved.catalog, VALID_CATALOG);
         assert_eq!(preserved.aws_cli_version, format!("{AWS_CLI_SOURCE}@2.36.43"));
         fs::remove_dir_all(&dir).expect("temp dir is removable");

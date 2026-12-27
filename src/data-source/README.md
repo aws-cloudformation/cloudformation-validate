@@ -17,9 +17,11 @@ cargo run -p cloudformation-validate-data-source --features maintenance --exampl
 ```
 
 The examples require the `maintenance` feature, which enables dependencies used only by the data maintenance
-pipeline. Before running `sync`, activate the Python virtual environment that contains the selected cfn-lint checkout,
-or prepend that environment's `bin` directory to `PATH`. The `cfn-lint` command and Python package must both resolve
-from that environment; for example, `PATH=/path/to/venv/bin:$PATH cargo run ...`.
+pipeline. Before running `sync`, activate one Python virtual environment that contains the selected cfn-lint checkout
+and, when `--aws-cli-root` is supplied, the selected AWS CLI checkout plus its dependencies. Both source trees are
+loaded by path, but their third-party Python dependencies must resolve from that environment. For example, create or
+activate a virtual environment, run `python3 -m pip install <cfn-lint-root> [<aws-cli-root>]`, then run the Cargo command;
+or prepend an already prepared environment's `bin` directory with `PATH=/path/to/venv/bin:$PATH`.
 
 `sync` is the complete schema/rule workflow: it clears `upstream/`, `generated/patched_schemas/`, and
 `generated/data/` so no stale artifact survives, refreshes every upstream source, records source versions, and
@@ -31,8 +33,8 @@ generates all outputs. `generate` reruns code generation from the existing upstr
 from the latest production tag after confirming that the tag contains the current workflows, local actions, and build
 version configuration and completed its production release successfully. The tagged run skips synchronization when an
 `automated/data-sync-*` PR is open; otherwise, it reads the source-qualified cfn-lint and AWS CLI versions from
-`generated/data/source_versions.json`, checks out those exact tags, and runs the full sync against that production
-release line. The workflow fails closed if either pinned source changes during sync or if the pre-release generated diff
+`generated/data/source_versions.json`, checks out those exact tags, and passes `--pinned-source-releases` to the full
+sync against that production release line. The workflow preserves the committed `lambda_runtimes.json` during this run because its lifecycle bands depend on the synchronization date rather than a floating CloudFormation schema; a developer's plain `sync` still refreshes it with every other cfn-lint-derived output. The workflow fails closed if either pinned source changes during sync or if the pre-release generated diff
 contains anything other than outputs derived from refreshed provider/SAM schemas. The AWS CLI operation catalog is the
 one mixed-source output: the AWS CLI tag remains pinned while refreshed provider handler metadata can change which
 CloudFormation resource and property each operation maps to. A changed sync
@@ -41,26 +43,55 @@ and artifacts, and directly validates the completed PR head through the reusable
 after opening its PR, rerun only the failed jobs so it reuses the immutable candidate. Changes to this automation take
 effect for tagged runs after the next successful production release includes the same automation definitions.
 
-After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It verifies the immutable candidate,
-validated PR head, merge tree, and current release-branch head recorded by the originating Data Sync run. Before tags
-exist, it verifies automation parity and dispatches the Release workflow from protected `main` with the exact merge
-commit pinned as its source. Once tags exist, publication retries still dispatch the protected `main` workflow only after
-verifying that its automation files exactly match the reviewed merge commit; later automation drift therefore blocks a
-resume instead of changing the in-progress release. Beta releases are excluded, and unreleased minor-version work on
-`main` is unaffected.
+After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It skips superseded releases before
+retrieving expiring provenance, then verifies the immutable candidate, validated PR head, merge tree, and current
+release-branch head recorded by the originating Data Sync run. Before tags exist, it verifies automation parity and
+dispatches the Release workflow from protected `main` with the exact merge commit pinned as its source; a production
+advance or protected-main automation change detected during verification is a successful no-op for the next hourly
+check. Release environments are branch-only, so post-tag retries also dispatch protected `main`, but only after its
+automation manifest matches the reviewed tag and its SHA is pinned into the Release request. If main has changed, the
+hourly workflow records a warning no-op for manual action instead of turning permanently red; the already-created tag
+still pins release source content, and release-branch movement is no longer checked. This policy cannot provide
+main-independent tag retries. Only completed `failure` and `timed_out` runs consume the three-attempt automatic retry
+budget; cancelled, action-required, startup-failed, skipped, neutral, and stale runs stop for manual review without
+consuming it. Beta releases are excluded, and unreleased minor-version work on `main` is unaffected.
 
-`--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. A successful sync records
-its source-qualified versions only after all source processing succeeds. Developers advance the cfn-lint or AWS CLI
-pins by running this maintenance command with updated local checkouts and reviewing the complete generated diff;
-GitHub workflow dispatches remain schema-only. Local cfn-lint and AWS CLI checkouts must be clean and have `HEAD`
-exactly at the release tag reported by their package version (`X.Y.Z` or `vX.Y.Z`); sync fails before clearing generated
-artifacts when either checkout is ahead of the tag or contains local changes.
+`--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. Plain local invocations are
+engineer mode: they accept any cfn-lint and AWS CLI checkout revision and record only the versions declared by those
+source trees (`cfn_lint_version` and `aws_cli_version`). They never derive stored versions from Git tags, commits, or
+`git describe`. Because the version-only manifest cannot distinguish local commits from their declared release,
+engineer-mode output is not proof that the corresponding tags reproduce it. Before using that output for a release,
+rerun with `--pinned-source-releases` from clean exact tags or use the pinned automated workflow. Activate the prepared
+Python environment for the selected checkout or checkouts before starting so all imports resolve.
+
+GitHub workflow dispatches pass `--pinned-source-releases`. That explicit mode requires each supplied checkout's
+numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. These Git checks are transient and are
+never serialized. The workflow independently verifies the same version pins and permits only schema-derived generated
+paths. The default Rust integration test asserts that committed `source_versions.json` keeps the original three-field
+shape.
 
 The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
 setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested
 constraints retain their owner and diagnostic cardinality. Cross-resource `cfnGather` fragments without a dedicated
 implementation remain in a separate generated artifact because they require template reference context rather than one
 resource value.
+
+
+### GetAtt provenance
+
+The GetAtt additions extractor applies the selected cfn-lint checkout's checked-in `_all_property_types` and
+`_exceptions` tables only to `upstream/schemas/`, the enhanced schema archive downloaded and version-bracketed by the
+same sync run. It never reads cfn-lint's bundled, user, or machine schema cache. The resulting
+`getatt_attributes.json` is therefore covered by the cfn-lint and resource-schema entries recorded together in
+`source_versions.json`, using the package-declared cfn-lint version and the downloaded schema release.
+
+### Stale mapping pruning
+
+When a refreshed archive removes a resource type or property that a cfn-lint extension, GetAtt source table, provider
+`propertyTransform`, or schema-dependent override still names, generation skips only that stale mapping and writes
+`source`, `resource_type`, `mapping`, and `reason` to `generated/data/sync_pruning_report.json`. Each prune is also
+logged. Invalid JSON, malformed references, unregistered rules, invalid transform values, and structurally invalid
+targets still fail the sync.
 
 ### AWS CLI operation catalog
 
@@ -70,9 +101,9 @@ provider handler metadata. Automated schema sync keeps the AWS CLI tag fixed and
 refreshed handler metadata can add, remove, or reclassify the resource-property side of a mapping; retaining the old
 catalog would leave `validateAwsCliCommand` inconsistent with the compiled schemas. `sync` produces it as its final
 step, after the provider schemas and compiled schemas exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose
-`awscli/` supplies botocore), `sync` runs `scripts/generate_aws_cli_catalog.py` and records the AWS CLI release it used
-as `aws_cli_version` in
-`generated/data/source_versions.json`. Without it, `sync` keeps the committed catalog and re-verifies its mappings
+`awscli/` supplies botocore), `sync` runs `scripts/generate_aws_cli_catalog.py` and records the checkout's declared
+package release as `aws_cli_version` in `generated/data/source_versions.json`. Without it, `sync` keeps the committed
+catalog, carries that version forward unchanged, and re-verifies its mappings
 against the refreshed compiled schemas, failing with a request for `--aws-cli-root` if any mapped property no longer
 exists or became read-only. A repository that has never generated a catalog must pass `--aws-cli-root`, because the
 build script embeds the catalog.

@@ -1537,14 +1537,18 @@ pub(crate) fn merge_into(base: &mut CompiledSchema, overlay: CompiledSchema) {
     replace_if_present(&mut base.primary_identifier, overlay.primary_identifier);
 
     // Compilation splits an authored `allOf` into plain and conditional halves,
-    // so that keyword replaces both halves together. A direct root conditional
-    // replaces only root conditionals and leaves unrelated bundled `allOf`
-    // branches intact.
+    // so that keyword replaces both provider-owned halves together. Targeted
+    // extension branches carry diagnostic ownership and remain additive: an
+    // additional schema must not disable built-in validation rules.
     if overlay.all_of_present {
-        base.all_of = overlay.all_of;
-        base.if_then_else = overlay.if_then_else;
+        replace_preserving_owned(&mut base.all_of, overlay.all_of, |branch| branch.diagnostic_rule.is_some());
+        replace_preserving_owned(&mut base.if_then_else, overlay.if_then_else, |conditional| {
+            conditional.diagnostic_rule.is_some()
+        });
     } else if overlay.direct_condition_present {
-        base.if_then_else = overlay.if_then_else;
+        replace_preserving_owned(&mut base.if_then_else, overlay.if_then_else, |conditional| {
+            conditional.diagnostic_rule.is_some()
+        });
     }
     replace_if_present(&mut base.any_of, overlay.any_of);
     replace_if_present(&mut base.one_of, overlay.one_of);
@@ -1636,10 +1640,12 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     }
 
     merge_optional_prop(&mut base.items, overlay.items);
-    replace_if_present(&mut base.all_of, overlay.all_of);
+    replace_if_present_preserving_owned(&mut base.all_of, overlay.all_of, |branch| branch.diagnostic_rule.is_some());
     replace_if_present(&mut base.any_of, overlay.any_of);
     replace_if_present(&mut base.one_of, overlay.one_of);
-    replace_if_present(&mut base.if_then_else, overlay.if_then_else);
+    replace_if_present_preserving_owned(&mut base.if_then_else, overlay.if_then_else, |conditional| {
+        conditional.diagnostic_rule.is_some()
+    });
     merge_dependency_map(&mut base.dependent_required, overlay.dependent_required);
     merge_dependency_map(&mut base.dependent_excluded, overlay.dependent_excluded);
     merge_schema_dependencies(&mut base.schema_dependencies, overlay.schema_dependencies);
@@ -1807,6 +1813,22 @@ fn union_extend(base: &mut Vec<String>, extra: Vec<String>) {
         if !base.contains(&item) {
             base.push(item);
         }
+    }
+}
+
+/// Replace provider-owned entries while retaining generated branches that own a
+/// diagnostic. Overlay input cannot set diagnostic ownership, so every retained
+/// entry came from the bundled validation data.
+fn replace_preserving_owned<T>(base: &mut Vec<T>, overlay: Vec<T>, is_owned: impl Fn(&T) -> bool) {
+    let retained: Vec<T> = std::mem::take(base).into_iter().filter(is_owned).collect();
+    *base = overlay;
+    base.extend(retained);
+}
+
+/// Apply [`replace_preserving_owned`] only when the overlay supplies entries.
+fn replace_if_present_preserving_owned<T>(base: &mut Vec<T>, overlay: Vec<T>, is_owned: impl Fn(&T) -> bool) {
+    if !overlay.is_empty() {
+        replace_preserving_owned(base, overlay, is_owned);
     }
 }
 

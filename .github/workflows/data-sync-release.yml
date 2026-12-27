@@ -85,6 +85,16 @@ jobs:
               | base64 --decode
           }
 
+          resolve_tag_commit() {
+            local tag="$1"
+            git ls-remote \
+              --refs \
+              --tags \
+              "https://github.com/$GITHUB_REPOSITORY.git" \
+              "refs/tags/$tag" \
+              | awk '{print $1}'
+          }
+
           release_intent="$(read_repository_file '.github/data-sync-release.json' "$MERGE_COMMIT")"
           cargo_manifest="$(read_repository_file 'src/Cargo.toml' "$MERGE_COMMIT")"
           artifact_source="$(read_repository_file 'release-bin/artifact-source.json' "$MERGE_COMMIT")"
@@ -124,14 +134,7 @@ jobs:
             exit 1
           fi
 
-          release_tag_commit="$(
-            git ls-remote \
-              --refs \
-              --tags \
-              "https://github.com/$GITHUB_REPOSITORY.git" \
-              "refs/tags/$release_version" \
-              | awk '{print $1}'
-          )"
+          release_tag_commit="$(resolve_tag_commit "$release_version")"
           if [ -n "$release_tag_commit" ] && [ "$release_tag_commit" != "$MERGE_COMMIT" ]; then
             echo "::error::Tag $release_version points to $release_tag_commit, not merged commit $MERGE_COMMIT."
             exit 1
@@ -159,6 +162,43 @@ jobs:
               exit 1
             fi
             echo "Release $release_version already completed successfully: $successful_release_run_url"
+            exit 0
+          fi
+
+          resolve_latest_production_tag() {
+            local -a production_tags
+            mapfile -t production_tags < <(
+              git ls-remote --refs --tags "https://github.com/$GITHUB_REPOSITORY.git" \
+                | awk '{sub("refs/tags/", "", $2); print $2}' \
+                | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+                | sort -V
+            )
+            if [ ${#production_tags[@]} -eq 0 ]; then
+              echo '::error::No production release tags were found.' >&2
+              return 1
+            fi
+            local latest_index
+            latest_index=$((${#production_tags[@]} - 1))
+            printf '%s\n' "${production_tags[$latest_index]}"
+          }
+
+          latest_production_tag="$(resolve_latest_production_tag)"
+          if [ -n "$release_tag_commit" ]; then
+            if [ "$latest_production_tag" != "$release_version" ]; then
+              echo "No-op: incomplete data sync release $release_version was superseded by production release $latest_production_tag."
+              exit 0
+            fi
+          elif [ "$latest_production_tag" != "$intent_base_tag" ]; then
+            if [ "$latest_production_tag" = "$release_version" ]; then
+              appeared_release_tag_commit="$(resolve_tag_commit "$release_version")"
+              if [ "$appeared_release_tag_commit" != "$MERGE_COMMIT" ]; then
+                echo "::error::Tag $release_version appeared at ${appeared_release_tag_commit:-missing}, expected $MERGE_COMMIT."
+                exit 1
+              fi
+              echo "No-op: release tag $release_version was created at the reviewed merge before provenance verification."
+              exit 0
+            fi
+            echo "No-op: data sync release $release_version was superseded when production advanced from $intent_base_tag to $latest_production_tag."
             exit 0
           fi
 
@@ -197,10 +237,14 @@ jobs:
 
           provenance_directory="$RUNNER_TEMP/data-sync-provenance"
           mkdir -p "$provenance_directory"
-          gh run download "$SYNC_RUN_ID" \
+          if ! gh run download "$SYNC_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
             --name data-sync-provenance \
             --dir "$provenance_directory"
+          then
+            echo "::error::Data Sync run $SYNC_RUN_ID validated provenance is unavailable."
+            exit 1
+          fi
           provenance_file="$provenance_directory/data-sync-provenance.json"
           if [ ! -f "$provenance_file" ]; then
             echo "::error::Data Sync run $SYNC_RUN_ID has no validated provenance record."
@@ -318,18 +362,6 @@ jobs:
             exit 1
           fi
 
-          mapfile -t production_tags < <(
-            git ls-remote --refs --tags "https://github.com/$GITHUB_REPOSITORY.git" \
-              | awk '{sub("refs/tags/", "", $2); print $2}' \
-              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -V
-          )
-          if [ ${#production_tags[@]} -eq 0 ]; then
-            echo '::error::No production release tags were found.'
-            exit 1
-          fi
-          latest_index=$((${#production_tags[@]} - 1))
-          latest_production_tag="${production_tags[$latest_index]}"
           if [ -n "$latest_release_run" ]; then
             release_run_status="$(jq -r '.status' <<< "$latest_release_run")"
             release_run_conclusion="$(jq -r '.conclusion // ""' <<< "$latest_release_run")"
@@ -342,11 +374,24 @@ jobs:
               echo "::error::Successful release run $release_run_url was not selected from the release history."
               exit 1
             fi
-            if [ "$release_run_conclusion" = 'cancelled' ] || [ "$release_run_conclusion" = 'action_required' ]; then
-              echo "Release $release_version ended with $release_run_conclusion; manual release dispatch is required: $release_run_url"
+            if [ "$release_run_conclusion" = 'cancelled' ] \
+              || [ "$release_run_conclusion" = 'action_required' ] \
+              || [ "$release_run_conclusion" = 'startup_failure' ] \
+              || [ "$release_run_conclusion" = 'skipped' ] \
+              || [ "$release_run_conclusion" = 'neutral' ] \
+              || [ "$release_run_conclusion" = 'stale' ]; then
+              echo "::warning::Release $release_version ended with $release_run_conclusion; manual release dispatch is required: $release_run_url"
               exit 0
             fi
-            failed_release_run_count="$(jq '[.[] | select(.status == "completed" and .conclusion != "success")] | length' <<< "$release_runs")"
+            case "$release_run_conclusion" in
+              failure|timed_out)
+                ;;
+              *)
+                echo "::error::Release $release_version has unrecognized conclusion '$release_run_conclusion': $release_run_url"
+                exit 1
+                ;;
+            esac
+            failed_release_run_count="$(jq '[.[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out"))] | length' <<< "$release_runs")"
             max_release_attempts=3
             if [ "$failed_release_run_count" -ge "$max_release_attempts" ]; then
               echo "::error::Release $release_version failed $failed_release_run_count times; automatic retries are exhausted."
@@ -355,16 +400,6 @@ jobs:
             echo "Retrying release $release_version after $release_run_conclusion run $release_run_url."
           elif [ -n "$release_tag_commit" ]; then
             echo "Resuming release $release_version from existing tag at $MERGE_COMMIT."
-          fi
-
-          if [ -n "$release_tag_commit" ]; then
-            if [ "$latest_production_tag" != "$release_version" ]; then
-              echo "Incomplete data sync release $release_version was superseded by production release $latest_production_tag; automatic publication has stopped."
-              exit 0
-            fi
-          elif [ "$latest_production_tag" != "$intent_base_tag" ]; then
-            echo "Data sync release $release_version was superseded when production advanced from $intent_base_tag to $latest_production_tag."
-            exit 0
           fi
 
           automation_manifest() {
@@ -378,34 +413,99 @@ jobs:
                 || return 1
             done | LC_ALL=C sort
           }
-          release_automation="$(automation_manifest "$MERGE_COMMIT")"
-          main_automation="$(automation_manifest refs/heads/main)"
-          if [ "$release_automation" != "$main_automation" ]; then
-            if [ -n "$release_tag_commit" ]; then
-              echo "::error::Incomplete release $release_version cannot resume because its automation files no longer match main."
-              exit 1
-            fi
-            echo "::warning::Release $release_version is waiting because its automation files no longer match main."
-            exit 0
-          fi
 
-          release_branch_commit="$(
+          resolve_branch_commit() {
+            local branch="$1"
             git ls-remote \
               --heads \
               "https://github.com/$GITHUB_REPOSITORY.git" \
-              "refs/heads/$BASE_BRANCH" \
+              "refs/heads/$branch" \
               | awk '{print $1}'
-          )"
-          if [ "$release_branch_commit" != "$MERGE_COMMIT" ]; then
-            echo "::error::$BASE_BRANCH is at ${release_branch_commit:-missing}, not reviewed merge $MERGE_COMMIT."
+          }
+
+          release_automation="$(automation_manifest "$MERGE_COMMIT")"
+          verified_main_commit="$(resolve_branch_commit main)"
+          if [ -z "$verified_main_commit" ]; then
+            echo '::error::Protected main branch is missing.'
             exit 1
           fi
-
+          main_automation="$(automation_manifest "$verified_main_commit")"
+          if [ "$release_automation" != "$main_automation" ]; then
+            if [ -n "$release_tag_commit" ]; then
+              echo "::warning::No-op: branch-only release policy prevents retrying $release_version because protected main automation differs from the verified tag."
+            else
+              echo "::warning::No-op: release $release_version is waiting because its automation files do not match protected main."
+            fi
+            exit 0
+          fi
           release_workflow_ref='refs/heads/main'
+          if [ -n "$release_tag_commit" ]; then
+            verify_release_branch='false'
+          else
+            verify_release_branch='true'
+          fi
+
+          current_release_tag_commit="$(resolve_tag_commit "$release_version")"
+          if [ -n "$current_release_tag_commit" ] && [ "$current_release_tag_commit" != "$MERGE_COMMIT" ]; then
+            echo "::error::Tag $release_version moved to $current_release_tag_commit during verification; expected $MERGE_COMMIT."
+            exit 1
+          fi
+          current_latest_production_tag="$(resolve_latest_production_tag)"
+          if [ -n "$release_tag_commit" ]; then
+            if [ -z "$current_release_tag_commit" ]; then
+              echo "::error::Verified release tag $release_version disappeared during verification."
+              exit 1
+            fi
+            if [ "$current_latest_production_tag" != "$release_version" ]; then
+              echo "No-op: release $release_version was superseded during verification by $current_latest_production_tag."
+              exit 0
+            fi
+          else
+            if [ -n "$current_release_tag_commit" ]; then
+              echo "No-op: release tag $release_version was created at the reviewed merge during verification."
+              exit 0
+            fi
+            if [ "$current_latest_production_tag" != "$intent_base_tag" ]; then
+              echo "No-op: production advanced from $intent_base_tag to $current_latest_production_tag during verification."
+              exit 0
+            fi
+
+            release_branch_commit="$(resolve_branch_commit "$BASE_BRANCH")"
+            if [ "$release_branch_commit" != "$MERGE_COMMIT" ]; then
+              raced_latest_production_tag="$(resolve_latest_production_tag)"
+              if [ "$raced_latest_production_tag" != "$intent_base_tag" ]; then
+                echo "No-op: $BASE_BRANCH advanced because production reached $raced_latest_production_tag during verification."
+                exit 0
+              fi
+              echo "::error::$BASE_BRANCH is at ${release_branch_commit:-missing}, not reviewed merge $MERGE_COMMIT."
+              exit 1
+            fi
+
+          fi
+
+          current_main_commit="$(resolve_branch_commit main)"
+          if [ -z "$current_main_commit" ]; then
+            echo '::error::Protected main branch disappeared during verification.'
+            exit 1
+          fi
+          if [ "$current_main_commit" != "$verified_main_commit" ]; then
+            current_main_automation="$(automation_manifest "$current_main_commit")"
+            if [ "$release_automation" != "$current_main_automation" ]; then
+              echo "::warning::No-op: protected main automation changed during release verification."
+              exit 0
+            fi
+          fi
+
           gh workflow run release.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref "$release_workflow_ref" \
             --field tag="$release_version" \
             --field ref="$MERGE_COMMIT" \
-            --field source-branch="$BASE_BRANCH"
-          echo "Dispatched release $release_version from $BASE_BRANCH @ $MERGE_COMMIT using protected main automation ($release_workflow_ref)."
+            --field source-branch="$BASE_BRANCH" \
+            --field verify-source-branch="$verify_release_branch" \
+            --field workflow-source-sha="$current_main_commit"
+          if [ -n "$release_tag_commit" ]; then
+            echo "Dispatched tagged release $release_version from protected main automation at $current_main_commit with source $MERGE_COMMIT."
+          else
+            echo "Dispatched release $release_version from $BASE_BRANCH @ $MERGE_COMMIT using protected main automation ($release_workflow_ref)."
+          fi

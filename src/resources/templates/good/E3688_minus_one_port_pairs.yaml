@@ -1,0 +1,45 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Security group rules with complete minus-one port and ICMP pairs
+Resources:
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: valid minus-one port pairs
+      VpcId: vpc-12345678
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: -1
+          ToPort: -1
+          CidrIp: 10.0.0.0/24
+  StandaloneIcmpIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: sg-12345678
+      IpProtocol: icmp
+      FromPort: -1
+      ToPort: -1
+      CidrIp: 10.0.1.0/24
+  AllProtocolsIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: sg-87654321
+      IpProtocol: '-1'
+      CidrIp: 10.0.2.0/24
+  GroupWithValidEgress:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: valid minus-one egress pair
+      VpcId: vpc-12345678
+      SecurityGroupEgress:
+        - IpProtocol: udp
+          FromPort: -1
+          ToPort: -1
+          CidrIp: 10.0.3.0/24
+  StandaloneValidEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: sg-11111111
+      IpProtocol: tcp
+      FromPort: -1
+      ToPort: -1
+      CidrIp: 10.0.4.0/24

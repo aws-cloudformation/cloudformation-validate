@@ -36,6 +36,7 @@ fn sync_extension_manifest(rule_source_dir: &Path, ext_output_dir: &Path) -> any
     anyhow::ensure!(script.is_file(), "extension manifest extractor not found at {}", script.display());
     let output_path = ext_output_dir.join(EXTENSION_MANIFEST_FILE);
     let output = Command::new("python3")
+        .env("PYTHONDONTWRITEBYTECODE", "1")
         .arg(&script)
         .arg("--cfn-lint-root")
         .arg(rule_source_dir)

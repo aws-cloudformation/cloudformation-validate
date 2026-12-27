@@ -10,12 +10,12 @@ It produces one raw intermediate in the data-source upstream directory:
 
   getatt_additions.json
       Per-resource-type GetAtt attribute names beyond the schema's
-      readOnlyProperties, mirroring cfn-lint's own GetAtt expansion
-      (cfnlint.schema._getatts: _all_property_types + _exceptions). Only the
-      delta over readOnlyProperties is written, since the schema already
-      contributes those - keeping the file free of duplicated data. The
-      generate phase folds this into getatt_attributes.json, so it is never
-      embedded and is not committed.
+      readOnlyProperties, applying cfn-lint's checked-in GetAtt expansion rules
+      to the resource schemas downloaded by this sync run. The extractor never
+      reads cfn-lint's user or machine schema cache. Only the delta over
+      readOnlyProperties is written, since the schema already contributes those -
+      keeping the file free of duplicated data. The generate phase folds this into
+      getatt_attributes.json, so it is never embedded and is not committed.
 
 and three embedded tables in the data-source generated data directory:
 
@@ -37,7 +37,8 @@ and three embedded tables in the data-source generated data directory:
 
 Usage:
     python3 scripts/sync_cfnlint_data.py --cfn-lint-root /path/to/cfn-lint \
-        --out /path/to/generated/data --upstream-out /path/to/upstream
+        --schema-root /path/to/current/schemas --out /path/to/generated/data \
+        --upstream-out /path/to/upstream
 """
 
 import argparse
@@ -51,40 +52,179 @@ from pathlib import Path
 
 def pointer_to_attr(pointer: str) -> str:
     """Convert a `/properties/Foo/Bar` JSON pointer to `Foo.Bar` attribute form."""
-    return ".".join(pointer.split("/")[2:])
+    property_pointer = pointer.removeprefix("/properties/")
+    if property_pointer == pointer or not property_pointer:
+        raise ValueError(f"GetAtt property pointer must start with '/properties/': {pointer!r}")
+    return ".".join(property_pointer.split("/"))
 
 
-def extract_getatt_additions(region: str = "us-east-1") -> dict:
-    """Compute, per resource type, the GetAtt attribute names cfn-lint exposes
-    beyond the schema's readOnlyProperties.
-
-    cfn-lint's GetAtts class returns the full attribute set for a type. The
-    schema validator already derives readOnly attributes from the schema, so we
-    subtract those and keep only the additional names - the same delta the
-    hand-maintained file used to hold, but recomputed from cfn-lint directly.
-    """
-    from cfnlint.schema import PROVIDER_SCHEMA_MANAGER
-    from cfnlint.schema._getatts import _all_property_types, _exceptions
-
-    additions: dict[str, list[str]] = {}
-    for type_name in sorted(set(_all_property_types) | set(_exceptions)):
-        try:
-            getatts = PROVIDER_SCHEMA_MANAGER.get_type_getatts(type_name, region)
-        except Exception as e:  # noqa: BLE001 - a missing type should not abort the whole sync
-            print(f"  warning: skipping {type_name}: {e}", file=sys.stderr)
+def read_module_assignment(module_path: Path, assignment_name: str):
+    syntax_tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
+    assignments = []
+    for statement in syntax_tree.body:
+        if isinstance(statement, ast.Assign):
+            targets = statement.targets
+        elif isinstance(statement, ast.AnnAssign):
+            targets = [statement.target]
+        else:
             continue
-        full_attrs = set(getatts.keys())
+        if any(isinstance(target, ast.Name) and target.id == assignment_name for target in targets):
+            assignments.append(ast.literal_eval(statement.value))
+    if len(assignments) != 1:
+        raise ValueError(f"expected one {assignment_name} assignment in {module_path}, found {len(assignments)}")
+    return assignments[0]
 
-        try:
-            schema = PROVIDER_SCHEMA_MANAGER.get_resource_schema(region, type_name)
-            read_only = {pointer_to_attr(p) for p in schema.schema.get("readOnlyProperties", [])}
-        except Exception:  # noqa: BLE001
-            read_only = set()
 
-        delta = sorted(full_attrs - read_only)
-        if delta:
-            additions[type_name] = delta
-    return additions
+def read_getatt_sources(cfn_lint_root: Path) -> tuple[list[str], dict[str, list[str]]]:
+    getatt_module = cfn_lint_root / "src/cfnlint/schema/_getatts.py"
+    all_property_types = read_module_assignment(getatt_module, "_all_property_types")
+    exceptions = read_module_assignment(getatt_module, "_exceptions")
+    if not isinstance(all_property_types, list) or not all(isinstance(type_name, str) for type_name in all_property_types):
+        raise ValueError(f"_all_property_types in {getatt_module} must be a string list")
+    if not isinstance(exceptions, dict) or not all(
+        isinstance(type_name, str)
+        and isinstance(attributes, list)
+        and all(isinstance(attribute, str) for attribute in attributes)
+        for type_name, attributes in exceptions.items()
+    ):
+        raise ValueError(f"_exceptions in {getatt_module} must map strings to string lists")
+    return all_property_types, exceptions
+
+
+def synced_schema_path(schema_root: Path, type_name: str) -> Path:
+    filename = type_name.replace("::", "-").lower() + ".json"
+    return schema_root / filename
+
+
+def decode_pointer_segment(segment: str) -> str:
+    return segment.replace("~1", "/").replace("~0", "~")
+
+
+def resolve_local_reference(schema: dict, reference: str) -> dict:
+    if not reference.startswith("#/"):
+        raise ValueError(f"GetAtt schema contains unsupported reference {reference!r}")
+    referenced_schema = schema
+    for raw_segment in reference[2:].split("/"):
+        segment = decode_pointer_segment(raw_segment)
+        if not isinstance(referenced_schema, dict) or segment not in referenced_schema:
+            raise ValueError(f"GetAtt schema reference {reference!r} does not exist")
+        referenced_schema = referenced_schema[segment]
+    if not isinstance(referenced_schema, dict):
+        raise ValueError(f"GetAtt schema reference {reference!r} does not resolve to an object")
+    return referenced_schema
+
+
+def schema_types(schema_node: dict) -> list[str]:
+    declared_types = schema_node.get("type")
+    if declared_types is None:
+        return []
+    if isinstance(declared_types, str):
+        return [declared_types]
+    if isinstance(declared_types, list) and all(isinstance(type_name, str) for type_name in declared_types):
+        return declared_types
+    raise ValueError("GetAtt schema type must be a string or string list")
+
+
+def getatt_attributes_for_schema_node(resource_schema: dict, schema_node: dict, pointer: str) -> set[str]:
+    attributes: set[str] = set()
+    resolving_references: set[str] = set()
+
+    def collect(current_schema: dict, current_pointer: str) -> None:
+        declared_types = schema_types(current_schema)
+        if "object" in declared_types:
+            properties = current_schema.get("properties", {})
+            if not isinstance(properties, dict):
+                raise ValueError(f"GetAtt object at {current_pointer} has non-object properties")
+            for property_name, property_schema in properties.items():
+                if not isinstance(property_name, str) or not isinstance(property_schema, dict):
+                    raise ValueError(f"GetAtt object at {current_pointer} has a malformed property")
+                collect(property_schema, f"{current_pointer}/{property_name}")
+            return
+        if "array" in declared_types:
+            items = current_schema.get("items", {})
+            if not isinstance(items, dict):
+                raise ValueError(f"GetAtt array at {current_pointer} has non-object items")
+            if items.get("type") in ["object", "array"]:
+                return
+            attributes.add(pointer_to_attr(current_pointer))
+            return
+        reference = current_schema.get("$ref")
+        if reference is not None:
+            if not isinstance(reference, str):
+                raise ValueError(f"GetAtt schema reference at {current_pointer} must be a string")
+            if reference in resolving_references:
+                raise ValueError(f"GetAtt schema contains a cyclic reference {reference!r}")
+            resolving_references.add(reference)
+            collect(resolve_local_reference(resource_schema, reference), current_pointer)
+            resolving_references.remove(reference)
+            return
+        attributes.add(pointer_to_attr(current_pointer))
+
+    collect(schema_node, pointer)
+    return attributes
+
+
+def read_only_attributes(resource_schema: dict) -> set[str]:
+    read_only_pointers = resource_schema.get("readOnlyProperties", [])
+    if not isinstance(read_only_pointers, list) or not all(isinstance(pointer, str) for pointer in read_only_pointers):
+        raise ValueError("GetAtt schema readOnlyProperties must be a string list")
+    return {pointer_to_attr(pointer) for pointer in read_only_pointers}
+
+
+def extract_getatt_additions(cfn_lint_root: Path, schema_root: Path) -> tuple[dict[str, list[str]], list[dict[str, str]]]:
+    """Compute cfn-lint's extra GetAtt attributes from this run's downloaded schemas."""
+    all_property_types, exceptions = read_getatt_sources(cfn_lint_root)
+    additions: dict[str, list[str]] = {}
+    pruned_mappings: list[dict[str, str]] = []
+    for type_name in sorted(set(all_property_types) | set(exceptions)):
+        schema_path = synced_schema_path(schema_root, type_name)
+        if not schema_path.is_file():
+            mapping_sources = []
+            if type_name in all_property_types:
+                mapping_sources.append("all_property_types")
+            if type_name in exceptions:
+                mapping_sources.append("exceptions")
+            pruned_mappings.append(
+                {
+                    "source": "getatt_rules",
+                    "resource_type": type_name,
+                    "mapping": "+".join(mapping_sources),
+                    "reason": "resource type is absent from downloaded schemas",
+                }
+            )
+            print(f"  warning: skipping {type_name}: downloaded schema is absent at {schema_path}", file=sys.stderr)
+            continue
+        resource_schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        if not isinstance(resource_schema, dict):
+            raise ValueError(f"downloaded GetAtt schema {schema_path} must be an object")
+        if resource_schema.get("typeName") != type_name:
+            raise ValueError(
+                f"downloaded GetAtt schema {schema_path} declares {resource_schema.get('typeName')!r}, expected {type_name!r}"
+            )
+
+        full_attributes: set[str] = set()
+        if type_name in all_property_types:
+            properties = resource_schema.get("properties", {})
+            if not isinstance(properties, dict):
+                raise ValueError(f"downloaded GetAtt schema {schema_path} has non-object properties")
+            for property_name, property_schema in properties.items():
+                if not isinstance(property_name, str) or not isinstance(property_schema, dict):
+                    raise ValueError(f"downloaded GetAtt schema {schema_path} has a malformed property")
+                full_attributes.update(
+                    getatt_attributes_for_schema_node(
+                        resource_schema,
+                        property_schema,
+                        f"/properties/{property_name}",
+                    )
+                )
+        else:
+            full_attributes.update(exceptions.get(type_name, []))
+            full_attributes.update(read_only_attributes(resource_schema))
+
+        additional_attributes = sorted(full_attributes - read_only_attributes(resource_schema))
+        if additional_attributes:
+            additions[type_name] = additional_attributes
+    return additions, pruned_mappings
 
 
 def extract_retention_requirements() -> dict:
@@ -256,7 +396,7 @@ def extract_previous_generation_pattern(rule_class) -> str:
 def extract_update_policy_resource_types(cfn_lint_root: Path) -> list[str]:
     """Extract the resource-type enum from cfn-lint's UpdatePolicy schema."""
     schema_path = cfn_lint_root / "src/cfnlint/data/schemas/other/resources/update_policy.json"
-    schema = json.loads(schema_path.read_text())
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
     matches: list[list[str]] = []
     for clause in schema.get("allOf", []):
         candidate = clause.get("if", {}).get("properties", {}).get("Type", {}).get("enum")
@@ -327,13 +467,19 @@ def extract_rule_tables(cfn_lint_root: Path) -> dict:
 
 
 def write_json(path: Path, key: str, value) -> None:
-    path.write_text(json.dumps({key: value}, indent=2, sort_keys=True) + "\n")
+    path.write_text(json.dumps({key: value}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(f"  wrote {path.name} ({len(value)} entries)")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Extract data tables from cfn-lint Python rule code")
     parser.add_argument("--cfn-lint-root", required=True, type=Path, help="Path to the cfn-lint repo root")
+    parser.add_argument(
+        "--schema-root",
+        required=True,
+        type=Path,
+        help="Path to the current sync's downloaded resource schemas",
+    )
     parser.add_argument("--out", required=True, type=Path, help="Output directory for embedded tables (generated data dir)")
     parser.add_argument(
         "--upstream-out",
@@ -347,13 +493,27 @@ def main() -> int:
     if not src.exists():
         print(f"error: cfn-lint src not found at {src}", file=sys.stderr)
         return 2
+    if not args.schema_root.is_dir():
+        print(f"error: downloaded schema root not found at {args.schema_root}", file=sys.stderr)
+        return 2
     sys.path.insert(0, str(src))
 
     args.out.mkdir(parents=True, exist_ok=True)
     args.upstream_out.mkdir(parents=True, exist_ok=True)
 
     print(f"Extracting cfn-lint data tables from {args.cfn_lint_root}")
-    write_json(args.upstream_out / "getatt_additions.json", "getatt_additions", extract_getatt_additions())
+    getatt_additions, getatt_pruned_mappings = extract_getatt_additions(args.cfn_lint_root, args.schema_root)
+    getatt_path = args.upstream_out / "getatt_additions.json"
+    getatt_path.write_text(
+        json.dumps(
+            {"getatt_additions": getatt_additions, "pruned_mappings": getatt_pruned_mappings},
+            indent=2,
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    print(f"  wrote {getatt_path.name} ({len(getatt_additions)} entries)")
     write_json(
         args.out / "retention_period_requirements.json",
         "retention_period_requirements",

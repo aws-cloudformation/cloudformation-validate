@@ -311,6 +311,64 @@ func TestDiagnosticsFireWithEntities(t *testing.T) {
 	}
 }
 
+func TestInMemoryTemplateMatchesFileAndUsesCallerNames(t *testing.T) {
+	templatePath := filepath.Join(templatesRoot, "bad", "invalid_deletion_policy.yaml")
+	templateBytes, err := os.ReadFile(templatePath)
+	if err != nil {
+		t.Fatalf("reading fixture: %v", err)
+	}
+
+	t.Run("matches file diagnostics on every engine", func(t *testing.T) {
+		for name, engine := range allEngines(t) {
+			fromFile, err := engine.ValidateTemplateFile(templatePath, nil)
+			if err != nil {
+				t.Fatalf("%s: file validation failed: %v", name, err)
+			}
+			fromBytes, err := engine.ValidateTemplate(templateBytes, nil, "")
+			if err != nil {
+				t.Fatalf("%s: in-memory validation failed: %v", name, err)
+			}
+			if fromFile.Status != fromBytes.Status {
+				t.Errorf("%s: file status = %s, in-memory status = %s", name, fromFile.Status, fromBytes.Status)
+			}
+			if len(fromFile.Diagnostics) == 0 {
+				t.Fatalf("%s: fixture must produce diagnostics", name)
+			}
+			fileDiagnostics, err := json.Marshal(fromFile.Diagnostics)
+			if err != nil {
+				t.Fatalf("%s: marshaling file diagnostics: %v", name, err)
+			}
+			memoryDiagnostics, err := json.Marshal(fromBytes.Diagnostics)
+			if err != nil {
+				t.Fatalf("%s: marshaling in-memory diagnostics: %v", name, err)
+			}
+			if string(fileDiagnostics) != string(memoryDiagnostics) {
+				t.Errorf("%s: in-memory diagnostics differ from file diagnostics", name)
+			}
+		}
+	})
+
+	t.Run("uses default and caller-supplied names on every engine", func(t *testing.T) {
+		for name, engine := range allEngines(t) {
+			unnamed, err := engine.ValidateTemplate(templateBytes, nil, "")
+			if err != nil {
+				t.Fatalf("%s: unnamed in-memory validation failed: %v", name, err)
+			}
+			if unnamed.FilePath != "template" {
+				t.Errorf("%s: default filePath = %q, want template", name, unnamed.FilePath)
+			}
+
+			named, err := engine.ValidateTemplate(templateBytes, nil, "inline/template.yaml")
+			if err != nil {
+				t.Fatalf("%s: named in-memory validation failed: %v", name, err)
+			}
+			if named.FilePath != "inline/template.yaml" {
+				t.Errorf("%s: supplied filePath = %q, want inline/template.yaml", name, named.FilePath)
+			}
+		}
+	})
+}
+
 func TestEnginesAgreeOnDiagnostics(t *testing.T) {
 	// Every engine must produce the same built-in diagnostics for the same
 	// template: rego and cel are the two independent built-in implementations,
@@ -348,6 +406,21 @@ func equalStrings(a, b []string) bool {
 
 func TestSeverityLevelFiltersBelowThreshold(t *testing.T) {
 	engine := mustEngine(t, cfnvalidate.NewRegoEngine, nil)
+	unfiltered, err := engine.ValidateTemplate([]byte(unencryptedBucket), nil, "")
+	if err != nil {
+		t.Fatalf("unfiltered validation failed: %v", err)
+	}
+	hasBelowError := false
+	for _, diagnostic := range unfiltered.Diagnostics {
+		switch diagnostic.Severity {
+		case cfnvalidate.SeverityWarn, cfnvalidate.SeverityInfo, cfnvalidate.SeverityDebug:
+			hasBelowError = true
+		}
+	}
+	if !hasBelowError {
+		t.Fatal("fixture must produce below-ERROR diagnostics")
+	}
+
 	config := &cfnvalidate.ValidateConfig{SeverityLevel: cfnvalidate.SeverityError}
 	report, err := engine.ValidateTemplate([]byte(unencryptedBucket), config, "")
 	if err != nil {
@@ -363,6 +436,21 @@ func TestSeverityLevelFiltersBelowThreshold(t *testing.T) {
 
 func TestLogicalIDFilterScopesByEntityType(t *testing.T) {
 	engine := mustEngine(t, cfnvalidate.NewRegoEngine, nil)
+	unfiltered, err := engine.ValidateTemplate([]byte(unencryptedBucket), nil, "")
+	if err != nil {
+		t.Fatalf("unfiltered validation failed: %v", err)
+	}
+	hasMatchingEntity := false
+	for _, diagnostic := range unfiltered.Diagnostics {
+		if diagnostic.Entity != nil && diagnostic.Entity.LogicalID == "MyBucket" {
+			hasMatchingEntity = true
+			break
+		}
+	}
+	if !hasMatchingEntity {
+		t.Fatal("fixture must produce MyBucket diagnostics")
+	}
+
 	entityType := cfnvalidate.EntityTypeResource
 	config := &cfnvalidate.ValidateConfig{
 		Exclude: &cfnvalidate.RuleFilterConfig{
@@ -478,6 +566,15 @@ func TestCustomRulesFire(t *testing.T) {
 	rule := func(name string) []cfnvalidate.ExternalRuleSource {
 		return []cfnvalidate.ExternalRuleSource{{Name: name, Content: loadRule(t, name)}}
 	}
+	builtinEngine := mustEngine(t, cfnvalidate.NewCelEngine, nil)
+	builtinReport, err := builtinEngine.ValidateTemplate([]byte(unencryptedBucket), nil, "")
+	if err != nil {
+		t.Fatalf("built-in validation failed: %v", err)
+	}
+	builtinDiagnosticsJSON, err := json.Marshal(builtinReport.Diagnostics)
+	if err != nil {
+		t.Fatalf("marshaling built-in diagnostics: %v", err)
+	}
 	cases := map[string]func() *cfnvalidate.Engine{
 		"cel custom": func() *cfnvalidate.Engine {
 			return mustEngine(t, cfnvalidate.NewCelEngine, &cfnvalidate.EngineConfig{CustomRules: rule("cel_custom.json")})
@@ -500,9 +597,24 @@ func TestCustomRulesFire(t *testing.T) {
 				t.Fatalf("validation failed: %v", err)
 			}
 			hits := 0
+			customRuleIDs := []string{}
 			for _, d := range report.Diagnostics {
+				if d.Source == cfnvalidate.RuleOriginCustom {
+					customRuleIDs = append(customRuleIDs, d.RuleID)
+				}
 				if d.RuleID == "CUSTOM001" {
 					hits++
+					if d.Severity != cfnvalidate.SeverityError {
+						t.Errorf("CUSTOM001 severity = %s, want ERROR", d.Severity)
+					}
+					if d.Source != cfnvalidate.RuleOriginCustom {
+						t.Errorf("CUSTOM001 source = %s, want CUSTOM", d.Source)
+					}
+					if d.Entity == nil || d.Entity.LogicalID != "MyBucket" {
+						t.Errorf("CUSTOM001 entity = %+v, want MyBucket", d.Entity)
+					} else if d.Entity.ResourceType == nil || *d.Entity.ResourceType != "AWS::S3::Bucket" {
+						t.Errorf("CUSTOM001 resource type = %v, want AWS::S3::Bucket", d.Entity.ResourceType)
+					}
 					if d.Message != "S3 bucket must have encryption configured" {
 						t.Errorf("unexpected message: %q", d.Message)
 					}
@@ -510,6 +622,25 @@ func TestCustomRulesFire(t *testing.T) {
 			}
 			if hits != 1 {
 				t.Errorf("CUSTOM001 fired %d times, want 1", hits)
+			}
+			sort.Strings(customRuleIDs)
+			if !equalStrings(customRuleIDs, []string{"CUSTOM001"}) {
+				t.Errorf("custom rule IDs = %v, want [CUSTOM001]", customRuleIDs)
+			}
+			if strings.HasPrefix(name, "composite ") {
+				builtins := make([]cfnvalidate.Diagnostic, 0, len(report.Diagnostics))
+				for _, diagnostic := range report.Diagnostics {
+					if diagnostic.Source != cfnvalidate.RuleOriginCustom {
+						builtins = append(builtins, diagnostic)
+					}
+				}
+				got, err := json.Marshal(builtins)
+				if err != nil {
+					t.Fatalf("marshaling composite built-in diagnostics: %v", err)
+				}
+				if string(got) != string(builtinDiagnosticsJSON) {
+					t.Errorf("composite custom rules changed built-in diagnostics\ncomposite: %s\ncel:       %s", got, builtinDiagnosticsJSON)
+				}
 			}
 		})
 	}
@@ -527,17 +658,17 @@ func TestGuardRulesFireOnAllEngines(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: validation failed: %v", name, err)
 		}
-		var finding *cfnvalidate.Diagnostic
-		for i := range report.Diagnostics {
-			if report.Diagnostics[i].RuleID == "check_bucket_encryption" {
-				finding = &report.Diagnostics[i]
-				break
+		findings := []cfnvalidate.Diagnostic{}
+		for _, diagnostic := range report.Diagnostics {
+			if diagnostic.RuleID == "check_bucket_encryption" {
+				findings = append(findings, diagnostic)
 			}
 		}
-		if finding == nil {
-			t.Errorf("%s: guard rule check_bucket_encryption must fire", name)
+		if len(findings) != 1 {
+			t.Errorf("%s: check_bucket_encryption fired %d times, want 1", name, len(findings))
 			continue
 		}
+		finding := findings[0]
 		if finding.Source != cfnvalidate.RuleOriginGuard {
 			t.Errorf("%s: guard finding source = %s, want GUARD", name, finding.Source)
 		}
@@ -547,8 +678,8 @@ func TestGuardRulesFireOnAllEngines(t *testing.T) {
 		if finding.Entity == nil || finding.Entity.LogicalID != "MyBucket" {
 			t.Errorf("%s: guard finding entity = %+v, want MyBucket", name, finding.Entity)
 		}
-		if !strings.Contains(strings.ToLower(finding.Message), "encryption") {
-			t.Errorf("%s: guard finding message = %q, want the encryption rule message", name, finding.Message)
+		if finding.Message != "S3 bucket must have encryption configured" {
+			t.Errorf("%s: guard finding message = %q", name, finding.Message)
 		}
 	}
 }
@@ -650,14 +781,8 @@ func TestCompositeDisableBuiltinRulesLeavesOnlyTheExternalGuardFinding(t *testin
 	for _, d := range report.Diagnostics {
 		ruleIDs = append(ruleIDs, d.RuleID)
 	}
-	if !containsString(ruleIDs, "check_bucket_encryption") {
-		t.Errorf("the Guard finding must remain with built-in rules disabled, got %v", ruleIDs)
-	}
-	for _, ruleID := range ruleIDs {
-		if ruleID != "check_bucket_encryption" {
-			t.Errorf("disableBuiltinRules must leave only the external Guard finding, got %v", ruleIDs)
-			break
-		}
+	if !equalStrings(ruleIDs, []string{"check_bucket_encryption"}) {
+		t.Errorf("rule IDs = %v, want [check_bucket_encryption]", ruleIDs)
 	}
 }
 
@@ -763,7 +888,10 @@ func TestUnparseableTemplateReportsErrorStatus(t *testing.T) {
 		t.Errorf("status = %s, want ERROR", report.Status)
 	}
 	if len(report.Diagnostics) == 0 {
-		t.Error("parse failure must surface as a diagnostic")
+		t.Fatal("parse failure must surface as a diagnostic")
+	}
+	if first := report.Diagnostics[0]; first.RuleID != "F1101" || first.Severity != cfnvalidate.SeverityFatal {
+		t.Errorf("first diagnostic = %s/%s, want F1101/FATAL", first.RuleID, first.Severity)
 	}
 }
 
@@ -979,14 +1107,27 @@ func TestValidateAWSCLICommandDoesNotGuessNoncanonicalServiceAlias(t *testing.T)
 }
 
 func TestValidateAWSCLICommandMarksUnsupportedValuesConservativelyInsteadOfCoercingThem(t *testing.T) {
-	request := cfnvalidate.AWSCLICommand{
+	supportedRequest := cfnvalidate.AWSCLICommand{
+		ServiceName:   "s3",
+		OperationName: "CreateBucket",
+		Parameters:    map[string]any{"Bucket": "synthetic-bucket"},
+	}
+	unsupportedRequest := cfnvalidate.AWSCLICommand{
 		ServiceName:   "s3",
 		OperationName: "CreateBucket",
 		Parameters:    map[string]any{"Bucket": struct{ Name string }{Name: "synthetic-bucket"}},
 	}
 
 	for name, engine := range allEngines(t) {
-		validation, err := engine.ValidateAWSCLICommand(request)
+		supported, err := engine.ValidateAWSCLICommand(supportedRequest)
+		if err != nil {
+			t.Fatalf("%s: supported validation failed: %v", name, err)
+		}
+		if supported.Status != cfnvalidate.AWSCLICommandValidationStatusValidated {
+			t.Fatalf("%s: supported control status = %s, want VALIDATED", name, supported.Status)
+		}
+
+		validation, err := engine.ValidateAWSCLICommand(unsupportedRequest)
 		if err != nil {
 			t.Fatalf("%s: ValidateAWSCLICommand failed: %v", name, err)
 		}
