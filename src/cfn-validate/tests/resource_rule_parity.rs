@@ -4288,6 +4288,17 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
     assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
+
+    let mut expected_scenario = HashMap::from([("OuterEnabled".to_string(), true)]);
+    // The final eight members put AWS::NoValue in the true branch.
+    for index in 0..17 {
+        expected_scenario.insert(format!("Enabled{index:02}"), index < 9);
+    }
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["F3032"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1, "{engine_name}: expected one cardinality finding");
+        assert_eq!(diagnostics[0].condition_scenario.as_ref(), Some(&expected_scenario));
+    }
 }
 
 #[test]

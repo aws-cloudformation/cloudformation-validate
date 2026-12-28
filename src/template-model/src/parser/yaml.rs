@@ -289,6 +289,9 @@ fn path_from_frames(frames: &[PathFrame]) -> String {
 struct CfnYamlLoader {
     docs: Vec<Yaml>,
     doc_stack: Vec<(Yaml, usize)>,
+    /// Incremental shape for each open sequence; mappings retain `None` because
+    /// their duplicate-key replacement semantics require inspecting the final map.
+    container_shapes: Vec<Option<YamlShape>>,
     key_stack: Vec<Yaml>,
     anchor_map: BTreeMap<usize, Yaml>,
     /// Size and nesting depth of each anchored value, so an alias is checked
@@ -351,6 +354,7 @@ impl CfnYamlLoader {
         Self {
             docs: Vec::new(),
             doc_stack: Vec::new(),
+            container_shapes: Vec::new(),
             key_stack: Vec::new(),
             anchor_map: BTreeMap::new(),
             anchor_shapes: BTreeMap::new(),
@@ -548,7 +552,7 @@ impl CfnYamlLoader {
         Yaml::Hash(hash)
     }
 
-    fn insert_new_node(&mut self, node: (Yaml, usize), mark: Marker) {
+    fn insert_new_node(&mut self, node: (Yaml, usize), mut node_shape: Option<YamlShape>, mark: Marker) {
         let (mut node_val, aid) = node;
         if let Some((_, depth, _)) = self.pending_tags.last()
             && self.doc_stack.len() == *depth
@@ -562,16 +566,25 @@ impl CfnYamlLoader {
             self.record_tagged_spans(&tag_name, tagged_value_position);
             let wrapped = Self::wrap_with_tag(&tag_name, node_val);
             node_val = wrapped;
+            node_shape = node_shape.map(YamlShape::wrapped_in_mapping);
         }
 
         if aid > 0 {
-            self.anchor_shapes.insert(aid, yaml_shape(&node_val));
+            let shape = node_shape.unwrap_or_else(|| yaml_shape(&node_val));
+            self.anchor_shapes.insert(aid, shape);
             self.anchor_map.insert(aid, node_val.clone());
+            node_shape = Some(shape);
         }
 
         if self.doc_stack.is_empty() {
             self.doc_stack.push((node_val, 0));
             return;
+        }
+
+        if matches!(self.doc_stack.last(), Some((Yaml::Array(_), _)))
+            && let Some(Some(parent_shape)) = self.container_shapes.last_mut()
+        {
+            parent_shape.include_child(node_shape.unwrap_or_else(|| yaml_shape(&node_val)));
         }
 
         let parent = self.doc_stack.last_mut().unwrap();
@@ -739,10 +752,29 @@ impl CfnYamlLoader {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct YamlShape {
     nodes: usize,
     depth: usize,
+}
+
+impl YamlShape {
+    fn scalar() -> Self {
+        Self { nodes: 1, depth: 0 }
+    }
+
+    fn container() -> Self {
+        Self { nodes: 1, depth: 1 }
+    }
+
+    fn include_child(&mut self, child: Self) {
+        self.nodes = self.nodes.saturating_add(child.nodes);
+        self.depth = self.depth.max(child.depth.saturating_add(1));
+    }
+
+    fn wrapped_in_mapping(self) -> Self {
+        Self { nodes: self.nodes.saturating_add(2), depth: self.depth.saturating_add(1) }
+    }
 }
 
 fn yaml_shape(value: &Yaml) -> YamlShape {
@@ -800,12 +832,14 @@ impl MarkedEventReceiver for CfnYamlLoader {
                 // the sequence's own start.
                 self.record_value_span(mark);
                 self.doc_stack.push((Yaml::Array(Vec::new()), aid));
+                self.container_shapes.push(Some(YamlShape::container()));
                 self.path_frames.push(PathFrame::Seq(0));
             }
             Event::SequenceEnd => {
                 self.path_frames.pop();
                 let node = self.doc_stack.pop().unwrap();
-                self.insert_new_node(node, mark);
+                let shape = self.container_shapes.pop().flatten();
+                self.insert_new_node(node, shape, mark);
                 self.advance_after_value();
             }
             Event::MappingStart(aid, ref tag) => {
@@ -817,6 +851,7 @@ impl MarkedEventReceiver for CfnYamlLoader {
                 }
                 self.record_value_span(mark);
                 self.doc_stack.push((Yaml::Hash(Hash::new()), aid));
+                self.container_shapes.push(None);
                 self.key_stack.push(Yaml::BadValue);
                 self.key_marks.push(None);
                 self.seen_keys.push(Vec::new());
@@ -836,7 +871,8 @@ impl MarkedEventReceiver for CfnYamlLoader {
                 }
                 self.path_frames.pop();
                 let node = self.doc_stack.pop().unwrap();
-                self.insert_new_node(node, mark);
+                let shape = self.container_shapes.pop().flatten();
+                self.insert_new_node(node, shape, mark);
                 self.advance_after_value();
             }
             Event::Scalar(v, style, aid, ref tag) => {
@@ -907,9 +943,10 @@ impl MarkedEventReceiver for CfnYamlLoader {
                     self.warn_unknown_tag(&tag_name);
                     self.record_tagged_spans(&tag_name, Self::mark_position(mark));
                     let wrapped = Self::wrap_with_tag(&tag_name, node);
-                    self.insert_new_node((wrapped, aid), mark);
+                    let shape = yaml_shape(&wrapped);
+                    self.insert_new_node((wrapped, aid), Some(shape), mark);
                 } else {
-                    self.insert_new_node((node, aid), mark);
+                    self.insert_new_node((node, aid), Some(YamlShape::scalar()), mark);
                 }
                 if !is_key {
                     self.advance_after_value();
@@ -919,13 +956,14 @@ impl MarkedEventReceiver for CfnYamlLoader {
                 if !self.allow_alias_expansion(id, mark) {
                     return;
                 }
+                let shape = self.anchor_shapes.get(&id).copied().unwrap_or_else(YamlShape::scalar);
                 let n = self.anchor_map.get(&id).cloned().unwrap_or(Yaml::BadValue);
                 // An alias resolves to an anchored value, so it is always a value or
                 // sequence element (never a key); anchor a sequence element at itself.
                 if matches!(self.doc_stack.last(), Some((Yaml::Array(_), _))) {
                     self.record_value_span(mark);
                 }
-                self.insert_new_node((n, 0), mark);
+                self.insert_new_node((n, 0), Some(shape), mark);
                 self.advance_after_value();
             }
         }
@@ -2100,6 +2138,54 @@ mod tests {
         }
         yaml.push_str("Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n");
         yaml
+    }
+
+    #[test]
+    fn incremental_sequence_shape_matches_materialized_shape() {
+        let scalar = Yaml::String("value".to_string());
+        let nested = Yaml::Array(vec![scalar.clone(), Yaml::Array(vec![scalar.clone()])]);
+        let materialized = Yaml::Array(vec![scalar, nested.clone()]);
+
+        let mut nested_shape = YamlShape::container();
+        nested_shape.include_child(YamlShape::scalar());
+        let mut nested_sequence_shape = YamlShape::container();
+        nested_sequence_shape.include_child(YamlShape::scalar());
+        nested_shape.include_child(nested_sequence_shape);
+
+        let mut incremental = YamlShape::container();
+        incremental.include_child(YamlShape::scalar());
+        incremental.include_child(nested_shape);
+
+        assert_eq!(incremental, yaml_shape(&materialized));
+        assert_eq!(incremental.wrapped_in_mapping(), yaml_shape(&CfnYamlLoader::wrap_with_tag("Ref", materialized)));
+
+        let empty_sequence = Yaml::Array(Vec::new());
+        let empty_shape = YamlShape::container();
+        assert_eq!(empty_shape, yaml_shape(&empty_sequence));
+        assert_eq!(empty_shape.wrapped_in_mapping(), yaml_shape(&CfnYamlLoader::wrap_with_tag("Ref", empty_sequence)));
+    }
+
+    fn empty_sequence_alias_at_expanded_depth_boundary() -> String {
+        let mut yaml = format!("Metadata:\n  Level0: &level0 {}[]{}\n", "[".repeat(62), "]".repeat(62));
+        for level in 1..8 {
+            yaml.push_str(&format!(
+                "  Level{level}: &level{level} {}*level{}{}\n",
+                "[".repeat(64),
+                level - 1,
+                "]".repeat(64)
+            ));
+        }
+        yaml.push_str("Resources: {}\n");
+        yaml
+    }
+
+    #[test]
+    fn empty_sequence_alias_cannot_cross_the_expanded_depth_limit() {
+        let input = empty_sequence_alias_at_expanded_depth_boundary();
+
+        let error = parse_yaml(input.as_bytes()).expect_err("expanded empty sequence must count toward nesting depth");
+        assert!(error.message.contains("nesting depth"), "unexpected error: {}", error.message);
+        assert!(error.line.is_some(), "error must carry a source line");
     }
 
     #[test]
