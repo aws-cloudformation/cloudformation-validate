@@ -122,7 +122,7 @@ jobs:
 
     - name: Clippy
       working-directory: ${{ env.WORKING_DIR }}
-      run: cargo clippy --locked --all-targets --workspace -- -D warnings
+      run: cargo clippy --locked --all-targets --workspace --features cloudformation-validate-data-source/maintenance -- -D warnings
 
   audit:
     runs-on: ubuntu-latest
@@ -190,6 +190,10 @@ jobs:
     - name: Test build support scripts
       working-directory: scripts/build-support/tests
       run: bash ./run.sh
+
+    - name: Test data source maintenance
+      working-directory: ${{ env.WORKING_DIR }}
+      run: cargo test --locked --profile ci -p cloudformation-validate-data-source --features maintenance --lib --example sync
 
     - name: Test
       if: ${{ !matrix.coverage }}

@@ -1,0 +1,310 @@
+{
+  "AWS::AutoScaling::ScalingPolicy": [
+    {
+      "ruleId": "E3712",
+      "allMatches": true,
+      "schema": {
+        "cfnGather": {
+          "gather": {
+            "asg": {
+              "filter": {
+                "type": "AWS::AutoScaling::AutoScalingGroup"
+              },
+              "properties": {
+                "MaxSize": "/MaxSize",
+                "MinSize": "/MinSize"
+              },
+              "reference": "/AutoScalingGroupName"
+            },
+            "policy": {
+              "properties": {
+                "PolicyType": "/PolicyType"
+              }
+            }
+          },
+          "schema": {
+            "if": {
+              "properties": {
+                "policy": {
+                  "properties": {
+                    "PolicyType": {
+                      "const": "TargetTrackingScaling"
+                    }
+                  },
+                  "required": [
+                    "PolicyType"
+                  ]
+                }
+              },
+              "required": [
+                "policy",
+                "asg"
+              ]
+            },
+            "then": {
+              "properties": {
+                "asg": {
+                  "properties": {
+                    "MaxSize": {
+                      "minimum": {
+                        "$data": "/asg/MinSize"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "AWS::EC2::LaunchTemplate": [
+    {
+      "ruleId": "E3714",
+      "allMatches": true,
+      "schema": {
+        "cfnGather": {
+          "gather": {
+            "securityGroup": {
+              "filter": {
+                "type": "AWS::EC2::SecurityGroup"
+              },
+              "properties": {
+                "VpcId": {
+                  "path": "/VpcId",
+                  "resolveReference": "VpcId"
+                }
+              },
+              "reference": "/LaunchTemplateData/SecurityGroupIds/*"
+            },
+            "subnet": {
+              "filter": {
+                "type": "AWS::EC2::Subnet"
+              },
+              "properties": {
+                "VpcId": {
+                  "path": "/VpcId",
+                  "resolveReference": "VpcId"
+                }
+              },
+              "reference": "/LaunchTemplateData/NetworkInterfaces/*/SubnetId"
+            }
+          },
+          "schema": {
+            "cfnContext": {
+              "functions": [],
+              "schema": {
+                "if": {
+                  "properties": {
+                    "securityGroup": {
+                      "required": [
+                        "VpcId"
+                      ]
+                    },
+                    "subnet": {
+                      "required": [
+                        "VpcId"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "securityGroup",
+                    "subnet"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "securityGroup": {
+                      "properties": {
+                        "VpcId": {
+                          "const": {
+                            "$data": "/subnet/VpcId"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "AWS::ECS::Service": [
+    {
+      "ruleId": "E3713",
+      "allMatches": true,
+      "schema": {
+        "cfnGather": {
+          "gather": {
+            "service": {
+              "properties": {
+                "LaunchType": "/LaunchType"
+              }
+            },
+            "taskDef": {
+              "filter": {
+                "type": "AWS::ECS::TaskDefinition"
+              },
+              "properties": {
+                "ContainerDefinitions": "/ContainerDefinitions"
+              },
+              "reference": "/TaskDefinition"
+            }
+          },
+          "schema": {
+            "if": {
+              "properties": {
+                "service": {
+                  "properties": {
+                    "LaunchType": {
+                      "const": "FARGATE"
+                    }
+                  },
+                  "required": [
+                    "LaunchType"
+                  ]
+                },
+                "taskDef": {
+                  "properties": {
+                    "ContainerDefinitions": {
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "ContainerDefinitions"
+                  ]
+                }
+              },
+              "required": [
+                "service",
+                "taskDef"
+              ]
+            },
+            "then": {
+              "properties": {
+                "taskDef": {
+                  "properties": {
+                    "ContainerDefinitions": {
+                      "items": {
+                        "properties": {
+                          "LogConfiguration": {
+                            "if": {
+                              "properties": {
+                                "LogDriver": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "LogDriver"
+                              ]
+                            },
+                            "then": {
+                              "properties": {
+                                "LogDriver": {
+                                  "enum": [
+                                    "awslogs",
+                                    "splunk",
+                                    "awsfirelens"
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "AWS::ElasticLoadBalancingV2::ListenerRule": [
+    {
+      "ruleId": "E3711",
+      "allMatches": true,
+      "schema": {
+        "cfnGather": {
+          "gather": {
+            "targetGroup": {
+              "filter": {
+                "type": "AWS::ElasticLoadBalancingV2::TargetGroup"
+              },
+              "properties": {
+                "Protocol": {
+                  "default": null,
+                  "path": "/Protocol"
+                }
+              },
+              "reference": "/Actions/*/TargetGroupArn"
+            }
+          },
+          "schema": {
+            "properties": {
+              "targetGroup": {
+                "properties": {
+                  "Protocol": {
+                    "not": {
+                      "const": "GENEVE"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "AWS::RDS::DBInstance": [
+    {
+      "ruleId": "E3709",
+      "allMatches": false,
+      "schema": {
+        "cfnGather": {
+          "gather": {
+            "cluster": {
+              "filter": {
+                "type": "AWS::RDS::DBCluster"
+              },
+              "properties": {
+                "StorageEncrypted": {
+                  "default": false,
+                  "path": "/StorageEncrypted"
+                }
+              },
+              "reference": "/DBClusterIdentifier"
+            },
+            "local": {
+              "properties": {
+                "StorageEncrypted": {
+                  "path": "/StorageEncrypted"
+                }
+              }
+            }
+          },
+          "schema": {
+            "properties": {
+              "local": {
+                "properties": {
+                  "StorageEncrypted": {
+                    "const": {
+                      "$data": "/cluster/StorageEncrypted"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
