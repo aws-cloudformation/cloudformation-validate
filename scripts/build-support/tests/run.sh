@@ -68,33 +68,22 @@ echo "Build architecture detection tests passed."
 schema_repository="$TEST_ROOT/schema-repository"
 git init --quiet "$schema_repository"
 generated_directory="$schema_repository/src/data-source/generated"
-mkdir -p "$generated_directory/data" "$generated_directory/schema-validator"
+snapshot_directory="$schema_repository/src/resources/expected"
+mkdir -p "$generated_directory/data" "$generated_directory/schema-validator" "$snapshot_directory"
 
-cat > "$FAKE_BIN_DIR/git" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-if [ "$1" = show ] && [ "$2" = HEAD:src/data-source/generated/data/aws_cli_operation_catalog.json ]; then
-    cat "$BASE_CATALOG"
-else
-    exec "$REAL_GIT" "$@"
-fi
-EOF
-chmod +x "$FAKE_BIN_DIR/git"
-base_catalog="$TEST_ROOT/base-catalog.json"
-catalog="$generated_directory/data/aws_cli_operation_catalog.json"
-cat > "$base_catalog" <<'EOF'
-{
-    "format_version": 1,
-    "source": {"provider_schemas_sha256": "a", "compiled_schemas_sha256": "b", "verified_mapping_schemas_sha256": "v"},
-    "adapters": []
-}
-EOF
+echo '{}' > "$generated_directory/data/source_versions.json"
+echo '{}' > "$generated_directory/schema-validator/compiled_schemas.json"
+echo '1.2.3' > "$snapshot_directory/version.txt"
+for index in 1 2; do echo '{}' > "$snapshot_directory/validation_reports$index.json"; done
+touch "$schema_repository/src/Cargo.toml" "$schema_repository/src/Cargo.lock"
+git -C "$schema_repository" add .
+git -C "$schema_repository" -c user.name=Test -c user.email=test@example.invalid \
+    -c commit.gpgsign=false commit --quiet -m 'Baseline generated outputs'
 
 expect_schema_change_decision() {
     local expected="$1"
     local decision
-    decision="$(cd "$schema_repository" && REAL_GIT="$(command -v git)" BASE_CATALOG="$base_catalog" \
-        PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$SYNC_SCRIPTS/detect-schema-changes.sh")"
+    decision="$(cd "$schema_repository" && bash "$SYNC_SCRIPTS/detect-schema-changes.sh")"
     if [ "$decision" != "$expected" ]; then
         echo "Expected schema update decision $expected, found $decision." >&2
         exit 1
@@ -102,20 +91,39 @@ expect_schema_change_decision() {
 }
 
 expect_schema_change_decision false
-echo '{}' > "$generated_directory/data/sync_pruning_report.json"
+mkdir -p "$schema_repository/.github"
+echo '{}' > "$schema_repository/.github/data-sync-release.json"
+echo '1.2.4' > "$snapshot_directory/version.txt"
 expect_schema_change_decision false
-echo '{"resource_schema_version":"2026-12-28T00:00:00Z"}' > "$generated_directory/data/source_versions.json"
-expect_schema_change_decision false
-jq '.source |= (.provider_schemas_sha256 = "c" | .compiled_schemas_sha256 = "d" | del(.verified_mapping_schemas_sha256))' \
-    "$base_catalog" > "$catalog"
-expect_schema_change_decision false
-jq '.adapters = [{"operation":"CreateBucket"}]' "$base_catalog" > "$catalog"
+rm "$generated_directory/schema-validator/compiled_schemas.json"
 expect_schema_change_decision true
-rm "$catalog"
-echo '{}' > "$generated_directory/schema-validator/compiled_schemas.json"
-expect_schema_change_decision true
+git -C "$schema_repository" restore src/data-source/generated/schema-validator/compiled_schemas.json
+for output in data/aws_cli_operation_catalog.json data/lambda_runtimes.json; do
+    echo '{}' > "$generated_directory/$output"
+    expect_schema_change_decision true
+    rm "$generated_directory/$output"
+done
+expect_schema_change_decision false
 
-echo "Schema sync change detection tests passed."
+echo '{"resource_schema_version":"updated"}' > "$generated_directory/data/source_versions.json"
+expect_schema_change_decision true
+git -C "$schema_repository" add src/data-source/generated/data/source_versions.json
+expect_schema_change_decision true
+echo '{"pruned_mappings":[]}' > "$generated_directory/data/sync_pruning_report.json"
+rm "$snapshot_directory/validation_reports2.json"
+
+(cd "$schema_repository" && RUNNER_TEMP="$TEST_ROOT" bash "$SYNC_SCRIPTS/package-changes.sh")
+
+patch_repository="$TEST_ROOT/patch-repository"
+git clone --quiet --local "$schema_repository" "$patch_repository"
+git -C "$patch_repository" apply --index "$TEST_ROOT/data-sync.patch"
+(cd "$patch_repository" && bash "$SYNC_SCRIPTS/detect-schema-changes.sh" | grep -qx true)
+cmp "$generated_directory/data/source_versions.json" "$patch_repository/src/data-source/generated/data/source_versions.json"
+cmp "$generated_directory/data/sync_pruning_report.json" "$patch_repository/src/data-source/generated/data/sync_pruning_report.json"
+test ! -e "$patch_repository/src/resources/expected/validation_reports2.json"
+test -f "$patch_repository/src/resources/expected/validation_reports1.json"
+
+echo "Schema sync change detection and patch packaging tests passed."
 
 cat > "$FAKE_BIN_DIR/git" <<'EOF'
 #!/usr/bin/env bash

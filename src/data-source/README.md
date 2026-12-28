@@ -7,26 +7,27 @@ compile time. Everything compiles into the binary - no runtime fetching.
 
 ## Commands
 
+Run these commands from the `src/` Cargo workspace. For a local refresh, activate a Python environment and
+install the selected cfn-lint checkout so its dependencies are available to `python3`.
+
 ```bash
-# Generate schema and rule artifacts from existing upstream data
-cargo run -p cloudformation-validate-data-source --features maintenance --example generate
+cfn_lint_root=/path/to/cfn-lint
+python3 -m pip install "$cfn_lint_root"
+cargo run --locked -p cloudformation-validate-data-source --features maintenance --example sync -- \
+  --cfn-lint-root "$cfn_lint_root"
 
-# Refresh schemas, cfn-lint data, and the AWS CLI operation catalog from the selected checkouts
-cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <cfn-lint-root> --aws-cli-root <aws-cli-root>
+# Generate schema and rule artifacts offline from the existing upstream data
+cargo run --locked -p cloudformation-validate-data-source --features maintenance --example generate
 ```
-
-The examples require the `maintenance` feature, which enables dependencies used only by the data maintenance
-pipeline. Before running `sync`, activate one Python virtual environment that contains the selected cfn-lint checkout
-and, when `--aws-cli-root` is supplied, the selected AWS CLI checkout plus its dependencies. Both source trees are
-loaded by path, but their third-party Python dependencies must resolve from that environment. For example, create or
-activate a virtual environment, run `python3 -m pip install <cfn-lint-root> [<aws-cli-root>]`, then run the Cargo command;
-or prepend an already prepared environment's `bin` directory with `PATH=/path/to/venv/bin:$PATH`.
 
 `sync` downloads provider schemas from the verified release archive and the latest SAM schema from the SAM project's
 `develop` branch. It extracts data from the supplied tool revisions and builds a complete set of
 artifacts under repository-root `tmp/`. Once the schema and catalog checks succeed, it replaces `data-source/upstream/`
-and `data-source/generated/`, which are used by subsequent builds. If you omit `--aws-cli-root`, the command
-reuses and checks the previous AWS CLI catalog. `generate` reruns code generation from existing upstream data offline.
+and `data-source/generated/`, which are used by subsequent builds. By default, `sync` reuses the committed AWS CLI
+operation catalog after verifying its mappings against the refreshed schemas. Add `--aws-cli-root /path/to/aws-cli`
+and install that checkout with `python3 -m pip install /path/to/aws-cli` in the same environment to rebuild the
+catalog. Supply it for the first catalog, when changing the AWS CLI version or mapping rules, or when the existing
+mappings fail verification.
 
 ### Recover an interrupted local sync
 
@@ -58,27 +59,27 @@ refresh='tmp/manual-schema-sync/<timestamp-pid>'
 
 ## Automated sync and patch release
 
-`.github/workflows/data-sync.yml` runs every Monday and Thursday at 08:00 UTC. The default-branch run dispatches
-from the latest production tag after confirming that the tag contains the current workflows, local actions, and build
-version configuration and completed its production release successfully. The tagged run skips synchronization when a
-candidate PR for the next patch is already open on the active release line. It reads the cfn-lint and AWS CLI versions from
-`generated/data/source_versions.json`, checks out those exact tags, and passes `--pinned-source-releases` to the full
-sync against that production release line. If an upstream schema conditional cannot be compiled, the workflow records
-the reason and defers the update. The workflow makes up to three attempts when a schema download has a transient
-network error, GitHub rate-limits access, or the provider release is being replaced. After three such failures
-it logs the cause and defers the update until the next run. Invalid schema data, digest mismatches, provenance
-errors, and local I/O errors fail the run immediately. A local sync returns a nonzero exit status for a failed download.
-The workflow preserves the committed `lambda_runtimes.json` because its lifecycle
-bands depend on the synchronization date. A local `sync` refreshes those bands with the other cfn-lint data.
-The workflow fails if either pinned source changes during sync or if the pre-release generated diff
-contains anything other than outputs derived from refreshed provider/SAM schemas. The AWS CLI operation catalog is the
-one mixed-source output: the AWS CLI tag remains pinned while refreshed provider handler metadata can change which
-CloudFormation resource and property each operation maps to. If only the schema publication timestamp, pruning report,
-or catalog input digests change, the run finishes without opening a PR. When validation data changes, the workflow
-records the refreshed provenance, bumps the patch version, and builds every release artifact. It opens one PR containing
-the data, snapshots, and artifacts, and validates the completed PR head through the reusable validation workflow. If a run fails
-after opening its PR, rerun only the failed jobs so it reuses the immutable candidate. Changes to this automation take
-effect for tagged runs after the next successful production release includes the same automation definitions.
+`.github/workflows/data-sync.yml` runs every Monday and Thursday at 08:00 UTC and on manual dispatch from
+`main`. It reads the cfn-lint and AWS CLI release pins from the newest successfully published production tag's
+`generated/data/source_versions.json`. If that tag is also the newest production tag and contains the same
+workflows, local actions and build version configuration as `main`, the workflow dispatches Data Sync at the tag.
+Otherwise it runs the current generator on `main` with the published pins and reports changed files in the run
+summary. This read-only run ends there. A tagged run that becomes stale while queued routes back through `main`
+to select the current pins. Both paths fetch the exact tool tags, verify their provenance with
+`--pinned-source-releases`, and refresh provider schemas and the latest SAM schema. Each refresh also computes
+the Lambda runtime lifecycle bands for the sync date.
+
+The workflow makes up to three download attempts for transient network errors, GitHub rate limits, or a provider
+release being replaced. It records the reason and defers the update after three such failures or when an upstream
+schema conditional requires compiler support. Invalid schema data, digest mismatches, provenance errors and local
+I/O errors fail the run. A local sync returns a nonzero exit status for a failed download.
+
+On the tagged path, the workflow verifies that the sync changed only permitted generated outputs. If all generated
+files match the checkout, the run ends. Any generated file change, including source metadata, pruning reports or
+catalog input digests, qualifies for a patch. The workflow regenerates validation snapshots and bumps the patch
+version. Before creating a candidate, it rechecks the production tag, automation, release branch and open PRs for
+the next patch. It builds the release artifacts and validates the completed PR head, which contains the data,
+snapshots and artifacts. If a run fails after opening its PR, rerun only the failed jobs to reuse the immutable candidate.
 
 After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It skips superseded releases before
 retrieving expiring provenance, then verifies the immutable candidate, validated PR head, merge tree, and current
@@ -98,9 +99,9 @@ version, with a `.dirty` suffix for local changes. For a publishable update, sup
 cfn-lint and AWS CLI release tags so the resulting manifest contains reproducible production pins.
 
 GitHub workflow dispatches pass `--pinned-source-releases`. That explicit mode requires each supplied checkout's
-numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The scheduled workflow independently
-verifies those pins and permits only schema-derived generated paths. Production release candidates must also carry
-numeric release pins. The local integration test accepts release and revision-qualified pins in the three-field manifest.
+numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The workflow independently
+verifies the resulting manifest against the selected release pins. The local integration test accepts release and
+revision-qualified pins in the three-field manifest.
 
 The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
 setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested

@@ -7,7 +7,7 @@ on:
 
 concurrency:
   group: data-sync
-  cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -23,9 +23,10 @@ jobs:
     permissions:
       actions: write
       contents: read
-      pull-requests: read
     outputs:
-      should-run: ${{ steps.tag-decision.outputs.should-run || 'false' }}
+      base-tag: ${{ steps.production.outputs.base-tag }}
+      base-sha: ${{ steps.production.outputs.base-sha }}
+      release-branch: ${{ steps.production.outputs.release-branch }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,207 +34,100 @@ jobs:
           fetch-tags: true
           persist-credentials: false
 
-      - name: Dispatch Data Sync from the latest production tag
-        if: github.ref_type != 'tag'
+      - name: Select production pins and workflow source
+        id: production
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_REF" != 'refs/heads/main' ]; then
-            echo "::error::Data Sync must be dispatched from main or a production tag, not $GITHUB_REF."
+          if [ "$GITHUB_REF" != refs/heads/main ] && {
+            [ "$GITHUB_REF_TYPE" != tag ] || [[ ! "$GITHUB_REF_NAME" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]];
+          }; then
+            echo "::error::Unsupported Data Sync ref $GITHUB_REF. Select main or a numeric production tag."
             exit 1
           fi
-          mapfile -t production_tags < <(
-            git tag --list \
-              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -V
-          )
-          if [ ${#production_tags[@]} -eq 0 ]; then
+          production_tags="$(git tag --list | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/' | sort -Vr)"
+          if [ -z "$production_tags" ]; then
             echo '::error::No production release tag matching MAJOR.MINOR.PATCH exists.'
             exit 1
           fi
-          latest_index=$((${#production_tags[@]} - 1))
-          release_tag="${production_tags[$latest_index]}"
-          diff_status=0
-          git diff --quiet "$release_tag" HEAD -- .github/workflows .github/actions .github/versions.env || diff_status=$?
-          if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
-          if [ "$diff_status" -eq 1 ]; then
-            echo "The latest production tag $release_tag does not contain the current automation files; waiting for the next production release."
-            exit 0
-          fi
-          successful_release_count="$(
-            gh api \
-              --paginate \
-              --slurp \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
-              | jq -r \
-                --arg prefix "Release $release_tag " \
-                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix)) | select(.status == "completed" and .conclusion == "success")] | length' \
-              || exit 1
-          )"
-          if [ "$successful_release_count" -eq 0 ]; then
-            echo "Production release $release_tag has not completed successfully; waiting before starting Data Sync."
-            exit 0
-          fi
-          gh workflow run data-sync.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref "$release_tag"
-          echo "Dispatched Data Sync from production tag $release_tag."
-
-      - name: Verify the production tag workflow source
-        id: tag-source
-        if: github.ref_type == 'tag'
-        run: |
-          set -euo pipefail
-          mapfile -t production_tags < <(
-            git tag --list \
-              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -V
-          )
-          if [ ${#production_tags[@]} -eq 0 ]; then
-            echo '::error::No production release tag matching MAJOR.MINOR.PATCH exists.'
+          successful_releases="$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
+            --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success")
+                  | .display_title | split(" ") | select(.[0] == "Release") | .[1]')"
+          latest_tag="${production_tags%%$'\n'*}"
+          base_tag=''
+          while IFS= read -r tag; do
+            if grep -Fxq -- "$tag" <<< "$successful_releases"; then base_tag="$tag"; break; fi
+          done <<< "$production_tags"
+          if [ -z "$base_tag" ]; then
+            echo '::error::No successfully published production release is available for source pins.'
             exit 1
           fi
-          latest_index=$((${#production_tags[@]} - 1))
-          latest_production_tag="${production_tags[$latest_index]}"
-          if [ "$GITHUB_REF_NAME" != "$latest_production_tag" ]; then
-            echo "Production advanced to $latest_production_tag. Skipping $GITHUB_REF_NAME."
-            exit 0
-          fi
-          git fetch --no-tags origin refs/heads/main
-          main_commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          diff_status=0
-          git diff --quiet "$GITHUB_SHA" "$main_commit" -- .github/workflows .github/actions .github/versions.env || diff_status=$?
-          if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
-          if [ "$diff_status" -eq 1 ]; then
-            echo "Main automation changed. Waiting for the next release."
-            exit 0
-          fi
+          base_sha="$(git rev-parse "refs/tags/$base_tag^{commit}")"
 
-          echo 'current=true' >> "$GITHUB_OUTPUT"
-
-      - name: Decide whether Data Sync should run
-        if: steps.tag-source.outputs.current == 'true'
-        id: tag-decision
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          successful_release_count="$(
-            gh api \
-              --paginate \
-              --slurp \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
-              | jq -r \
-                --arg prefix "Release $GITHUB_REF_NAME " \
-                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix)) | select(.status == "completed" and .conclusion == "success")] | length' \
-              || exit 1
-          )"
-          if [ "$successful_release_count" -eq 0 ]; then
-            echo 'should-run=false' >> "$GITHUB_OUTPUT"
-            echo "Production release $GITHUB_REF_NAME has not completed successfully; skipping Data Sync."
-            exit 0
-          fi
-          release_branch="release/${GITHUB_REF_NAME%.*}"
-          tag_sha="$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")"
-          branch_state="$(bash .github/actions/data-sync/schema-release-branch.sh "$release_branch" "$tag_sha")"
-          if [ "$branch_state" = blocked ]; then
-            echo 'should-run=false' >> "$GITHUB_OUTPUT"
-            echo "$release_branch contains commits outside $GITHUB_REF_NAME; waiting for release or repair."
-            exit 0
-          fi
-          IFS=. read -r major minor patch <<< "$GITHUB_REF_NAME"
-          next_prefix="${DATA_SYNC_BRANCH_PREFIX}$major.$minor.$((10#$patch + 1))-"
-          open_pr_counts="$(
-            gh api \
-              --paginate \
-              --slurp \
-              "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
-              | jq -c \
-                --arg repository "$GITHUB_REPOSITORY" \
-                --arg base "$release_branch" \
-                --arg next_prefix "$next_prefix" \
-                --arg run_suffix "-$GITHUB_RUN_ID" \
-                '[.[][] | select(.base.ref == $base and .head.repo.full_name == $repository and (.head.ref | startswith($next_prefix)))]
-                | {
-                    current_run: [.[] | select(.head.ref | endswith($run_suffix))] | length,
-                    other_runs: [.[] | select((.head.ref | endswith($run_suffix)) | not)] | length
-                  }' \
-              || exit 1
-          )"
-          current_run_pr_count="$(jq -r '.current_run' <<< "$open_pr_counts")"
-          other_run_pr_count="$(jq -r '.other_runs' <<< "$open_pr_counts")"
-          if [ "$current_run_pr_count" -gt 0 ]; then
-            echo "::error::This Data Sync run already has an open PR. Re-run only the failed jobs so the immutable candidate can be reused."
-            exit 1
-          fi
-          if [ "$other_run_pr_count" -gt 0 ]; then
-            echo 'should-run=false' >> "$GITHUB_OUTPUT"
-            echo "A data sync PR for the next patch on $release_branch is already open; skipping this run."
+          dispatch_ref=''
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            diff_status=0
+            git diff --quiet "$base_sha" "$GITHUB_SHA" -- .github/workflows .github/actions .github/versions.env || diff_status=$?
+            if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
+            if [ "$base_tag" = "$latest_tag" ] && [ "$diff_status" -eq 0 ]; then
+              dispatch_ref="$base_tag"
+            else
+              echo "Running a read-only sync on main using production pins from $base_tag."
+            fi
           else
-            echo 'should-run=true' >> "$GITHUB_OUTPUT"
+            tagged_sha="$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")"
+            if [ "$GITHUB_SHA" != "$tagged_sha" ]; then
+              echo "::error::Production tag $GITHUB_REF_NAME moved from workflow commit $GITHUB_SHA to $tagged_sha."
+              exit 1
+            fi
+            if [ "$GITHUB_REF_NAME" != "$latest_tag" ] || [ "$GITHUB_REF_NAME" != "$base_tag" ]; then
+              echo "Production advanced or publication is pending. Routing this sync through main."
+              dispatch_ref=main
+            fi
           fi
+          if [ -n "$dispatch_ref" ]; then
+            gh workflow run data-sync.yml --repo "$GITHUB_REPOSITORY" --ref "$dispatch_ref"
+            echo "Dispatched Data Sync from $dispatch_ref."
+            exit 0
+          fi
+          {
+            echo "base-sha=$base_sha"
+            echo "base-tag=$base_tag"
+            echo "release-branch=release/${base_tag%.*}"
+          } >> "$GITHUB_OUTPUT"
 
   prepare:
     needs: [ guard ]
-    if: startsWith(github.ref, 'refs/tags/') && needs.guard.outputs.should-run == 'true'
+    if: needs.guard.outputs.base-sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
       contents: read
     outputs:
-      base-sha: ${{ steps.stable.outputs.base-sha }}
-      base-tag: ${{ steps.stable.outputs.base-tag }}
+      base-sha: ${{ needs.guard.outputs.base-sha }}
+      base-tag: ${{ needs.guard.outputs.base-tag }}
       has-changes: ${{ steps.generated.outputs.has-changes }}
-      release-branch: ${{ steps.stable.outputs.release-branch }}
+      release-branch: ${{ needs.guard.outputs.release-branch }}
       release-version: ${{ steps.bump.outputs.release-version }}
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
 
-      - name: Resolve the latest stable release line
-        id: stable
-        run: |
-          set -euo pipefail
-          mapfile -t production_tags < <(
-            git tag --list \
-              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -V
-          )
-          if [ ${#production_tags[@]} -eq 0 ]; then
-            echo '::error::No production release tag matching MAJOR.MINOR.PATCH exists.'
-            exit 1
-          fi
-
-          latest_index=$((${#production_tags[@]} - 1))
-          base_tag="${production_tags[$latest_index]}"
-          if [ "$base_tag" != "$GITHUB_REF_NAME" ]; then
-            echo "Production advanced to $base_tag. Skipping this sync."
-            exit 0
-          fi
-          release_line="${base_tag%.*}"
-          release_branch="release/$release_line"
-          base_sha="$(git rev-parse "refs/tags/$base_tag^{commit}")"
-          git checkout --detach "$base_sha"
-
-          {
-            echo "base-sha=$base_sha"
-            echo "base-tag=$base_tag"
-            echo "release-branch=$release_branch"
-          } >> "$GITHUB_OUTPUT"
-          echo "Preparing the next patch after $base_tag from $release_branch @ $base_sha."
-
       - name: Load pinned data source versions
-        if: steps.stable.outputs.base-sha != ''
         id: source-versions
+        env:
+          BASE_SHA: ${{ needs.guard.outputs.base-sha }}
         run: |
           set -euo pipefail
-          source_versions_file='src/data-source/generated/data/source_versions.json'
-          cfn_lint_source="$(jq -er '.cfn_lint_version' "$source_versions_file")"
-          aws_cli_source="$(jq -er '.aws_cli_version' "$source_versions_file")"
+          source_versions="$(git show "$BASE_SHA:src/data-source/generated/data/source_versions.json")"
+          cfn_lint_source="$(jq -er '.cfn_lint_version' <<< "$source_versions")"
+          aws_cli_source="$(jq -er '.aws_cli_version' <<< "$source_versions")"
           if ! cfn_lint_version="$(
             jq -ern \
               --arg source "$cfn_lint_source" \
@@ -258,7 +152,6 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Fetch pinned upstream release tags outside the project workspace
-        if: steps.stable.outputs.base-sha != ''
         env:
           AWS_CLI_REF: ${{ steps.source-versions.outputs.aws-cli-ref }}
           CFN_LINT_REF: ${{ steps.source-versions.outputs.cfn-lint-ref }}
@@ -274,24 +167,20 @@ jobs:
           fetch_release aws/aws-cli "$AWS_CLI_REF"
 
       - name: Load build configs
-        if: steps.stable.outputs.base-sha != ''
         id: configs
         uses: ./.github/actions/load-configs
 
       - name: Install Rust ${{ steps.configs.outputs.rust-toolchain }}
-        if: steps.stable.outputs.base-sha != ''
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
         with:
           toolchain: ${{ steps.configs.outputs.rust-toolchain }}
 
       - name: Setup Python 3.13 for current data sources
-        if: steps.stable.outputs.base-sha != ''
         uses: actions/setup-python@v6
         with:
           python-version: '3.13'
 
       - name: Install data source dependencies
-        if: steps.stable.outputs.base-sha != ''
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check \
@@ -299,13 +188,9 @@ jobs:
 
       - name: Synchronize and generate validation data
         id: sync
-        if: steps.stable.outputs.base-sha != ''
         working-directory: src
         run: |
           set -euo pipefail
-          lambda_runtimes_file='data-source/generated/data/lambda_runtimes.json'
-          preserved_lambda_runtimes="$RUNNER_TEMP/lambda_runtimes.json"
-          cp "$lambda_runtimes_file" "$preserved_lambda_runtimes"
           cargo build --locked \
             -p cloudformation-validate-data-source \
             --features maintenance \
@@ -340,10 +225,9 @@ jobs:
             fi
             sleep "$((base_retry_delay_seconds * attempt))"
           done
-          cp "$preserved_lambda_runtimes" "$lambda_runtimes_file"
           echo 'complete=true' >> "$GITHUB_OUTPUT"
 
-      - name: Verify schema-only synchronization
+      - name: Verify pinned tool versions and schema provenance
         if: steps.sync.outputs.complete == 'true'
         env:
           PINNED_AWS_CLI_SOURCE: ${{ steps.source-versions.outputs.aws-cli-source }}
@@ -366,11 +250,16 @@ jobs:
             exit 1
           fi
 
+      - name: Verify patch output paths
+        if: steps.sync.outputs.complete == 'true' && github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
           while IFS= read -r changed_path; do
             case "$changed_path" in
               src/data-source/generated/data/aws_cli_operation_catalog.json|\
               src/data-source/generated/data/getatt_attributes.json|\
               src/data-source/generated/data/known_resource_types.json|\
+              src/data-source/generated/data/lambda_runtimes.json|\
               src/data-source/generated/data/primary_identifiers.json|\
               src/data-source/generated/data/region_resource_types.json|\
               src/data-source/generated/data/resource_lifecycle.json|\
@@ -381,7 +270,7 @@ jobs:
               src/data-source/generated/schema-validator/ref_types.json)
                 ;;
               *)
-                echo "::error::Data synchronization changed a non-schema-derived path: $changed_path"
+                echo "::error::Data synchronization changed an unexpected path: $changed_path"
                 exit 1
                 ;;
             esac
@@ -393,8 +282,21 @@ jobs:
         run: |
           set -euo pipefail
           has_changes="$(bash .github/actions/data-sync/detect-schema-changes.sh)"
-          echo "has-changes=$has_changes" >> "$GITHUB_OUTPUT"
-          if [ "$has_changes" = false ]; then echo 'All generated validation data is already current.'; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "has-changes=$has_changes" >> "$GITHUB_OUTPUT"
+          else
+            echo 'Read-only sync on main completed.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$has_changes" = true ]; then
+            {
+              echo '```'
+              git status --short --untracked-files=all -- src/data-source/generated
+              echo '```'
+            } | tee -a "$GITHUB_STEP_SUMMARY"
+            git diff --stat -- src/data-source/generated
+          else
+            echo 'All generated validation data is already current.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Regenerate validation snapshots
         if: steps.generated.outputs.has-changes == 'true'
@@ -406,8 +308,8 @@ jobs:
         id: bump
         working-directory: src
         env:
-          BASE_TAG: ${{ steps.stable.outputs.base-tag }}
-          RELEASE_BRANCH: ${{ steps.stable.outputs.release-branch }}
+          BASE_TAG: ${{ needs.guard.outputs.base-tag }}
+          RELEASE_BRANCH: ${{ needs.guard.outputs.release-branch }}
         run: |
           set -euo pipefail
           workspace_version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
@@ -455,47 +357,7 @@ jobs:
 
       - name: Verify and package the proposed changes
         if: steps.generated.outputs.has-changes == 'true'
-        run: |
-          set -euo pipefail
-          while IFS= read -r changed_path; do
-            case "$changed_path" in
-              .github/data-sync-release.json|\
-              src/Cargo.toml|\
-              src/Cargo.lock|\
-              src/data-source/generated/data/aws_cli_operation_catalog.json|\
-              src/data-source/generated/data/getatt_attributes.json|\
-              src/data-source/generated/data/known_resource_types.json|\
-              src/data-source/generated/data/primary_identifiers.json|\
-              src/data-source/generated/data/region_resource_types.json|\
-              src/data-source/generated/data/resource_lifecycle.json|\
-              src/data-source/generated/data/schema_metadata.json|\
-              src/data-source/generated/data/sync_pruning_report.json|\
-              src/data-source/generated/data/source_versions.json|\
-              src/data-source/generated/schema-validator/compiled_schemas.json|\
-              src/data-source/generated/schema-validator/ref_types.json|\
-              src/resources/expected/version.txt|\
-              src/resources/expected/validation_reports*.json)
-                ;;
-              *)
-                echo "::error::Data synchronization changed an unapproved path: $changed_path"
-                exit 1
-                ;;
-            esac
-          done < <(git status --short | cut -c4-)
-
-          git add -N -- \
-            .github/data-sync-release.json \
-            src/Cargo.toml \
-            src/Cargo.lock \
-            src/data-source/generated \
-            src/resources/expected/version.txt \
-            src/resources/expected/validation_reports*.json
-          git diff --binary --full-index > "$RUNNER_TEMP/data-sync.patch"
-          if [ ! -s "$RUNNER_TEMP/data-sync.patch" ]; then
-            echo '::error::The generated change set is unexpectedly empty.'
-            exit 1
-          fi
-          git diff --check
+        run: bash .github/actions/data-sync/package-changes.sh
 
       - name: Upload the proposed changes
         if: steps.generated.outputs.has-changes == 'true'
@@ -513,6 +375,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      pull-requests: read
     outputs:
       candidate-branch: ${{ steps.candidate.outputs.branch }}
       head-sha: ${{ steps.candidate.outputs.head-sha }}
@@ -526,6 +389,7 @@ jobs:
       - name: Create or verify the stable release branch
         id: stable
         env:
+          GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
           BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
           RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
@@ -559,6 +423,35 @@ jobs:
           if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
           if [ "$diff_status" -eq 1 ]; then
             echo 'Main automation changed. Waiting for the next production release.'
+            exit 0
+          fi
+          IFS=. read -r major minor patch <<< "$BASE_TAG"
+          next_prefix="${DATA_SYNC_BRANCH_PREFIX}$major.$minor.$((10#$patch + 1))-"
+          open_pr_counts="$(
+            gh api \
+              --paginate \
+              --slurp \
+              "repos/$GITHUB_REPOSITORY/pulls?state=open&per_page=100" \
+              | jq -c \
+                --arg repository "$GITHUB_REPOSITORY" \
+                --arg base "$RELEASE_BRANCH" \
+                --arg next_prefix "$next_prefix" \
+                --arg run_suffix "-$GITHUB_RUN_ID" \
+                '[.[][] | select(.base.ref == $base and .head.repo.full_name == $repository and (.head.ref | startswith($next_prefix)))]
+                | {
+                    current_run: [.[] | select(.head.ref | endswith($run_suffix))] | length,
+                    other_runs: [.[] | select((.head.ref | endswith($run_suffix)) | not)] | length
+                  }' \
+              || exit 1
+          )"
+          current_run_pr_count="$(jq -r '.current_run' <<< "$open_pr_counts")"
+          other_run_pr_count="$(jq -r '.other_runs' <<< "$open_pr_counts")"
+          if [ "$current_run_pr_count" -gt 0 ]; then
+            echo "::error::This Data Sync run already has an open PR. Re-run only the failed jobs so the immutable candidate can be reused."
+            exit 1
+          fi
+          if [ "$other_run_pr_count" -gt 0 ]; then
+            echo "A data sync PR for the next patch on $RELEASE_BRANCH is already open. Skipping candidate creation."
             exit 0
           fi
           branch_state="$(bash .github/actions/data-sync/schema-release-branch.sh "$RELEASE_BRANCH" "$BASE_SHA")"
@@ -727,6 +620,10 @@ jobs:
           while IFS= read -r -d '' metadata && IFS= read -r -d '' changed_path; do
             read -r old_mode new_mode _ _ status <<< "$metadata"
             old_mode="${old_mode#:}"
+            if [ "$status" = 'D' ] && [ "$old_mode" = '100644' ] \
+              && [[ "$changed_path" =~ ^src/resources/expected/validation_reports([2-9]|[1-9][0-9]+)\.json$ ]]; then
+              continue
+            fi
             if [ "$new_mode" != '100644' ] || { [ "$status" != 'M' ] && [ "$status" != 'A' ]; }; then
               echo "::error::Data synchronization patch has unsupported status or mode for $changed_path: $status $old_mode->$new_mode"
               exit 1
@@ -738,6 +635,7 @@ jobs:
               src/data-source/generated/data/aws_cli_operation_catalog.json|\
               src/data-source/generated/data/getatt_attributes.json|\
               src/data-source/generated/data/known_resource_types.json|\
+              src/data-source/generated/data/lambda_runtimes.json|\
               src/data-source/generated/data/primary_identifiers.json|\
               src/data-source/generated/data/region_resource_types.json|\
               src/data-source/generated/data/resource_lifecycle.json|\
@@ -770,7 +668,7 @@ jobs:
 
           has_changes="$(bash .github/actions/data-sync/detect-schema-changes.sh)"
           if [ "$has_changes" != true ]; then
-            echo '::error::Data synchronization patch contains no validation data changes.'
+            echo '::error::Data synchronization patch contains no generated file changes.'
             exit 1
           fi
 
