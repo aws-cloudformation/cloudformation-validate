@@ -583,34 +583,39 @@ fn a_constraining_keyword_beside_a_ref_is_rejected() {
 }
 
 #[test]
-fn a_keyword_the_model_cannot_represent_is_rejected() {
-    // `propertyNames` has no field in the compiled model, so stating it in an
-    // overlay is still rejected - the constraint would be silently dropped.
+fn generated_diagnostic_ownership_metadata_is_rejected_from_overlays() {
     let error = rejection(vec![(
-        "AWS::Test::Unrepresented",
+        "AWS::Test::ReservedMetadata",
         json!({
             "properties": {
-                "Size": { "type": "integer", "propertyNames": { "pattern": "^x" } },
-                "Known": { "type": "string", "maxLength": 4 }
+                "Name": {
+                    "type": "string",
+                    (data_source::compiled_schema::keywords::DIAGNOSTIC_RULE): {
+                        "ruleId": "E3615",
+                        "allMatches": false
+                    }
+                }
             }
         }),
     )]);
+
     assert!(
-        matches!(error, SchemaOverlayError::Unsupported { .. }),
-        "an unrepresented keyword must be rejected, got {error:?}"
+        matches!(&error, SchemaOverlayError::Unsupported { detail, .. } if detail.contains("reserved")),
+        "generated ownership metadata must not be caller-controlled: {error:?}"
     );
 }
 
 #[test]
-fn a_keyword_the_model_cannot_represent_does_not_silently_weaken_the_overlay() {
-    let error = rejection(vec![(
-        "AWS::Test::UnrepresentedSibling",
-        json!({ "properties": { "Size": { "type": "integer", "contains": { "type": "string" }, "maximum": 5 } } }),
+fn schema_valued_keywords_are_accepted() {
+    validator(vec![(
+        "AWS::Test::SchemaValued",
+        json!({
+            "properties": {
+                "Labels": { "type": "object", "propertyNames": { "pattern": "^x" } },
+                "Values": { "type": "array", "contains": { "type": "string" } }
+            }
+        }),
     )]);
-    assert!(
-        matches!(error, SchemaOverlayError::Unsupported { .. }),
-        "an unrepresented keyword must be rejected even alongside represented ones, got {error:?}"
-    );
 }
 
 #[test]
@@ -1099,5 +1104,67 @@ fn a_ref_overlay_with_siblings_on_an_occupied_property_applies_both() {
     assert!(
         after.iter().any(|finding| finding.contains("below minimum 5")),
         "the overlay's minLength sibling beside its $ref must be enforced: {after:?}"
+    );
+}
+
+#[test]
+fn root_all_of_overlay_preserves_bundled_extension_diagnostics() {
+    let template = r#"
+Resources:
+  Group:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: lambda
+      Port: 80
+"#;
+    let baseline = validate(&SchemaValidator::default(), template);
+    assert!(mentions(&baseline, "E3681", "Port"), "baseline must exercise the bundled extension: {baseline:?}");
+
+    let sv = validator(vec![(
+        "AWS::ElasticLoadBalancingV2::TargetGroup",
+        json!({ "allOf": [{ "properties": { "Tags": { "type": "array" } } }] }),
+    )]);
+    let diagnostics = validate(&sv, template);
+
+    assert!(
+        mentions(&diagnostics, "E3681", "Port"),
+        "an overlay must not remove a diagnostic-owned bundled branch: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn nested_conditional_overlay_preserves_bundled_extension_diagnostics() {
+    let template = r#"
+Resources:
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: test
+      SecurityGroupIngress:
+        - IpProtocol: icmp
+          FromPort: -1
+          ToPort: 0
+"#;
+    let baseline = validate(&SchemaValidator::default(), template);
+    assert!(mentions(&baseline, "E3688", "ToPort"), "baseline must exercise the nested extension: {baseline:?}");
+
+    let sv = validator(vec![(
+        "AWS::EC2::SecurityGroup",
+        json!({
+            "definitions": {
+                "Ingress": {
+                    "allOf": [{
+                        "if": { "required": ["Description"] },
+                        "then": { "properties": { "Description": { "maxLength": 255 } } }
+                    }]
+                }
+            }
+        }),
+    )]);
+    let diagnostics = validate(&sv, template);
+
+    assert!(
+        mentions(&diagnostics, "E3688", "ToPort"),
+        "a nested overlay conditional must not remove a diagnostic-owned bundled branch: {diagnostics:?}"
     );
 }

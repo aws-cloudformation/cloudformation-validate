@@ -1,0 +1,24 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Target group property combinations permitted by target type and protocol
+Resources:
+  LambdaTarget:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: lambda
+  GeneveTarget:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: GENEVE
+      Port: 6081
+      VpcId: vpc-12345678
+  HttpHealthCheckWithMatcher:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: HTTP
+      Port: 80
+      VpcId: vpc-12345678
+      HealthCheckProtocol: HTTP
+      Matcher:
+        HttpCode: '200-399'

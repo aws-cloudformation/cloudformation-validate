@@ -7,7 +7,7 @@ use data_source::embedded::{CFN_LINT_VERSION, RESOURCE_SCHEMA_VERSION};
 use diagnostics::DetailLevel;
 use rego_engine::RegoEngine;
 use resources::exclude_snapshot_rules;
-use rules::Severity;
+use rules::{RULE_REGISTRY, Severity};
 use schema_validator::SchemaValidator;
 use validation_engine::{
     CompositeEngineConfig, EngineConfig, ValidateConfig, ValidationEngine, validate_bytes_with_path,
@@ -194,7 +194,7 @@ fn composite_standard_matches_snapshot() {
     check_standard("composite", &engine);
 }
 
-const EXPECTED_RULES_EVALUATED: u64 = 330;
+const EXPECTED_RULES_EVALUATED: u64 = RULE_REGISTRY.len() as u64;
 
 #[test]
 fn rules_evaluated_is_full_rule_count() {

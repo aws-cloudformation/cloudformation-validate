@@ -1,0 +1,48 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Invalid target group property combinations selected by nested schema conditions
+Resources:
+  LambdaWithPort:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: lambda
+      Port: 443
+  GeneveWithWrongPort:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: GENEVE
+      Port: 6082
+      VpcId: vpc-12345678
+  TcpHealthCheckWithMatcher:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: TCP
+      Port: 443
+      VpcId: vpc-12345678
+      HealthCheckProtocol: TCP
+      Matcher:
+        HttpCode: '200'
+  IpTargetMissingVpcId:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: HTTP
+      Port: 80
+  TcpWithProtocolVersion:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: TCP
+      ProtocolVersion: HTTP1
+      Port: 443
+      VpcId: vpc-12345678
+  TcpHealthCheckWithProtocolVersion:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: ip
+      Protocol: HTTP
+      ProtocolVersion: HTTP1
+      Port: 80
+      VpcId: vpc-12345678
+      HealthCheckProtocol: TCP

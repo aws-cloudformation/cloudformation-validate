@@ -27,6 +27,7 @@ Resources:
   NatGW:
     Type: AWS::EC2::NatGateway
     Properties:
+      ConnectivityType: private
       SubnetId: !Ref Subnet1
   Route1:
     Type: AWS::EC2::Route

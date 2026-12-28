@@ -78,17 +78,16 @@ pub struct ContainerMember<'a> {
     pub is_dynamic: bool,
 }
 
+impl<'a> From<&'a ResolvedValue> for ContainerMember<'a> {
+    fn from(value: &'a ResolvedValue) -> Self {
+        Self { value, presence: member_presence(value), is_dynamic: contains_dynamic_resolved(value) }
+    }
+}
+
 /// Classifies every member of a list, or every entry value of a map.
 #[must_use]
 pub fn classify_members(members: &[ResolvedValue]) -> Vec<ContainerMember<'_>> {
-    members
-        .iter()
-        .map(|value| ContainerMember {
-            value,
-            presence: member_presence(value),
-            is_dynamic: contains_dynamic_resolved(value),
-        })
-        .collect()
+    members.iter().map(ContainerMember::from).collect()
 }
 
 /// Every way a member resolves to `AWS::NoValue`, constrained by decisions

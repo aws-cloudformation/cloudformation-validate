@@ -720,6 +720,19 @@ fn composition_f3017_any_of_no_match() {
 }
 
 #[test]
+fn ecs_log_driver_is_checked_only_when_the_service_exists() {
+    let valid = validate_fixture("good/E3713_conditional_ec2_service.yaml");
+    assert!(diags_for(&valid, "E3713").is_empty(), "EC2 accepts json-file: {valid:?}");
+
+    let invalid = validate_fixture("bad/schema_extension_rule_owners.yaml");
+    let locations: Vec<_> = diags_for(&invalid, "E3713")
+        .into_iter()
+        .map(|finding| (finding.resource_logical_id(), finding.property_path.as_deref()))
+        .collect();
+    assert_eq!(locations, [(Some("Task"), Some("Properties.ContainerDefinitions.0.LogConfiguration.LogDriver"))]);
+}
+
+#[test]
 fn extension_cfn_gather_no_duplicate_numeric_constraint() {
     // The cfnGather extension's numeric cross-resource bounds (ESM BatchSize vs
     // FIFO-queue limit, SQS VisibilityTimeout vs Lambda Timeout) are reported by
@@ -861,6 +874,41 @@ Resources:
 }
 
 #[test]
+fn nested_rds_extension_constraints_keep_their_rule_owners() {
+    const TEMPLATE: &[u8] = br#"
+Resources:
+  InvalidEngine:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: bad-ee
+      DBInstanceClass: db.t3.micro
+  ClusterMemberWithRetention:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-mysql
+      DBInstanceClass: db.r6g.large
+      DBClusterIdentifier: cluster-name
+      BackupRetentionPeriod: 1
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(TEMPLATE).expect("template must parse"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+
+    for (rule_id, resource_id, property_path) in [
+        ("E3691", "InvalidEngine", "Properties.Engine"),
+        ("E3719", "ClusterMemberWithRetention", "Properties.BackupRetentionPeriod"),
+    ] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == rule_id
+                    && diagnostic.resource_logical_id() == Some(resource_id)
+                    && diagnostic.property_path.as_deref() == Some(property_path)
+            }),
+            "missing {rule_id} at {resource_id}.{property_path}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
 fn lambda_extension_distinguishes_intrinsic_image_uri_from_zip_file() {
     const TEMPLATE: &[u8] = br#"
 Parameters:
@@ -887,7 +935,7 @@ Resources:
         .validate(&model, Some("us-east-1"))
         .diagnostics
         .into_iter()
-        .filter(|diagnostic| diagnostic.rule_id == "F3003" && diagnostic.message.contains("'Runtime'"))
+        .filter(|diagnostic| diagnostic.rule_id == "E3678" && diagnostic.message.contains("'Runtime'"))
         .collect();
 
     assert_eq!(

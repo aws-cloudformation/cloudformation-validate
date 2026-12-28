@@ -13,6 +13,10 @@ pub struct CompiledSchema {
     pub definitions: HashMap<String, PropSchema>,
     #[serde(default)]
     pub required: Vec<String>,
+    #[serde(default, skip_serializing, skip_deserializing)]
+    pub(crate) all_of_present: bool,
+    #[serde(default, skip_serializing, skip_deserializing)]
+    pub(crate) direct_condition_present: bool,
     /// Whether root-level `required` was explicitly stated in the source that
     /// produced this schema. When `true`, merging replaces the base's root
     /// required list (even if the list is empty, which clears it); when `false`,
@@ -54,9 +58,19 @@ pub struct CompiledSchema {
     #[serde(default)]
     pub dependent_excluded: HashMap<String, Vec<String>>,
     #[serde(default)]
+    pub schema_dependencies: HashMap<String, PropSchema>,
+    #[serde(default)]
     pub required_or: Vec<String>,
     #[serde(default)]
     pub required_xor: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct DiagnosticRule {
+    pub rule_id: String,
+    #[serde(default)]
+    pub all_matches: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -66,22 +80,29 @@ pub struct IfThenElse {
     pub then_schema: Option<SubSchema>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub else_schema: Option<SubSchema>,
-    /// Whether the selected branch is enforced in full (required,
-    /// additionalProperties, value constraints) rather than dependencies-only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_rule: Option<DiagnosticRule>,
+    /// Whether the selected branch uses full branch validation rather than the
+    /// bundled-schema path that reports each representable constraint under its
+    /// standard rule ID or an explicit semantic override.
     ///
     /// Set for conditionals an overlay supplies: the overlay author states the
     /// conditional deliberately and no dedicated rule covers it. Bundled
-    /// conditionals stay dependencies-only, because their richer semantics are
-    /// owned by dedicated resource-specific rules (with their own IDs and
-    /// severities) and enforcing them generically would double-report. Never
-    /// serialized - the committed artifact stays unchanged and deserializes to
-    /// dependencies-only.
+    /// conditionals keep this false so native-rule ownership exclusions remain
+    /// effective. Never serialized; existing artifacts deserialize into the
+    /// bundled-schema path.
     #[serde(skip)]
     pub enforce_full_branch: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ConditionSchema {
+    /// A boolean JSON Schema condition. `true` always selects `then`; `false`
+    /// always selects `else`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub constant: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_schema: Option<Box<PropSchema>>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub properties: HashMap<String, PropSchema>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -115,8 +136,21 @@ impl ConditionSchema {
     /// compiled `allOf`/`not`/`oneOf` conditions this way), and evaluating it as
     /// always-true would apply its branch to every resource of the type.
     pub fn states_nothing(&self) -> bool {
-        let ConditionSchema { properties, required, absent, prop_type, all_of, any_of, one_of, not } = self;
-        properties.is_empty()
+        let ConditionSchema {
+            constant,
+            value_schema,
+            properties,
+            required,
+            absent,
+            prop_type,
+            all_of,
+            any_of,
+            one_of,
+            not,
+        } = self;
+        constant.is_none()
+            && value_schema.is_none()
+            && properties.is_empty()
             && required.is_empty()
             && absent.is_empty()
             && prop_type.is_none()
@@ -127,9 +161,92 @@ impl ConditionSchema {
     }
 }
 
+/// Stores rare schema-form dependencies out of line. The extra allocation on
+/// populated nodes is intentional: empty dependency maps dominate the compiled
+/// corpus, so empty nodes carry one nullable pointer instead of an inline map.
+#[allow(clippy::box_collection)]
+#[derive(Debug, Clone, Default)]
+pub struct SchemaDependencies(Option<Box<HashMap<String, PropSchema>>>);
+
+static EMPTY_SCHEMA_DEPENDENCIES: std::sync::LazyLock<HashMap<String, PropSchema>> =
+    std::sync::LazyLock::new(HashMap::new);
+
+impl SchemaDependencies {
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.as_deref().is_none_or(HashMap::is_empty)
+    }
+
+    pub(crate) fn values(&self) -> std::collections::hash_map::Values<'_, String, PropSchema> {
+        self.0.as_deref().unwrap_or(&EMPTY_SCHEMA_DEPENDENCIES).values()
+    }
+
+    pub(crate) fn as_map(&self) -> &HashMap<String, PropSchema> {
+        self.0.as_deref().unwrap_or(&EMPTY_SCHEMA_DEPENDENCIES)
+    }
+
+    pub(crate) fn iter(&self) -> std::collections::hash_map::Iter<'_, String, PropSchema> {
+        self.0.as_deref().unwrap_or(&EMPTY_SCHEMA_DEPENDENCIES).iter()
+    }
+
+    pub(crate) fn as_mut(&mut self) -> Option<&mut HashMap<String, PropSchema>> {
+        self.0.as_deref_mut()
+    }
+
+    pub(crate) fn get_or_insert_default(&mut self) -> &mut HashMap<String, PropSchema> {
+        self.0.get_or_insert_with(|| Box::new(HashMap::new())).as_mut()
+    }
+
+    pub(crate) fn insert(&mut self, name: String, schema: PropSchema) -> Option<PropSchema> {
+        self.get_or_insert_default().insert(name, schema)
+    }
+    pub(crate) fn into_map(self) -> Option<HashMap<String, PropSchema>> {
+        self.0.map(|map| *map)
+    }
+}
+
+impl From<HashMap<String, PropSchema>> for SchemaDependencies {
+    fn from(dependencies: HashMap<String, PropSchema>) -> Self {
+        if dependencies.is_empty() { Self::default() } else { Self(Some(Box::new(dependencies))) }
+    }
+}
+
+impl Serialize for SchemaDependencies {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self.0.as_deref() {
+            Some(dependencies) => dependencies.serialize(serializer),
+            None => HashMap::<String, PropSchema>::new().serialize(serializer),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for SchemaDependencies {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        HashMap::<String, PropSchema>::deserialize(deserializer).map(Into::into)
+    }
+}
+
+impl<'a> IntoIterator for &'a SchemaDependencies {
+    type Item = (&'a String, &'a PropSchema);
+    type IntoIter = std::collections::hash_map::Iter<'a, String, PropSchema>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 /// `$ref` is stored as `ref_name` and resolved at validation time against the parent schema's `definitions`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PropSchema {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diagnostic_rule: Option<Box<DiagnosticRule>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boolean_schema: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ref_name: Option<String>,
     #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
@@ -144,6 +261,12 @@ pub struct PropSchema {
     /// JSON Schema `not: { enum: [...] }` - value must NOT match any of these.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub not_enum: Vec<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_schema: Option<Box<PropSchema>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contains: Option<Box<PropSchema>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub property_names: Option<Box<PropSchema>>,
     #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
     pub const_value: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -206,6 +329,8 @@ pub struct PropSchema {
     pub dependent_required: HashMap<String, Vec<String>>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub dependent_excluded: HashMap<String, Vec<String>>,
+    #[serde(default, skip_serializing_if = "SchemaDependencies::is_empty")]
+    pub schema_dependencies: SchemaDependencies,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_or: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -226,6 +351,21 @@ pub type SubSchema = PropSchema;
 /// hops; the bound exists so a malformed definition graph cannot make resolution
 /// unbounded.
 pub(crate) const MAX_REF_CHAIN: usize = 64;
+
+fn clear_condition_required_replacement_flags(condition: &mut ConditionSchema) {
+    if let Some(value_schema) = condition.value_schema.as_mut() {
+        value_schema.clear_required_replacement_flags();
+    }
+    for property in condition.properties.values_mut() {
+        property.clear_required_replacement_flags();
+    }
+    for nested in condition.all_of.iter_mut().chain(condition.any_of.iter_mut()).chain(condition.one_of.iter_mut()) {
+        clear_condition_required_replacement_flags(nested);
+    }
+    if let Some(negated) = condition.not.as_mut() {
+        clear_condition_required_replacement_flags(negated);
+    }
+}
 
 impl PropSchema {
     /// The schema that actually applies to this property: the terminal target of
@@ -284,9 +424,37 @@ impl PropSchema {
             }
             let mut own = (*hop).clone();
             own.ref_name = None;
+            own.clear_required_replacement_flags();
             crate::overlay::merge_prop(&mut effective, own);
         }
         Cow::Owned(effective)
+    }
+
+    fn clear_required_replacement_flags(&mut self) {
+        self.required_present = false;
+        for nested in self.not_schema.iter_mut().chain(&mut self.contains).chain(&mut self.property_names) {
+            nested.clear_required_replacement_flags();
+        }
+        for property in self.properties.values_mut().chain(self.pattern_properties.values_mut()) {
+            property.clear_required_replacement_flags();
+        }
+        if let Some(dependencies) = self.schema_dependencies.as_mut() {
+            for property in dependencies.values_mut() {
+                property.clear_required_replacement_flags();
+            }
+        }
+        if let Some(items) = self.items.as_mut() {
+            items.clear_required_replacement_flags();
+        }
+        for branch in self.all_of.iter_mut().chain(self.any_of.iter_mut()).chain(self.one_of.iter_mut()) {
+            branch.clear_required_replacement_flags();
+        }
+        for conditional in &mut self.if_then_else {
+            clear_condition_required_replacement_flags(&mut conditional.condition);
+            for branch in conditional.then_schema.iter_mut().chain(conditional.else_schema.iter_mut()) {
+                branch.clear_required_replacement_flags();
+            }
+        }
     }
 
     /// Whether this property states anything of its own beside a `$ref`.
@@ -300,11 +468,16 @@ impl PropSchema {
     /// A `ref_name` counts because a dangling reference makes matching fail.
     pub(crate) fn constrains_value(&self) -> bool {
         let PropSchema {
+            diagnostic_rule: _,
+            boolean_schema,
             ref_name,
             prop_type,
             enum_values,
             enum_case_insensitive,
             not_enum,
+            not_schema,
+            contains,
+            property_names,
             const_value,
             pattern,
             minimum,
@@ -332,14 +505,19 @@ impl PropSchema {
             if_then_else,
             dependent_required,
             dependent_excluded,
+            schema_dependencies,
             required_or,
             required_xor,
         } = self;
-        ref_name.is_some()
+        boolean_schema == &Some(false)
+            || ref_name.is_some()
             || prop_type.is_some()
             || !enum_values.is_empty()
             || !enum_case_insensitive.is_empty()
             || !not_enum.is_empty()
+            || not_schema.is_some()
+            || contains.is_some()
+            || property_names.is_some()
             || const_value.is_some()
             || pattern.is_some()
             || minimum.is_some()
@@ -366,17 +544,23 @@ impl PropSchema {
             || !if_then_else.is_empty()
             || !dependent_required.is_empty()
             || !dependent_excluded.is_empty()
+            || !schema_dependencies.is_empty()
             || !required_or.is_empty()
             || !required_xor.is_empty()
     }
 
     fn has_own_constraints(&self) -> bool {
         let PropSchema {
+            diagnostic_rule: _,
+            boolean_schema,
             ref_name: _,
             prop_type,
             enum_values,
             enum_case_insensitive,
             not_enum,
+            not_schema,
+            contains,
+            property_names,
             const_value,
             pattern,
             minimum,
@@ -404,13 +588,18 @@ impl PropSchema {
             if_then_else,
             dependent_required,
             dependent_excluded,
+            schema_dependencies,
             required_or,
             required_xor,
         } = self;
-        prop_type.is_some()
+        boolean_schema.is_some()
+            || prop_type.is_some()
             || !enum_values.is_empty()
             || !enum_case_insensitive.is_empty()
             || !not_enum.is_empty()
+            || not_schema.is_some()
+            || contains.is_some()
+            || property_names.is_some()
             || const_value.is_some()
             || pattern.is_some()
             || minimum.is_some()
@@ -437,6 +626,7 @@ impl PropSchema {
             || !if_then_else.is_empty()
             || !dependent_required.is_empty()
             || !dependent_excluded.is_empty()
+            || !schema_dependencies.is_empty()
             || !required_or.is_empty()
             || !required_xor.is_empty()
     }
@@ -472,6 +662,13 @@ mod tests {
     use super::*;
     use serde_json::json;
     use std::ptr;
+
+    #[test]
+    fn prop_schema_memory_layout_is_compact() {
+        const MAX_PROP_SCHEMA_SIZE_BYTES: usize = 840;
+        let size = std::mem::size_of::<PropSchema>();
+        assert!(size <= MAX_PROP_SCHEMA_SIZE_BYTES, "PropSchema grew to {size} bytes");
+    }
 
     #[test]
     fn primary_single_returns_the_type() {
@@ -520,6 +717,26 @@ mod tests {
         let schema = PropSchema { ref_name: Some("MyDef".into()), ..Default::default() };
         let resolved = schema.resolve(&defs);
         assert_eq!(resolved.prop_type.as_ref().unwrap().primary(), Some("integer"));
+    }
+
+    #[test]
+    fn resolve_unions_required_constraints_beside_refs() {
+        let schema = PropSchema {
+            ref_name: Some("Definition".to_string()),
+            required: vec!["SiblingRequired".to_string()],
+            required_present: true,
+            ..Default::default()
+        };
+        let definitions = HashMap::from([(
+            "Definition".to_string(),
+            PropSchema { required: vec!["DefinitionRequired".to_string()], ..Default::default() },
+        )]);
+
+        let resolved = schema.resolve(&definitions);
+        assert_eq!(
+            resolved.required.iter().cloned().collect::<std::collections::BTreeSet<_>>(),
+            std::collections::BTreeSet::from(["DefinitionRequired".to_string(), "SiblingRequired".to_string()])
+        );
     }
 
     #[test]
@@ -685,6 +902,7 @@ mod tests {
             },
             then_schema: Some(SubSchema { required: vec!["Port".into()], ..Default::default() }),
             else_schema: None,
+            diagnostic_rule: None,
         };
         let json_str = serde_json::to_string(&ite).unwrap();
         let deserialized: IfThenElse = serde_json::from_str(&json_str).unwrap();

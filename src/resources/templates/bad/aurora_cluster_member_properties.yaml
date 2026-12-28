@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: true
+  Member:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-mysql
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.t4g.medium
+      BackupRetentionPeriod: 7
+      StorageEncrypted: false
+  MixedCaseMember:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: Aurora-MySQL
+      DBClusterIdentifier: existing-cluster
+      DBInstanceClass: db.r6g.large
+      AllocatedStorage: 100
