@@ -1,0 +1,33 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Allow HTTPS from one IPv4 or IPv6 documentation network.
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: ID of the dual-stack VPC for the security group.
+  AddressFamily:
+    Type: String
+    AllowedValues: [ipv4, ipv6]
+    Default: ipv4
+  IPv4Network:
+    Type: String
+    AllowedValues: [primary, secondary]
+    Default: primary
+Conditions:
+  UseIPv4: !Equals [!Ref AddressFamily, ipv4]
+  UsePrimaryIPv4: !Equals [!Ref IPv4Network, primary]
+Resources:
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTPS from the selected network
+      VpcId: !Ref VpcId
+      Tags: [{Key: Name, Value: conditional-ingress}]
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !If
+            - UseIPv4
+            - !If [UsePrimaryIPv4, 192.0.2.0/28, 198.51.100.0/28]
+            - !Ref AWS::NoValue
+          CidrIpv6: !If [UseIPv4, !Ref AWS::NoValue, '2001:db8::/64']
