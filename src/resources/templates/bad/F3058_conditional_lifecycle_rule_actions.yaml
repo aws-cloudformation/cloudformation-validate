@@ -1,0 +1,39 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Each selected S3 lifecycle rule needs an action.
+Parameters:
+  RuleSet:
+    Type: String
+    AllowedValues: [custom, default]
+  ExpireLogs:
+    Type: String
+    AllowedValues: [enabled, disabled]
+  ExpireBackups:
+    Type: String
+    AllowedValues: [enabled, disabled]
+Conditions:
+  UseCustomRules: !Equals [!Ref RuleSet, custom]
+  EnableLogExpiry: !Equals [!Ref ExpireLogs, enabled]
+  EnableBackupExpiry: !Equals [!Ref ExpireBackups, enabled]
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags: [{Key: Name, Value: lifecycle-rules}]
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules: !If
+          - UseCustomRules
+          - - Id: logs
+              Prefix: logs/
+              Status: Enabled
+              ExpirationInDays: !If [EnableLogExpiry, 30, !Ref AWS::NoValue]
+              NoncurrentVersionExpirationInDays: !If [EnableLogExpiry, 45, !Ref AWS::NoValue]
+            - Id: backups
+              Prefix: backups/
+              Status: Enabled
+              ExpirationInDays: !If [EnableBackupExpiry, 90, !Ref AWS::NoValue]
+              NoncurrentVersionExpirationInDays: !If [EnableBackupExpiry, 120, !Ref AWS::NoValue]
+          - - Id: default
+              Status: Enabled
+              ExpirationInDays: 365

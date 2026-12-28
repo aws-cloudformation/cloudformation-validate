@@ -2962,6 +2962,47 @@ Resources:
 }
 
 #[test]
+fn conditional_lifecycle_rules_require_an_action_in_each_list_item() {
+    let template = include_str!("../../resources/templates/bad/F3058_conditional_lifecycle_rule_actions.yaml");
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        let findings = selected_diagnostics_with_config(engine, template, &["F3058"], ValidateConfig::default());
+        assert_eq!(findings.len(), 2, "both rules can independently lose all their actions");
+        for (index, condition) in [(0, "EnableLogExpiry"), (1, "EnableBackupExpiry")] {
+            let path = format!("Properties.LifecycleConfiguration.Rules.{index}");
+            let finding = findings.iter().find(|finding| finding.property_path.as_deref() == Some(&path));
+            let expected = HashMap::from([("UseCustomRules".into(), true), (condition.into(), false)]);
+            assert_eq!(finding.and_then(|finding| finding.condition_scenario.as_ref()), Some(&expected), "{path}");
+        }
+    }
+}
+
+#[test]
+fn a_valid_lifecycle_rule_cannot_supply_an_action_for_its_sibling() {
+    let template = include_str!("../../resources/templates/bad/F3058_conditional_lifecycle_rule_actions.yaml");
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        for (rule_set, backup_expiry, expected_paths) in [
+            ("custom", "enabled", vec![]),
+            ("custom", "disabled", vec![Some("Properties.LifecycleConfiguration.Rules.1")]),
+            ("default", "disabled", vec![]),
+        ] {
+            let config = ValidateConfig {
+                parameter_overrides: HashMap::from([
+                    ("RuleSet".into(), rule_set.into()),
+                    ("ExpireLogs".into(), "enabled".into()),
+                    ("ExpireBackups".into(), backup_expiry.into()),
+                ]),
+                ..Default::default()
+            };
+            let findings = selected_diagnostics_with_config(engine, template, &["F3058"], config);
+            let paths: Vec<_> = findings.iter().map(|finding| finding.property_path.as_deref()).collect();
+            assert_eq!(paths, expected_paths, "{rule_set} rule set, backup expiry {backup_expiry}");
+        }
+    }
+}
+
+#[test]
 fn equivalent_condition_scenarios_select_the_same_witness_across_engines() {
     let template = r#"
 Parameters:
@@ -4288,6 +4329,17 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
     assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
+
+    let mut expected_scenario = HashMap::from([("OuterEnabled".to_string(), true)]);
+    // The final eight members put AWS::NoValue in the true branch.
+    for index in 0..17 {
+        expected_scenario.insert(format!("Enabled{index:02}"), index < 9);
+    }
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["F3032"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1, "{engine_name}: expected one cardinality finding");
+        assert_eq!(diagnostics[0].condition_scenario.as_ref(), Some(&expected_scenario));
+    }
 }
 
 #[test]

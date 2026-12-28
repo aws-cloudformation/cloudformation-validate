@@ -296,6 +296,12 @@ fn workload_matrix(fixtures: &BTreeMap<&str, PathBuf>) -> Result<Vec<Workload>, 
             gate_process_lifecycle: true,
         },
         Workload {
+            name: "conditional-lambda-subnets".into(),
+            templates: vec![templates.join("bad/F3032_whole_properties_item_cardinality.yaml")],
+            iterations: 7,
+            gate_process_lifecycle: true,
+        },
+        Workload {
             name: "mixed-real".into(),
             templates: vec![
                 templates.join("cdk/codepipeline-build-deploy--CodepipelineBuildDeployStack.template.json"),
@@ -470,8 +476,11 @@ mod tests {
             generate_fixtures(&project_root().join("tmp/performance-harness-unit-test/fixtures")).expect("fixtures");
         let workloads = workload_matrix(&fixtures).expect("workloads");
         let names: Vec<&str> = workloads.iter().map(|workload| workload.name.as_str()).collect();
-        assert_eq!(workloads.len(), 27, "{names:?}");
+        assert_eq!(workloads.len(), 30, "{names:?}");
         assert!(names.contains(&"tiny") && names.contains(&"mixed-real"), "{names:?}");
+        assert!(names.contains(&"conditional-lambda-subnets"), "{names:?}");
+        assert!(names.contains(&"security-conditional-ingress-source-projection"), "{names:?}");
+        assert!(names.contains(&"security-yaml-shared-sequence-aliases"), "{names:?}");
         assert!(names.contains(&"security-cross-reference-fanout"), "{names:?}");
         assert!(names.contains(&"security-independent-conditions-list-items"), "{names:?}");
         assert!(names.contains(&"security-independent-conditions-object-keys"), "{names:?}");
@@ -481,7 +490,7 @@ mod tests {
         assert!(names.contains(&"security-yaml-alias-expanded-depth"), "{names:?}");
         assert!(names.contains(&"security-conditional-scenario-correctness"), "{names:?}");
         assert!(names.contains(&"security-many-property-leaves"), "{names:?}");
-        assert_eq!(ENGINES.len() * workloads.len(), 81);
+        assert_eq!(ENGINES.len() * workloads.len(), 90);
     }
 
     fn workload(name: &str, gate_process_lifecycle: bool) -> Workload {

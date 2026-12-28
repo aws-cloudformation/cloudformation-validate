@@ -1,0 +1,19 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Each ingress rule selects exactly one source for its address family.
+Parameters:
+  AddressFamily:
+    Type: String
+    AllowedValues: [ipv4, ipv6]
+Conditions:
+  UseIPv4: !Equals [!Ref AddressFamily, ipv4]
+Resources:
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTPS from the selected network
+      Tags: [{Key: Name, Value: conditional-ingress}]
+      SecurityGroupIngress:
+        - !If
+          - UseIPv4
+          - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 192.0.2.0/24}
+          - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: '2001:db8::/64'}
