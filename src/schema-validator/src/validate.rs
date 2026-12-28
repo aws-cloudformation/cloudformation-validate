@@ -1125,6 +1125,85 @@ fn required_group_scenario_assignments(
 const MAX_GROUP_PROPERTY_SCENARIOS: usize = MAX_GROUP_SCENARIO_ASSIGNMENTS + 1;
 const MAX_GROUP_WITNESS_MERGE_ATTEMPTS: usize = MAX_GROUP_SCENARIO_MERGE_ATTEMPTS;
 
+fn assignments_describe_same_worlds(current: &[HashMap<String, bool>], alternatives: &[HashMap<String, bool>]) -> bool {
+    if current.len() != alternatives.len() {
+        return false;
+    }
+    let current_worlds: HashSet<_> = current.iter().map(canonical_assignment).collect();
+    current_worlds.len() == current.len()
+        && alternatives.iter().all(|assignment| current_worlds.contains(&canonical_assignment(assignment)))
+}
+
+/// Returns the already-complete assignments that are compatible with a set of
+/// projected assignments. This avoids a Cartesian merge when every projected
+/// condition variable is already bound by every complete assignment.
+fn merge_projected_assignments(
+    complete: &[HashMap<String, bool>],
+    projected: &[HashMap<String, bool>],
+) -> Option<Vec<HashMap<String, bool>>> {
+    let projected_variables: HashSet<&str> =
+        projected.iter().flat_map(|assignment| assignment.keys().map(String::as_str)).collect();
+    if !complete.iter().all(|assignment| projected_variables.iter().all(|variable| assignment.contains_key(*variable)))
+    {
+        return None;
+    }
+
+    let mut seen_assignments = HashSet::new();
+    let matching_assignments: Vec<_> = complete
+        .iter()
+        .filter(|assignment| {
+            projected.iter().any(|projection| {
+                projection.iter().all(|(name, value)| assignment.get(name).is_some_and(|actual| actual == value))
+            })
+        })
+        .filter(|assignment| seen_assignments.insert(canonical_assignment(assignment)))
+        .cloned()
+        .collect();
+    (!matching_assignments.is_empty()).then_some(matching_assignments)
+}
+
+fn merge_scenario_assignments(
+    model: &Arc<SemanticModel>,
+    current: &[HashMap<String, bool>],
+    alternatives: &[HashMap<String, bool>],
+) -> Option<Vec<HashMap<String, bool>>> {
+    if alternatives.is_empty() || assignments_describe_same_worlds(current, alternatives) {
+        return Some(current.to_vec());
+    }
+    if let Some(merged) = merge_projected_assignments(current, alternatives) {
+        return Some(merged);
+    }
+    if let Some(merged) = merge_projected_assignments(alternatives, current) {
+        return Some(merged);
+    }
+    let mut merged_assignments = Vec::new();
+    let mut seen_assignments = HashSet::new();
+    let mut merge_attempts = 0;
+    for existing in current {
+        for alternative in alternatives {
+            merge_attempts += 1;
+            if merge_attempts > MAX_GROUP_SCENARIO_MERGE_ATTEMPTS {
+                model.record_budget_exhaustion(BudgetKind::SchemaScenarioMergeAttempts);
+                return None;
+            }
+            let Some(merged) = try_merge_assignments(existing, alternative) else {
+                continue;
+            };
+            if !is_satisfiable(model, &merged) || !scenario_consistent_with_filter(model, &merged) {
+                continue;
+            }
+            if seen_assignments.insert(canonical_assignment(&merged)) {
+                if merged_assignments.len() == MAX_GROUP_SCENARIO_ASSIGNMENTS {
+                    model.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
+                    return None;
+                }
+                merged_assignments.push(merged);
+            }
+        }
+    }
+    Some(if merged_assignments.is_empty() { current.to_vec() } else { merged_assignments })
+}
+
 /// Computes the distinct satisfiable condition assignments under which a group
 /// of property paths must be evaluated.
 ///
@@ -1173,39 +1252,7 @@ fn property_scenario_assignments(
             }
         }
 
-        if property_assignments.is_empty() {
-            continue;
-        }
-
-        let mut next_assignments = Vec::new();
-        let mut seen_assignments = HashSet::new();
-        let mut merge_attempts = 0;
-        for existing in &assignments {
-            for alternative in &property_assignments {
-                merge_attempts += 1;
-                if merge_attempts > MAX_GROUP_SCENARIO_MERGE_ATTEMPTS {
-                    m.record_budget_exhaustion(BudgetKind::SchemaScenarioMergeAttempts);
-                    return None;
-                }
-                let Some(merged) = try_merge_assignments(existing, alternative) else {
-                    continue;
-                };
-                if !is_satisfiable(m, &merged) || !scenario_consistent_with_filter(m, &merged) {
-                    continue;
-                }
-                if seen_assignments.insert(canonical_assignment(&merged)) {
-                    if next_assignments.len() == MAX_GROUP_SCENARIO_ASSIGNMENTS {
-                        m.record_budget_exhaustion(BudgetKind::SchemaScenarioAssignments);
-                        return None;
-                    }
-                    next_assignments.push(merged);
-                }
-            }
-        }
-
-        if !next_assignments.is_empty() {
-            assignments = next_assignments;
-        }
+        assignments = merge_scenario_assignments(m, &assignments, &property_assignments)?;
     }
 
     Some(if assignments.is_empty() { vec![seed] } else { assignments })
@@ -6141,6 +6188,34 @@ mod tests {
     use crate::compiled::IfThenElse;
     use data_source::compiled_schema::{RefSiblings, compile_schema_with};
     use serde_json::json;
+
+    #[test]
+    fn projected_assignment_sets_do_not_require_a_cartesian_merge() {
+        let complete = vec![
+            HashMap::from([("A".to_string(), true), ("B".to_string(), true), ("C".to_string(), true)]),
+            HashMap::from([("A".to_string(), true), ("B".to_string(), false), ("C".to_string(), true)]),
+            HashMap::from([("A".to_string(), false), ("B".to_string(), true), ("C".to_string(), false)]),
+        ];
+        let projected = vec![
+            HashMap::from([("A".to_string(), true), ("B".to_string(), true)]),
+            HashMap::from([("A".to_string(), false), ("B".to_string(), true)]),
+        ];
+
+        assert_eq!(
+            merge_projected_assignments(&complete, &projected),
+            Some(vec![complete[0].clone(), complete[2].clone()])
+        );
+        assert!(merge_projected_assignments(&projected, &complete).is_none());
+    }
+
+    #[test]
+    fn identical_assignment_sets_describe_the_same_worlds_regardless_of_order() {
+        let first = HashMap::from([("A".to_string(), true), ("B".to_string(), false)]);
+        let second = HashMap::from([("A".to_string(), false), ("B".to_string(), true)]);
+
+        assert!(assignments_describe_same_worlds(&[first.clone(), second.clone()], &[second.clone(), first.clone()]));
+        assert!(!assignments_describe_same_worlds(&[first], &[second]));
+    }
 
     fn current_scenario_filter() -> Option<HashMap<String, bool>> {
         SCENARIO_FILTER.with(|filter| filter.borrow().clone())
