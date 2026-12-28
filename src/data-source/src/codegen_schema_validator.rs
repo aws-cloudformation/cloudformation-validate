@@ -1,9 +1,24 @@
-use crate::compiled_schema::{CompiledSchema, RefSiblings, compile_schema_with, unsupported_root_conditionals};
+use crate::compiled_schema::{
+    CompiledSchema, RefSiblings, compile_schema_with, keywords, unsupported_root_conditionals,
+};
+use crate::extensions::EXTENSION_MANIFEST_FILE;
+use crate::process::extension_rule_has_dedicated_implementation;
 use log::info;
 use std::collections::BTreeMap;
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
+
+#[derive(Debug)]
+pub struct UnsupportedConditionals(Vec<String>);
+
+impl std::fmt::Display for UnsupportedConditionals {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "conditional schemas the compiler cannot represent:\n  {}", self.0.join("\n  "))
+    }
+}
+
+impl std::error::Error for UnsupportedConditionals {}
 
 /// Generate compiled schemas from data-source/generated/ into generated/schema-validator/.
 pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()> {
@@ -46,11 +61,10 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     }
     // A condition the compiler cannot represent would be emitted as one that
     // always or never matches, silently re-scoping its `then` branch.
-    anyhow::ensure!(
-        unsupported_conditionals.is_empty(),
-        "conditional schemas the compiler cannot represent:\n  {}",
-        unsupported_conditionals.join("\n  ")
-    );
+    if !unsupported_conditionals.is_empty() {
+        unsupported_conditionals.sort();
+        return Err(UnsupportedConditionals(unsupported_conditionals).into());
+    }
 
     let json_bytes = serde_json::to_string_pretty(&compiled)?;
     fs::write(output_dir.join("compiled_schemas.json"), json_bytes.as_bytes())?;
@@ -59,6 +73,7 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     generate_ref_types(&raw, &output_dir)?;
     generate_region_enums(generated_dir, &output_dir)?;
     generate_extension_data(upstream_dir, &output_dir)?;
+    generate_gather_extension_data(upstream_dir, &output_dir)?;
 
     Ok(())
 }
@@ -127,12 +142,11 @@ fn resolve_property_type(schema: &serde_json::Value, prop_path: &str) -> String 
         return "string".into();
     };
 
-    if let Some(ref_str) = prop.get("$ref").and_then(|v| v.as_str()) {
-        if let Some(def_name) = ref_str.strip_prefix("#/definitions/") {
-            if let Some(def) = schema.get("definitions").and_then(|d| d.get(def_name)) {
-                return extract_type_string(def);
-            }
-        }
+    if let Some(ref_str) = prop.get("$ref").and_then(|v| v.as_str())
+        && let Some(def_name) = ref_str.strip_prefix("#/definitions/")
+        && let Some(def) = schema.get("definitions").and_then(|d| d.get(def_name))
+    {
+        return extract_type_string(def);
     }
     extract_type_string(prop)
 }
@@ -232,6 +246,88 @@ fn generate_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Re
     Ok(())
 }
 
+fn apply_gather_semantic_corrections(rule_id: &str, schema: &mut serde_json::Value) -> anyhow::Result<()> {
+    if rule_id != "E3712" {
+        return Ok(());
+    }
+    let maximum_schema = schema
+        .pointer_mut("/cfnGather/schema/then/properties/asg/properties/MaxSize")
+        .and_then(serde_json::Value::as_object_mut)
+        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing Auto Scaling maximum schema"))?;
+    let expected_minimum = serde_json::json!({"$data": "/asg/MinSize"});
+    if let Some(minimum) = maximum_schema.get(keywords::MINIMUM) {
+        anyhow::ensure!(
+            !maximum_schema.contains_key(keywords::EXCLUSIVE_MINIMUM),
+            "{rule_id}: maximum schema has both inclusive and exclusive minimum constraints"
+        );
+        anyhow::ensure!(minimum == &expected_minimum, "{rule_id}: unexpected inclusive minimum constraint: {minimum}");
+        return Ok(());
+    }
+    let exclusive_minimum = maximum_schema
+        .get(keywords::EXCLUSIVE_MINIMUM)
+        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing minimum constraint"))?;
+    anyhow::ensure!(
+        exclusive_minimum == &expected_minimum,
+        "{rule_id}: unexpected exclusive minimum constraint: {exclusive_minimum}"
+    );
+    maximum_schema.remove(keywords::EXCLUSIVE_MINIMUM);
+    maximum_schema.insert(keywords::MINIMUM.to_string(), expected_minimum);
+    Ok(())
+}
+
+/// Preserve non-standard gather schemas with their exact rule ownership. These
+/// schemas depend on cross-resource context and cannot be represented by the
+/// compiled JSON Schema model used for ordinary targeted extensions.
+fn generate_gather_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Result<()> {
+    let manifest_path = upstream_dir.join("extensions").join(EXTENSION_MANIFEST_FILE);
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &fs::read(&manifest_path)
+            .map_err(|source| anyhow::anyhow!("failed to read {}: {source}", manifest_path.display()))?,
+    )?;
+    let entries = manifest
+        .get("extensions")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| anyhow::anyhow!("{} is missing its extensions array", manifest_path.display()))?;
+    let mut gather_extensions: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
+    for entry in entries {
+        let Some(raw_schema) = entry.get("schema").filter(|schema| schema.get("cfnGather").is_some()) else {
+            continue;
+        };
+        let resource_type = entry
+            .get("resourceType")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("gather extension is missing resourceType"))?;
+        let target_path = entry
+            .get("targetPath")
+            .and_then(serde_json::Value::as_array)
+            .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing targetPath"))?;
+        anyhow::ensure!(target_path.is_empty(), "{resource_type}: nested gather extension targets are not supported");
+        let rule_id = entry
+            .get("ruleId")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing ruleId"))?;
+        if extension_rule_has_dedicated_implementation(rule_id) {
+            continue;
+        }
+        let mut schema = raw_schema.clone();
+        apply_gather_semantic_corrections(rule_id, &mut schema)?;
+        let all_matches = entry
+            .get("allMatches")
+            .and_then(serde_json::Value::as_bool)
+            .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing allMatches"))?;
+        gather_extensions.entry(resource_type.to_string()).or_default().push(serde_json::json!({
+            "ruleId": rule_id,
+            "allMatches": all_matches,
+            "schema": schema,
+        }));
+    }
+    anyhow::ensure!(!gather_extensions.is_empty(), "No gather extensions found in {}", manifest_path.display());
+    let bytes = serde_json::to_string_pretty(&gather_extensions)?;
+    fs::write(output_dir.join("gather_extensions.json"), bytes.as_bytes())?;
+    info!("Compiled {} gather extension resource types -> gather_extensions.json", gather_extensions.len());
+    Ok(())
+}
+
 /// Read the raw step functions state machine schema from upstream, flatten nested
 /// definitions and composition `$ref`s so `compile_schema` can handle it, compile,
 /// and write the result to the schema-validator output directory.
@@ -292,63 +388,63 @@ fn flatten_sf_schema(schema: &mut serde_json::Value) {
     }
 
     let defs_snapshot = schema.get("definitions").cloned().unwrap_or_default();
-    if let Some(defs_obj) = defs_snapshot.as_object() {
-        if let Some(defs_mut) = schema.get_mut("definitions").and_then(|v| v.as_object_mut()) {
-            for (_name, def_val) in defs_mut.iter_mut() {
-                let def_obj = match def_val.as_object_mut() {
-                    Some(o) => o,
-                    None => continue,
-                };
-                let ref_target = match def_obj.get("$ref").and_then(|v| v.as_str()) {
-                    Some(r) => r.to_string(),
-                    None => continue,
-                };
-                // Only merge if this definition has its own content beyond just `$ref`
-                if def_obj.len() <= 1 {
-                    continue;
+    if let Some(defs_obj) = defs_snapshot.as_object()
+        && let Some(defs_mut) = schema.get_mut("definitions").and_then(|v| v.as_object_mut())
+    {
+        for (_name, def_val) in defs_mut.iter_mut() {
+            let def_obj = match def_val.as_object_mut() {
+                Some(o) => o,
+                None => continue,
+            };
+            let ref_target = match def_obj.get("$ref").and_then(|v| v.as_str()) {
+                Some(r) => r.to_string(),
+                None => continue,
+            };
+            // Only merge if this definition has its own content beyond just `$ref`
+            if def_obj.len() <= 1 {
+                continue;
+            }
+            let target_name = match ref_target.strip_prefix("#/definitions/") {
+                Some(n) => n,
+                None => continue,
+            };
+            let target = match defs_obj.get(target_name) {
+                Some(t) => t.clone(),
+                None => continue,
+            };
+            def_obj.remove("$ref");
+            if let Some(target_all_of) = target.get("allOf").and_then(|v| v.as_array()) {
+                let all_of = def_obj
+                    .entry("allOf")
+                    .or_insert_with(|| serde_json::Value::Array(Vec::new()))
+                    .as_array_mut()
+                    .unwrap();
+                for item in target_all_of {
+                    all_of.push(item.clone());
                 }
-                let target_name = match ref_target.strip_prefix("#/definitions/") {
-                    Some(n) => n,
-                    None => continue,
-                };
-                let target = match defs_obj.get(target_name) {
-                    Some(t) => t.clone(),
-                    None => continue,
-                };
-                def_obj.remove("$ref");
-                if let Some(target_all_of) = target.get("allOf").and_then(|v| v.as_array()) {
-                    let all_of = def_obj
-                        .entry("allOf")
-                        .or_insert_with(|| serde_json::Value::Array(Vec::new()))
-                        .as_array_mut()
-                        .unwrap();
-                    for item in target_all_of {
-                        all_of.push(item.clone());
+            }
+            // Merge properties from the referenced definition (don't overwrite existing)
+            if let Some(target_props) = target.get("properties").and_then(|v| v.as_object()) {
+                let props = def_obj
+                    .entry("properties")
+                    .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+                    .as_object_mut()
+                    .unwrap();
+                for (k, v) in target_props {
+                    if !props.contains_key(k) {
+                        props.insert(k.clone(), v.clone());
                     }
                 }
-                // Merge properties from the referenced definition (don't overwrite existing)
-                if let Some(target_props) = target.get("properties").and_then(|v| v.as_object()) {
-                    let props = def_obj
-                        .entry("properties")
-                        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
-                        .as_object_mut()
-                        .unwrap();
-                    for (k, v) in target_props {
-                        if !props.contains_key(k) {
-                            props.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-                if let Some(target_req) = target.get("required").and_then(|v| v.as_array()) {
-                    let req = def_obj
-                        .entry("required")
-                        .or_insert_with(|| serde_json::Value::Array(Vec::new()))
-                        .as_array_mut()
-                        .unwrap();
-                    for item in target_req {
-                        if !req.contains(item) {
-                            req.push(item.clone());
-                        }
+            }
+            if let Some(target_req) = target.get("required").and_then(|v| v.as_array()) {
+                let req = def_obj
+                    .entry("required")
+                    .or_insert_with(|| serde_json::Value::Array(Vec::new()))
+                    .as_array_mut()
+                    .unwrap();
+                for item in target_req {
+                    if !req.contains(item) {
+                        req.push(item.clone());
                     }
                 }
             }
@@ -364,17 +460,17 @@ fn flatten_sf_schema(schema: &mut serde_json::Value) {
 fn rewrite_refs(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
-            if let Some(ref_val) = map.get_mut("$ref") {
-                if let Some(s) = ref_val.as_str().map(String::from) {
-                    if s == "#/" {
-                        *ref_val = serde_json::Value::String("#/definitions/__root".into());
-                    } else if let Some(rest) = s.strip_prefix("#/definitions/") {
-                        if rest.contains("/definitions/") {
-                            // e.g. "choice/definitions/Operator" → "choice__Operator"
-                            let mangled = rest.replace("/definitions/", "__");
-                            *ref_val = serde_json::Value::String(format!("#/definitions/{}", mangled));
-                        }
-                    }
+            if let Some(ref_val) = map.get_mut("$ref")
+                && let Some(s) = ref_val.as_str().map(String::from)
+            {
+                if s == "#/" {
+                    *ref_val = serde_json::Value::String("#/definitions/__root".into());
+                } else if let Some(rest) = s.strip_prefix("#/definitions/")
+                    && rest.contains("/definitions/")
+                {
+                    // e.g. "choice/definitions/Operator" → "choice__Operator"
+                    let mangled = rest.replace("/definitions/", "__");
+                    *ref_val = serde_json::Value::String(format!("#/definitions/{}", mangled));
                 }
             }
             for (_, v) in map.iter_mut() {
@@ -387,5 +483,116 @@ fn rewrite_refs(value: &mut serde_json::Value) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::apply_gather_semantic_corrections;
+    use serde_json::json;
+
+    #[test]
+    fn target_tracking_bounds_use_an_inclusive_minimum() {
+        let mut schema = json!({
+            "cfnGather": {
+                "schema": {
+                    "then": {
+                        "properties": {
+                            "asg": {
+                                "properties": {
+                                    "MaxSize": {
+                                        "exclusiveMinimum": {"$data": "/asg/MinSize"}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        apply_gather_semantic_corrections("E3712", &mut schema).unwrap();
+
+        let maximum = schema.pointer("/cfnGather/schema/then/properties/asg/properties/MaxSize").unwrap();
+        assert_eq!(maximum.get("minimum"), Some(&json!({"$data": "/asg/MinSize"})));
+        assert!(maximum.get("exclusiveMinimum").is_none());
+    }
+
+    #[test]
+    fn target_tracking_correction_preserves_the_upstream_inclusive_constraint() {
+        let mut schema = target_tracking_maximum(json!({"minimum": {"$data": "/asg/MinSize"}, "type": "integer"}));
+        let original = schema.clone();
+
+        apply_gather_semantic_corrections("E3712", &mut schema).unwrap();
+
+        assert_eq!(schema, original);
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_a_missing_maximum_schema() {
+        let mut schema = json!({"cfnGather": {"schema": {"then": {}}}});
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("missing Auto Scaling maximum schema"));
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_a_missing_minimum() {
+        let mut schema = target_tracking_maximum(json!({}));
+        let original = schema.clone();
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("missing minimum constraint"));
+        assert_eq!(schema, original);
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_a_changed_data_reference() {
+        for (keyword, expected_error) in [
+            ("minimum", "unexpected inclusive minimum constraint"),
+            ("exclusiveMinimum", "unexpected exclusive minimum constraint"),
+        ] {
+            let mut schema = target_tracking_maximum(json!({(keyword): {"$data": "/asg/DesiredCapacity"}}));
+            let original = schema.clone();
+
+            let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+            assert!(error.to_string().contains(expected_error));
+            assert_eq!(schema, original);
+        }
+    }
+
+    #[test]
+    fn target_tracking_correction_rejects_ambiguous_bounds() {
+        let mut schema = target_tracking_maximum(json!({
+            "exclusiveMinimum": {"$data": "/asg/MinSize"},
+            "minimum": {"$data": "/asg/MinSize"}
+        }));
+        let original = schema.clone();
+
+        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+
+        assert!(error.to_string().contains("both inclusive and exclusive minimum constraints"));
+        assert_eq!(schema, original);
+    }
+
+    fn target_tracking_maximum(maximum: serde_json::Value) -> serde_json::Value {
+        json!({
+            "cfnGather": {
+                "schema": {
+                    "then": {
+                        "properties": {
+                            "asg": {
+                                "properties": {
+                                    "MaxSize": maximum
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
     }
 }

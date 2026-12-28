@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Launch template whose referenced subnet and security group belong to different VPC resources
+Resources:
+  VpcA:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  VpcB:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.1.0.0/16
+  SubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref VpcA
+      CidrBlock: 10.0.1.0/24
+  GroupB:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: group in the other VPC
+      VpcId: !GetAtt VpcB.VpcId
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: ami-0123456789abcdef0
+        SecurityGroupIds:
+          - !Ref GroupB
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref SubnetA
+  LiteralSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: vpc-11111111
+      CidrBlock: 10.2.1.0/24
+  LiteralGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: literal group in another VPC
+      VpcId: vpc-22222222
+  LiteralLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        ImageId: ami-0123456789abcdef0
+        SecurityGroupIds:
+          - !Ref LiteralGroup
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref LiteralSubnet

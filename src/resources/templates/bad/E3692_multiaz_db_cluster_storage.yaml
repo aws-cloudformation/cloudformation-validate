@@ -1,0 +1,10 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Multi-AZ DB cluster missing allocated storage and provisioned IOPS
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: mysql
+      DBClusterInstanceClass: db.m6gd.large
+      StorageType: io1
+      ManageMasterUserPassword: true

@@ -1,0 +1,49 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: TCP and UDP ports, wildcard ICMP, and all-protocol security group rules
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: valid transport port pairs
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 10.0.0.0/24
+  StandaloneIcmpIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref Group
+      IpProtocol: icmp
+      FromPort: -1
+      ToPort: -1
+      CidrIp: 10.0.1.0/24
+  AllProtocolsIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref Group
+      IpProtocol: '-1'
+      CidrIp: 10.0.2.0/24
+  GroupWithValidEgress:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: valid transport egress pair
+      VpcId: !Ref Vpc
+      SecurityGroupEgress:
+        - IpProtocol: udp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 10.0.3.0/24
+  StandaloneValidEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref GroupWithValidEgress
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      CidrIp: 10.0.4.0/24

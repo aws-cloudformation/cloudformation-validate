@@ -1,0 +1,15 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Regression fixture for backup retention on an Aurora cluster member
+Parameters:
+  ClusterIdentifier:
+    Type: String
+Resources:
+  AuroraClusterMemberWithBackupRetention:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: aurora-mysql
+      DBClusterIdentifier: !Ref ClusterIdentifier
+      DBInstanceClass: db.r6g.large
+      BackupRetentionPeriod: 7

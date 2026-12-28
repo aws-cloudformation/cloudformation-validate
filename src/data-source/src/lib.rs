@@ -13,6 +13,8 @@ pub mod aws_cli_catalog;
 #[cfg(feature = "maintenance")]
 pub mod cfnlint_tables;
 #[cfg(feature = "maintenance")]
+pub mod checkout;
+#[cfg(feature = "maintenance")]
 pub mod codegen_cel;
 #[cfg(feature = "maintenance")]
 pub mod codegen_schema_validator;
@@ -32,10 +34,21 @@ pub mod types;
 
 pub use additional_schema_source::{AdditionalSchemaSource, SchemaSourceError};
 #[cfg(feature = "maintenance")]
+#[allow(deprecated)]
+pub use aws_cli_catalog::verify_aws_cli_checkout;
+#[cfg(feature = "maintenance")]
 pub use aws_cli_catalog::{
-    AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, generate_aws_cli_catalog, preserve_aws_cli_catalog,
+    AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, generate_aws_cli_catalog,
+    generate_aws_cli_catalog_with_provenance, preserve_aws_cli_catalog, resolve_aws_cli_checkout,
     restore_aws_cli_catalog,
 };
+#[cfg(feature = "maintenance")]
+pub use cfnlint_tables::resolve_cfn_lint_checkout;
+#[cfg(feature = "maintenance")]
+#[allow(deprecated)]
+pub use cfnlint_tables::verify_cfn_lint_checkout;
+#[cfg(feature = "maintenance")]
+pub use checkout::{SourceCheckoutMode, SourceCheckoutProvenance};
 
 #[cfg(feature = "maintenance")]
 use log::{error, info};
@@ -122,6 +135,17 @@ pub(crate) fn write_source_versions(path: &Path, versions: source_versions::Sour
 
 #[cfg(feature = "maintenance")]
 pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Result<()> {
+    let rule_source_dir = resolve_rule_source_dir(Some(rule_source_root))?;
+    let provenance = cfnlint_tables::resolve_cfn_lint_checkout(&rule_source_dir, SourceCheckoutMode::Manual)?;
+    sync_upstream_with_provenance(upstream_dir, rule_source_root, &provenance)
+}
+
+#[cfg(feature = "maintenance")]
+pub fn sync_upstream_with_provenance(
+    upstream_dir: &Path,
+    rule_source_root: &str,
+    cfn_lint_provenance: &SourceCheckoutProvenance,
+) -> anyhow::Result<()> {
     info!("=== Sync phase ===");
 
     let generated_root = upstream_dir
@@ -131,6 +155,8 @@ pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Res
     fs::create_dir_all(&generated_data)?;
     let source_versions_path = generated_data.join(source_versions::SOURCE_VERSIONS_FILE);
     let rule_source_dir = resolve_rule_source_dir(Some(rule_source_root))?;
+    cfn_lint_provenance.verify_checkout_root(&rule_source_dir)?;
+    let rule_source_dir = cfn_lint_provenance.root();
 
     info!("Step 1: Downloading enhanced CloudFormation schemas (fully patched, with region maps)");
     let (schema_stats, resource_schema_version) = schema::download_schemas(upstream_dir)?;
@@ -140,25 +166,29 @@ pub fn sync_upstream(upstream_dir: &Path, rule_source_root: &str) -> anyhow::Res
     regions::sync_regions(&schema::providers_dir(upstream_dir), &generated_data)?.fail_on_errors("Regions")?;
 
     info!("Step 3: Syncing extensions from {}", rule_source_dir.display());
-    extensions::sync_extensions(&rule_source_dir, &upstream_dir.join("extensions"), &generated_data)?
+    extensions::sync_extensions(rule_source_dir, &upstream_dir.join("extensions"), &generated_data)?
         .fail_on_errors("Extensions")?;
 
     info!("Step 4: Syncing additional specs from {}", rule_source_dir.display());
-    additional_specs::sync_additional_specs(&rule_source_dir, &generated_data, upstream_dir)?
+    additional_specs::sync_additional_specs(rule_source_dir, &generated_data, upstream_dir)?
         .fail_on_errors("AdditionalSpecs")?;
 
     info!("Step 5: Extracting data tables embedded in cfn-lint rule code");
-    let (table_stats, cfn_lint_version) =
-        cfnlint_tables::sync_cfnlint_tables(&rule_source_dir, &generated_data, upstream_dir)?;
+    let table_stats = cfnlint_tables::extract_cfnlint_tables(rule_source_dir, &generated_data, upstream_dir)?;
     table_stats.fail_on_errors("CfnLintTables")?;
+    cfn_lint_provenance.verify_unchanged()?;
 
     verify_files_exist_and_populated(REQUIRED_SYNC_FILES, &generated_data, "Sync")?;
     verify_files_exist_and_populated(REQUIRED_UPSTREAM_FILES, upstream_dir, "Sync")?;
     // `generated/data` was cleared ahead of this sync, so the manifest is written
     // fresh; the AWS CLI entry is recorded by the final `sync` step, which either
     // regenerates the catalog or restores the preserved one.
-    let source_versions = source_versions::SourceVersions::new(cfn_lint_version, resource_schema_version, None)
-        .map_err(anyhow::Error::msg)?;
+    let source_versions = source_versions::SourceVersions::new(
+        cfn_lint_provenance.release_source().to_string(),
+        resource_schema_version,
+        None,
+    )
+    .map_err(anyhow::Error::msg)?;
     write_source_versions(&source_versions_path, source_versions)?;
     info!("Recorded complete data source provenance in {}", source_versions_path.display());
 
@@ -183,9 +213,6 @@ pub fn generate_all(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: 
 
     Ok(())
 }
-
-/// Expected data files that must exist and contain real data after a
-/// successful sync+generate.
 
 /// Files produced by sync_upstream (extensions, regions, additional specs).
 #[cfg(feature = "maintenance")]
@@ -230,12 +257,19 @@ const REQUIRED_UPSTREAM_FILES: &[&str] = &[cfnlint_tables::GETATT_ADDITIONS_NAME
 
 /// Data files produced by generate_all schema processing.
 #[cfg(feature = "maintenance")]
-const REQUIRED_GENERATE_DATA_FILES: &[&str] =
-    &["resource_lifecycle", "schema_metadata", "primary_identifiers", "getatt_attributes", "known_resource_types"];
+const REQUIRED_GENERATE_DATA_FILES: &[&str] = &[
+    "resource_lifecycle",
+    "schema_metadata",
+    "primary_identifiers",
+    "getatt_attributes",
+    "known_resource_types",
+    process::SYNC_PRUNING_REPORT_FILE,
+];
 
 /// Schema-validator files produced by generate_all.
 #[cfg(feature = "maintenance")]
-const REQUIRED_SCHEMA_VALIDATOR_FILES: &[&str] = &["compiled_schemas", "ref_types", "extensions", "region_enums"];
+const REQUIRED_SCHEMA_VALIDATOR_FILES: &[&str] =
+    &["compiled_schemas", "ref_types", "extensions", "gather_extensions", "region_enums"];
 
 #[cfg(feature = "maintenance")]
 const REQUIRED_CEL_RULE_FILES: &[&str] = &["generated_rules"];

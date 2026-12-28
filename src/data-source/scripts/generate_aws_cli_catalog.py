@@ -319,9 +319,18 @@ def _identity_key(value):
 class BotocoreIndex:
     """Resolves IAM action prefixes to concrete botocore operations."""
 
-    def __init__(self):
+    def __init__(self, botocore_data_path):
         botocore_session = importlib.import_module('botocore.session')
+        botocore_loaders = importlib.import_module('botocore.loaders')
+        data_path = str(botocore_data_path.resolve())
+        loader = botocore_loaders.Loader(
+            extra_search_paths=[data_path],
+            include_default_search_paths=False,
+        )
         self._session = botocore_session.Session()
+        self._session.register_component('data_loader', loader)
+        if self._session.get_component('data_loader').search_paths != [data_path]:
+            raise RuntimeError('botocore data loader is not isolated to the pinned AWS CLI checkout')
         self._identities = {}
         self._operations = {}
         self._by_identity = defaultdict(set)
@@ -1450,10 +1459,20 @@ def main():
         raise SystemExit(
             f'cannot import botocore from {args.botocore_root}: {error}'
         ) from error
+    botocore_package = Path(botocore_module.__file__).resolve().parent
+    expected_botocore_package = (args.botocore_root / 'botocore').resolve()
+    if botocore_package != expected_botocore_package:
+        raise SystemExit(
+            f'imported botocore from {botocore_package}, expected pinned source at '
+            f'{expected_botocore_package}'
+        )
+    botocore_data_path = expected_botocore_package / 'data'
+    if not botocore_data_path.is_dir():
+        raise SystemExit(f'pinned botocore data directory not found: {botocore_data_path}')
 
     compiled_schemas = json.loads(args.compiled_schemas.read_text())
     provider_schemas = _load_provider_schemas(args.provider_schemas)
-    index = BotocoreIndex()
+    index = BotocoreIndex(botocore_data_path)
 
     creates, create_counters = _derive_role(
         'create', CREATE_VERBS, provider_schemas, compiled_schemas, index, True
