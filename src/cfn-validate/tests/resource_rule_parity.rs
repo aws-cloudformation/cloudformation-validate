@@ -103,6 +103,82 @@ fn findings_from_all_engines(template: &str, rule_ids: &[&str]) -> [Vec<String>;
 }
 
 #[test]
+fn ecs_daemon_scheduling_requires_one_shared_parameter_assignment() {
+    let template = r#"
+Transform: AWS::LanguageExtensions
+Parameters:
+  Stage: {Type: String, AllowedValues: [Batch, Web]}
+Mappings:
+  Services:
+    Batch: {Launch: EC2, Strategy: DAEMON}
+    Web: {Launch: FARGATE, Strategy: REPLICA}
+  LaunchByStage:
+    Modes: {Batch: EC2, Web: FARGATE}
+Conditions:
+  Batch: !Equals [!Ref Stage, Batch]
+Resources:
+  SameMapping:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !FindInMap [Services, !Ref Stage, Strategy]
+  Mixed:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !If [Batch, DAEMON, REPLICA]
+  ViolatesInWeb:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !If [Batch, REPLICA, DAEMON]
+  ConditionalMappingKey:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [LaunchByStage, Modes, !If [Batch, Batch, !Ref Stage]]
+      SchedulingStrategy: !If [Batch, REPLICA, DAEMON]
+  MappedWithLiteralStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: DAEMON
+"#;
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    for engine in [&rego as &dyn ValidationEngine, &cel, &composite] {
+        for stage in [None, Some("Batch"), Some("Web")] {
+            let config = ValidateConfig {
+                parameter_overrides: stage.into_iter().map(|stage| ("Stage".into(), stage.into())).collect(),
+                ..Default::default()
+            };
+            let findings = selected_diagnostics_with_config(engine, template, &["E3044"], config);
+            let mut ids: Vec<_> = findings.iter().filter_map(Diagnostic::resource_logical_id).collect();
+            ids.sort_unstable();
+            let expected: &[&str] = if stage == Some("Batch") {
+                &[]
+            } else {
+                &["ConditionalMappingKey", "MappedWithLiteralStrategy", "ViolatesInWeb"]
+            };
+            assert_eq!(ids, expected, "{} Stage={stage:?}", engine.engine_name());
+        }
+        for rule_condition in ["", "    RuleCondition: !Equals [!Ref Stage, Web]\n"] {
+            let rules = format!(
+                "Rules:\n  RequireBatch:\n{rule_condition}    Assertions:\n      - Assert: !Equals [!Ref Stage, Batch]\n"
+            );
+            let restricted = template.replace("Resources:\n", &format!("{rules}Resources:\n"));
+            for stage in [None, Some("Web")] {
+                let config = ValidateConfig {
+                    parameter_overrides: stage.into_iter().map(|stage| ("Stage".into(), stage.into())).collect(),
+                    ..Default::default()
+                };
+                let findings = selected_diagnostics_with_config(engine, &restricted, &["E3044"], config);
+                assert!(findings.is_empty(), "{} cannot use Web: {findings:?}", engine.engine_name());
+            }
+        }
+    }
+}
+
+#[test]
 fn ecs_daemon_scheduling_is_scenario_aware_in_every_engine() {
     let template = r#"
 Parameters:
@@ -4668,9 +4744,13 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("|Function|Properties.VpcConfig.SubnetIds|"));
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
-    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|26:13"]);
+    assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
 
-    let expected_scenario = HashMap::from([("OuterEnabled".to_string(), true), ("OverflowEnabled".to_string(), true)]);
+    let mut expected_scenario = HashMap::from([("OuterEnabled".to_string(), true)]);
+    // The final eight members put AWS::NoValue in the true branch.
+    for index in 0..17 {
+        expected_scenario.insert(format!("Enabled{index:02}"), index < 9);
+    }
     for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
         let diagnostics = selected_diagnostics_with_config(engine, template, &["F3032"], ValidateConfig::default());
         assert_eq!(diagnostics.len(), 1, "{engine_name}: expected one cardinality finding");
@@ -4692,6 +4772,45 @@ fn aurora_cluster_member_backup_retention_is_rejected() {
 
     assert!(selected_findings_with_spans(&rego, good, &["E3719"]).is_empty());
     assert!(selected_findings_with_spans(&cel, good, &["E3719"]).is_empty());
+}
+
+#[test]
+fn cluster_member_retention_is_forbidden_even_when_the_value_is_unresolved() {
+    let template = r#"
+Parameters:
+  Days: {Type: Number}
+  Mode: {Type: String}
+  Deployment: {Type: String}
+Conditions:
+  SetRetention: !Equals [!Ref Mode, set]
+  UseCluster: !Equals [!Ref Deployment, cluster]
+Resources:
+  Member:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      DBClusterIdentifier: !If [UseCluster, example, !Ref 'AWS::NoValue']
+      BackupRetentionPeriod: !If [SetRetention, !Ref Days, !Ref 'AWS::NoValue']
+  SeparateBranches:
+    Type: AWS::RDS::DBInstance
+    Properties: !If
+      - UseCluster
+      - {Engine: aurora-mysql, DBClusterIdentifier: example, DBInstanceClass: db.r6g.large}
+      - {Engine: mysql, BackupRetentionPeriod: 7, DBInstanceClass: db.r6g.large}
+"#;
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let findings = selected_diagnostics_with_config(engine, template, &["E3719"], ValidateConfig::default());
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].resource_logical_id(), Some("Member"));
+        assert_eq!(findings[0].property_path.as_deref(), Some("Properties.BackupRetentionPeriod"));
+        assert_eq!(
+            findings[0].condition_scenario,
+            Some(HashMap::from([("SetRetention".to_string(), true), ("UseCluster".to_string(), true)]))
+        );
+        assert!(findings[0].message.contains("on the DB cluster"));
+    }
 }
 
 #[test]
@@ -6072,6 +6191,30 @@ Resources:
             "TrailingText: Body is not valid JSON".to_string(),
         ]
     );
+}
+
+#[test]
+fn ebs_iops_distinguishes_missing_values_from_unresolved_and_malformed_values() {
+    let template = include_str!("../../resources/templates/bad/E3671_block_device_iops.yaml");
+    let findings = findings_from_all_engines(template, &["E3671", "F3012"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    let expected = [
+        ("F3012", 1, "is not of type 'integer'"),
+        ("E3671", 2, "'Iops' is a required property"),
+        ("E3671", 3, "'Iops' is a required property"),
+        ("E3671", 4, "99 is less than the minimum of 100"),
+    ];
+    assert_eq!(findings[0].len(), expected.len(), "{findings:?}");
+    for (rule, index, message) in expected {
+        let path = format!("|Properties.BlockDeviceMappings.{index}.Ebs.Iops|");
+        assert!(
+            findings[0]
+                .iter()
+                .any(|finding| finding.starts_with(rule) && finding.contains(&path) && finding.contains(message)),
+            "{findings:?}"
+        );
+    }
 }
 
 #[test]

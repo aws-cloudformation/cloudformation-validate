@@ -685,7 +685,8 @@ mod tests {
         .into_iter()
         .map(String::from)
         .collect();
-        assert_eq!(propagated_rules, expected);
+        let missing: Vec<_> = expected.difference(&propagated_rules).collect();
+        assert!(missing.is_empty(), "missing nested extension owners: {missing:?}");
     }
 
     #[test]

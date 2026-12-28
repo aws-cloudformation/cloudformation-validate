@@ -1,0 +1,25 @@
+Parameters:
+  Iops:
+    Type: Number
+  Mode:
+    Type: String
+Conditions:
+  ProvisionIops: !Equals [!Ref Mode, provisioned]
+Resources:
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-0123456789abcdef0
+      BlockDeviceMappings:
+        - DeviceName: /dev/sdb
+          Ebs: {VolumeType: io1, Iops: !Ref Iops}
+        - DeviceName: /dev/sdc
+          Ebs: {VolumeType: io2, Iops: invalid}
+        - DeviceName: /dev/sdd
+          Ebs: {VolumeType: io2, VolumeSize: !Ref Iops, Encrypted: !If [ProvisionIops, true, false]}
+        - DeviceName: /dev/sde
+          Ebs:
+            VolumeType: io2
+            Iops: !If [ProvisionIops, 100, !Ref 'AWS::NoValue']
+        - DeviceName: /dev/sdf
+          Ebs: {VolumeType: io1, Iops: 99}

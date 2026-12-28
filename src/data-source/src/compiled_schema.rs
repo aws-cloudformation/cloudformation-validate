@@ -803,8 +803,15 @@ pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblin
         .filter(|(keyword, _)| keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&keyword.as_str()))
         .map(|(keyword, value)| (keyword.clone(), value.clone()))
         .collect();
-    let value_schema = (!value_members.is_empty())
-        .then(|| Box::new(compile_prop_with(&serde_json::Value::Object(value_members), ref_siblings)));
+    let value_schema = (!value_members.is_empty()).then(|| {
+        let mut schema = compile_prop_with(&serde_json::Value::Object(value_members), ref_siblings);
+        if schema.additional_properties == Some(false) {
+            // The condition checks property values separately. Its closed-object check
+            // still needs the declared names to distinguish them from additional keys.
+            schema.properties = props.keys().chain(&absent).map(|name| (name.clone(), PropSchema::default())).collect();
+        }
+        Box::new(schema)
+    });
     let states_condition = obj.keys().any(|keyword| {
         keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(&keyword.as_str())
             || keywords::CONDITION_VALUE_SCHEMA_FIELDS.contains(&keyword.as_str())
@@ -1955,6 +1962,25 @@ mod tests {
             compiled.if_then_else[2].condition.one_of[0].value_schema.as_ref().and_then(|schema| schema.maximum),
             Some(60.0)
         );
+    }
+
+    #[test]
+    fn closed_condition_preserves_declared_names_for_additional_properties() {
+        let condition = compile_condition_schema(
+            &json!({
+                "properties": {"Mode": {"const": "enabled"}, "Removed": false},
+                "patternProperties": {"^Tag": {"type": "string"}},
+                "additionalProperties": false
+            }),
+            RefSiblings::Ignore,
+        );
+
+        let value = condition.value_schema.expect("closed object has a value constraint");
+        assert_eq!(value.additional_properties, Some(false));
+        assert_eq!(value.properties.keys().map(String::as_str).collect::<Vec<_>>(), ["Mode", "Removed"]);
+        assert!(value.pattern_properties.contains_key("^Tag"));
+        assert_eq!(condition.properties["Mode"].const_value, Some(json!("enabled")));
+        assert_eq!(condition.absent, ["Removed"]);
     }
 
     #[test]

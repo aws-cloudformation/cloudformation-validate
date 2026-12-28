@@ -17,8 +17,9 @@ _ecs_daemon_scheduling_scenarios contains scenario if {
     some name in resources_of_type("AWS::ECS::Service")
     some scheduling in resolve_scenarios(name, "Properties.SchedulingStrategy")
     scheduling.value == "DAEMON"
-    some trigger_conditions in _ecs_replica_scheduling_required_scenarios(name)
-    conditions := _scenario_conditions_provably_merged(name, scheduling.conditions, trigger_conditions)
+    some trigger in _ecs_replica_scheduling_required_scenarios(name)
+    conditions := _scenario_conditions_provably_merged(name, scheduling.conditions, trigger.conditions)
+    scenario_string_values_coexist(name, conditions, {"Properties.SchedulingStrategy": "DAEMON", trigger.path: trigger.value})
     source_path := scenario_source_path(name, "Properties.SchedulingStrategy", conditions)
     scenario := {
         "name": name,
@@ -28,14 +29,14 @@ _ecs_daemon_scheduling_scenarios contains scenario if {
 }
 
 _ecs_replica_scheduling_required_scenarios(name) := launch_conditions | controller_conditions if {
-    launch_conditions := {conditions |
+    launch_conditions := {trigger |
         some launch_type in resolve_scenarios(name, "Properties.LaunchType")
         launch_type.value == "FARGATE"
-        conditions := launch_type.conditions
+        trigger := {"path": "Properties.LaunchType", "value": launch_type.value, "conditions": launch_type.conditions}
     }
-    controller_conditions := {conditions |
+    controller_conditions := {trigger |
         some controller_type in resolve_scenarios(name, "Properties.DeploymentController.Type")
         controller_type.value in {"CODE_DEPLOY", "EXTERNAL"}
-        conditions := controller_type.conditions
+        trigger := {"path": "Properties.DeploymentController.Type", "value": controller_type.value, "conditions": controller_type.conditions}
     }
 }

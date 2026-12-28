@@ -1,4 +1,433 @@
 {
+  "bad/parameters/default.yaml": {
+    "filePath": "bad/parameters/default.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 11,
+        "errors": 3,
+        "warnings": 9,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F0001",
+        "severity": "FATAL",
+        "message": "Resources section must exist and be non-empty",
+        "source": "SCHEMA",
+        "propertyPath": "Resources",
+        "category": "Structure",
+        "startLine": 61,
+        "startColumn": 1,
+        "endLine": 61,
+        "endColumn": 10,
+        "ruleDescription": "Resources section must exist and be non-empty",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2012",
+        "severity": "FATAL",
+        "message": "Parameter 'myAllowedValue' Default 'us-east-1a' is not in AllowedValues ['us-east-1b', 'us-east-1c', 'us-east-1d']",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myAllowedValue",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myAllowedValue/Default",
+        "category": "Parameter",
+        "startLine": 18,
+        "startColumn": 5,
+        "endLine": 18,
+        "endColumn": 12,
+        "ruleDescription": "Parameter Default must be in AllowedValues",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2012",
+        "severity": "FATAL",
+        "message": "Parameter 'CDLAllowedValues' Default 'three' is not in AllowedValues ['one', 'two', 'three,four']",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "CDLAllowedValues",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedValues/Default",
+        "category": "Parameter",
+        "startLine": 47,
+        "startColumn": 5,
+        "endLine": 47,
+        "endColumn": 12,
+        "ruleDescription": "Parameter Default must be in AllowedValues",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2012",
+        "severity": "FATAL",
+        "message": "Parameter 'CDLAllowedValuesWithSpaces' Default 'four' is not in AllowedValues ['one', 'two', 'three, four']",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "CDLAllowedValuesWithSpaces",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedValuesWithSpaces/Default",
+        "category": "Parameter",
+        "startLine": 56,
+        "startColumn": 5,
+        "endLine": 56,
+        "endColumn": 12,
+        "ruleDescription": "Parameter Default must be in AllowedValues",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2012",
+        "severity": "FATAL",
+        "message": "Parameter 'CDLAllowedValuesWithSpaces' Default 'three' is not in AllowedValues ['one', 'two', 'three, four']",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "CDLAllowedValuesWithSpaces",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedValuesWithSpaces/Default",
+        "category": "Parameter",
+        "startLine": 56,
+        "startColumn": 5,
+        "endLine": 56,
+        "endColumn": 12,
+        "ruleDescription": "Parameter Default must be in AllowedValues",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2015",
+        "severity": "FATAL",
+        "message": "Parameter 'myAllowedPattern' Default 'vpc!@#$' does not match AllowedPattern '^[a-zA-Z0-9]*$'",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myAllowedPattern",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myAllowedPattern/Default",
+        "category": "Parameter",
+        "startLine": 6,
+        "startColumn": 5,
+        "endLine": 6,
+        "endColumn": 12,
+        "ruleDescription": "Default value is within parameter constraints",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2015",
+        "severity": "FATAL",
+        "message": "Parameter 'myMinValue' Default 0 is less than MinValue 1",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myMinValue",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myMinValue/Default",
+        "category": "Parameter",
+        "startLine": 10,
+        "startColumn": 5,
+        "endLine": 10,
+        "endColumn": 12,
+        "ruleDescription": "Default value is within parameter constraints",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2015",
+        "severity": "FATAL",
+        "message": "Parameter 'myMaxValue' Default 1 exceeds MaxValue 0",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myMaxValue",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myMaxValue/Default",
+        "category": "Parameter",
+        "startLine": 14,
+        "startColumn": 5,
+        "endLine": 14,
+        "endColumn": 12,
+        "ruleDescription": "Default value is within parameter constraints",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2015",
+        "severity": "FATAL",
+        "message": "Parameter 'myMinLength' Default length 3 is less than MinLength 5",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myMinLength",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myMinLength/Default",
+        "category": "Parameter",
+        "startLine": 25,
+        "startColumn": 5,
+        "endLine": 25,
+        "endColumn": 12,
+        "ruleDescription": "Default value is within parameter constraints",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2015",
+        "severity": "FATAL",
+        "message": "Parameter 'myMaxLength' Default length 3 exceeds MaxLength 1",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "myMaxLength",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myMaxLength/Default",
+        "category": "Parameter",
+        "startLine": 29,
+        "startColumn": 5,
+        "endLine": 29,
+        "endColumn": 12,
+        "ruleDescription": "Default value is within parameter constraints",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F2015",
+        "severity": "FATAL",
+        "message": "Parameter 'CDLAllowedPattern' Default does not match AllowedPattern '[a-z]*$'",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "CDLAllowedPattern",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedPattern/Default",
+        "category": "Parameter",
+        "startLine": 42,
+        "startColumn": 5,
+        "endLine": 42,
+        "endColumn": 12,
+        "ruleDescription": "Default value is within parameter constraints",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "E2001",
+        "severity": "ERROR",
+        "message": "Parameter 'MyEmptyDefault': Default must be a string",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyEmptyDefault",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/MyEmptyDefault/Default",
+        "category": "Parameter",
+        "startLine": 33,
+        "startColumn": 5,
+        "endLine": 33,
+        "endColumn": 12,
+        "ruleDescription": "Parameters have appropriate properties",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "E2001",
+        "severity": "ERROR",
+        "message": "Parameter 'MyRefDefault': Type must be a string",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRefDefault",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/MyRefDefault/Type",
+        "category": "Parameter",
+        "startLine": 35,
+        "startColumn": 5,
+        "endLine": 35,
+        "endColumn": 9,
+        "ruleDescription": "Parameters have appropriate properties",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "E2001",
+        "severity": "ERROR",
+        "message": "Parameter 'MyRefDefault': Default must be a string",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRefDefault",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/MyRefDefault/Default",
+        "category": "Parameter",
+        "startLine": 36,
+        "startColumn": 5,
+        "endLine": 36,
+        "endColumn": 12,
+        "ruleDescription": "Parameters have appropriate properties",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'myAllowedPattern' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myAllowedPattern",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myAllowedPattern",
+        "category": "Best Practice",
+        "startLine": 4,
+        "startColumn": 3,
+        "endLine": 4,
+        "endColumn": 19,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'myMinValue' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myMinValue",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myMinValue",
+        "category": "Best Practice",
+        "startLine": 8,
+        "startColumn": 3,
+        "endLine": 8,
+        "endColumn": 13,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'myMaxValue' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myMaxValue",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myMaxValue",
+        "category": "Best Practice",
+        "startLine": 12,
+        "startColumn": 3,
+        "endLine": 12,
+        "endColumn": 13,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'myAllowedValue' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myAllowedValue",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/myAllowedValue",
+        "category": "Best Practice",
+        "startLine": 16,
+        "startColumn": 3,
+        "endLine": 16,
+        "endColumn": 17,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'MyEmptyDefault' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyEmptyDefault",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/MyEmptyDefault",
+        "category": "Best Practice",
+        "startLine": 31,
+        "startColumn": 3,
+        "endLine": 31,
+        "endColumn": 17,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'MyRefDefault' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRefDefault",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/MyRefDefault",
+        "category": "Best Practice",
+        "startLine": 34,
+        "startColumn": 3,
+        "endLine": 34,
+        "endColumn": 15,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'CDLAllowedPattern' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "CDLAllowedPattern",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedPattern",
+        "category": "Best Practice",
+        "startLine": 37,
+        "startColumn": 3,
+        "endLine": 37,
+        "endColumn": 20,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'CDLAllowedValues' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "CDLAllowedValues",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedValues",
+        "category": "Best Practice",
+        "startLine": 43,
+        "startColumn": 3,
+        "endLine": 43,
+        "endColumn": 19,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W2001",
+        "severity": "WARN",
+        "message": "Parameter 'CDLAllowedValuesWithSpaces' is not referenced anywhere in the template",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "CDLAllowedValuesWithSpaces",
+          "entityType": "Parameter"
+        },
+        "propertyPath": "Parameters/CDLAllowedValuesWithSpaces",
+        "category": "Best Practice",
+        "startLine": 52,
+        "startColumn": 3,
+        "endLine": 52,
+        "endColumn": 29,
+        "ruleDescription": "Check if Parameters are Used",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/pipeline_no_source_first_stage.yaml": {
     "filePath": "bad/pipeline_no_source_first_stage.yaml",
     "status": "OK",
@@ -26776,144 +27205,6 @@
         "startLine": 11,
         "startColumn": 5,
         "endLine": 11,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/schema_enum_violation.yaml": {
-    "filePath": "bad/schema_enum_violation.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 1,
-        "warnings": 2,
-        "informational": 2,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "E3045",
-        "severity": "ERROR",
-        "message": "A bucket with 'AccessControl' set should also have at least one 'OwnershipControl' configured",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties",
-        "suggestedFix": "Add OwnershipControls to the bucket when using AccessControl",
-        "category": "Resource",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Validate AccessControl are set with OwnershipControls",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W3030",
-        "severity": "WARN",
-        "message": "'InvalidAccessControl' is not one of ['AuthenticatedRead', 'AwsExecRead', 'BucketOwnerFullControl', 'BucketOwnerRead', 'LogDeliveryWrite', 'Private', 'PublicRead', 'PublicReadWrite']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.AccessControl",
-        "category": "Schema",
-        "startLine": 7,
-        "startColumn": 7,
-        "endLine": 7,
-        "endColumn": 20,
-        "ruleDescription": "Value not in allowed enum",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "InvalidAccessControl",
-          "extra": {
-            "allowed_values": [
-              "AuthenticatedRead",
-              "AwsExecRead",
-              "BucketOwnerFullControl",
-              "BucketOwnerRead",
-              "LogDeliveryWrite",
-              "Private",
-              "PublicRead",
-              "PublicReadWrite"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "W3045",
-        "severity": "WARN",
-        "message": "AccessControl property is deprecated. Use bucket policies instead",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.AccessControl",
-        "suggestedFix": "Remove AccessControl and use an AWS::S3::BucketPolicy resource",
-        "category": "Deprecation",
-        "startLine": 7,
-        "startColumn": 7,
-        "endLine": 7,
-        "endColumn": 20,
-        "ruleDescription": "Controlling access to an S3 bucket should be done with bucket policies",
-        "phase": "LINT",
-        "context": {
-          "actualValue": "InvalidAccessControl"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'BucketName' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.BucketName",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 17,
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Bucket",
-          "entityType": "Resource",
-          "resourceType": "AWS::S3::Bucket"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

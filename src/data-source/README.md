@@ -11,9 +11,8 @@ compile time. Everything compiles into the binary - no runtime fetching.
 # Generate schema and rule artifacts from existing upstream data
 cargo run -p cloudformation-validate-data-source --features maintenance --example generate
 
-# Refresh all upstream sources, then generate every output (cfn-lint root is required;
-# --aws-cli-root, a local aws-cli checkout, also regenerates the AWS CLI operation catalog)
-cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <DIR> [--aws-cli-root <DIR>]
+# Refresh schemas, cfn-lint data, and the AWS CLI operation catalog from the selected checkouts
+cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <cfn-lint-root> --aws-cli-root <aws-cli-root>
 ```
 
 The examples require the `maintenance` feature, which enables dependencies used only by the data maintenance
@@ -23,18 +22,54 @@ loaded by path, but their third-party Python dependencies must resolve from that
 activate a virtual environment, run `python3 -m pip install <cfn-lint-root> [<aws-cli-root>]`, then run the Cargo command;
 or prepend an already prepared environment's `bin` directory with `PATH=/path/to/venv/bin:$PATH`.
 
-`sync` is the complete schema/rule workflow: it clears `upstream/`, `generated/patched_schemas/`, and
-`generated/data/` so no stale artifact survives, refreshes every upstream source, records source versions, and
-generates all outputs. `generate` reruns code generation from the existing upstream data without network access.
+`sync` downloads the current schemas, extracts data from the supplied revisions, and builds a complete set of
+artifacts under repository-root `tmp/`. Once the schema and catalog checks succeed, it replaces `data-source/upstream/`
+and `data-source/generated/`, which are used by subsequent builds. If you omit `--aws-cli-root`, the command
+reuses and checks the previous AWS CLI catalog. `generate` reruns code generation from existing upstream data offline.
+
+### Recover an interrupted local sync
+
+If the process stops during preparation, the working tree still contains the previous data. Installation starts when
+`sync` creates `previous/` inside the directory logged as `Preparing refresh in ...`. A forced termination during
+installation can leave one of the two working-tree directories missing or at the previous revision. The prepared
+directories and backups survive in that run's directory. Once the interrupted process has stopped, finish its
+installation from the repository root before starting another sync or Cargo build. Set `refresh` to the exact run
+directory printed by that process and run the following block in a shell.
+
+```bash
+refresh='tmp/manual-schema-sync/<timestamp-pid>'
+(
+  set -eu
+  test -d "$refresh/previous"
+  for name in upstream generated; do
+    target="src/data-source/$name"
+    if test -d "$refresh/$name"; then
+      if test -d "$target"; then
+        test ! -e "$refresh/previous/$name"
+        mv "$target" "$refresh/previous/$name"
+      fi
+      mv "$refresh/$name" "$target"
+    fi
+    test -d "$target"
+  done
+)
+```
 
 ## Automated sync and patch release
 
 `.github/workflows/data-sync.yml` runs every Monday and Thursday at 08:00 UTC. The default-branch run dispatches
 from the latest production tag after confirming that the tag contains the current workflows, local actions, and build
-version configuration and completed its production release successfully. The tagged run skips synchronization when an
-`automated/data-sync-*` PR is open; otherwise, it reads the source-qualified cfn-lint and AWS CLI versions from
+version configuration and completed its production release successfully. The tagged run skips synchronization when a
+candidate PR for the next patch is already open on the active release line. It reads the cfn-lint and AWS CLI versions from
 `generated/data/source_versions.json`, checks out those exact tags, and passes `--pinned-source-releases` to the full
-sync against that production release line. If an upstream schema conditional cannot be compiled, the workflow records the reason and skips the update before creating a candidate. The workflow preserves the committed `lambda_runtimes.json` during this run because its lifecycle bands depend on the synchronization date rather than a floating CloudFormation schema; a developer's plain `sync` still refreshes it with every other cfn-lint-derived output. The workflow fails closed if either pinned source changes during sync or if the pre-release generated diff
+sync against that production release line. If an upstream schema conditional cannot be compiled, the workflow records
+the reason and defers the update. The workflow makes up to three attempts when a schema download has a transient
+network error, GitHub rate-limits access, or the provider release is being replaced. After three such failures
+it logs the cause and defers the update until the next run. Invalid schema data, digest mismatches, provenance
+errors, and local I/O errors fail the run immediately. A local sync returns a nonzero exit status for a failed download.
+The workflow preserves the committed `lambda_runtimes.json` because its lifecycle
+bands depend on the synchronization date. A local `sync` refreshes those bands with the other cfn-lint data.
+The workflow fails if either pinned source changes during sync or if the pre-release generated diff
 contains anything other than outputs derived from refreshed provider/SAM schemas. The AWS CLI operation catalog is the
 one mixed-source output: the AWS CLI tag remains pinned while refreshed provider handler metadata can change which
 CloudFormation resource and property each operation maps to. A changed sync
@@ -55,16 +90,15 @@ Only completed `failure` and `timed_out` runs consume the three-attempt automati
 budget; cancelled, action-required, startup-failed, skipped, neutral, and stale runs stop for manual review without
 consuming it. Beta releases are excluded, and unreleased minor-version work on `main` is unaffected.
 
-`--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. Plain local invocations accept any cfn-lint and AWS CLI checkout revision.
+`--cfn-lint-root` is required by `sync`. A local refresh applies the selected checkouts to the working tree.
 A clean numeric release tag records the package version. Other revisions append `+git.<commit>` to the declared
-version, with a `.dirty` suffix for local changes. Syncs with these revisions write the complete output to a new
-directory under repository-root `tmp/manual-schema-sync/`. The sync log gives its path.
+version, with a `.dirty` suffix for local changes. For a publishable update, supply clean checkouts of the desired
+cfn-lint and AWS CLI release tags so the resulting manifest contains reproducible production pins.
 
 GitHub workflow dispatches pass `--pinned-source-releases`. That explicit mode requires each supplied checkout's
-numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. These Git checks are transient and are
-never serialized. The workflow independently verifies the same version pins and permits only schema-derived generated
-paths. The default Rust integration test asserts that committed `source_versions.json` keeps the original three-field
-shape.
+numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The scheduled workflow independently
+verifies those pins and permits only schema-derived generated paths. Production release candidates must also carry
+numeric release pins. The local integration test accepts release and revision-qualified pins in the three-field manifest.
 
 The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
 setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested
@@ -76,8 +110,9 @@ resource value.
 ### GetAtt provenance
 
 The GetAtt additions extractor applies the selected cfn-lint checkout's checked-in `_all_property_types` and
-`_exceptions` tables only to `upstream/schemas/`, the enhanced schema archive downloaded and version-bracketed by the
-same sync run. It never reads cfn-lint's bundled, user, or machine schema cache. The resulting
+`_exceptions` tables only to `upstream/schemas/`. Sync reads the archive and version asset IDs from one GitHub
+release response, requires the version asset to have been uploaded after the archive, and verifies both downloads
+against the SHA-256 digests in that response. It never reads cfn-lint's bundled, user, or machine schema cache. The resulting
 `getatt_attributes.json` is therefore covered by the cfn-lint and resource-schema entries recorded together in
 `source_versions.json`, using the package-declared cfn-lint version and the downloaded schema release.
 

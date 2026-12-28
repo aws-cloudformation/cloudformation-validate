@@ -1,5 +1,8 @@
+use anyhow::Context;
+use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
+use std::io::Read;
 use std::path::Path;
 use std::process::Command;
 
@@ -23,7 +26,7 @@ struct CheckoutState {
     head: String,
     status: String,
     tags: String,
-    tracked_diff_fingerprint: u64,
+    working_tree_fingerprint: u64,
 }
 
 impl CheckoutState {
@@ -134,15 +137,47 @@ fn validate_checkout_root(checkout: &Path, source_name: &str) -> anyhow::Result<
     Ok(checkout_root)
 }
 
+fn fingerprint_untracked_files(checkout: &Path, fingerprint: &mut DefaultHasher) -> anyhow::Result<()> {
+    let names = git_output_bytes(checkout, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+    let mut buffer = [0u8; 8192];
+    for name in names.split(|byte| *byte == 0).filter(|name| !name.is_empty()) {
+        #[cfg(unix)]
+        let path = checkout.join(<std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(name));
+        #[cfg(not(unix))]
+        let path = checkout.join(std::str::from_utf8(name)?);
+        let read_error = || format!("cannot read untracked checkout entry {}", path.display());
+        let metadata = fs::symlink_metadata(&path).with_context(read_error)?;
+        name.hash(fingerprint);
+        if metadata.is_symlink() {
+            fs::read_link(&path).with_context(read_error)?.hash(fingerprint);
+        } else if metadata.is_file() {
+            metadata.len().hash(fingerprint);
+            let mut file = fs::File::open(&path).with_context(read_error)?;
+            loop {
+                let count = file.read(&mut buffer).with_context(read_error)?;
+                if count == 0 {
+                    break;
+                }
+                fingerprint.write(&buffer[..count]);
+            }
+        }
+    }
+    Ok(())
+}
+
 fn read_checkout_state(checkout_root: &Path) -> anyhow::Result<CheckoutState> {
     let tracked_diff = git_output_bytes(checkout_root, &["diff", "--binary", "HEAD", "--"])?;
-    let mut tracked_diff_hasher = std::collections::hash_map::DefaultHasher::new();
-    tracked_diff.hash(&mut tracked_diff_hasher);
+    let mut fingerprint = DefaultHasher::new();
+    tracked_diff.hash(&mut fingerprint);
+    let status = git_output(checkout_root, &["status", "--porcelain", "--untracked-files=all"])?;
+    if status.lines().any(|line| line.starts_with("?? ")) {
+        fingerprint_untracked_files(checkout_root, &mut fingerprint)?;
+    }
     Ok(CheckoutState {
         head: git_output(checkout_root, &["rev-parse", "HEAD"])?.trim().to_string(),
-        status: git_output(checkout_root, &["status", "--porcelain", "--untracked-files=all"])?,
+        status,
         tags: git_output(checkout_root, &["tag", "--points-at", "HEAD", "--list"])?,
-        tracked_diff_fingerprint: tracked_diff_hasher.finish(),
+        working_tree_fingerprint: fingerprint.finish(),
     })
 }
 
@@ -395,6 +430,29 @@ mod tests {
         fs::write(checkout.join("source.txt"), "dirty changed during sync\n").unwrap();
 
         let error = provenance.verify_unchanged().expect_err("changed dirty contents must fail");
+
+        assert!(error.to_string().contains("changed during synchronization"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn editing_an_existing_untracked_source_during_sync_is_detected() {
+        let checkout = temporary_repository("untracked-content-change");
+        let source = checkout.join("new-extension.json");
+        fs::write(&source, r#"{"type":"string"}"#).unwrap();
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest {
+                checkout_root: &checkout,
+                release: "1.2.3",
+                display_name: "test",
+                source_url: "test",
+            },
+            SourceCheckoutMode::Manual,
+        )
+        .unwrap();
+        fs::write(source, r#"{"type":"number"}"#).unwrap();
+
+        let error = provenance.verify_unchanged().expect_err("the untracked source contents changed");
 
         assert!(error.to_string().contains("changed during synchronization"), "{error}");
         fs::remove_dir_all(checkout).unwrap();

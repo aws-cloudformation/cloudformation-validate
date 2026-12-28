@@ -196,7 +196,7 @@ Static regex scan of `.rs` and `.rego` files for rule ID usage.
 
 **Rego severity mismatches:** none ✅
 
-### Dual-use rule IDs (13)
+### Dual-use rule IDs (12)
 
 Same rule ID emitted with semantically different messages.
 
@@ -220,12 +220,6 @@ Same rule ID emitted with semantically different messages.
 - Cluster 1 (4 sites): "Fargate requires NetworkMode to be specified as 'awsvpc'"
 - Cluster 2 (1 sites): "Fargate Cpu value {} is not valid. Valid sizes are {} CPU units or {} vCPU."
 - Cluster 3 (2 sites): "Fargate does not support PlacementConstraints"
-
-**`E3671`** - registry: "Validate block device mapping configuration"
-
-- Cluster 1 (1 sites): "'Iops' is a required property when 'VolumeType' has a value of '{}'"
-- Cluster 2 (1 sites): "{} is less than the minimum of {}"
-- Cluster 3 (1 sites): "{} is greater than the maximum of {}"
 
 **`E3701`** - registry: "Validate input and output artifact names are used properly"
 
@@ -272,7 +266,7 @@ Same rule ID emitted with semantically different messages.
 
 **Engine source parity:** CEL and Rego emit the same rule IDs ✅
 
-_Scanned 268 CEL sites (208 IDs), 320 Rego sites (208 IDs)._
+_Scanned 266 CEL sites (208 IDs), 315 Rego sites (208 IDs)._
 
 ## Appendix: full rule inventory
 

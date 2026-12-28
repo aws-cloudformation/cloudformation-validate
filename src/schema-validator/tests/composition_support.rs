@@ -1241,6 +1241,121 @@ fn scalar_boolean_and_logical_conditions_select_the_correct_branch() {
 }
 
 #[test]
+fn root_property_count_selects_the_branch_for_each_deployable_object() {
+    let sv = validator(vec![("AWS::SQS::Queue", json!({"if": {"minProperties": 2}, "then": {"required": ["Tags"]}}))]);
+    let template = r#"
+Parameters:
+  Name: {Type: String}
+  Mode: {Type: String, AllowedValues: [fast, slow]}
+Conditions:
+  Delayed: !Equals [!Ref Mode, slow]
+Resources:
+  Queue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref Name
+      DelaySeconds: !If [Delayed, 4, !Ref 'AWS::NoValue']
+  Tagged:
+    Type: AWS::SQS::Queue
+    Properties:
+      DelaySeconds: 4
+      Tags: [{Key: Owner, Value: example}]
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let missing_tags: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3003").collect();
+    assert_eq!(missing_tags.len(), 1, "{diagnostics:?}");
+    assert_eq!(missing_tags[0].resource_logical_id(), Some("Queue"));
+    assert_eq!(missing_tags[0].condition_scenario, Some(HashMap::from([("Delayed".to_string(), true)])));
+}
+
+#[test]
+fn conditional_array_constraint_checks_the_entire_list_in_each_scenario() {
+    let sv = validator(vec![(
+        "AWS::SQS::Queue",
+        json!({"properties": {"Tags": {
+            "if": {"minItems": 1},
+            "then": {"contains": {"properties": {"Key": {"const": "Owner"}}, "required": ["Key"]}}
+        }}}),
+    )]);
+    let template = r#"
+Parameters:
+  Stage: {Type: String, AllowedValues: [test, prod]}
+Conditions:
+  Owned: !Equals [!Ref Stage, prod]
+Resources:
+  Tagged:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: [{Key: !If [Owned, Owner, Component], Value: team}]
+  Untagged:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: []
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let invalid_tags: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3017").collect();
+    assert_eq!(invalid_tags.len(), 1, "{diagnostics:?}");
+    assert_eq!(invalid_tags[0].resource_logical_id(), Some("Tagged"));
+    assert_eq!(invalid_tags[0].property_path.as_deref(), Some("Properties.Tags"));
+    assert_eq!(invalid_tags[0].condition_scenario, Some(HashMap::from([("Owned".to_string(), false)])));
+}
+
+#[test]
+fn closed_condition_accepts_its_declared_properties() {
+    let sv = validator(vec![(
+        "AWS::SQS::Queue",
+        json!({
+            "if": {"properties": {"VisibilityTimeout": {}}, "additionalProperties": false},
+            "then": {"required": ["Tags"]}
+        }),
+    )]);
+    let template = r#"
+Resources:
+  Known:
+    Type: AWS::SQS::Queue
+    Properties: {VisibilityTimeout: 20}
+  Additional:
+    Type: AWS::SQS::Queue
+    Properties: {VisibilityTimeout: 20, DelaySeconds: 4}
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let missing_tags: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3003").collect();
+    assert_eq!(missing_tags.len(), 1, "{diagnostics:?}");
+    assert_eq!(missing_tags[0].resource_logical_id(), Some("Known"));
+}
+
+#[test]
+fn unknown_member_keeps_matching_array_alternatives_undecided() {
+    let sv = validator(vec![(
+        "AWS::SQS::Queue",
+        json!({"properties": {"Tags": {"oneOf": [
+            {"contains": {"properties": {"Value": {"const": "first"}}}},
+            {"contains": {"properties": {"Value": {"const": "second"}}}}
+        ]}}}),
+    )]);
+    let template = r#"
+Resources:
+  Source: {Type: 'AWS::SQS::Queue'}
+  FromResource:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: [{Key: Source, Value: !Ref Source}]
+  Neither:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: [{Key: Source, Value: third}]
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let failures: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3018").collect();
+    assert_eq!(failures.len(), 1, "{diagnostics:?}");
+    assert_eq!(failures[0].resource_logical_id(), Some("Neither"));
+}
+
+#[test]
 fn root_boolean_overlay_condition_is_enforced() {
     let sv = validator(vec![(
         "AWS::Test::RootBooleanCondition",

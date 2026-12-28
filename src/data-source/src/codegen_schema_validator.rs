@@ -1,4 +1,6 @@
-use crate::compiled_schema::{CompiledSchema, RefSiblings, compile_schema_with, unsupported_root_conditionals};
+use crate::compiled_schema::{
+    CompiledSchema, RefSiblings, compile_schema_with, keywords, unsupported_root_conditionals,
+};
 use crate::extensions::EXTENSION_MANIFEST_FILE;
 use crate::process::extension_rule_has_dedicated_implementation;
 use log::info;
@@ -253,21 +255,23 @@ fn apply_gather_semantic_corrections(rule_id: &str, schema: &mut serde_json::Val
         .and_then(serde_json::Value::as_object_mut)
         .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing Auto Scaling maximum schema"))?;
     let expected_minimum = serde_json::json!({"$data": "/asg/MinSize"});
+    if let Some(minimum) = maximum_schema.get(keywords::MINIMUM) {
+        anyhow::ensure!(
+            !maximum_schema.contains_key(keywords::EXCLUSIVE_MINIMUM),
+            "{rule_id}: maximum schema has both inclusive and exclusive minimum constraints"
+        );
+        anyhow::ensure!(minimum == &expected_minimum, "{rule_id}: unexpected inclusive minimum constraint: {minimum}");
+        return Ok(());
+    }
     let exclusive_minimum = maximum_schema
-        .get("exclusiveMinimum")
-        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing exclusive minimum constraint"))?;
+        .get(keywords::EXCLUSIVE_MINIMUM)
+        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing minimum constraint"))?;
     anyhow::ensure!(
         exclusive_minimum == &expected_minimum,
         "{rule_id}: unexpected exclusive minimum constraint: {exclusive_minimum}"
     );
-    anyhow::ensure!(
-        !maximum_schema.contains_key("minimum"),
-        "{rule_id}: maximum schema already has an inclusive minimum"
-    );
-    let minimum = maximum_schema
-        .remove("exclusiveMinimum")
-        .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing exclusive minimum constraint"))?;
-    maximum_schema.insert("minimum".to_string(), minimum);
+    maximum_schema.remove(keywords::EXCLUSIVE_MINIMUM);
+    maximum_schema.insert(keywords::MINIMUM.to_string(), expected_minimum);
     Ok(())
 }
 
@@ -515,6 +519,16 @@ mod tests {
     }
 
     #[test]
+    fn target_tracking_correction_preserves_the_upstream_inclusive_constraint() {
+        let mut schema = target_tracking_maximum(json!({"minimum": {"$data": "/asg/MinSize"}, "type": "integer"}));
+        let original = schema.clone();
+
+        apply_gather_semantic_corrections("E3712", &mut schema).unwrap();
+
+        assert_eq!(schema, original);
+    }
+
+    #[test]
     fn target_tracking_correction_rejects_a_missing_maximum_schema() {
         let mut schema = json!({"cfnGather": {"schema": {"then": {}}}});
 
@@ -524,31 +538,34 @@ mod tests {
     }
 
     #[test]
-    fn target_tracking_correction_rejects_a_missing_exclusive_minimum() {
+    fn target_tracking_correction_rejects_a_missing_minimum() {
         let mut schema = target_tracking_maximum(json!({}));
         let original = schema.clone();
 
         let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
 
-        assert!(error.to_string().contains("missing exclusive minimum constraint"));
+        assert!(error.to_string().contains("missing minimum constraint"));
         assert_eq!(schema, original);
     }
 
     #[test]
     fn target_tracking_correction_rejects_a_changed_data_reference() {
-        let mut schema = target_tracking_maximum(json!({
-            "exclusiveMinimum": {"$data": "/asg/DesiredCapacity"}
-        }));
-        let original = schema.clone();
+        for (keyword, expected_error) in [
+            ("minimum", "unexpected inclusive minimum constraint"),
+            ("exclusiveMinimum", "unexpected exclusive minimum constraint"),
+        ] {
+            let mut schema = target_tracking_maximum(json!({(keyword): {"$data": "/asg/DesiredCapacity"}}));
+            let original = schema.clone();
 
-        let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
+            let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
 
-        assert!(error.to_string().contains("unexpected exclusive minimum constraint"));
-        assert_eq!(schema, original);
+            assert!(error.to_string().contains(expected_error));
+            assert_eq!(schema, original);
+        }
     }
 
     #[test]
-    fn target_tracking_correction_rejects_an_existing_inclusive_minimum() {
+    fn target_tracking_correction_rejects_ambiguous_bounds() {
         let mut schema = target_tracking_maximum(json!({
             "exclusiveMinimum": {"$data": "/asg/MinSize"},
             "minimum": {"$data": "/asg/MinSize"}
@@ -557,7 +574,7 @@ mod tests {
 
         let error = apply_gather_semantic_corrections("E3712", &mut schema).unwrap_err();
 
-        assert!(error.to_string().contains("already has an inclusive minimum"));
+        assert!(error.to_string().contains("both inclusive and exclusive minimum constraints"));
         assert_eq!(schema, original);
     }
 

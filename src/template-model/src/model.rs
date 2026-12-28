@@ -379,8 +379,9 @@ pub struct SemanticModel {
     resolve_memo: Mutex<HashMap<(String, String), Option<ResolvedValue>>>,
     raw_scenario_memo:
         Mutex<HashMap<(String, String, usize), (Arc<Vec<(ResolvedValue, HashMap<String, bool>)>>, bool)>>,
-    properties_scenario_cache:
-        Mutex<HashMap<(String, Option<BTreeSet<String>>), Arc<Vec<(ResolvedValue, HashMap<String, bool>)>>>>,
+    properties_scenario_cache: Mutex<
+        HashMap<(String, Option<String>, Option<BTreeSet<String>>), Arc<Vec<(ResolvedValue, HashMap<String, bool>)>>>,
+    >,
     list_member_scenario_cache: Mutex<HashMap<(String, String), Arc<Vec<ListMemberScenario>>>>,
     scenario_memo: Mutex<HashMap<(String, String), Arc<Vec<(serde_json::Value, HashMap<String, bool>)>>>>,
     properties_json_scenario_cache: Mutex<HashMap<String, Arc<Vec<(serde_json::Value, HashMap<String, bool>)>>>>,
@@ -1952,6 +1953,108 @@ impl SemanticModel {
         (self.conditions.satisfiability(&assumptions) == Satisfiability::Satisfiable).then_some(merged)
     }
 
+    /// Checks that candidate string values already found at the given paths can
+    /// coexist under a merged condition assignment. Independent expansions of
+    /// a parameter's AllowedValues lose which input produced each property.
+    /// Resolve those expressions with the same inputs before accepting the join.
+    #[doc(hidden)]
+    pub fn scenario_string_values_coexist(
+        &self,
+        resource_id: &str,
+        conditions: &HashMap<String, bool>,
+        fields: &[(&str, &str)],
+    ) -> bool {
+        let mut parameters = BTreeMap::new();
+        let mut expressions = Vec::new();
+        for &(path, expected) in fields {
+            let mut has_parameter = false;
+            for edge in self.graph.outgoing_edges(resource_id) {
+                if !Self::edge_applies_to_scenario(edge.condition_context.as_deref(), conditions)
+                    || !Self::reference_path_overlaps(&edge.source_path, path)
+                {
+                    continue;
+                }
+                let Some(parameter) = self.parameters.get(&edge.target) else { continue };
+                if parameter.param_type.starts_with(SSM_PARAMETER_VALUE_TYPE_PREFIX) {
+                    return false;
+                }
+                let values = self.conditions.parameter_overrides.get(&edge.target).map_or_else(
+                    || parameter.allowed_values.as_deref().unwrap_or(parameter.default.as_slice()),
+                    std::slice::from_ref,
+                );
+                if values.is_empty() {
+                    return false;
+                }
+                parameters.insert(edge.target.as_str(), values);
+                has_parameter = true;
+            }
+            if has_parameter {
+                let source = self.scenario_source_path(resource_id, path, conditions).unwrap_or_else(|| path.into());
+                let node = self.value_nodes.get(&(resource_id.to_string(), source)).or_else(|| {
+                    // An intrinsic can lift a conditional operand into its result.
+                    // The authored expression then lives at the effective path.
+                    self.value_nodes.get(&(resource_id.to_string(), path.to_string()))
+                });
+                let Some(node) = node else { return false };
+                expressions.push((*node, expected));
+            }
+        }
+        if expressions.is_empty() {
+            return true;
+        }
+
+        let combinations = parameters.values().fold(1usize, |total, values| total.saturating_mul(values.len()));
+        let assumptions: Vec<_> = conditions.iter().map(|(name, expected)| (name.clone(), *expected)).collect();
+        let mut inputs = self.conditions.parameter_overrides.clone();
+        let _expansion_guard = self.scenario_expansion_lock.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let used = self.scenario_combinations_used.load(Ordering::Relaxed);
+        let remaining = MAX_TOTAL_SCENARIO_COMBINATIONS.saturating_sub(used) as usize;
+        let limit = combinations.min(MAX_ENUM_EXPANSION).min(remaining);
+        for candidate_index in 0..limit {
+            let mut index = candidate_index;
+            let mut candidates = HashMap::new();
+            for (&name, values) in &parameters {
+                let value = &values[index % values.len()];
+                index /= values.len();
+                inputs.insert(name.to_string(), value.clone());
+                candidates.insert(name.to_string(), vec![value.clone()]);
+            }
+            let mut resolver = Resolver::new(
+                &self.arena,
+                &self.parameters,
+                &self.mappings,
+                HashSet::new(),
+                &inputs,
+                &self.pseudo_parameter_overrides,
+            );
+            if expressions.iter().all(|&(node, expected)| {
+                let resolved = resolver.resolve_node(node);
+                let mut selected = &resolved;
+                while let ResolvedValue::Conditional { condition, if_true, if_false } = selected {
+                    let Some(branch) = conditions.get(condition) else { return false };
+                    selected = if *branch { if_true } else { if_false };
+                }
+                matches!(selected, ResolvedValue::Concrete { value } if value.as_str() == Some(expected))
+            }) && self.conditions.satisfiability_with_param_overrides(&assumptions, &candidates)
+                == Satisfiability::Satisfiable
+            {
+                self.scenario_combinations_used.store(used + candidate_index as u64 + 1, Ordering::Relaxed);
+                return true;
+            }
+        }
+        self.scenario_combinations_used.store(used + limit as u64, Ordering::Relaxed);
+        if limit < combinations {
+            self.scenario_expansion_curtailed.store(true, Ordering::Relaxed);
+            if limit == remaining {
+                self.budget_tracker.record(BudgetKind::ScenarioCombinationsTotal);
+            }
+            if limit == MAX_ENUM_EXPANSION {
+                self.budget_tracker.record(BudgetKind::EnumExpansion);
+            }
+        }
+        false
+    }
+
     fn collect_list_member_scenarios(
         &self,
         value: &ResolvedValue,
@@ -2577,7 +2680,7 @@ impl SemanticModel {
         &self,
         resource_id: &str,
     ) -> Arc<Vec<(ResolvedValue, HashMap<String, bool>)>> {
-        self.resolve_properties_scenarios_selected(resource_id, None)
+        self.resolve_properties_scenarios_selected(resource_id, None, None)
     }
 
     /// Owned copy of [`Self::resolve_properties_scenarios_shared`]; read-only
@@ -2598,7 +2701,20 @@ impl SemanticModel {
         property_names: &[&str],
     ) -> Arc<Vec<(ResolvedValue, HashMap<String, bool>)>> {
         let selection: BTreeSet<String> = property_names.iter().map(|name| (*name).to_string()).collect();
-        self.resolve_properties_scenarios_selected(resource_id, Some(selection))
+        self.resolve_properties_scenarios_selected(resource_id, None, Some(selection))
+    }
+
+    /// Expands only the selected fields of a nested object. Unresolved fields
+    /// retain their identity, and conditions on unselected fields cannot
+    /// introduce additional scenarios.
+    #[doc(hidden)]
+    pub fn resolve_object_field_scenarios(
+        &self,
+        resource_id: &str,
+        object_path: &str,
+        fields: BTreeSet<String>,
+    ) -> Arc<Vec<(ResolvedValue, HashMap<String, bool>)>> {
+        self.resolve_properties_scenarios_selected(resource_id, Some(object_path), Some(fields))
     }
 
     /// The condition assignments under which the top-level property
@@ -2637,14 +2753,19 @@ impl SemanticModel {
     fn resolve_properties_scenarios_selected(
         &self,
         resource_id: &str,
+        object_path: Option<&str>,
         selection: Option<BTreeSet<String>>,
     ) -> Arc<Vec<(ResolvedValue, HashMap<String, bool>)>> {
-        let cache_key = (resource_id.to_string(), selection);
+        let cache_key = (resource_id.to_string(), object_path.map(str::to_owned), selection);
         let mut cache = self.properties_scenario_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(scenarios) = cache.get(&cache_key) {
             return Arc::clone(scenarios);
         }
-        let properties = self.resolved_properties_value(resource_id).map(|properties| match &cache_key.1 {
+        let object = match object_path {
+            Some(path) => self.resolve_unexpanded(resource_id, path),
+            None => self.resolved_properties_value(resource_id),
+        };
+        let properties = object.map(|properties| match &cache_key.2 {
             Some(selection) => project_properties_value(&properties, selection),
             None => properties,
         });
@@ -3207,6 +3328,9 @@ fn collect_property_absences(
 /// value, descending through an `Fn::If` that wraps the whole block.
 fn project_properties_value(properties: &ResolvedValue, selection: &BTreeSet<String>) -> ResolvedValue {
     match properties {
+        ResolvedValue::Enum { variants } => ResolvedValue::Enum {
+            variants: variants.iter().map(|value| project_properties_value(value, selection)).collect(),
+        },
         ResolvedValue::Conditional { condition, if_true, if_false } => ResolvedValue::Conditional {
             condition: condition.clone(),
             if_true: Box::new(project_properties_value(if_true, selection)),

@@ -86,7 +86,8 @@ pub struct ConditionModel {
     /// storage also means recomputing the derived `implications` cannot discard
     /// them.
     rule_implications: Vec<Implication>,
-    parameter_overrides: HashMap<String, String>,
+    unconditional_rule_assertions: Vec<String>,
+    pub(crate) parameter_overrides: HashMap<String, String>,
     pseudo_overrides: PseudoParameterOverrides,
     mappings: MappingData,
     /// Cumulative satisfiability search steps consumed across every query for
@@ -206,6 +207,7 @@ impl ConditionModel {
             mutex_groups,
             implications,
             rule_implications: Vec::new(),
+            unconditional_rule_assertions: Vec::new(),
             parameter_overrides: parameter_overrides.clone(),
             pseudo_overrides: pseudo_overrides.clone(),
             mappings: mappings.clone(),
@@ -291,7 +293,7 @@ impl ConditionModel {
     /// override restricts a parameter to exactly the given values for this query
     /// only; a parameter not referenced by any relevant condition is unaffected.
     #[must_use]
-    fn satisfiability_with_param_overrides<'model>(
+    pub(crate) fn satisfiability_with_param_overrides<'model>(
         &'model self,
         assumptions: &[(String, bool)],
         param_overrides: &'model HashMap<String, Vec<String>>,
@@ -316,7 +318,17 @@ impl ConditionModel {
             }
             assumed.insert(condition_name.as_str(), *expected);
         }
-        if assumed.is_empty() {
+        if !param_overrides.is_empty() && !self.unconditional_rule_assertions.is_empty() {
+            let mut steps = 0;
+            for assertion in &self.unconditional_rule_assertions {
+                let parameters = reachable_parameter_names(&self.conditions, &[assertion], &mut steps);
+                if parameters.iter().any(|name| param_overrides.contains_key(*name)) {
+                    assumed.insert(assertion, true);
+                }
+            }
+            self.charge_satisfiability_work(steps);
+        }
+        if assumed.is_empty() && (param_overrides.is_empty() || self.rule_implications.is_empty()) {
             return Satisfiability::Satisfiable;
         }
         if let Some((satisfiable, steps)) = self.simple_parameter_equality_satisfiability(&assumed, param_overrides) {
@@ -374,15 +386,20 @@ impl ConditionModel {
         }
 
         let mut steps = assumed.len() as u64;
-        for (parameter, parameter_constraints) in constraints {
+        for (parameter, mut parameter_constraints) in constraints {
             let candidates =
                 param_overrides.get(parameter).or_else(|| self.referenced_param_values().get(parameter))?.as_slice();
             if candidates.is_empty() {
                 return None;
             }
-            steps = steps.saturating_add(candidates.len() as u64 * parameter_constraints.len() as u64);
+            // Assumptions come from a HashMap. Visit their constraints in a stable
+            // order so short-circuiting charges the same work on every run.
+            parameter_constraints.sort_unstable();
             if !candidates.iter().any(|candidate| {
-                parameter_constraints.iter().all(|(literal, expected)| (candidate.as_str() == *literal) == *expected)
+                parameter_constraints.iter().all(|(literal, expected)| {
+                    steps += 1;
+                    (candidate.as_str() == *literal) == *expected
+                })
             }) {
                 return Some((false, steps));
             }
@@ -603,6 +620,7 @@ impl ConditionModel {
         // supply rather than following from the conditions' structure, so
         // satisfiability has to apply them explicitly (see `rule_implications`).
         let mut rule_implications: Vec<Implication> = Vec::new();
+        let mut unconditional_rule_assertions = Vec::new();
         for (rule_name, condition_node, assertion_nodes) in rules {
             let antecedent = if *condition_node != NULL_REF {
                 let expr = parse_condition_expr(arena, *condition_node, &self.parameters);
@@ -623,6 +641,8 @@ impl ConditionModel {
 
                 if let Some(ref ante) = antecedent {
                     rule_implications.push(Implication { antecedent: ante.clone(), consequent: assert_name });
+                } else {
+                    unconditional_rule_assertions.push(assert_name);
                 }
             }
         }
@@ -630,6 +650,7 @@ impl ConditionModel {
         self.mutex_groups = extract_mutex_groups(&self.conditions);
         self.implications = extract_implications(&self.conditions);
         self.rule_implications = rule_implications;
+        self.unconditional_rule_assertions = unconditional_rule_assertions;
         self.referenced_param_values = OnceLock::new();
     }
 
@@ -1182,6 +1203,13 @@ impl<'model> SatisfiabilityQuery<'model> {
         };
         query.add_dependencies_reachable_from(&assumed_names);
         query.add_parameters_of_dependencies(param_overrides);
+        if !model.rule_implications.is_empty() {
+            let mut pinned: Vec<_> = param_overrides.keys().collect();
+            pinned.sort_unstable();
+            for name in pinned {
+                query.add_parameter(name, param_overrides);
+            }
+        }
         query.add_applicable_rule_constraints(param_overrides);
         query.order_parameters_by_reader_count();
         query.selected_value = vec![0; query.parameters.len()];
@@ -3006,6 +3034,22 @@ Resources:
             contradictory.satisfiability(&[("IsProd".to_string(), true), ("IsDev".to_string(), true)]),
             Satisfiability::Unsatisfiable
         );
+    }
+
+    #[test]
+    fn equality_search_only_charges_candidates_examined() {
+        fn query_work(allowed_values: &str) -> u64 {
+            let model = build_condition_model(&format!(
+                "Parameters:\n  Stage:\n    Type: String\n    AllowedValues: [{allowed_values}]\n\
+                 Conditions:\n  IsProd: !Equals [!Ref Stage, prod]\n\
+                 Resources:\n  Queue:\n    Type: AWS::SQS::Queue\n"
+            ));
+            let before = model.sat_iterations_used();
+            assert_eq!(model.satisfiability(&[("IsProd".into(), true)]), Satisfiability::Satisfiable);
+            model.sat_iterations_used() - before
+        }
+
+        assert_eq!(query_work("prod, dev"), query_work("prod, dev, gamma, qa"));
     }
 
     #[test]

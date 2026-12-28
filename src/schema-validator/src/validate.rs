@@ -896,7 +896,7 @@ fn validate_conditional_branches(
                         branch,
                         definitions,
                         base_path,
-                        conditional.diagnostic_rule.is_some(),
+                        conditional.diagnostic_rule.as_ref(),
                         required_exclusions,
                     );
                     let resolved_branch = branch.resolve(definitions);
@@ -1012,23 +1012,36 @@ fn conditional_scenario_assignments(
     base_path: &str,
     operation_selector_properties: &[&str],
 ) -> Option<Vec<HashMap<String, bool>>> {
-    let mut property_names = BTreeSet::new();
-    collect_condition_property_names(condition, &mut property_names);
-    property_names.extend(operation_selector_properties.iter().map(|property| (*property).to_string()));
-    let paths: Vec<String> = property_names.into_iter().map(|name| format!("{}.{}", base_path, name)).collect();
+    let mut paths = BTreeSet::new();
+    collect_condition_property_paths(condition, base_path, &mut paths);
+    paths.extend(operation_selector_properties.iter().map(|property| append_property_path(base_path, property)));
+    if base_path == KEY_PROPERTIES && paths.remove(KEY_PROPERTIES) {
+        // A predicate on the entire properties object can depend on any of its fields.
+        if let Some(resource) = m.resources.get(rid) {
+            paths.extend(resource.properties.keys().map(|property| append_property_path(base_path, property)));
+        }
+    }
     let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
     property_scenario_assignments(m, rid, &refs)
 }
 
-fn collect_condition_property_names(condition: &ConditionSchema, names: &mut BTreeSet<String>) {
-    names.extend(condition.properties.keys().cloned());
-    names.extend(condition.required.iter().cloned());
-    names.extend(condition.absent.iter().cloned());
+fn collect_condition_property_paths(condition: &ConditionSchema, base_path: &str, paths: &mut BTreeSet<String>) {
+    paths.extend(
+        condition
+            .properties
+            .keys()
+            .chain(&condition.required)
+            .chain(&condition.absent)
+            .map(|property| append_property_path(base_path, property)),
+    );
+    if condition.value_schema.is_some() {
+        paths.insert(base_path.to_string());
+    }
     for sub_condition in condition.all_of.iter().chain(condition.any_of.iter()).chain(condition.one_of.iter()) {
-        collect_condition_property_names(sub_condition, names);
+        collect_condition_property_paths(sub_condition, base_path, paths);
     }
     if let Some(negated) = &condition.not {
-        collect_condition_property_names(negated, names);
+        collect_condition_property_paths(negated, base_path, paths);
     }
 }
 
@@ -2228,6 +2241,9 @@ fn schema_value_match_state(
     }
 
     let mut states = Vec::new();
+    if (value.is_array() || value.is_object()) && compares_composite_value(effective) && json_contains_markers(value) {
+        states.push(ConditionMatchState::Unknown);
+    }
     if let Some(negated_schema) = &effective.not_schema {
         states.push(schema_value_match_state(value, negated_schema, definitions, depth + 1).negate());
     }
@@ -2388,13 +2404,16 @@ fn schema_value_failure_reasons(
         return reasons;
     }
 
-    if !effective.enum_values.is_empty() && !enum_matches(value, &effective.enum_values) {
+    let comparison_is_unknown =
+        (value.is_array() || value.is_object()) && compares_composite_value(effective) && json_contains_markers(value);
+    if !comparison_is_unknown && !effective.enum_values.is_empty() && !enum_matches(value, &effective.enum_values) {
         reasons.push(CompositionFailureReason::new(
             format!("{} is not one of {}", format_value(value), format_allowed_values(&effective.enum_values)),
             property_path,
         ));
     }
-    if !effective.enum_case_insensitive.is_empty()
+    if !comparison_is_unknown
+        && !effective.enum_case_insensitive.is_empty()
         && !enum_matches_case_insensitive(value, &effective.enum_case_insensitive)
     {
         reasons.push(CompositionFailureReason::new(
@@ -2406,7 +2425,7 @@ fn schema_value_failure_reasons(
             property_path,
         ));
     }
-    if !effective.not_enum.is_empty() && enum_matches(value, &effective.not_enum) {
+    if !comparison_is_unknown && !effective.not_enum.is_empty() && enum_matches(value, &effective.not_enum) {
         reasons.push(CompositionFailureReason::new(
             format!("{} must not be one of {}", format_value(value), format_allowed_values(&effective.not_enum)),
             property_path,
@@ -2418,6 +2437,7 @@ fn schema_value_failure_reasons(
         reasons.push(CompositionFailureReason::new("Value must not satisfy the negated schema", property_path));
     }
     if let Some(ref expected) = effective.const_value
+        && !comparison_is_unknown
         && !scalar_eq(value, expected)
     {
         reasons.push(CompositionFailureReason::new(
@@ -2985,14 +3005,7 @@ fn condition_schema_value_match_state(
         states.push(if constant { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse });
     }
     if let Some(value_schema) = &condition.value_schema {
-        let value_state = if is_unresolved_intrinsic(value) || json_contains_markers(value) {
-            ConditionMatchState::Unknown
-        } else if schema_value_matches(value, value_schema, definitions, depth + 1) {
-            ConditionMatchState::ProvenTrue
-        } else {
-            ConditionMatchState::ProvenFalse
-        };
-        states.push(value_state);
+        states.push(schema_value_match_state(value, value_schema, definitions, depth + 1));
     }
     states.push(ConditionMatchState::all(
         condition.all_of.iter().map(|nested| condition_schema_value_match_state(nested, value, definitions, depth + 1)),
@@ -3050,27 +3063,10 @@ fn condition_schema_value_match_state(
         if !object_keys.contains(&property_name.as_str()) {
             continue;
         }
-        let resolved = property_schema.resolve(definitions);
         let Some(property_value) = object.get(property_name) else {
             continue;
         };
-        if is_unresolved_intrinsic(property_value) || is_unresolved_value_marker(property_value) {
-            has_unknown = true;
-            continue;
-        }
-        if let Some(properties) = property_value.as_object()
-            && resolved.required.iter().any(|required| properties.get(required).is_none_or(serde_json::Value::is_null))
-        {
-            return ConditionMatchState::ProvenFalse;
-        }
-        if !condition_property_requires_concrete_value(&resolved) {
-            continue;
-        }
-        if property_value.is_null() {
-            has_unknown = true;
-            continue;
-        }
-        match schema_value_match_state(property_value, &resolved, definitions, depth + 1) {
+        match schema_value_match_state(property_value, property_schema, definitions, depth + 1) {
             ConditionMatchState::ProvenTrue => {}
             ConditionMatchState::ProvenFalse => return ConditionMatchState::ProvenFalse,
             ConditionMatchState::Unknown => has_unknown = true,
@@ -4832,9 +4828,10 @@ fn validate_bundled_conditional_constraints(
     branch: &SubSchema,
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
-    is_targeted_extension: bool,
+    diagnostic_rule: Option<&DiagnosticRule>,
     excluded_required_properties: &[&str],
 ) {
+    let is_targeted_extension = diagnostic_rule.is_some();
     if let Some(boolean_schema) = branch.boolean_schema {
         if !boolean_schema {
             out.push(build_diagnostic(
@@ -4899,6 +4896,34 @@ fn validate_bundled_conditional_constraints(
     for (property_name, property_schema) in &branch.properties {
         let property_path = format!("{base_path}.{property_name}");
         let resolved_property = property_schema.resolve(defs);
+        // A false property schema forbids the key, even when its value is supplied
+        // by a parameter. A branch that resolves to AWS::NoValue omits the key.
+        if resolved_property.boolean_schema == Some(false) {
+            if actual_keys.contains(property_name)
+                && let Some(seed) = active_scenario_filter(m, rid)
+            {
+                let message = match (diagnostic_rule.map(|rule| rule.rule_id.as_str()), property_name.as_str()) {
+                    (Some("E3719"), "BackupRetentionPeriod") => {
+                        "Set BackupRetentionPeriod on the DB cluster when DBClusterIdentifier is specified".to_string()
+                    }
+                    _ => format!("Property '{property_name}' is not allowed in this configuration"),
+                };
+                for presence in property_presence_alternatives(m, rid, base_path, property_name, true, &seed) {
+                    let mut world = seed.clone();
+                    world.extend(presence);
+                    out.push(build_diagnostic_conditional(
+                        "F3017",
+                        &message,
+                        m,
+                        rid,
+                        &property_path,
+                        None,
+                        condition_map(&world),
+                    ));
+                }
+            }
+            continue;
+        }
         let mut reusable_scenarios = None;
         let mut present_constraints = BTreeSet::new();
         collect_conditional_constraint_atoms(property_schema, defs, 0, m, &mut present_constraints);
@@ -5550,16 +5575,22 @@ fn collect_outer_value_scenarios(
 /// Item cardinality and uniqueness are not among them: `validate_item_cardinality`
 /// reasons about member presence instead.
 fn schema_requires_nested_value_scenarios(schema: &PropSchema) -> bool {
-    let has_composite_value = |value: &serde_json::Value| value.is_array() || value.is_object();
     schema.min_properties.is_some()
         || schema.max_properties.is_some()
         || schema.not_schema.is_some()
         || schema.contains.is_some()
         || !schema.schema_dependencies.is_empty()
-        || schema.enum_values.iter().any(has_composite_value)
-        || schema.enum_case_insensitive.iter().any(has_composite_value)
-        || schema.not_enum.iter().any(has_composite_value)
-        || schema.const_value.as_ref().is_some_and(has_composite_value)
+        || compares_composite_value(schema)
+}
+
+fn compares_composite_value(schema: &PropSchema) -> bool {
+    schema
+        .enum_values
+        .iter()
+        .chain(&schema.enum_case_insensitive)
+        .chain(&schema.not_enum)
+        .chain(schema.const_value.as_ref())
+        .any(|value| value.is_array() || value.is_object())
 }
 
 fn validation_scenarios(
@@ -6177,27 +6208,35 @@ fn validate_prop(
             }
         }
 
-        // Property-level scalar composition: when the value is not an object
-        // (nested_keys is empty) but the property schema carries anyOf/oneOf/
-        // allOf/if_then_else, validate each concrete scenario against the
-        // composition branches using schema_value_matches. This covers schemas
-        // like KMS key identifiers where anyOf branches discriminate by format.
-        // Skip when any scenario has an array/object value - those are validated
-        // through the object-key or items paths instead.
-        let has_scalar_composition = !schema.all_of.is_empty()
+        let has_composition = !schema.all_of.is_empty()
             || !schema.any_of.is_empty()
             || !schema.one_of.is_empty()
             || !schema.if_then_else.is_empty();
-        if has_scalar_composition && nested_keys.is_empty() {
-            let has_only_scalars = scenarios.iter().all(|(val, conds)| {
-                !is_satisfiable(m, conds)
-                    || val.is_null()
-                    || is_unresolved_intrinsic(val)
-                    || (!val.is_object() && !val.is_array())
-            });
-            if has_only_scalars {
-                validate_prop_composition(out, m, rid, rtype, prop_path, schema, defs, &scenarios);
-            }
+        if has_composition && scenarios.iter().any(|(value, _)| !value.is_object() && !value.is_null()) {
+            // Object-key validation covers objects. Composition on an array applies to the
+            // list as a whole, in addition to any constraints applied to individual items.
+            let expanded;
+            let composition_scenarios =
+                if scenarios.iter().any(|(value, _)| value.is_array() && json_contains_markers(value)) {
+                    expanded = m
+                        .resolve_scenarios_shared(rid, prop_path)
+                        .iter()
+                        .map(|(value, conditions)| (resolved_value_to_json(value), conditions.clone()))
+                        .collect::<Vec<_>>();
+                    expanded.as_slice()
+                } else {
+                    scenarios.as_slice()
+                };
+            validate_prop_composition(
+                out,
+                m,
+                rid,
+                rtype,
+                prop_path,
+                schema,
+                defs,
+                composition_scenarios.iter().filter(|(value, _)| !value.is_object() && !value.is_null()),
+            );
         }
         for (pn, ps) in &schema.properties {
             let resolved = ps.resolve(defs);
@@ -7106,21 +7145,13 @@ fn condition_match_state_at(
         states.push(if constant { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse });
     }
     if let Some(value_schema) = &condition.value_schema {
-        let reachable_states = model
-            .resolve_scenarios_json(resource_id, base_path)
-            .into_iter()
+        let scenarios = schema_value_scenarios_json_shared(model, resource_id, base_path);
+        let reachable_states = scenarios
+            .iter()
             .filter(|(_, conditions)| {
                 is_satisfiable(model, conditions) && scenario_consistent_with_filter(model, conditions)
             })
-            .map(|(value, _)| {
-                if is_unresolved_intrinsic(&value) || json_contains_markers(&value) {
-                    ConditionMatchState::Unknown
-                } else if schema_value_matches(&value, value_schema, definitions, 0) {
-                    ConditionMatchState::ProvenTrue
-                } else {
-                    ConditionMatchState::ProvenFalse
-                }
-            });
+            .map(|(value, _)| schema_value_match_state(value, value_schema, definitions, 0));
         states.push(ConditionMatchState::alternatives(reachable_states));
     }
     states.push(ConditionMatchState::all(condition.all_of.iter().map(|sub_condition| {
@@ -7438,7 +7469,7 @@ fn ec2_resolves_ssm_image_alias(
 /// the composition branches, emitting F3017/F3018 diagnostics with condition
 /// scenarios. Dynamic/unresolved values are treated conservatively (no false
 /// positives).
-fn validate_prop_composition(
+fn validate_prop_composition<'a>(
     out: &mut Vec<Diagnostic>,
     m: &Arc<SemanticModel>,
     rid: &str,
@@ -7446,11 +7477,11 @@ fn validate_prop_composition(
     prop_path: &str,
     schema: &PropSchema,
     defs: &HashMap<String, PropSchema>,
-    scenarios: &[(serde_json::Value, HashMap<String, bool>)],
+    scenarios: impl Iterator<Item = &'a (serde_json::Value, HashMap<String, bool>)> + Clone,
 ) {
     // allOf: every branch must match for every satisfiable scenario
     for branch in &schema.all_of {
-        for (val, conds) in scenarios {
+        for (val, conds) in scenarios.clone() {
             if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, prop_path, val, conds) {
                 continue;
             }
@@ -7473,7 +7504,7 @@ fn validate_prop_composition(
 
     // anyOf: at least one branch must match for each satisfiable scenario
     if !schema.any_of.is_empty() && !sns_kms_identifier_is_runtime_validated(m, rid, prop_path) {
-        for (val, conds) in scenarios {
+        for (val, conds) in scenarios.clone() {
             if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, prop_path, val, conds) {
                 continue;
             }
@@ -7497,11 +7528,21 @@ fn validate_prop_composition(
 
     // oneOf: exactly one branch must match for each satisfiable scenario
     if !schema.one_of.is_empty() {
-        for (val, conds) in scenarios {
+        for (val, conds) in scenarios.clone() {
             if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, prop_path, val, conds) {
                 continue;
             }
-            let evaluations = evaluate_value_composition_branches(val, &schema.one_of, defs, prop_path);
+            let mut evaluations = evaluate_value_composition_branches(val, &schema.one_of, defs, prop_path);
+            if val.is_array() && json_contains_markers(val) {
+                let states: Vec<_> =
+                    schema.one_of.iter().map(|branch| schema_value_match_state(val, branch, defs, 0)).collect();
+                if ConditionMatchState::exactly_one(states.iter().copied()) != ConditionMatchState::ProvenFalse {
+                    continue;
+                }
+                for (evaluation, state) in evaluations.iter_mut().zip(states) {
+                    evaluation.matched = state == ConditionMatchState::ProvenTrue;
+                }
+            }
             let match_count = evaluations.iter().filter(|evaluation| evaluation.matched).count();
             if match_count != 1 {
                 out.push(build_composition_diagnostic(
@@ -7521,7 +7562,7 @@ fn validate_prop_composition(
 
     // if/then/else: evaluate the condition and enforce only the selected branch.
     for conditional in &schema.if_then_else {
-        for (value, conditions) in scenarios {
+        for (value, conditions) in scenarios.clone() {
             if !is_satisfiable(m, conditions)
                 || value.is_null()
                 || defer_value_constraints(m, rid, prop_path, value, conditions)
@@ -7810,7 +7851,8 @@ fn gather_reference_targets(
                     .is_some_and(|schema| schema.primary_identifier.as_slice() == [attr]),
                 _ => false,
             }
-            && is_satisfiable(model, &conditions)
+            && assignment_uses_only_defined_conditions(model, &conditions)
+            && let Some(conditions) = model.merge_provably_reachable_conditions(&target, &conditions, &HashMap::new())
         {
             targets.entry((target, canonical_assignment(&conditions))).or_insert(conditions);
         }
@@ -8095,10 +8137,13 @@ fn validate_cfn_gather(
     let Some(schema) = gather_def.get("schema") else {
         return;
     };
+    let Some(resource_conditions) = active_scenario_filter(model, rid) else {
+        return;
+    };
 
     let mut contexts = vec![GatherContextScenario {
         value: serde_json::Map::new(),
-        conditions: HashMap::new(),
+        conditions: resource_conditions,
         sources: HashMap::new(),
         identity_kinds: HashMap::new(),
     }];
@@ -8142,7 +8187,7 @@ fn validate_cfn_gather(
                 let Some(world) = try_merge_assignments(&context.conditions, &slot_value.conditions) else {
                     continue;
                 };
-                if !is_satisfiable(model, &world) {
+                if !assignment_is_proven_satisfiable(model, &world) {
                     continue;
                 }
                 if expanded.len() == MAX_GROUP_SCENARIO_ASSIGNMENTS {

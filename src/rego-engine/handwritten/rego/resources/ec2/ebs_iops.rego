@@ -58,64 +58,34 @@ _ebs_iops_bounds(_, vtype) := _provisioned_iops_bounds[vtype]
 _ebs_iops_bounds("AWS::EC2::Instance", "gp3") := {"min": 100, "max": 80000, "required": false}
 _ebs_iops_bounds("AWS::AutoScaling::LaunchConfiguration", "gp3") := {"min": 3000, "max": 16000, "required": false}
 
-# --- Single-wildcard BlockDeviceMappings locations ---
-
-# Iops required but absent (io1/io2).
-violation contains make_diag_at("E3671", "ERROR", name,
-    sprintf("%s.%d.Ebs.Iops", [base_path, i]),
-    sprintf("'Iops' is a required property when 'VolumeType' has a value of '%s'", [vtype])) if {
-    cfn_rule_active("E3671")
-    some rtype in {"AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"}
-    base_path := "Properties.BlockDeviceMappings"
-    some name in resources_of_type(rtype)
-    bdms := resolve(name, base_path)
-    is_array(bdms)
-    some i, bdm in bdms
-    ebs := object.get(bdm, "Ebs", null)
-    ebs != null
-    vtype := object.get(ebs, "VolumeType", null)
-    _ebs_iops_bounds(rtype, vtype).required == true
+_ebs_iops_message(ebs, bounds, _) := sprintf("'Iops' is a required property when 'VolumeType' has a value of '%s'", [ebs.VolumeType]) if {
+    bounds.required
     object.get(ebs, "Iops", null) == null
 }
 
-# Iops below the minimum for its VolumeType.
-violation contains make_diag_at("E3671", "ERROR", name,
-    sprintf("%s.%d.Ebs.Iops", [base_path, i]),
-    sprintf("%d is less than the minimum of %d", [iops, bounds.min])) if {
-    cfn_rule_active("E3671")
-    some rtype in {"AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"}
-    base_path := "Properties.BlockDeviceMappings"
-    some name in resources_of_type(rtype)
-    bdms := resolve(name, base_path)
-    is_array(bdms)
-    some i, bdm in bdms
-    ebs := object.get(bdm, "Ebs", null)
-    ebs != null
-    iops_path := sprintf("%s.%d.Ebs.Iops", [base_path, i])
-    not is_from_parameter(name, iops_path)
-    not is_from_intrinsic(name, iops_path)
-    bounds := _ebs_iops_bounds(rtype, object.get(ebs, "VolumeType", null))
-    iops := coerce_to_number(object.get(ebs, "Iops", null))
+_ebs_iops_message(ebs, bounds, true) := sprintf("%d is less than the minimum of %d", [iops, bounds.min]) if {
+    iops := coerce_to_integer(ebs.Iops)
     iops < bounds.min
 }
 
-# Iops above the maximum for its VolumeType.
-violation contains make_diag_at("E3671", "ERROR", name,
-    sprintf("%s.%d.Ebs.Iops", [base_path, i]),
-    sprintf("%d is greater than the maximum of %d", [iops, bounds.max])) if {
-    cfn_rule_active("E3671")
-    some rtype in {"AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"}
-    base_path := "Properties.BlockDeviceMappings"
-    some name in resources_of_type(rtype)
-    bdms := resolve(name, base_path)
-    is_array(bdms)
-    some i, bdm in bdms
-    ebs := object.get(bdm, "Ebs", null)
-    ebs != null
-    iops_path := sprintf("%s.%d.Ebs.Iops", [base_path, i])
-    not is_from_parameter(name, iops_path)
-    not is_from_intrinsic(name, iops_path)
-    bounds := _ebs_iops_bounds(rtype, object.get(ebs, "VolumeType", null))
-    iops := coerce_to_number(object.get(ebs, "Iops", null))
+_ebs_iops_message(ebs, bounds, true) := sprintf("%d is greater than the maximum of %d", [iops, bounds.max]) if {
+    iops := coerce_to_integer(ebs.Iops)
     iops > bounds.max
+}
+
+violation contains make_diag_at_source_conditional("E3671", "ERROR", name, iops_path, source_path, message, "", conditions) if {
+    cfn_rule_active("E3671")
+    some resource_type in {"AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"}
+    some name in resources_of_type(resource_type)
+    mapping_indices := {member.index | some member in list_member_scenarios(name, "Properties.BlockDeviceMappings")}
+    some index in mapping_indices
+    ebs_path := sprintf("Properties.BlockDeviceMappings.%d.Ebs", [index])
+    some scenario in object_field_scenarios(name, ebs_path, ["VolumeType", "Iops"])
+    conditions := _scenario_conditions_provably_merged(name, scenario.conditions, {})
+    not scenario_uses_unresolved_parameter(name, concat(".", [ebs_path, "VolumeType"]), conditions)
+    bounds := _ebs_iops_bounds(resource_type, scenario.value.VolumeType)
+    iops_path := concat(".", [ebs_path, "Iops"])
+    parameter := scenario_uses_unresolved_parameter(name, iops_path, conditions)
+    message := _ebs_iops_message(scenario.value, bounds, parameter == false)
+    source_path := scenario_source_path(name, iops_path, conditions)
 }

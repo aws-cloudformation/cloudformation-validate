@@ -6316,6 +6316,194 @@
       }
     ]
   },
+  "bad/E3671_block_device_iops.yaml": {
+    "filePath": "bad/E3671_block_device_iops.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 1,
+        "errors": 3,
+        "warnings": 1,
+        "informational": 3,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F3012",
+        "severity": "FATAL",
+        "message": "'invalid' is not of type 'integer'",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.BlockDeviceMappings.1.Ebs.Iops",
+        "category": "Schema",
+        "startLine": 17,
+        "startColumn": 34,
+        "endLine": 17,
+        "endColumn": 38,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Property type mismatch",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "invalid",
+          "expectedConstraint": "integer"
+        }
+      },
+      {
+        "ruleId": "E3671",
+        "severity": "ERROR",
+        "message": "'Iops' is a required property when 'VolumeType' has a value of 'io2'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.BlockDeviceMappings.2.Ebs.Iops",
+        "category": "Resource",
+        "startLine": 19,
+        "startColumn": 11,
+        "endLine": 19,
+        "endColumn": 14,
+        "ruleDescription": "Validate block device mapping configuration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3671",
+        "severity": "ERROR",
+        "message": "'Iops' is a required property when 'VolumeType' has a value of 'io2'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.BlockDeviceMappings.3.Ebs.Iops",
+        "category": "Resource",
+        "startLine": 23,
+        "startColumn": 49,
+        "endLine": 23,
+        "endColumn": 50,
+        "conditionScenario": {
+          "ProvisionIops": false
+        },
+        "ruleDescription": "Validate block device mapping configuration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3671",
+        "severity": "ERROR",
+        "message": "99 is less than the minimum of 100",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.BlockDeviceMappings.4.Ebs.Iops",
+        "category": "Resource",
+        "startLine": 25,
+        "startColumn": 34,
+        "endLine": 25,
+        "endColumn": 38,
+        "ruleDescription": "Validate block device mapping configuration",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W9010",
+        "severity": "WARN",
+        "message": "Hardcoded AMI ID - use a parameter or mapping for portability",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.ImageId",
+        "category": "Security",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 14,
+        "ruleDescription": "Hardcoded AMI ID",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ImageId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.ImageId",
+        "category": "Best Practice",
+        "startLine": 12,
+        "startColumn": 7,
+        "endLine": 12,
+        "endColumn": 14,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'BlockDeviceMappings' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.BlockDeviceMappings",
+        "category": "Best Practice",
+        "startLine": 13,
+        "startColumn": 7,
+        "endLine": 13,
+        "endColumn": 26,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 5,
+        "endLine": 11,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/E3679_classic_elb_listener_index.yaml": {
     "filePath": "bad/E3679_classic_elb_listener_index.yaml",
     "status": "OK",
@@ -6844,7 +7032,7 @@
       {
         "ruleId": "E3681",
         "severity": "ERROR",
-        "message": "Value is rejected by a false schema",
+        "message": "Property 'Port' is not allowed in this configuration",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "LambdaWithPort",
@@ -6902,7 +7090,7 @@
       {
         "ruleId": "E3683",
         "severity": "ERROR",
-        "message": "Value is rejected by a false schema",
+        "message": "Property 'ProtocolVersion' is not allowed in this configuration",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "TcpWithProtocolVersion",
@@ -6940,7 +7128,7 @@
       {
         "ruleId": "E3684",
         "severity": "ERROR",
-        "message": "Value is rejected by a false schema",
+        "message": "Property 'ProtocolVersion' is not allowed in this configuration",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "TcpHealthCheckWithProtocolVersion",
@@ -10488,7 +10676,7 @@
       {
         "ruleId": "E3719",
         "severity": "ERROR",
-        "message": "Value is rejected by a false schema",
+        "message": "Set BackupRetentionPeriod on the DB cluster when DBClusterIdentifier is specified",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "AuroraClusterMemberWithBackupRetention",
@@ -17417,21 +17605,85 @@
   },
   "bad/F3032_whole_properties_item_cardinality.yaml": {
     "filePath": "bad/F3032_whole_properties_item_cardinality.yaml",
-    "status": "OK",
+    "status": "ANALYSIS_INCOMPLETE",
     "metadata": {
       "resourcesScanned": 1,
       "counts": {
-        "fatal": 1,
+        "fatal": 3,
         "errors": 0,
-        "warnings": 0,
+        "warnings": 1,
         "informational": 0,
         "debug": 0
       },
-      "suppressed": 0,
+      "suppressed": 16,
       "strict": false,
-      "severityLevel": "DEBUG"
+      "severityLevel": "DEBUG",
+      "budgetExhaustions": [
+        {
+          "kind": "scenarioProductCovering",
+          "description": "Resolving a container replaced its joint conditional scenarios with an alternative-covering set.",
+          "limit": 4096,
+          "analysisIncomplete": true
+        }
+      ]
     },
     "diagnostics": [
+      {
+        "ruleId": "F3003",
+        "severity": "FATAL",
+        "message": "'SecurityGroupIds' is a required property",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "Function",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.VpcConfig",
+        "suggestedFix": "Add the required property 'SecurityGroupIds'",
+        "category": "Schema",
+        "startLine": 88,
+        "startColumn": 11,
+        "endLine": 88,
+        "endColumn": 20,
+        "conditionScenario": {
+          "Enabled00": false,
+          "Enabled01": false,
+          "Enabled02": false,
+          "Enabled03": false,
+          "Enabled04": false,
+          "Enabled05": false,
+          "Enabled06": false,
+          "Enabled07": false,
+          "Enabled08": false,
+          "Enabled09": false,
+          "OuterEnabled": true
+        },
+        "ruleDescription": "Required property missing",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F3003",
+        "severity": "FATAL",
+        "message": "'SecurityGroupIds' is a required property",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "Function",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.VpcConfig",
+        "suggestedFix": "Add the required property 'SecurityGroupIds'",
+        "category": "Schema",
+        "startLine": 112,
+        "startColumn": 11,
+        "endLine": 112,
+        "endColumn": 20,
+        "conditionScenario": {
+          "OuterEnabled": false
+        },
+        "ruleDescription": "Required property missing",
+        "phase": "SCHEMA"
+      },
       {
         "ruleId": "F3032",
         "severity": "FATAL",
@@ -17444,13 +17696,29 @@
         },
         "propertyPath": "Properties.VpcConfig.SubnetIds",
         "category": "Schema",
-        "startLine": 26,
+        "startLine": 89,
         "startColumn": 13,
-        "endLine": 26,
+        "endLine": 89,
         "endColumn": 22,
         "conditionScenario": {
-          "OuterEnabled": true,
-          "OverflowEnabled": true
+          "Enabled00": true,
+          "Enabled01": true,
+          "Enabled02": true,
+          "Enabled03": true,
+          "Enabled04": true,
+          "Enabled05": true,
+          "Enabled06": true,
+          "Enabled07": true,
+          "Enabled08": true,
+          "Enabled09": false,
+          "Enabled10": false,
+          "Enabled11": false,
+          "Enabled12": false,
+          "Enabled13": false,
+          "Enabled14": false,
+          "Enabled15": false,
+          "Enabled16": false,
+          "OuterEnabled": true
         },
         "ruleDescription": "Array item count out of bounds",
         "phase": "SCHEMA",
@@ -17459,6 +17727,27 @@
             "actual_count": 17,
             "max_items": 16,
             "min_items": 0
+          }
+        }
+      },
+      {
+        "ruleId": "W9052",
+        "severity": "WARN",
+        "message": "Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted",
+        "source": "ENGINE",
+        "category": "Structure",
+        "ruleDescription": "Deterministic validation budgets were exhausted; see report metadata for completeness impact",
+        "phase": "LINT",
+        "context": {
+          "extra": {
+            "budgetExhaustions": [
+              {
+                "kind": "scenarioProductCovering",
+                "description": "Resolving a container replaced its joint conditional scenarios with an alternative-covering set.",
+                "limit": 4096,
+                "analysisIncomplete": true
+              }
+            ]
           }
         }
       }
@@ -27245,147 +27534,6 @@
         "endColumn": 13,
         "ruleDescription": "Check if Conditions are Used",
         "phase": "LINT"
-      }
-    ]
-  },
-  "bad/conditions/equals_not_useful.yaml": {
-    "filePath": "bad/conditions/equals_not_useful.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 0,
-      "counts": {
-        "fatal": 1,
-        "errors": 0,
-        "warnings": 6,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F0001",
-        "severity": "FATAL",
-        "message": "Resources section must exist and be non-empty",
-        "source": "SCHEMA",
-        "propertyPath": "Resources",
-        "category": "Structure",
-        "startLine": 11,
-        "startColumn": 1,
-        "endLine": 11,
-        "endColumn": 10,
-        "ruleDescription": "Resources section must exist and be non-empty",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "W8001",
-        "severity": "WARN",
-        "message": "Condition 'IsTrue' is not used by any resource or Fn::If",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IsTrue",
-          "entityType": "Condition"
-        },
-        "propertyPath": "Conditions/IsTrue",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 3,
-        "endLine": 8,
-        "endColumn": 9,
-        "ruleDescription": "Check if Conditions are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W8001",
-        "severity": "WARN",
-        "message": "Condition 'IsFalse' is not used by any resource or Fn::If",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IsFalse",
-          "entityType": "Condition"
-        },
-        "propertyPath": "Conditions/IsFalse",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 3,
-        "endLine": 9,
-        "endColumn": 10,
-        "ruleDescription": "Check if Conditions are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W8001",
-        "severity": "WARN",
-        "message": "Condition 'IsDevEnvironment' is not used by any resource or Fn::If",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IsDevEnvironment",
-          "entityType": "Condition"
-        },
-        "propertyPath": "Conditions/IsDevEnvironment",
-        "category": "Best Practice",
-        "startLine": 10,
-        "startColumn": 3,
-        "endLine": 10,
-        "endColumn": 19,
-        "ruleDescription": "Check if Conditions are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W8003",
-        "severity": "WARN",
-        "message": "Fn::Equals in condition 'IsTrue' will always return True",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IsTrue",
-          "entityType": "Condition"
-        },
-        "propertyPath": "Conditions/IsTrue",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 3,
-        "endLine": 8,
-        "endColumn": 9,
-        "ruleDescription": "Fn::Equals will always return true or false",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W8003",
-        "severity": "WARN",
-        "message": "Fn::Equals in condition 'IsFalse' will always return False",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IsFalse",
-          "entityType": "Condition"
-        },
-        "propertyPath": "Conditions/IsFalse",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 3,
-        "endLine": 9,
-        "endColumn": 10,
-        "ruleDescription": "Fn::Equals will always return true or false",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W8003",
-        "severity": "WARN",
-        "message": "Fn::Equals in condition 'IsDevEnvironment' will always return True",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "IsDevEnvironment",
-          "entityType": "Condition"
-        },
-        "propertyPath": "Conditions/IsDevEnvironment",
-        "category": "Best Practice",
-        "startLine": 10,
-        "startColumn": 3,
-        "endLine": 10,
-        "endColumn": 19,
-        "ruleDescription": "Fn::Equals will always return true or false",
-        "phase": "PARSE"
       }
     ]
   }

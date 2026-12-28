@@ -27,7 +27,7 @@ use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
 use template_model::{CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, SourceSpan};
 use template_model::{ListMemberScenario, ScenarioStringIdentity, SemanticModel};
-use template_model::{hardcoded_az, region_enums, schedule_expression_errors};
+use template_model::{hardcoded_az, region_enums, resolved_value_to_json, schedule_expression_errors};
 use validation_engine::{make_resource_diagnostic, make_resource_diagnostic_at_source};
 
 static DOMAIN_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
@@ -185,21 +185,76 @@ fn artifact_count_scenarios(value: Option<&serde_json::Value>) -> Vec<usize> {
     counts.into_iter().collect()
 }
 
-/// Collects `(block_device_mapping_path, ebs_object)` pairs for a resource,
-/// following the `<prefix>` array and, for SpotFleet, the nested
-/// `SpotFleetRequestConfigData.LaunchSpecifications[*].BlockDeviceMappings`. The
-/// returned path is relative to the resource so a diagnostic can anchor at the
-/// specific mapping's `Ebs.Iops`.
-fn ebs_block_device_mappings(m: &SemanticModel, rid: &str, prefix: &str) -> Vec<(String, serde_json::Value)> {
-    let mut out = Vec::new();
-    if let Some(serde_json::Value::Array(mappings)) = resolve_concrete(m, rid, prefix) {
-        for (idx, mapping) in mappings.iter().enumerate() {
-            if let Some(ebs) = mapping.get("Ebs") {
-                out.push((format!("{}.{}", prefix, idx), ebs.clone()));
+const BLOCK_DEVICE_MAPPINGS: &str = "Properties.BlockDeviceMappings";
+
+fn ebs_iops_violation(resource_type: &str, ebs: &serde_json::Value, check_bounds: bool) -> Option<String> {
+    let volume_type = ebs.get("VolumeType")?.as_str()?;
+    let (required, minimum, maximum) = match volume_type {
+        "io1" => (true, 100, 64000),
+        "io2" => (true, 100, 256000),
+        "gp3" if resource_type == "AWS::EC2::Instance" => (false, 100, 80000),
+        "gp3" => (false, 3000, 16000),
+        _ => return None,
+    };
+    let Some(iops) = ebs.get("Iops").filter(|value| !value.is_null()) else {
+        return required
+            .then(|| format!("'Iops' is a required property when 'VolumeType' has a value of '{volume_type}'"));
+    };
+    if !check_bounds {
+        return None;
+    }
+    let iops = coerce_to_integer(iops)?;
+    if iops < minimum {
+        Some(format!("{iops} is less than the minimum of {minimum}"))
+    } else if iops > maximum {
+        Some(format!("{iops} is greater than the maximum of {maximum}"))
+    } else {
+        None
+    }
+}
+
+fn ebs_iops_diagnostics(model: &SemanticModel) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
+    for resource_type in ["AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"] {
+        for resource_id in model.resources_of_type(resource_type) {
+            let members = model.resolve_list_member_scenarios_shared(resource_id, BLOCK_DEVICE_MAPPINGS);
+            let indices: BTreeSet<_> = members.iter().map(|member| member.index).collect();
+            for index in indices {
+                let ebs_path = format!("{BLOCK_DEVICE_MAPPINGS}.{index}.Ebs");
+                let volume_type_path = format!("{ebs_path}.VolumeType");
+                let iops_path = format!("{ebs_path}.Iops");
+                let fields = BTreeSet::from(["VolumeType".into(), "Iops".into()]);
+                for (ebs, assumptions) in model.resolve_object_field_scenarios(resource_id, &ebs_path, fields).iter() {
+                    let Some(conditions) =
+                        model.merge_provably_reachable_conditions(resource_id, assumptions, &HashMap::new())
+                    else {
+                        continue;
+                    };
+                    if model.scenario_uses_unresolved_parameter(resource_id, &volume_type_path, &conditions) {
+                        continue;
+                    }
+                    let check_bounds = !model.scenario_uses_unresolved_parameter(resource_id, &iops_path, &conditions);
+                    let Some(message) = ebs_iops_violation(resource_type, &resolved_value_to_json(ebs), check_bounds)
+                    else {
+                        continue;
+                    };
+                    let source_path = scenario_source_path_or_effective(model, resource_id, &iops_path, &conditions);
+                    let mut diagnostic = make_resource_diagnostic_at_source(
+                        "E3671",
+                        &message,
+                        model,
+                        resource_id,
+                        &iops_path,
+                        &source_path,
+                        None,
+                    );
+                    diagnostic.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                    diagnostics.push(diagnostic);
+                }
             }
         }
     }
-    out
+    diagnostics
 }
 
 /// Whether a Lambda runtime supports SnapStart, based on rule-tables data.
@@ -1732,31 +1787,45 @@ fn ecs_scheduling_strategy_diagnostics(model: &SemanticModel) -> Vec<Diagnostic>
         let controller_type_scenarios =
             model.resolve_scenarios_json_shared(resource_id, "Properties.DeploymentController.Type");
         let scheduling_scenarios = model.resolve_scenarios_json_shared(resource_id, "Properties.SchedulingStrategy");
+        let mut strategies: Vec<_> = scheduling_scenarios
+            .iter()
+            .filter(|(strategy, _)| strategy.as_str() == Some("DAEMON"))
+            .map(|(_, conditions)| conditions)
+            .collect();
+        strategies.sort_by_cached_key(|conditions| canonical_condition_assignment(conditions));
+        strategies.dedup();
+        if strategies.is_empty() {
+            continue;
+        }
+        let mut triggers: Vec<_> = launch_type_scenarios
+            .iter()
+            .filter(|(launch_type, _)| launch_type.as_str() == Some("FARGATE"))
+            .map(|(_, conditions)| ("Properties.LaunchType", "FARGATE", conditions))
+            .chain(controller_type_scenarios.iter().filter_map(|(controller_type, conditions)| {
+                match controller_type.as_str() {
+                    Some(value @ ("CODE_DEPLOY" | "EXTERNAL")) => {
+                        Some(("Properties.DeploymentController.Type", value, conditions))
+                    }
+                    _ => None,
+                }
+            }))
+            .collect();
+        triggers.sort_by_cached_key(|(path, value, conditions)| {
+            (*path, *value, canonical_condition_assignment(conditions))
+        });
+        triggers.dedup();
         let mut violating_worlds = BTreeMap::new();
-        for (strategy, strategy_conditions) in scheduling_scenarios.iter() {
-            if strategy.as_str() != Some("DAEMON") {
-                continue;
-            }
-            let triggers = launch_type_scenarios
-                .iter()
-                .filter(|(launch_type, _)| launch_type.as_str() == Some("FARGATE"))
-                .map(|(_, conditions)| conditions)
-                .chain(
-                    controller_type_scenarios
-                        .iter()
-                        .filter(|(controller_type, _)| {
-                            matches!(controller_type.as_str(), Some("CODE_DEPLOY" | "EXTERNAL"))
-                        })
-                        .map(|(_, conditions)| conditions),
-                );
-            for trigger_conditions in triggers {
+        for strategy_conditions in strategies {
+            for &(trigger_path, trigger_value, trigger_conditions) in &triggers {
                 if let Some(conditions) =
                     model.merge_provably_reachable_conditions(resource_id, strategy_conditions, trigger_conditions)
+                    && model.scenario_string_values_coexist(
+                        resource_id,
+                        &conditions,
+                        &[("Properties.SchedulingStrategy", "DAEMON"), (trigger_path, trigger_value)],
+                    )
                 {
-                    let mut identity: Vec<(String, bool)> =
-                        conditions.iter().map(|(name, value)| (name.clone(), *value)).collect();
-                    identity.sort();
-                    violating_worlds.entry(identity).or_insert(conditions);
+                    violating_worlds.entry(canonical_condition_assignment(&conditions)).or_insert(conditions);
                 }
             }
         }
@@ -4204,73 +4273,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    // Launch templates can be registered before EC2 checks their IOPS at launch (W3672).
-    let emit_ebs_iops =
-        |resource_type: &str, name: &str, bdm_path: &str, ebs: &serde_json::Value, out: &mut Vec<Diagnostic>| {
-            let Some(vtype) = ebs.get("VolumeType").and_then(|v| v.as_str()) else {
-                return;
-            };
-            // (required, min, max) per volume type; None => no Iops constraints.
-            let bounds = match vtype {
-                "io1" => Some((true, 100i64, 64000i64)),
-                "io2" => Some((true, 100, 256000)),
-                "gp3" if resource_type == "AWS::EC2::Instance" => Some((false, 100, 80000)),
-                "gp3" => Some((false, 3000, 16000)),
-                _ => None,
-            };
-            let Some((required, min, max)) = bounds else {
-                return;
-            };
-            let iops_path = format!("{}.Ebs.Iops", bdm_path);
-            // The numeric bounds only apply to a literal Iops. An Iops supplied via a
-            // parameter Ref (whose default happens to be out of range) or another
-            // intrinsic is not flagged - the parameter default is not folded into the
-            // bound check. The required-when-absent check still holds regardless,
-            // since absence is unambiguous.
-            let iops_is_literal = !m.is_from_parameter(name, &iops_path) && !m.is_from_intrinsic(name, &iops_path);
-            match ebs.get("Iops").and_then(coerce_to_integer) {
-                None => {
-                    if required {
-                        out.push(make_resource_diagnostic(
-                            "E3671",
-                            &format!("'Iops' is a required property when 'VolumeType' has a value of '{}'", vtype),
-                            m,
-                            name,
-                            &iops_path,
-                            None,
-                        ));
-                    }
-                }
-                Some(iops) if iops_is_literal && iops < min => {
-                    out.push(make_resource_diagnostic(
-                        "E3671",
-                        &format!("{} is less than the minimum of {}", iops, min),
-                        m,
-                        name,
-                        &iops_path,
-                        None,
-                    ));
-                }
-                Some(iops) if iops_is_literal && iops > max => {
-                    out.push(make_resource_diagnostic(
-                        "E3671",
-                        &format!("{} is greater than the maximum of {}", iops, max),
-                        m,
-                        name,
-                        &iops_path,
-                        None,
-                    ));
-                }
-                Some(_) => {}
-            }
-        };
-    for resource_type in ["AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"] {
-        for name in m.resources_of_type(resource_type) {
-            for (path, ebs) in ebs_block_device_mappings(m, name, "Properties.BlockDeviceMappings") {
-                emit_ebs_iops(resource_type, name, &path, &ebs, &mut out);
-            }
-        }
-    }
+    out.extend(ebs_iops_diagnostics(m));
 
     for name in m.resources_of_type("AWS::ElastiCache::ReplicationGroup") {
         if resolve_concrete(m, name, "Properties.Engine").as_ref().and_then(|v| v.as_str()) == Some("valkey")

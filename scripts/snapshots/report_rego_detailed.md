@@ -1,20 +1,25 @@
 # cloudformation-validate vs cfn-lint - Parity Report
 
-> Generated: 2026-12-27 07:21:03
+> Generated: 2026-12-28 07:17:32
 > Engine: **rego**
+> Engine 1.19.0 with embedded cfn-lint data `https://github.com/aws-cloudformation/cfn-lint@1.63.0` and provider schemas `https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-12-22T18:09:00Z`
+> Fresh cfn-lint 1.64.0 at `2e96cb03e33acdcfa592eb4503839841db3f8c8e` with experimental and informational rules (default region us-east-1, PYTHONHASHSEED=0)
+> cfn-lint source and snapshot flags SHA-256 `b05ddcce9d608e3521c2ed20d5859b5ece399b0187bfc8195d8d84dbfda35916`
+> cfn-lint provider schemas `2026-12-28T06:11:08Z` (snapshot SHA-256 `0ed9ba65d22708d1a1ffb194cd65d2536646c5b9857100b0d02d3a99a92e4a0a`)
+> Project corpus SHA-256 `c83f0b3c14cac8519bfb193fc82815d241ff2759b3cc09dbfe712468910cecc1`
 > Detail level: **detailed**
 > Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback
-> Templates compared: **770**
+> Templates compared: **775**
 
 ## Terminology
 
 | Term | Meaning |
 |------|---------|
 | **TP** (True Positive) | Engine and cfn-lint agree - correct finding |
-| **FP** (False Positive) | Engine reports it, cfn-lint doesn't - noise or engine bug |
+| **FP** (False Positive) | Unmatched engine finding for a comparable rule. Review against CloudFormation behavior. |
 | **EE** (Engine Extra) | Correct engine finding that cfn-lint does not cover |
 | **FN** (False Negative) | cfn-lint expects it, engine misses it - gap in coverage |
-| **Precision** | TP/(TP+FP) - excludes Engine Extra from noise count |
+| **Precision** | TP/(TP+FP) for comparable rules |
 | **Recall** | TP/(TP+FN) - how much of what cfn-lint expects the engine catches |
 | **F1** | Harmonic mean of Precision and Recall - single quality score |
 
@@ -22,27 +27,27 @@
 
 | Metric | Value |
 |--------|------:|
-| True Positives | 5341 |
-| False Positives (engine bugs) | 329 |
-| Engine Extra (correct, cfn-lint gap) | 9421 |
-| False Negatives (engine misses) | 389 |
-| Precision | 94.20% |
-| Recall | 93.21% |
-| F1 | 93.70% |
-| Unique rules detected | 276 |
-| Perfect templates | 483/770 |
+| True Positives | 5383 |
+| False Positives (unmatched engine findings) | 336 |
+| Engine Extra (correct, cfn-lint gap) | 9488 |
+| False Negatives (engine misses) | 394 |
+| Precision | 94.12% |
+| Recall | 93.18% |
+| F1 | 93.65% |
+| Unique rules detected | 296 |
+| Perfect templates | 484/775 |
 | Location mismatches (matched pairs) | 9 |
 
 ### By Severity
 
 | Severity | TP | FP | EE | FN | Precision | Recall |
 |----------|---:|---:|---:|---:|----------:|-------:|
-| Fatal | 486 | 16 | 48 | 143 | 96.81% | 77.27% |
-| Error | 971 | 64 | 138 | 138 | 93.82% | 87.56% |
-| Warning | 2166 | 14 | 411 | 64 | 99.36% | 97.13% |
-| Info | 1718 | 235 | 8824 | 44 | 87.97% | 97.50% |
+| Fatal | 488 | 22 | 48 | 144 | 95.69% | 77.22% |
+| Error | 988 | 65 | 138 | 138 | 93.83% | 87.74% |
+| Warning | 2172 | 14 | 418 | 64 | 99.36% | 97.14% |
+| Info | 1735 | 235 | 8884 | 48 | 88.07% | 97.31% |
 
-## False Negatives - 389 missed findings across 91 rules
+## False Negatives - 394 missed findings across 92 rules
 
 These are diagnostics cfn-lint expects but the engine does not report.
 
@@ -171,7 +176,7 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **F3003** (cfn-lint: E3003) `MyApi` → `Properties` L8 in `lsp_test-template_yaml`
   > 'StageName' is a required property
 
-### I4010 - 32 missed - Template or architecture-relevant resource has no Context block
+### I4010 - 34 missed - Template or architecture-relevant resource has no Context block
 
 - **I4010** `NumericType` → `Resources.NumericType` L9 in `bad_core_E3001_resource_shape_yaml`
   > These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: NumericType (42), UnknownAttribute (AWS::S3::Bucket), BadConditionType (AWS::S3::Bucket), BadDependsOnType (A
@@ -237,6 +242,10 @@ These are diagnostics cfn-lint expects but the engine does not report.
   > These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: MyApi (AWS::Serverless::Api). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why
 - **I4010** `ProcessorFunction` → `Resources.ProcessorFunction` L4 in `bad_transform_serverless_auto_publish_alias_yaml`
   > These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: ProcessorFunction (AWS::Serverless::Function). For each listed resource, add Metadata.com.aws.cloudformation.
+- **I4010** → `Metadata` L1 in `bad_transform_serverless_template_yaml`
+  > This template is missing a top-level Metadata.com.aws.cloudformation.Context block describing its architecture. Add top-level Metadata.com.aws.cloudformation.Context and set 'arch' to a concise summar
+- **I4010** `myFunction` → `Resources.myFunction` L5 in `bad_transform_serverless_template_yaml`
+  > These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: myFunction (AWS::Serverless::Function), ExampleLayer (AWS::Serverless::LayerVersion), AppName (AWS::Serverles
 
 ### F3004 - 11 missed - Resource dependencies are not circular
 
@@ -262,6 +271,29 @@ These are diagnostics cfn-lint expects but the engine does not report.
   > Circular Dependencies for resource ClusterKubectlReadyBarrier200052AF. Circular dependency with [ClusterCreationRole360249B6]
 - **F3004** (cfn-lint: E3004) `ClusterKubectlReadyBarrier200052AF` → `Resources.ClusterKubectlReadyBarrier200052AF` L880 in `gh-issues_issue-53_json`
   > Circular Dependencies for resource ClusterKubectlReadyBarrier200052AF. Circular dependency with [ClusterCreationRoleDefaultPolicyE8BDFC7B]
+
+### F0000 - 10 missed - Parsing error found when parsing the template
+
+- **F0000** (cfn-lint: E0000) L8 in `bad_core_config_invalid_json_json`
+  > did not find expected ',' or ']'
+- **F0000** (cfn-lint: E0000) L8 in `bad_core_config_invalid_yaml_yaml`
+  > did not find expected key
+- **F0000** (cfn-lint: E0000) L18 in `bad_core_parse_invalid_map_yaml`
+  > Unhashable type "{'Fn::ImportValue': 'Fn::Sub'}" (line 18)
+- **F0000** (cfn-lint: E0000) L1 in `bad_core_parse_malformed_core_tag_yaml`
+  > Template could not be parsed: invalid literal for int() with base 10: 'notanumber'
+- **F0000** (cfn-lint: E0000) L1 in `bad_core_parse_multiple_documents_yaml`
+  > Template could not be parsed: expected a single document in the stream in "<unicode string>", line 4, column 1 but found another document in "<unicode string>", line 7, column 1
+- **F0000** (cfn-lint: E0000) L7 in `bad_core_parse_null_key_yaml`
+  > Null key '~' not supported (line 7)
+- **F0000** (cfn-lint: E0000) L5 in `bad_json_parse_json`
+  > did not find expected ',' or '}'
+- **F0000** (cfn-lint: E0000) L1 in `bad_string_yaml`
+  > Template needs to be an object.
+- **F0000** (cfn-lint: E0000) L12 in `bad_template_yaml`
+  > did not find expected key
+- **F0000** (cfn-lint: E0000) L1 in `malformed_yaml`
+  > mapping values are not allowed in this context
 
 ### F3016 - 10 missed - Check DeletionPolicy values for Resources
 
@@ -332,26 +364,26 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **W1030** → `Parameters.pSecurityAlarmTopic.Default` L198 in `quickstart_nist_application_yaml`
   > {'Ref': 'pSecurityAlarmTopic'} does not match '^(arn:(aws[A-Za-z\\-]*?|\\*):[^:]+:[^:]*(:(?:\\d{12}|\\*|aws)?:.+|)|\\*)$' when 'Ref' is resolved at 'Resources/rPostProcInstanceRole/Properties/Policies
 
-### F0000 - 9 missed - Parsing error found when parsing the template
+### E3048 - 9 missed - Validate ECS Fargate tasks have required properties and values
 
-- **F0000** (cfn-lint: E0000) L8 in `bad_core_config_invalid_json_json`
-  > did not find expected ',' or ']'
-- **F0000** (cfn-lint: E0000) L8 in `bad_core_config_invalid_yaml_yaml`
-  > did not find expected key
-- **F0000** (cfn-lint: E0000) L18 in `bad_core_parse_invalid_map_yaml`
-  > Unhashable type "{'Fn::ImportValue': 'Fn::Sub'}" (line 18)
-- **F0000** (cfn-lint: E0000) L1 in `bad_core_parse_malformed_core_tag_yaml`
-  > Template could not be parsed: invalid literal for int() with base 10: 'notanumber'
-- **F0000** (cfn-lint: E0000) L1 in `bad_core_parse_multiple_documents_yaml`
-  > Template could not be parsed: expected a single document in the stream in "<unicode string>", line 4, column 1 but found another document in "<unicode string>", line 7, column 1
-- **F0000** (cfn-lint: E0000) L7 in `bad_core_parse_null_key_yaml`
-  > Null key '~' not supported (line 7)
-- **F0000** (cfn-lint: E0000) L5 in `bad_json_parse_json`
-  > did not find expected ',' or '}'
-- **F0000** (cfn-lint: E0000) L1 in `bad_string_yaml`
-  > Template needs to be an object.
-- **F0000** (cfn-lint: E0000) L12 in `bad_template_yaml`
-  > did not find expected key
+- **E3048** `Task` → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L46 in `bad_W9052_scenario_product_covering_yaml`
+  > 'syslog' is not one of ['awslogs', 'splunk', 'awsfirelens']
+- **E3048** `Task` → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L71 in `bad_schema_extension_rule_owners_yaml`
+  > 'json-file' is not one of ['awslogs', 'splunk', 'awsfirelens']
+- **E3048** `DecimalEquivalent` → `Properties.Cpu` L32 in `good_ecs_fargate_decimal_units_yaml`
+  > '2.0 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
+- **E3048** `HalfVcpuDecimal` → `Properties.Cpu` L20 in `good_ecs_fargate_decimal_units_yaml`
+  > '0.5 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
+- **E3048** `LeadingDecimalPointEquivalent` → `Properties.Cpu` L68 in `good_ecs_fargate_decimal_units_yaml`
+  > '.250 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
+- **E3048** `LeadingZeroEquivalent` → `Properties.Cpu` L56 in `good_ecs_fargate_decimal_units_yaml`
+  > '02 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
+- **E3048** `PlusDecimalEquivalent` → `Properties.Cpu` L44 in `good_ecs_fargate_decimal_units_yaml`
+  > '+2.0 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
+- **E3048** `QuarterVcpuDecimal` → `Properties.Cpu` L8 in `good_ecs_fargate_decimal_units_yaml`
+  > '0.25 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
+- **E3048** `TrailingDecimalPointEquivalent` → `Properties.Cpu` L80 in `good_ecs_fargate_decimal_units_yaml`
+  > '2. vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
 
 ### F0018 - 9 missed - Check UpdateReplacePolicy values for Resources
 
@@ -398,40 +430,21 @@ These are diagnostics cfn-lint expects but the engine does not report.
 ### E3043 - 8 missed - Validate parameters for in a nested stack
 
 - **E3043** `Stack3` → `Properties.Parameters` L18 in `bad_resources_cloudformation_stacks_yaml`
-  > Nested stack template parameter "One" is not specified when condition "IsUsWest2" is True and when condition "IsUsEast1" is False
+  > Nested stack template parameter "One" is not specified when condition "IsUsEast1" is False and when condition "IsUsWest2" is True
 - **E3043** `Stack3` → `Properties.Parameters` L18 in `bad_resources_cloudformation_stacks_yaml`
-  > Nested stack template parameter "Two" is not specified when condition "IsUsWest2" is False and when condition "IsUsEast1" is False
+  > Nested stack template parameter "Two" is not specified when condition "IsUsEast1" is False and when condition "IsUsWest2" is False
 - **E3043** `Stack3` → `Properties.Parameters` L18 in `bad_resources_cloudformation_stacks_yaml`
-  > Nested stack template parameter "Two" is not specified when condition "IsUsWest2" is False and when condition "IsUsEast1" is True
+  > Nested stack template parameter "Two" is not specified when condition "IsUsEast1" is True and when condition "IsUsWest2" is False
 - **E3043** `Stack3` → `Properties.Parameters` L18 in `bad_resources_cloudformation_stacks_yaml`
-  > Specified parameter "Three" doesn't exist in nested stack template when condition "IsUsWest2" is False and when condition "IsUsEast1" is False
+  > Specified parameter "Three" doesn't exist in nested stack template when condition "IsUsEast1" is False and when condition "IsUsWest2" is False
 - **E3043** `Stack3` → `Properties.Parameters` L18 in `bad_resources_cloudformation_stacks_yaml`
-  > Specified parameter "Three" doesn't exist in nested stack template when condition "IsUsWest2" is True and when condition "IsUsEast1" is False
+  > Specified parameter "Three" doesn't exist in nested stack template when condition "IsUsEast1" is False and when condition "IsUsWest2" is True
 - **E3043** `Stack3` → `Properties.Parameters` L18 in `bad_resources_cloudformation_stacks_yaml`
-  > Specified parameter "Zero" doesn't exist in nested stack template when condition "IsUsWest2" is False and when condition "IsUsEast1" is True
+  > Specified parameter "Zero" doesn't exist in nested stack template when condition "IsUsEast1" is True and when condition "IsUsWest2" is False
 - **E3043** `StackNormal` → `Properties.Parameters` L10 in `bad_resources_cloudformation_stacks_yaml`
   > Nested stack template parameter "Two" is not specified at Resources/StackNormal/Properties/Parameters
 - **E3043** `StackNormal` → `Properties.Parameters.Three` L12 in `bad_resources_cloudformation_stacks_yaml`
   > Specified parameter "Three" doesn't exist in nested stack template at Resources/StackNormal/Properties/Parameters/Three
-
-### E3048 - 8 missed - Validate ECS Fargate tasks have required properties and values
-
-- **E3048** `Task` → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L46 in `bad_W9052_scenario_product_covering_yaml`
-  > 'syslog' is not one of ['awslogs', 'splunk', 'awsfirelens']
-- **E3048** `DecimalEquivalent` → `Properties.Cpu` L32 in `good_ecs_fargate_decimal_units_yaml`
-  > '2.0 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
-- **E3048** `HalfVcpuDecimal` → `Properties.Cpu` L20 in `good_ecs_fargate_decimal_units_yaml`
-  > '0.5 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
-- **E3048** `LeadingDecimalPointEquivalent` → `Properties.Cpu` L68 in `good_ecs_fargate_decimal_units_yaml`
-  > '.250 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
-- **E3048** `LeadingZeroEquivalent` → `Properties.Cpu` L56 in `good_ecs_fargate_decimal_units_yaml`
-  > '02 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
-- **E3048** `PlusDecimalEquivalent` → `Properties.Cpu` L44 in `good_ecs_fargate_decimal_units_yaml`
-  > '+2.0 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
-- **E3048** `QuarterVcpuDecimal` → `Properties.Cpu` L8 in `good_ecs_fargate_decimal_units_yaml`
-  > '0.25 vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
-- **E3048** `TrailingDecimalPointEquivalent` → `Properties.Cpu` L80 in `good_ecs_fargate_decimal_units_yaml`
-  > '2. vCPU' does not match '^(\\.25|\\.5|1|2|4|8|16|32)\\s*(?i)vCpu$'
 
 ### F2015 - 8 missed - Default value is within parameter constraints
 
@@ -503,21 +516,6 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **W1001** `AutoScalingGroup` → `Properties.VPCZoneIdentifier.0.Fn::If.2` L243 in `lsp_comprehensive_yaml`
   > Ref to resource 'PublicSubnet' that may not be available when condition 'IsProductionOrStaging' is False and when condition 'HasMultipleAZs' is False at Resources/AutoScalingGroup/Properties/VPCZoneId
 
-### E3023 - 6 missed - Validate Route53 RecordSets
-
-- **E3023** `CnameCountRecord` → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
-  > expected maximum item count: 1, found: 3
-- **E3023** `CnameCountRecord` → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
-  > expected maximum item count: 1, found: 4
-- **E3023** `CnameCountRecord` → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
-  > expected maximum item count: 1, found: 5
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
-- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
-  > 'No valid domain name' is not valid under any of the given schemas
-
 ### E3530 - 6 missed - Validate IAM trust polices
 
 - **E3530** `TestRole` → `Properties.AssumeRolePolicyDocument.Statement.0.Principal.AWS.0` L17 in `good_functions_sub_needed_custom_excludes_yaml`
@@ -535,17 +533,17 @@ These are diagnostics cfn-lint expects but the engine does not report.
 
 ### E3692 - 6 missed - Validate Multi-AZ DB cluster configuration
 
-- **E3692** `PointInTimeRestore` → `Properties` L20 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **E3692** `PointInTimeRestore` → `Properties` L44 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > 'AllocatedStorage' is a required property
-- **E3692** `PointInTimeRestore` → `Properties` L20 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **E3692** `PointInTimeRestore` → `Properties` L44 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > 'DBClusterInstanceClass' is a required property
-- **E3692** `PointInTimeRestore` → `Properties` L20 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **E3692** `PointInTimeRestore` → `Properties` L44 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Set 'Iops' or set 'StorageType' to 'gp3'; without either, RDS uses gp2 storage, which Multi-AZ DB clusters do not support
-- **E3692** `SnapshotRestore` → `Properties` L15 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **E3692** `SnapshotRestore` → `Properties` L35 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > 'AllocatedStorage' is a required property
-- **E3692** `SnapshotRestore` → `Properties` L15 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **E3692** `SnapshotRestore` → `Properties` L35 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > 'DBClusterInstanceClass' is a required property
-- **E3692** `SnapshotRestore` → `Properties` L15 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **E3692** `SnapshotRestore` → `Properties` L35 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Set 'Iops' or set 'StorageType' to 'gp3'; without either, RDS uses gp2 storage, which Multi-AZ DB clusters do not support
 
 ### I3013 - 6 missed - Check resources with auto expiring content have explicit retention period
@@ -667,6 +665,17 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **E0002** L1 in `gh-issues_issue-235_yaml`
   > Unknown exception while processing rule I3100: "'str_node' object has no attribute 'get'"
 
+### E1001 - 4 missed - Basic CloudFormation Template Configuration
+
+- **E1001** L1 in `bad_empty_file_yaml`
+  > 'Resources' is a required property
+- **E1001** → `Globals` L2 in `bad_sam_globals_not_dict_yaml`
+  > 'notadict' is not of type 'object'
+- **E1001** → `AWSTemplateFormatVersion` L1 in `bad_templates_base_null_yaml`
+  > None is not one of ['2010-09-09']
+- **E1001** L1 in `empty_yaml`
+  > 'Resources' is a required property
+
 ### E2001 - 4 missed - Parameters have appropriate properties
 
 - **E2001** → `Parameters.NullParamType` L35 in `bad_parameters_configuration_yaml`
@@ -733,15 +742,6 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **F6101** (cfn-lint: E6101) → `Outputs.LogicalConditionalOutput.Value.Fn::If.0` L236-239 in `lsp_condition-usage_yaml`
   > {'Fn::And': [{'Condition': 'IsDevelopment'}, {'Condition': 'ShouldCreateDatabase'}]} is not one of ['IsProduction', 'IsDevelopment', 'ShouldCreateDatabase', 'IsProductionAndCreateDB', 'IsDevOrCreateDB
 
-### E1001 - 3 missed - Basic CloudFormation Template Configuration
-
-- **E1001** L1 in `bad_empty_file_yaml`
-  > 'Resources' is a required property
-- **E1001** → `Globals` L2 in `bad_sam_globals_not_dict_yaml`
-  > 'notadict' is not of type 'object'
-- **E1001** → `AWSTemplateFormatVersion` L1 in `bad_templates_base_null_yaml`
-  > None is not one of ['2010-09-09']
-
 ### E1011 - 3 missed - FindInMap validation of configuration
 
 - **E1011** `Bucket` → `Properties.Tags.0.Value.Fn::FindInMap.0` L9 in `bad_findinmap_bad_yaml`
@@ -750,6 +750,15 @@ These are diagnostics cfn-lint expects but the engine does not report.
   > {'Fn::FindInMap': ['runtime', {'Ref': 'AWS::Region'}, 'production']} is not of type 'object'
 - **E1011** `CreationRootFindInMap` → `CreationPolicy` L34 in `bad_lifecycle_policy_shapes_yaml`
   > {'Fn::FindInMap': ['CreationValues', 'Primary', 'Policy']} is not of type 'object'
+
+### E3023 - 3 missed - Validate Route53 RecordSets
+
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^.*\\.acm-validations\\.aws\\.?$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' does not match '^[a-zA-Z0-9\\!"\\#\\$\\%\\&\\\'\\(\\)\\*\\+\\,-\\/\\:\\;\\<\\=\\>\\?\\@\\[\\\\\\]\\^\\_\\`\\{\\|\\}\\~\\.]+$'
+- **E3023** `MyRecordSetGroup` → `Properties.RecordSets.6.ResourceRecords.0` L164 in `bad_route53_yaml`
+  > 'No valid domain name' is not valid under any of the given schemas
 
 ### E3714 - 3 missed - Validate LaunchTemplate SecurityGroup and Subnet are in the same VPC
 
@@ -865,6 +874,13 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **E3510** `myPolicy2` → `Properties.Fn::If.2.PolicyDocument` L22 in `bad_resources_properties_atleastone_yaml`
   > 'Statement' is a required property
 
+### E3673 - 2 missed - Validate if an ImageId is required
+
+- **E3673** `myEc2Instance4` → `Properties` L67 in `bad_generic_yaml`
+  > 'ImageId' is a required property
+- **E3673** `Instance` → `Properties` L104 in `bad_schema_extension_rule_owners_yaml`
+  > 'ImageId' is a required property
+
 ### E3707 - 2 missed - Validate RDS DBInstance Engine matches DBCluster Engine
 
 - **E3707** `ConditionalClusterOrStandalone` → `Properties.Engine` L79 in `gh-issues_issue-235_yaml`
@@ -906,6 +922,13 @@ These are diagnostics cfn-lint expects but the engine does not report.
   > 'java11' runtime should consider using 'SnapStart'
 - **I2530** `VmdEventsLambda` → `Properties.SnapStart.ApplyOn` L171 in `issues_sam_w_conditions_yaml`
   > 'java11' runtime should consider using 'SnapStart'
+
+### I3011 - 2 missed - Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy
+
+- **I3011** `myFunctionRole` → `Resources.myFunctionRole` L66 in `bad_transform_serverless_template_yaml`
+  > 'DeletionPolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
+- **I3011** `myFunctionRole` → `Resources.myFunctionRole` L66 in `bad_transform_serverless_template_yaml`
+  > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
 
 ### W2002 - 2 missed - Parameter type is not officially supported by CloudFormation
 
@@ -1027,11 +1050,6 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **E3635** `Instance` → `Properties.DBInstanceClass` L5 in `good_neptune_valid_instanceclass_yaml`
   > 'db.x2gd.large' is not one of ['db.r5.12xlarge', 'db.r5.16xlarge', 'db.r5.24xlarge', 'db.r5.2xlarge', 'db.r5.4xlarge', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.xlarge', 'db.r5d.12xlarge', 'db.r5d.16xlar
 
-### E3673 - 1 missed - Validate if an ImageId is required
-
-- **E3673** `myEc2Instance4` → `Properties` L67 in `bad_generic_yaml`
-  > 'ImageId' is a required property
-
 ### E3685 - 1 missed - Container image functions cannot use Handler, Runtime, or Layers
 
 - **E3685** `Fn` → `Properties.Handler` L8 in `bad_sam_function_image_with_handler_runtime_yaml`
@@ -1097,9 +1115,9 @@ These are diagnostics cfn-lint expects but the engine does not report.
 - **W6001** → `Outputs.ImportedValue.Value.Fn::ImportValue` L39 in `good_output_value_string_yaml`
   > The output value {'Fn::ImportValue': 'SomeExportedName'} is an import from another output
 
-## False Positives - 329 extra findings across 30 rules
+## False Positives - 336 extra findings across 32 rules
 
-These are diagnostics the engine reports but cfn-lint does not expect (potential bugs).
+These comparable-rule findings have no cfn-lint match. CloudFormation evidence determines whether each finding is correct.
 
 ### I4010 - 220 extra - Template or architecture-relevant resource has no Context block
 
@@ -1642,6 +1660,32 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **I3011** `AppName` (AWS::Serverless::Application) L18 in `good_transform_yaml`
   > 'UpdateReplacePolicy' is a required property (The default action when replacing/removing a resource is to delete it. Set explicit values for stateful resource)
 
+### E3023 - 5 extra - Validate Route53 RecordSets
+
+- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
+  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
+- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+- **E3023** `CnameCountRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords` L69 in `bad_E3023_record_value_projection_covering_yaml`
+  > CNAME records must have at most 1 ResourceRecord
+- **E3023** `AddressGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords.1` L65 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
+- **E3023** `CnameGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > CNAME records must have at most 1 ResourceRecord
+
+### F3034 - 5 extra - Check if a number is between min and max
+
+- **F3034** `Group` (AWS::EC2::SecurityGroup) → `Properties.SecurityGroupIngress.0.FromPort` L11 in `bad_E3688_minus_one_port_pairs_yaml`
+  > -1 is below the minimum TCP or UDP port of 0
+- **F3034** `GroupWithInvalidEgress` (AWS::EC2::SecurityGroup) → `Properties.SecurityGroupEgress.0.ToPort` L30 in `bad_E3688_minus_one_port_pairs_yaml`
+  > -1 is below the minimum TCP or UDP port of 0
+- **F3034** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.FromPort` L45 in `bad_E3688_minus_one_port_pairs_yaml`
+  > -1 is below the minimum TCP or UDP port of 0
+- **F3034** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.ToPort` L46 in `bad_E3688_minus_one_port_pairs_yaml`
+  > -1 is below the minimum TCP or UDP port of 0
+- **F3034** `StandaloneInvalidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.ToPort` L38 in `bad_E3688_minus_one_port_pairs_yaml`
+  > -1 is below the minimum TCP or UDP port of 0
+
 ### W1030 - 5 extra - Validate the values that come from a Ref function
 
 - **W1030** → `Parameters.BucketNameChoice.AllowedValues.0` L6 in `bad_W9006_every_allowed_value_too_long_json`
@@ -1676,17 +1720,6 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
   > SubnetId in ImplicitSub is also associated with DirectRef, ExplicitSub, JoinRef
 - **E3022** `JoinRef` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.SubnetId` L25 in `bad_E3022_equivalent_subnet_forms_yaml`
   > SubnetId in JoinRef is also associated with DirectRef, ImplicitSub, ExplicitSub
-
-### E3023 - 4 extra - Validate Route53 RecordSets
-
-- **E3023** `Record` (AWS::Route53::RecordSet) → `Properties.Name` L76 in `bad_E3023_cname_projection_covering_yaml`
-  > CNAME record Name 'example.com.' must not match HostedZoneName 'example.com.' exactly
-- **E3023** `AddressRecord` (AWS::Route53::RecordSet) → `Properties.ResourceRecords.1` L91 in `bad_E3023_record_value_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `AddressGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords.1` L65 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > 'not-an-ip' is not a valid IPv4 address for record type 'A'
-- **E3023** `CnameGroup` (AWS::Route53::RecordSetGroup) → `Properties.RecordSets.0.ResourceRecords` L42 in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > CNAME records must have at most 1 ResourceRecord
 
 ### E3055 - 4 extra - Check CreationPolicy values for Resources
 
@@ -1809,20 +1842,25 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **E3024** `ConditionalKey` (AWS::S3::Bucket) → `Properties.Tags` L39 in `bad_E3024_duplicate_tag_keys_yaml`
   > Tag keys must be unique
 
-### E3048 - 1 extra - Validate ECS Fargate tasks have required properties and values
+### E3713 - 1 extra
 
-- **E3048** `Task` (AWS::ECS::TaskDefinition) → `Properties` L69 in `bad_E3048_fargate_projection_covering_yaml`
-  > Fargate requires NetworkMode to be specified as 'awsvpc'
+- **E3713** `Task` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions.0.LogConfiguration.LogDriver` L71 in `bad_schema_extension_rule_owners_yaml`
+  > 'json-file' is not one of ['awslogs', 'splunk', 'awsfirelens']
 
 ### E3719 - 1 extra - Validate RDS BackupRetentionPeriod configuration
 
 - **E3719** `AuroraClusterMemberWithBackupRetention` (AWS::RDS::DBInstance) → `Properties.BackupRetentionPeriod` L15 in `bad_E3719_aurora_cluster_member_backup_retention_yaml`
-  > Value is rejected by a false schema
+  > Set BackupRetentionPeriod on the DB cluster when DBClusterIdentifier is specified
 
 ### F3012 - 1 extra - Check resource properties values
 
 - **F3012** `Parameter` (AWS::SSM::Parameter) → `Properties.Value` L28 in `bad_F6101_getatt_ref_typed_object_attribute_yaml`
   > GetAtt Database.Endpoint (AWS::RDS::DBInstance) returns 'object', but property expects 'string'
+
+### F3032 - 1 extra - Check if a array has between min and max number of values specified
+
+- **F3032** `Function` (AWS::Lambda::Function) → `Properties.VpcConfig.SubnetIds` L89 in `bad_F3032_whole_properties_item_cardinality_yaml`
+  > expected maximum item count: 16, found: 17
 
 ### F3037 - 1 extra - Check if a list has duplicate values
 
@@ -1849,11 +1887,11 @@ These are diagnostics the engine reports but cfn-lint does not expect (potential
 - **W4011** `OrderTopic` (AWS::SNS::Topic) → `Metadata.com.aws.cloudformation.Context` L31 in `bad_I4010_cdk_synthesized_missing_context_json`
   > Metadata.com.aws.cloudformation.Context has no 'why' and no trust declaration with conf 'low'.
 
-## Engine Extra - 9421 correct findings across 53 rules
+## Engine Extra - 9488 correct findings across 53 rules
 
 These are correct diagnostics the engine reports that cfn-lint does not cover.
 
-### I9001 - 6059 findings
+### I9001 - 6100 findings
 
 - **I9001** `MyBucket` (AWS::S3::Bucket) → `Properties.BucketName` L7 in `bad_E1050_dynamic_ref_malformed_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
@@ -2045,6 +2083,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
 - **I9001** `ESM` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L19 in `bad_E3505_sqs_default_visibility_timeout_yaml`
   > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
+- **I9001** `Instance` (AWS::EC2::Instance) → `Properties.BlockDeviceMappings` L13 in `bad_E3671_block_device_iops_yaml`
+  > Property 'BlockDeviceMappings' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Instance` (AWS::EC2::Instance) → `Properties.ImageId` L12 in `bad_E3671_block_device_iops_yaml`
+  > Property 'ImageId' is create-only; updating it will cause resource replacement
 - **I9001** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Subnets` L11 in `bad_E3679_https_listener_beside_referenced_certificate_yaml`
   > Property 'Subnets' is conditionally create-only; updating it may cause resource replacement
 - **I9001** `AlbExplicitTypeOneSubnet` (AWS::ElasticLoadBalancingV2::LoadBalancer) → `Properties.Type` L23 in `bad_E3680_alb_fewer_than_two_subnets_yaml`
@@ -2115,6 +2157,16 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'GroupDescription' is create-only; updating it will cause resource replacement
 - **I9001** `GroupWithInvalidEgress` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L26 in `bad_E3688_minus_one_port_pairs_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
+- **I9001** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.CidrIp` L47 in `bad_E3688_minus_one_port_pairs_yaml`
+  > Property 'CidrIp' is create-only; updating it will cause resource replacement
+- **I9001** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.FromPort` L45 in `bad_E3688_minus_one_port_pairs_yaml`
+  > Property 'FromPort' is create-only; updating it will cause resource replacement
+- **I9001** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.GroupId` L43 in `bad_E3688_minus_one_port_pairs_yaml`
+  > Property 'GroupId' is create-only; updating it will cause resource replacement
+- **I9001** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.IpProtocol` L44 in `bad_E3688_minus_one_port_pairs_yaml`
+  > Property 'IpProtocol' is create-only; updating it will cause resource replacement
+- **I9001** `NegativeTcpPair` (AWS::EC2::SecurityGroupIngress) → `Properties.ToPort` L46 in `bad_E3688_minus_one_port_pairs_yaml`
+  > Property 'ToPort' is create-only; updating it will cause resource replacement
 - **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.CidrIp` L21 in `bad_E3688_minus_one_port_pairs_yaml`
   > Property 'CidrIp' is create-only; updating it will cause resource replacement
 - **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.FromPort` L19 in `bad_E3688_minus_one_port_pairs_yaml`
@@ -5415,6 +5467,60 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'BucketName' is create-only; updating it will cause resource replacement
 - **I9001** `Bucket` (AWS::S3::Bucket) → `Properties.BucketName` L6 in `bad_schema_enum_violation_yaml`
   > Property 'BucketName' is create-only; updating it will cause resource replacement
+- **I9001** `Cache` (AWS::ElastiCache::CacheCluster) → `Properties.Engine` L50 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Engine' is create-only; updating it will cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.Engine` L43 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.EngineMode` L45 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'EngineMode' is create-only; updating it will cause resource replacement
+- **I9001** `FileSystem` (AWS::FSx::FileSystem) → `Properties.FileSystemType` L96 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'FileSystemType' is create-only; updating it will cause resource replacement
+- **I9001** `FileSystem` (AWS::FSx::FileSystem) → `Properties.SubnetIds` L96 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'SubnetIds' is create-only; updating it will cause resource replacement
+- **I9001** `Gateway` (AWS::EC2::VPNGateway) → `Properties.Type` L116 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Type' is create-only; updating it will cause resource replacement
+- **I9001** `Health` (AWS::Route53::HealthCheck) → `Properties.HealthCheckConfig.Type` L33 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'HealthCheckConfig.Type' is create-only; updating it will cause resource replacement
+- **I9001** `Instance` (AWS::EC2::Instance) → `Properties.BlockDeviceMappings` L105 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'BlockDeviceMappings' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Interface` (AWS::EC2::NetworkInterface) → `Properties.PrivateIpAddress` L38 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'PrivateIpAddress' is create-only; updating it will cause resource replacement
+- **I9001** `Interface` (AWS::EC2::NetworkInterface) → `Properties.PrivateIpAddresses` L39 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'PrivateIpAddresses' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Interface` (AWS::EC2::NetworkInterface) → `Properties.SubnetId` L37 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'SubnetId' is create-only; updating it will cause resource replacement
+- **I9001** `ListenerRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.ListenerArn` L57 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'ListenerArn' is create-only; updating it will cause resource replacement
+- **I9001** `Queue` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L23 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
+- **I9001** `Queue` (AWS::Lambda::EventSourceMapping) → `Properties.StartingPosition` L23 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'StartingPosition' is create-only; updating it will cause resource replacement
+- **I9001** `Replica` (AWS::RDS::DBInstance) → `Properties.Engine` L80 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Service` (AWS::ECS::Service) → `Properties.LaunchType` L75 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Stream` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L20 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'EventSourceArn' is create-only; updating it will cause resource replacement
+- **I9001** `Table` (AWS::DynamoDB::Table) → `Properties.KeySchema` L27 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'KeySchema' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Target` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Port` L53 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Port' is create-only; updating it will cause resource replacement
+- **I9001** `Target` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Protocol` L53 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Protocol' is create-only; updating it will cause resource replacement
+- **I9001** `Task` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L68 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
+- **I9001** `Task` (AWS::ECS::TaskDefinition) → `Properties.Cpu` L64 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Cpu' is create-only; updating it will cause resource replacement
+- **I9001** `Task` (AWS::ECS::TaskDefinition) → `Properties.Memory` L65 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Memory' is create-only; updating it will cause resource replacement
+- **I9001** `Task` (AWS::ECS::TaskDefinition) → `Properties.NetworkMode` L66 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'NetworkMode' is create-only; updating it will cause resource replacement
+- **I9001** `Task` (AWS::ECS::TaskDefinition) → `Properties.RequiresCompatibilities` L67 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'RequiresCompatibilities' is create-only; updating it will cause resource replacement
+- **I9001** `TopicSubscription` (AWS::SNS::Subscription) → `Properties.Protocol` L14 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'Protocol' is create-only; updating it will cause resource replacement
+- **I9001** `TopicSubscription` (AWS::SNS::Subscription) → `Properties.TopicArn` L14 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'TopicArn' is create-only; updating it will cause resource replacement
 - **I9001** `Instance` (AWS::EC2::Instance) → `Properties.ImageId` L6 in `bad_schema_format_violation_yaml`
   > Property 'ImageId' is create-only; updating it will cause resource replacement
 - **I9001** `Instance` (AWS::EC2::Instance) → `Properties.SecurityGroupIds` L8 in `bad_schema_format_violation_yaml`
@@ -10683,72 +10789,102 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
 - **I9001** `Instance` (AWS::RDS::DBInstance) → `Properties.Engine` L10 in `good_E3682_aurora_exclusive_mixed_case_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `AllProtocolsIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.CidrIp` L27 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `AllProtocolsIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.CidrIp` L31 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'CidrIp' is create-only; updating it will cause resource replacement
-- **I9001** `AllProtocolsIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.GroupId` L25 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `AllProtocolsIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.GroupId` L29 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'GroupId' is create-only; updating it will cause resource replacement
-- **I9001** `AllProtocolsIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.IpProtocol` L26 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `AllProtocolsIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.IpProtocol` L30 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'IpProtocol' is create-only; updating it will cause resource replacement
-- **I9001** `Group` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L7 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `Group` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L11 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `Group` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L8 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `Group` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L12 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `GroupWithValidEgress` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L31 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `GroupWithValidEgress` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L35 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'GroupDescription' is create-only; updating it will cause resource replacement
-- **I9001** `GroupWithValidEgress` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L32 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `GroupWithValidEgress` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L36 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.CidrIp` L21 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.CidrIp` L25 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'CidrIp' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.FromPort` L19 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.FromPort` L23 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'FromPort' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.GroupId` L17 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.GroupId` L21 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'GroupId' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.IpProtocol` L18 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.IpProtocol` L22 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'IpProtocol' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.ToPort` L20 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneIcmpIngress` (AWS::EC2::SecurityGroupIngress) → `Properties.ToPort` L24 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'ToPort' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.CidrIp` L45 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.CidrIp` L49 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'CidrIp' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.FromPort` L43 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.FromPort` L47 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'FromPort' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.GroupId` L41 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.GroupId` L45 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'GroupId' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.IpProtocol` L42 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.IpProtocol` L46 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'IpProtocol' is create-only; updating it will cause resource replacement
-- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.ToPort` L44 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9001** `StandaloneValidEgress` (AWS::EC2::SecurityGroupEgress) → `Properties.ToPort` L48 in `good_E3688_minus_one_port_pairs_yaml`
   > Property 'ToPort' is create-only; updating it will cause resource replacement
-- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.Engine` L7 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9001** `Vpc` (AWS::EC2::VPC) → `Properties.CidrBlock` L7 in `good_E3688_minus_one_port_pairs_yaml`
+  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.DBClusterIdentifier` L22 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.DBSubnetGroupName` L23 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'DBSubnetGroupName' is create-only; updating it will cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.Engine` L26 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.Engine` L21 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L31 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.PubliclyAccessible` L25 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'PubliclyAccessible' is create-only; updating it will cause resource replacement
+- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.DBClusterIdentifier` L45 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
+- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.DBSubnetGroupName` L46 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'DBSubnetGroupName' is create-only; updating it will cause resource replacement
+- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.Engine` L49 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.SourceDBClusterIdentifier` L22 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.PubliclyAccessible` L48 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'PubliclyAccessible' is create-only; updating it will cause resource replacement
+- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.SourceDBClusterIdentifier` L50 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Property 'SourceDBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.UseLatestRestorableTime` L23 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9001** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.UseLatestRestorableTime` L51 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Property 'UseLatestRestorableTime' is create-only; updating it will cause resource replacement
-- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.Engine` L16 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.DBClusterIdentifier` L36 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
+- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.DBSubnetGroupName` L37 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'DBSubnetGroupName' is create-only; updating it will cause resource replacement
+- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.Engine` L40 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L17 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.PubliclyAccessible` L39 in `good_E3692_multiaz_db_cluster_storage_yaml`
+  > Property 'PubliclyAccessible' is create-only; updating it will cause resource replacement
+- **I9001** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.SnapshotIdentifier` L41 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Property 'SnapshotIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.Engine` L12 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.Engine` L13 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L13 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L14 in `good_E3709_parameterized_storage_encryption_yaml`
+  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Cluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L16 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L31 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L36 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.Engine` L30 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.Engine` L35 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L33 in `good_E3709_parameterized_storage_encryption_yaml`
-  > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `Member` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L18 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `Member` (AWS::RDS::DBInstance) → `Properties.DBClusterIdentifier` L21 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement
-- **I9001** `Member` (AWS::RDS::DBInstance) → `Properties.Engine` L17 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `Member` (AWS::RDS::DBInstance) → `Properties.Engine` L20 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `Member` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L20 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `Member` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L23 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
-- **I9001** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L25 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.Engine` L28 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'Engine' is conditionally create-only; updating it may cause resource replacement
-- **I9001** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L26 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9001** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.MasterUsername` L29 in `good_E3709_parameterized_storage_encryption_yaml`
+  > Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L31 in `good_E3709_parameterized_storage_encryption_yaml`
   > Property 'StorageEncrypted' is create-only; updating it will cause resource replacement
+- **I9001** `Service` (AWS::ECS::Service) → `Properties.Cluster` L24 in `good_E3713_conditional_ec2_service_yaml`
+  > Property 'Cluster' is create-only; updating it will cause resource replacement
+- **I9001** `Service` (AWS::ECS::Service) → `Properties.LaunchType` L26 in `good_E3713_conditional_ec2_service_yaml`
+  > Property 'LaunchType' is conditionally create-only; updating it may cause resource replacement
+- **I9001** `Task` (AWS::ECS::TaskDefinition) → `Properties.ContainerDefinitions` L15 in `good_E3713_conditional_ec2_service_yaml`
+  > Property 'ContainerDefinitions' is create-only; updating it will cause resource replacement
 - **I9001** `ImportedGroup` (AWS::EC2::SecurityGroup) → `Properties.GroupDescription` L61 in `good_E3714_launch_template_vpc_identity_yaml`
   > Property 'GroupDescription' is create-only; updating it will cause resource replacement
 - **I9001** `ImportedGroup` (AWS::EC2::SecurityGroup) → `Properties.VpcId` L62 in `good_E3714_launch_template_vpc_identity_yaml`
@@ -11719,42 +11855,26 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'RouteTableId' is create-only; updating it will cause resource replacement
 - **I9001** `PublicSubnetRouteTableAssociation` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.SubnetId` L58 in `good_properties_rt_association_yaml`
   > Property 'SubnetId' is create-only; updating it will cause resource replacement
-- **I9001** `NatGW` (AWS::EC2::NatGateway) → `Properties.AllocationId` L43 in `good_redshift_private_yaml`
-  > Property 'AllocationId' is create-only; updating it will cause resource replacement
-- **I9001** `NatGW` (AWS::EC2::NatGateway) → `Properties.SubnetId` L44 in `good_redshift_private_yaml`
+- **I9001** `NatGW` (AWS::EC2::NatGateway) → `Properties.ConnectivityType` L30 in `good_redshift_private_yaml`
+  > Property 'ConnectivityType' is create-only; updating it will cause resource replacement
+- **I9001** `NatGW` (AWS::EC2::NatGateway) → `Properties.SubnetId` L31 in `good_redshift_private_yaml`
   > Property 'SubnetId' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateRoute` (AWS::EC2::Route) → `Properties.DestinationCidrBlock` L63 in `good_redshift_private_yaml`
+- **I9001** `Route1` (AWS::EC2::Route) → `Properties.DestinationCidrBlock` L36 in `good_redshift_private_yaml`
   > Property 'DestinationCidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateRoute` (AWS::EC2::Route) → `Properties.RouteTableId` L62 in `good_redshift_private_yaml`
+- **I9001** `Route1` (AWS::EC2::Route) → `Properties.RouteTableId` L35 in `good_redshift_private_yaml`
   > Property 'RouteTableId' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateRouteTable` (AWS::EC2::RouteTable) → `Properties.VpcId` L53 in `good_redshift_private_yaml`
+- **I9001** `RouteTable1` (AWS::EC2::RouteTable) → `Properties.VpcId` L21 in `good_redshift_private_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L49 in `good_redshift_private_yaml`
+- **I9001** `Subnet1` (AWS::EC2::Subnet) → `Properties.CidrBlock` L7 in `good_redshift_private_yaml`
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L48 in `good_redshift_private_yaml`
+- **I9001** `Subnet1` (AWS::EC2::Subnet) → `Properties.VpcId` L6 in `good_redshift_private_yaml`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateSubnetRouteTableAssociation` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.RouteTableId` L58 in `good_redshift_private_yaml`
+- **I9001** `SubnetRTAssoc` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.RouteTableId` L26 in `good_redshift_private_yaml`
   > Property 'RouteTableId' is create-only; updating it will cause resource replacement
-- **I9001** `PrivateSubnetRouteTableAssociation` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.SubnetId` L57 in `good_redshift_private_yaml`
+- **I9001** `SubnetRTAssoc` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.SubnetId` L25 in `good_redshift_private_yaml`
   > Property 'SubnetId' is create-only; updating it will cause resource replacement
-- **I9001** `PublicRoute` (AWS::EC2::Route) → `Properties.DestinationCidrBlock` L33 in `good_redshift_private_yaml`
-  > Property 'DestinationCidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `PublicRoute` (AWS::EC2::Route) → `Properties.RouteTableId` L32 in `good_redshift_private_yaml`
-  > Property 'RouteTableId' is create-only; updating it will cause resource replacement
-- **I9001** `PublicRouteTable` (AWS::EC2::RouteTable) → `Properties.VpcId` L22 in `good_redshift_private_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `PublicSubnet` (AWS::EC2::Subnet) → `Properties.CidrBlock` L18 in `good_redshift_private_yaml`
+- **I9001** `VPC` (AWS::EC2::VPC) → `Properties.CidrBlock` L11 in `good_redshift_private_yaml`
   > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `PublicSubnet` (AWS::EC2::Subnet) → `Properties.VpcId` L17 in `good_redshift_private_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
-- **I9001** `PublicSubnetRouteTableAssociation` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.RouteTableId` L27 in `good_redshift_private_yaml`
-  > Property 'RouteTableId' is create-only; updating it will cause resource replacement
-- **I9001** `PublicSubnetRouteTableAssociation` (AWS::EC2::SubnetRouteTableAssociation) → `Properties.SubnetId` L26 in `good_redshift_private_yaml`
-  > Property 'SubnetId' is create-only; updating it will cause resource replacement
-- **I9001** `VPC` (AWS::EC2::VPC) → `Properties.CidrBlock` L6 in `good_redshift_private_yaml`
-  > Property 'CidrBlock' is create-only; updating it will cause resource replacement
-- **I9001** `VPCGatewayAttachment` (AWS::EC2::VPCGatewayAttachment) → `Properties.VpcId` L13 in `good_redshift_private_yaml`
-  > Property 'VpcId' is create-only; updating it will cause resource replacement
 - **I9001** `Cluster` (AWS::Redshift::Cluster) → `Properties.DBName` L9 in `good_redshift_valid_nodetype_yaml`
   > Property 'DBName' is create-only; updating it will cause resource replacement
 - **I9001** `Cluster` (AWS::Redshift::Cluster) → `Properties.MasterUsername` L7 in `good_redshift_valid_nodetype_yaml`
@@ -13974,7 +14094,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9001** `VPCGatewayAttachment` (AWS::EC2::VPCGatewayAttachment) → `Properties.VpcId` L558 in `quickstart_vpc_json`
   > Property 'VpcId' is create-only; updating it will cause resource replacement
 
-### I9040 - 2693 findings
+### I9040 - 2711 findings
 
 - **I9040** `Instance` (AWS::EC2::Instance) → `Properties.Tags` L8 in `bad_E1150_network_interfaces_groupset_multi_yaml`
   > Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured
@@ -14086,6 +14206,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'Queue' of type 'AWS::SQS::Queue' supports Tags but none are configured
 - **I9040** `Domain` (AWS::OpenSearchService::Domain) → `Properties.Tags` L5 in `bad_E3512_opensearch_access_policy_yaml`
   > Resource 'Domain' of type 'AWS::OpenSearchService::Domain' supports Tags but none are configured
+- **I9040** `Instance` (AWS::EC2::Instance) → `Properties.Tags` L11 in `bad_E3671_block_device_iops_yaml`
+  > Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured
 - **I9040** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Tags` L5 in `bad_E3679_classic_elb_listener_index_yaml`
   > Resource 'LoadBalancer' of type 'AWS::ElasticLoadBalancing::LoadBalancer' supports Tags but none are configured
 - **I9040** `LoadBalancer` (AWS::ElasticLoadBalancing::LoadBalancer) → `Properties.Tags` L10 in `bad_E3679_https_listener_beside_referenced_certificate_yaml`
@@ -16190,6 +16312,40 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
 - **I9040** `Bucket` (AWS::S3::Bucket) → `Properties.Tags` L5 in `bad_schema_enum_violation_yaml`
   > Resource 'Bucket' of type 'AWS::S3::Bucket' supports Tags but none are configured
+- **I9040** `Cache` (AWS::ElastiCache::CacheCluster) → `Properties.Tags` L50 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Cache' of type 'AWS::ElastiCache::CacheCluster' supports Tags but none are configured
+- **I9040** `CertificateProvider` (AWS::IoT::CertificateProvider) → `Properties.Tags` L17 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'CertificateProvider' of type 'AWS::IoT::CertificateProvider' supports Tags but none are configured
+- **I9040** `Cluster` (AWS::RDS::DBCluster) → `Properties.Tags` L42 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Cluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
+- **I9040** `Distribution` (AWS::CloudFront::Distribution) → `Properties.Tags` L83 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Distribution' of type 'AWS::CloudFront::Distribution' supports Tags but none are configured
+- **I9040** `FileSystem` (AWS::FSx::FileSystem) → `Properties.Tags` L96 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'FileSystem' of type 'AWS::FSx::FileSystem' supports Tags but none are configured
+- **I9040** `Function` (AWS::Lambda::Function) → `Properties.Tags` L108 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Function' of type 'AWS::Lambda::Function' supports Tags but none are configured
+- **I9040** `Gateway` (AWS::EC2::VPNGateway) → `Properties.Tags` L116 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Gateway' of type 'AWS::EC2::VPNGateway' supports Tags but none are configured
+- **I9040** `Instance` (AWS::EC2::Instance) → `Properties.Tags` L104 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured
+- **I9040** `Interface` (AWS::EC2::NetworkInterface) → `Properties.Tags` L36 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Interface' of type 'AWS::EC2::NetworkInterface' supports Tags but none are configured
+- **I9040** `ListenerRule` (AWS::ElasticLoadBalancingV2::ListenerRule) → `Properties.Tags` L56 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'ListenerRule' of type 'AWS::ElasticLoadBalancingV2::ListenerRule' supports Tags but none are configured
+- **I9040** `Queue` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L23 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Queue' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
+- **I9040** `Replica` (AWS::RDS::DBInstance) → `Properties.Tags` L80 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Replica' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
+- **I9040** `Service` (AWS::ECS::Service) → `Properties.Tags` L74 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Service' of type 'AWS::ECS::Service' supports Tags but none are configured
+- **I9040** `Stream` (AWS::Lambda::EventSourceMapping) → `Properties.Tags` L20 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Stream' of type 'AWS::Lambda::EventSourceMapping' supports Tags but none are configured
+- **I9040** `Table` (AWS::DynamoDB::Table) → `Properties.Tags` L26 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Table' of type 'AWS::DynamoDB::Table' supports Tags but none are configured
+- **I9040** `Target` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L53 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Target' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
+- **I9040** `Task` (AWS::ECS::TaskDefinition) → `Properties.Tags` L63 in `bad_schema_extension_rule_owners_yaml`
+  > Resource 'Task' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
 - **I9040** `Instance` (AWS::EC2::Instance) → `Properties.Tags` L5 in `bad_schema_format_violation_yaml`
   > Resource 'Instance' of type 'AWS::EC2::Instance' supports Tags but none are configured
 - **I9040** `DeprecatedLambda` (AWS::Lambda::Function) → `Properties.Tags` L36 in `bad_schema_lifecycle_yaml`
@@ -17968,15 +18124,17 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'HttpHealthCheckWithMatcher' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
 - **I9040** `LambdaTarget` (AWS::ElasticLoadBalancingV2::TargetGroup) → `Properties.Tags` L6 in `good_E3681_E3683_E3684_target_group_restrictions_yaml`
   > Resource 'LambdaTarget' of type 'AWS::ElasticLoadBalancingV2::TargetGroup' supports Tags but none are configured
-- **I9040** `Group` (AWS::EC2::SecurityGroup) → `Properties.Tags` L6 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9040** `Group` (AWS::EC2::SecurityGroup) → `Properties.Tags` L10 in `good_E3688_minus_one_port_pairs_yaml`
   > Resource 'Group' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `GroupWithValidEgress` (AWS::EC2::SecurityGroup) → `Properties.Tags` L30 in `good_E3688_minus_one_port_pairs_yaml`
+- **I9040** `GroupWithValidEgress` (AWS::EC2::SecurityGroup) → `Properties.Tags` L34 in `good_E3688_minus_one_port_pairs_yaml`
   > Resource 'GroupWithValidEgress' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
-- **I9040** `Cluster` (AWS::RDS::DBCluster) → `Properties.Tags` L6 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9040** `Vpc` (AWS::EC2::VPC) → `Properties.Tags` L6 in `good_E3688_minus_one_port_pairs_yaml`
+  > Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured
+- **I9040** `Cluster` (AWS::RDS::DBCluster) → `Properties.Tags` L21 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Resource 'Cluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.Tags` L20 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9040** `PointInTimeRestore` (AWS::RDS::DBCluster) → `Properties.Tags` L44 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Resource 'PointInTimeRestore' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.Tags` L15 in `good_E3692_multiaz_db_cluster_storage_yaml`
+- **I9040** `SnapshotRestore` (AWS::RDS::DBCluster) → `Properties.Tags` L35 in `good_E3692_multiaz_db_cluster_storage_yaml`
   > Resource 'SnapshotRestore' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
 - **I9040** `DefaultsWithoutLevels` (AWS::Lambda::Function) → `Properties.Tags` L27 in `good_E3696_lambda_log_levels_json_yaml`
   > Resource 'DefaultsWithoutLevels' of type 'AWS::Lambda::Function' supports Tags but none are configured
@@ -17988,14 +18146,20 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'ServerlessTextWithoutLevels' of type 'AWS::Serverless::Function' supports Tags but none are configured
 - **I9040** `TextWithoutLevels` (AWS::Lambda::Function) → `Properties.Tags` L18 in `good_E3696_lambda_log_levels_json_yaml`
   > Resource 'TextWithoutLevels' of type 'AWS::Lambda::Function' supports Tags but none are configured
-- **I9040** `Cluster` (AWS::RDS::DBCluster) → `Properties.Tags` L11 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9040** `Cluster` (AWS::RDS::DBCluster) → `Properties.Tags` L12 in `good_E3709_parameterized_storage_encryption_yaml`
   > Resource 'Cluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
-- **I9040** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.Tags` L29 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9040** `LiteralMember` (AWS::RDS::DBInstance) → `Properties.Tags` L34 in `good_E3709_parameterized_storage_encryption_yaml`
   > Resource 'LiteralMember' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `Member` (AWS::RDS::DBInstance) → `Properties.Tags` L16 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9040** `Member` (AWS::RDS::DBInstance) → `Properties.Tags` L19 in `good_E3709_parameterized_storage_encryption_yaml`
   > Resource 'Member' of type 'AWS::RDS::DBInstance' supports Tags but none are configured
-- **I9040** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L24 in `good_E3709_parameterized_storage_encryption_yaml`
+- **I9040** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.Tags` L27 in `good_E3709_parameterized_storage_encryption_yaml`
   > Resource 'UnknownCluster' of type 'AWS::RDS::DBCluster' supports Tags but none are configured
+- **I9040** `Cluster` (AWS::ECS::Cluster) → `Properties.Tags` L10 in `good_E3713_conditional_ec2_service_yaml`
+  > Resource 'Cluster' of type 'AWS::ECS::Cluster' supports Tags but none are configured
+- **I9040** `Service` (AWS::ECS::Service) → `Properties.Tags` L23 in `good_E3713_conditional_ec2_service_yaml`
+  > Resource 'Service' of type 'AWS::ECS::Service' supports Tags but none are configured
+- **I9040** `Task` (AWS::ECS::TaskDefinition) → `Properties.Tags` L14 in `good_E3713_conditional_ec2_service_yaml`
+  > Resource 'Task' of type 'AWS::ECS::TaskDefinition' supports Tags but none are configured
 - **I9040** `ImportedGroup` (AWS::EC2::SecurityGroup) → `Properties.Tags` L60 in `good_E3714_launch_template_vpc_identity_yaml`
   > Resource 'ImportedGroup' of type 'AWS::EC2::SecurityGroup' supports Tags but none are configured
 - **I9040** `ImportedSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L55 in `good_E3714_launch_template_vpc_identity_yaml`
@@ -18546,23 +18710,15 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Resource 'myVpc4' of type 'AWS::EC2::VPC' supports Tags but none are configured
 - **I9040** `myVpc5` (AWS::EC2::VPC) → `Properties.Tags` L51 in `good_properties_ec2_vpc_yaml`
   > Resource 'myVpc5' of type 'AWS::EC2::VPC' supports Tags but none are configured
-- **I9040** `InternetGateway` (AWS::EC2::InternetGateway) → `Properties.Tags` L7 in `good_redshift_private_yaml`
-  > Resource 'InternetGateway' of type 'AWS::EC2::InternetGateway' supports Tags but none are configured
-- **I9040** `NatEIP` (AWS::EC2::EIP) → `Properties.Tags` L38 in `good_redshift_private_yaml`
-  > Resource 'NatEIP' of type 'AWS::EC2::EIP' supports Tags but none are configured
-- **I9040** `NatGW` (AWS::EC2::NatGateway) → `Properties.Tags` L42 in `good_redshift_private_yaml`
+- **I9040** `NatGW` (AWS::EC2::NatGateway) → `Properties.Tags` L29 in `good_redshift_private_yaml`
   > Resource 'NatGW' of type 'AWS::EC2::NatGateway' supports Tags but none are configured
-- **I9040** `PrivateRouteTable` (AWS::EC2::RouteTable) → `Properties.Tags` L52 in `good_redshift_private_yaml`
-  > Resource 'PrivateRouteTable' of type 'AWS::EC2::RouteTable' supports Tags but none are configured
-- **I9040** `PrivateSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L47 in `good_redshift_private_yaml`
-  > Resource 'PrivateSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `PublicRouteTable` (AWS::EC2::RouteTable) → `Properties.Tags` L21 in `good_redshift_private_yaml`
-  > Resource 'PublicRouteTable' of type 'AWS::EC2::RouteTable' supports Tags but none are configured
-- **I9040** `PublicSubnet` (AWS::EC2::Subnet) → `Properties.Tags` L16 in `good_redshift_private_yaml`
-  > Resource 'PublicSubnet' of type 'AWS::EC2::Subnet' supports Tags but none are configured
-- **I9040** `RedshiftSubnetGroup` (AWS::Redshift::ClusterSubnetGroup) → `Properties.Tags` L67 in `good_redshift_private_yaml`
+- **I9040** `RedshiftSubnetGroup` (AWS::Redshift::ClusterSubnetGroup) → `Properties.Tags` L14 in `good_redshift_private_yaml`
   > Resource 'RedshiftSubnetGroup' of type 'AWS::Redshift::ClusterSubnetGroup' supports Tags but none are configured
-- **I9040** `VPC` (AWS::EC2::VPC) → `Properties.Tags` L5 in `good_redshift_private_yaml`
+- **I9040** `RouteTable1` (AWS::EC2::RouteTable) → `Properties.Tags` L20 in `good_redshift_private_yaml`
+  > Resource 'RouteTable1' of type 'AWS::EC2::RouteTable' supports Tags but none are configured
+- **I9040** `Subnet1` (AWS::EC2::Subnet) → `Properties.Tags` L5 in `good_redshift_private_yaml`
+  > Resource 'Subnet1' of type 'AWS::EC2::Subnet' supports Tags but none are configured
+- **I9040** `VPC` (AWS::EC2::VPC) → `Properties.Tags` L10 in `good_redshift_private_yaml`
   > Resource 'VPC' of type 'AWS::EC2::VPC' supports Tags but none are configured
 - **I9040** `Cluster` (AWS::Redshift::Cluster) → `Properties.Tags` L4 in `good_redshift_valid_nodetype_yaml`
   > Resource 'Cluster' of type 'AWS::Redshift::Cluster' supports Tags but none are configured
@@ -19479,7 +19635,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > 'false' is not of type 'boolean' - automatically coerced (string to boolean)
 - **W9003** `StringTrueEncryption` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L104 in `gh-issues_issue-235_yaml`
   > 'true' is not of type 'boolean' - automatically coerced (string to boolean)
-- **W9003** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L26 in `good_E3709_parameterized_storage_encryption_yaml`
+- **W9003** `UnknownCluster` (AWS::RDS::DBCluster) → `Properties.StorageEncrypted` L31 in `good_E3709_parameterized_storage_encryption_yaml`
   > Parameter type 'String' may not be compatible with expected type 'boolean'
 - **W9003** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.2.Transitions.0.TransitionInDays` L44 in `good_E9016_s3_lifecycle_transition_order_yaml`
   > '90' is not of type 'integer' - automatically coerced (string to integer)
@@ -19760,7 +19916,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9003** `VPC` (AWS::EC2::VPC) → `Properties.EnableDnsSupport` L515 in `quickstart_vpc_json`
   > 'true' is not of type 'boolean' - automatically coerced (string to boolean)
 
-### I9003 - 68 findings
+### I9003 - 69 findings
 
 - **I9003** in `bad_E1150_network_interfaces_groupset_multi_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
@@ -19813,6 +19969,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9003** in `bad_resources_updatereplacepolicy_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `bad_sagemaker_instance_types_yaml`
+  > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
+- **I9003** in `bad_schema_extension_rule_owners_yaml`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 - **I9003** in `cdk_amazon-mq-rabbitmq-lambda--AmazonMqRabbitmqLambdaStack.template_json`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
@@ -19899,7 +20057,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **I9003** in `quickstart_vpc_json`
   > No region supplied; region-scoped instance/node types were validated against all regions. A value reported valid here may still be unavailable in your target region - pass a region to validate against
 
-### W9013 - 57 findings
+### W9013 - 59 findings
 
 - **W9013** `CustomResourceControl` (Custom::OpaqueTagPayload) L48 in `bad_E3024_duplicate_tag_keys_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
@@ -19946,6 +20104,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9013** `ExampleLambda` (AWS::Lambda::Function) L5 in `bad_resources_properties_primitive_types_map_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
 - **W9013** `ExampleLambda1` (AWS::Lambda::Function) L22 in `bad_resources_properties_primitive_types_map_yaml`
+  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
+- **W9013** `Queue` (AWS::Lambda::EventSourceMapping) L21 in `bad_schema_extension_rule_owners_yaml`
+  > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
+- **W9013** `Stream` (AWS::Lambda::EventSourceMapping) L18 in `bad_schema_extension_rule_owners_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
 - **W9013** `DeprecatedLambda` (AWS::Lambda::Function) L34 in `bad_schema_lifecycle_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
@@ -20016,7 +20178,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9013** `SkillFunction` (AWS::Lambda::Function) L7 in `good_transform_list_transform_not_sam_yaml`
   > Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter
 
-### W9008 - 46 findings
+### W9008 - 47 findings
 
 - **W9008** `Rds` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L62 in `bad_W3010_full_coverage_yaml`
   > RDS instance should have StorageEncrypted set to true
@@ -20051,6 +20213,8 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9008** `MadeUpPolicy` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L19 in `bad_resources_updatereplacepolicy_yaml`
   > RDS instance should have StorageEncrypted set to true
 - **W9008** `PolicyList` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L12 in `bad_resources_updatereplacepolicy_yaml`
+  > RDS instance should have StorageEncrypted set to true
+- **W9008** `Replica` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L80 in `bad_schema_extension_rule_owners_yaml`
   > RDS instance should have StorageEncrypted set to true
 - **W9008** `RDSE0E96D00` (AWS::RDS::DBInstance) → `Properties.StorageEncrypted` L93 in `cdk_py-docker-app-with-asg-alb--RDSStack.template_json`
   > RDS instance should have StorageEncrypted set to true
@@ -20182,7 +20346,7 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **E9014** `WildcardNumberRule` (AWS::Events::Rule) → `Properties.EventPattern.detail.path.0.wildcard` L115 in `bad_E9014_invalid_event_patterns_yaml`
   > wildcard in 'EventPattern.detail.path[0]' must be a string
 
-### W9002 - 32 findings
+### W9002 - 34 findings
 
 - **W9002** `ClusterMonitoringRoleWithoutInterval` (AWS::RDS::DBCluster) → `Properties.MonitoringRoleArn` L61 in `bad_E3032_E3002_E3689_conditional_constraints_yaml`
   > Property 'MonitoringRoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
@@ -20204,6 +20368,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
 - **W9002** `PermissionSetBadPolicy` (AWS::SSO::PermissionSet) → `Properties.InstanceArn` L89 in `bad_resources_iam_identity_policy_e3510_yaml`
   > Property 'InstanceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Queue` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L23 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
+- **W9002** `Stream` (AWS::Lambda::EventSourceMapping) → `Properties.EventSourceArn` L20 in `bad_schema_extension_rule_owners_yaml`
+  > Property 'EventSourceArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
 - **W9002** `ReadOnlyProp` (AWS::ACMPCA::Certificate) → `Properties.CertificateAuthorityArn` L11 in `bad_schema_property_constraints_yaml`
   > Property 'CertificateAuthorityArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
 - **W9002** `CertAuth` (AWS::ACMPCA::CertificateAuthorityActivation) → `Properties.CertificateAuthorityArn` L7 in `bad_schema_write_only_yaml`
@@ -20249,9 +20417,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9002** `SM` (AWS::StepFunctions::StateMachine) → `Properties.RoleArn` L20 in `good_stepfunctions_valid_yaml`
   > Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead
 
-### W9010 - 28 findings
+### W9010 - 29 findings
 
 - **W9010** `Instance` (AWS::EC2::Instance) → `Properties.ImageId` L9 in `bad_E1150_network_interfaces_groupset_multi_yaml`
+  > Hardcoded AMI ID - use a parameter or mapping for portability
+- **W9010** `Instance` (AWS::EC2::Instance) → `Properties.ImageId` L12 in `bad_E3671_block_device_iops_yaml`
   > Hardcoded AMI ID - use a parameter or mapping for portability
 - **W9010** `Instance` (AWS::EC2::Instance) → `Properties.ImageId` L23 in `bad_W3010_full_coverage_yaml`
   > Hardcoded AMI ID - use a parameter or mapping for portability
@@ -20707,6 +20877,15 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9009** `emrcluster` (AWS::EMR::Cluster) → `Properties.VisibleToAllUsers` L398 in `cdk_py-emr--emr-cluster.template_json`
   > Property 'VisibleToAllUsers' is deprecated
 
+### W9052 - 3 findings
+
+- **W9052** in `bad_E3023_recordsetgroup_projection_covering_yaml`
+  > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
+- **W9052** in `bad_F3032_whole_properties_item_cardinality_yaml`
+  > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
+- **W9052** in `bad_W9052_scenario_product_covering_yaml`
+  > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
+
 ### E9022 - 2 findings
 
 - **E9022** `Bucket` (AWS::S3::Bucket) → `Properties.LifecycleConfiguration.Rules.0.TagFilters.2.Key` L26 in `bad_E9021_E9023_s3_lifecycle_duplicates_yaml`
@@ -20769,13 +20948,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
   > Array property 'PlacementConstraints' contains duplicate values
 - **W9007** `R` (AWS::CloudFormation::WaitConditionHandle) → `Properties.AvailabilityZones` L6 in `bad_unique_items_yaml`
   > Array property 'AvailabilityZones' contains duplicate values
-
-### W9052 - 2 findings
-
-- **W9052** in `bad_E3023_recordsetgroup_projection_covering_yaml`
-  > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
-- **W9052** in `bad_W9052_scenario_product_covering_yaml`
-  > Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted
 
 ### W9053 - 2 findings
 
@@ -20854,7 +21026,12 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - **W9054** `CertAuth` (AWS::ACMPCA::CertificateAuthorityActivation) → `Properties.Certificate` L8 in `bad_schema_write_only_yaml`
   > Write-only property 'Certificate' of 'CertAuth' is referenced in output 'WriteOnlyOutput'
 
-## Per-Template Breakdown - 287 templates with mismatches
+## Per-Template Breakdown - 291 templates with mismatches
+
+### `bad_transform_serverless_template_yaml` - 14 mismatches (0 TP, 3 FP, 0 EE, 11 FN)
+
+- FN: `F3003` ×2, `I3011` ×2, `I4010` ×2, `E2533`, `E3039`, `F3002`, `F3012`, `F3018`
+- FP: `E0001` ×3
 
 ### `good_ecs_fargate_decimal_units_yaml` - 14 mismatches (2 TP, 0 FP, 42 EE, 14 FN)
 
@@ -20885,11 +21062,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `F3003` ×11
 - EE: `I9001` ×2
-
-### `bad_transform_serverless_template_yaml` - 10 mismatches (0 TP, 3 FP, 0 EE, 7 FN)
-
-- FN: `F3003` ×2, `E2533`, `E3039`, `F3002`, `F3012`, `F3018`
-- FP: `E0001` ×3
 
 ### `bad_lifecycle_conditional_invalid_policies_yaml` - 9 mismatches (11 TP, 6 FP, 6 EE, 3 FN)
 
@@ -20950,10 +21122,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `E2531` ×2, `I4010` ×2
 - FP: `E0001` ×2
 
-### `good_E3692_multiaz_db_cluster_storage_yaml` - 6 mismatches (11 TP, 0 FP, 10 EE, 6 FN)
+### `good_E3692_multiaz_db_cluster_storage_yaml` - 6 mismatches (11 TP, 0 FP, 20 EE, 6 FN)
 
 - FN: `E3692` ×6
-- EE: `I9001` ×6, `I9040` ×3, `I9003`
+- EE: `I9001` ×16, `I9040` ×3, `I9003`
 
 ### `good_functions_sub_needed_custom_excludes_yaml` - 6 mismatches (5 TP, 0 FP, 2 EE, 6 FN)
 
@@ -20964,6 +21136,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `W1031` ×4, `W1032` ×2
 - EE: `I9001` ×7, `I9040` ×7
+
+### `bad_E3688_minus_one_port_pairs_yaml` - 5 mismatches (6 TP, 5 FP, 23 EE, 0 FN)
+
+- FP: `F3034` ×5
+- EE: `I9001` ×19, `E9002` ×2, `I9040` ×2
 
 ### `bad_core_E3001_resource_shape_yaml` - 5 mismatches (10 TP, 1 FP, 8 EE, 4 FN)
 
@@ -21005,12 +21182,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FP: `E3022` ×4
 - EE: `I9001` ×8
-
-### `bad_E3023_record_value_projection_covering_yaml` - 4 mismatches (3 TP, 1 FP, 2 EE, 3 FN)
-
-- FN: `E3023` ×3
-- FP: `E3023`
-- EE: `I9001` ×2
 
 ### `bad_W2530_snapstart_version_not_coexisting_yaml` - 4 mismatches (2 TP, 4 FP, 10 EE, 0 FN)
 
@@ -21165,6 +21336,12 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `F3003`, `I4010`
 - FP: `E0001`
 
+### `bad_schema_extension_rule_owners_yaml` - 3 mismatches (33 TP, 1 FP, 50 EE, 2 FN)
+
+- FN: `E3048`, `E3673`
+- FP: `E3713`
+- EE: `I9001` ×27, `I9040` ×17, `W9002` ×2, `W9013` ×2, `I9003`, `W9008`
+
 ### `bad_security_issues_yaml` - 3 mismatches (2 TP, 0 FP, 3 EE, 3 FN)
 
 - FN: `F3003` ×3
@@ -21220,6 +21397,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FP: `W1030` ×3
 - EE: `I9001` ×91, `I9040` ×5, `W2508`
+
+### `bad_E3023_record_value_projection_covering_yaml` - 2 mismatches (2 TP, 2 FP, 2 EE, 0 FN)
+
+- FP: `E3023` ×2
+- EE: `I9001` ×2
 
 ### `bad_E3023_recordsetgroup_projection_covering_yaml` - 2 mismatches (2 TP, 2 FP, 3 EE, 0 FN)
 
@@ -21969,11 +22151,6 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E3029`
 - EE: `I9001`
 
-### `bad_E3048_fargate_projection_covering_yaml` - 1 mismatches (1 TP, 1 FP, 7 EE, 0 FN)
-
-- FP: `E3048`
-- EE: `I9001` ×6, `I9040`
-
 ### `bad_E3681_E3683_E3684_target_group_restrictions_yaml` - 1 mismatches (8 TP, 0 FP, 29 EE, 1 FN)
 
 - FN: `F3030`
@@ -21998,6 +22175,11 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 
 - FN: `F3006`
 - EE: `W9013` ×2, `I9001`, `I9040`
+
+### `bad_F3032_whole_properties_item_cardinality_yaml` - 1 mismatches (3 TP, 1 FP, 1 EE, 0 FN)
+
+- FP: `F3032`
+- EE: `W9052`
 
 ### `bad_W1028_allowedvalues_excludes_literal_yaml` - 1 mismatches (1 TP, 0 FP, 2 EE, 1 FN)
 
@@ -22175,6 +22357,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `I4010`
 - EE: `I9001` ×2, `I9040`
 
+### `empty_yaml` - 1 mismatches (0 TP, 0 FP, 0 EE, 1 FN)
+
+- FN: `E1001`
+
 ### `gh-issues_issue-40_yaml` - 1 mismatches (3 TP, 0 FP, 14 EE, 1 FN)
 
 - FN: `E1041`
@@ -22269,6 +22455,10 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FN: `E3024`
 - EE: `I9001` ×2, `I9040`
 
+### `malformed_yaml` - 1 mismatches (0 TP, 0 FP, 0 EE, 1 FN)
+
+- FN: `F0000`
+
 ### `quickstart_config-rules_json` - 1 mismatches (6 TP, 1 FP, 17 EE, 0 FN)
 
 - FP: `E2533`
@@ -22284,86 +22474,27 @@ These are correct diagnostics the engine reports that cfn-lint does not cover.
 - FP: `E2533`
 - EE: `I9001` ×13, `I9040` ×2, `W9003`
 
-## Inputs Excluded from Parity Comparison
-
-These templates cannot be compared because no counterpart exists in the
-other tool's output. They are excluded from precision/recall scoring.
-
-### cfn-lint results with no engine report — 46 templates, 325 diagnostics
-
-- `bad_functions_getatt_serverless_webfunction_format_yaml` (4 diagnostics)
-- `bad_functions_relationship_conditions_empty_condition_yaml` (3 diagnostics)
-- `bad_resources_circular_dependency_conditions_yaml` (27 diagnostics)
-- `bad_resources_circular_dependency_mixed_cycles_tags_first_yaml` (15 diagnostics)
-- `bad_resources_circular_dependency_mixed_cycles_yaml` (15 diagnostics)
-- `bad_resources_circular_dependency_region_gated_yaml` (19 diagnostics)
-- `bad_resources_circular_dependency_shared_ref_equals_yaml` (10 diagnostics)
-- `bad_resources_cloudformation_sam_app_nested_yaml` (4 diagnostics)
-- `bad_resources_cloudformation_sam_stacks_yaml` (14 diagnostics)
-- `bad_resources_dynamodb_undefined_search_schema_attribute_yaml` (4 diagnostics)
-- `bad_resources_elasticache_replication_group_configuration_end_point_yaml` (12 diagnostics)
-- `bad_resources_lambda_fnif-second-branch-low_yaml` (6 diagnostics)
-- `bad_resources_lambda_sam_required_properties_yaml` (7 diagnostics)
-- `bad_resources_primary_identifiers_project_membership_yaml` (4 diagnostics)
-- `bad_resources_primary_identifiers_shared_ref_equals_yaml` (4 diagnostics)
-- `bad_resources_rds_cluster-engine-fnif_yaml` (8 diagnostics)
-- `bad_resources_serverless_ignore_globals_typo_yaml` (6 diagnostics)
-- `good_conditions_e3014_exclusive_conditions_yaml` (2 diagnostics)
-- `good_conditions_e3064_findinmap_conditions_yaml` (2 diagnostics)
-- `good_custom_rules_in_set_yaml` (2 diagnostics)
-- `good_functions_getatt_serverless_function_version_yaml` (2 diagnostics)
-- `good_functions_getatt_serverless_webfunction_yaml` (1 diagnostics)
-- `good_functions_relationship_conditions_empty_condition_yaml` (2 diagnostics)
-- `good_functions_sub_needed_not_evaluated_yaml` (3 diagnostics)
-- `good_functions_sub_serverless_function_version_yaml` (2 diagnostics)
-- `good_parameters_default_json` (3 diagnostics)
-- `good_resources_circular_dependency_conditions_yaml` (17 diagnostics)
-- `good_resources_cloudformation_sam_app_nested_yaml` (4 diagnostics)
-- `good_resources_cloudformation_sam_stacks_yaml` (2 diagnostics)
-- `good_resources_dynamodb_attributes_vector_index_yaml` (3 diagnostics)
-- `good_resources_elasticache_replication_group_configuration_end_point_yaml` (30 diagnostics)
-- `good_resources_lambda_sam_required_properties_yaml` (3 diagnostics)
-- `good_resources_primary_identifiers_project_membership_yaml` (2 diagnostics)
-- `good_resources_serverless_ignore_globals_valid_yaml` (3 diagnostics)
-- `good_transform_sub_needed_sam_api_yaml` (2 diagnostics)
-- `good_transform_yaml_alias_serverless_yaml` (4 diagnostics)
-- `integration_creationpolicy_yaml` (6 diagnostics)
-- `integration_network-host-bits_yaml` (12 diagnostics)
-- `integration_updatepolicy_yaml` (3 diagnostics)
-- `integration_yaml-alias-amplification_yaml` (1 diagnostics)
-- `integration_yaml-alias-scalar_yaml` (5 diagnostics)
-- `integration_yaml-alias_yaml` (3 diagnostics)
-- `issues_cfn_gather_literal_references_yaml` (32 diagnostics)
-- `issues_sam_cycles_a_yaml` (2 diagnostics)
-- `issues_sam_cycles_b_yaml` (4 diagnostics)
-- `issues_sam_cycles_c_yaml` (6 diagnostics)
-
-### Engine reports with no cfn-lint result — 2 templates, 0 diagnostics
-
-- `empty_yaml` (0 diagnostics)
-- `malformed_yaml` (0 diagnostics)
-
 ## Root-Cause Analysis
 
 ### False Negative Root Causes
 
 | Cause | Count | % of FN | Rules |
 |-------|------:|--------:|-------|
-| Other | 166 | 42.67% | E0002, E2001, E2010, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3004, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
-| Resource property validation | 90 | 23.14% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3635, E3673, E3685, E3692, E3700, E3701, E3707, E3712, E3714, E3724 |
-| Warning-level checks | 64 | 16.45% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2533, W3037, W3698, W3705, W4011, W4012, W6001 |
-| Informational checks | 44 | 11.31% | I2530, I3013, I3037, I3510, I4010 |
-| Intrinsic function validation | 25 | 6.43% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1161, E1701 |
+| Other | 167 | 42.39% | E0002, E2001, E2010, E2531, E2533, E5001, E6001, E6010, E7001, E7010, E9004, F0000, F0013, F0018, F1018, F1020, F2015, F3002, F3003, F3004, F3006, F3012, F3014, F3016, F3017, F3018, F3030, F6101 |
+| Resource property validation | 89 | 22.59% | E3001, E3005, E3010, E3023, E3024, E3026, E3039, E3043, E3047, E3048, E3055, E3065, E3066, E3504, E3505, E3510, E3512, E3513, E3514, E3530, E3635, E3673, E3685, E3692, E3700, E3701, E3707, E3712, E3714, E3724 |
+| Warning-level checks | 64 | 16.24% | W1001, W1028, W1030, W1031, W1032, W1034, W1036, W2001, W2002, W2533, W3037, W3698, W3705, W4011, W4012, W6001 |
+| Informational checks | 48 | 12.18% | I2530, I3011, I3013, I3037, I3510, I4010 |
+| Intrinsic function validation | 26 | 6.60% | E1001, E1002, E1003, E1005, E1011, E1016, E1017, E1021, E1041, E1150, E1161, E1701 |
 
-### False Positive Root Causes
+### Unmatched Engine Findings by Category
 
-| Cause | Count | % of FP | Rules |
+| Category | Count | % of FP | Rules |
 |-------|------:|--------:|-------|
-| Extra informational findings | 221 | 67.17% | I3049, I4010 |
-| Other | 52 | 15.81% | E0001, E2533, F0018, F2002, F3012, F3016, F3017, F3020, F3037 |
-| Over-reporting property/intrinsic errors | 28 | 8.51% | E3001, E3019, E3022, E3023, E3024, E3029, E3048, E3055, E3505, E3510, E3719 |
-| Stricter than cfn-lint (informational) | 14 | 4.26% | I1022, I3011 |
-| Stricter than cfn-lint (warnings) | 14 | 4.26% | W1030, W2001, W2530, W3688, W3689, W4011 |
+| Extra informational findings | 221 | 65.77% | I3049, I4010 |
+| Other | 58 | 17.26% | E0001, E2533, F0018, F2002, F3012, F3016, F3017, F3020, F3032, F3034, F3037 |
+| Property and intrinsic findings | 29 | 8.63% | E3001, E3019, E3022, E3023, E3024, E3029, E3055, E3505, E3510, E3713, E3719 |
+| Stricter than cfn-lint (informational) | 14 | 4.17% | I1022, I3011 |
+| Stricter than cfn-lint (warnings) | 14 | 4.17% | W1030, W2001, W2530, W3688, W3689, W4011 |
 
 ## Location Mismatches - 9 matched pairs disagree on line
 

@@ -720,6 +720,19 @@ fn composition_f3017_any_of_no_match() {
 }
 
 #[test]
+fn ecs_log_driver_is_checked_only_when_the_service_exists() {
+    let valid = validate_fixture("good/E3713_conditional_ec2_service.yaml");
+    assert!(diags_for(&valid, "E3713").is_empty(), "EC2 accepts json-file: {valid:?}");
+
+    let invalid = validate_fixture("bad/schema_extension_rule_owners.yaml");
+    let locations: Vec<_> = diags_for(&invalid, "E3713")
+        .into_iter()
+        .map(|finding| (finding.resource_logical_id(), finding.property_path.as_deref()))
+        .collect();
+    assert_eq!(locations, [(Some("Task"), Some("Properties.ContainerDefinitions.0.LogConfiguration.LogDriver"))]);
+}
+
+#[test]
 fn extension_cfn_gather_no_duplicate_numeric_constraint() {
     // The cfnGather extension's numeric cross-resource bounds (ESM BatchSize vs
     // FIFO-queue limit, SQS VisibilityTimeout vs Lambda Timeout) are reported by
