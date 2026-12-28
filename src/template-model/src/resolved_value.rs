@@ -528,17 +528,18 @@ pub fn contains_dynamic_resolved(rv: &ResolvedValue) -> bool {
     }
 }
 
-pub fn json_contains_markers(v: &serde_json::Value) -> bool {
-    match v {
-        serde_json::Value::Object(m) => {
-            m.contains_key(MARKER_DYNAMIC)
-                || m.contains_key(MARKER_REF)
-                || m.contains_key(MARKER_INTRINSIC)
-                || m.contains_key(MARKER_CONDITIONAL)
-                || m.contains_key(MARKER_ENUM)
-                || m.values().any(json_contains_markers)
-        }
-        serde_json::Value::Array(a) => a.iter().any(json_contains_markers),
+pub fn is_json_marker_object(value: &serde_json::Value) -> bool {
+    value.as_object().is_some_and(|object| {
+        [MARKER_DYNAMIC, MARKER_REF, MARKER_INTRINSIC, MARKER_CONDITIONAL, MARKER_ENUM]
+            .iter()
+            .any(|marker| object.contains_key(*marker))
+    })
+}
+
+pub fn json_contains_markers(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(object) => is_json_marker_object(value) || object.values().any(json_contains_markers),
+        serde_json::Value::Array(array) => array.iter().any(json_contains_markers),
         _ => false,
     }
 }

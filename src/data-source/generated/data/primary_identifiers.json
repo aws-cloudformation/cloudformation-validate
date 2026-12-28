@@ -471,6 +471,9 @@
     "AWS::DevOpsAgent::PrivateConnection": [
       "Name"
     ],
+    "AWS::DocDB::DBCluster": [
+      "DBClusterIdentifier"
+    ],
     "AWS::DocDB::DBClusterParameterGroup": [
       "Name"
     ],

@@ -82,8 +82,8 @@ For each rule in `rules/src/registry.rs`, its TRUE origin is, in priority order:
    `E3006` → `F3006`).
 2. **Exact cfn-lint ID → CfnLint** — only for rules that are *not* schema-grounded (semantic, cross-resource,
    security, best-practice checks).
-3. **Engine ID that aliases a cfn-lint rule → CfnLint** (split/generic, e.g. `E9003`/`E9004` ← `E1010`,
-   `E9006` ← `E3690`), again only when not schema-grounded.
+3. **Engine ID that aliases a cfn-lint rule → CfnLint** (split/generic, e.g. `E9003`/`E9004` ← `E1010`),
+   again only when not schema-grounded.
 4. **Otherwise → Engine** (or `Engine(collision)` if the number exists under another prefix).
 
 **Rule numbering:** a number cfn-lint uses is reserved for the equivalent check — if `cloudformation-validate`

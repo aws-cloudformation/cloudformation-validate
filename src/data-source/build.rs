@@ -15,6 +15,7 @@ const GENERATED_JSON: &[(&str, &str)] = &[
     ("schema-validator/compiled_schemas.json", "COMPILED_SCHEMAS"),
     ("schema-validator/ref_types.json", "REF_TYPES"),
     ("schema-validator/extensions.json", "EXTENSIONS"),
+    ("schema-validator/gather_extensions.json", "GATHER_EXTENSIONS"),
     ("schema-validator/region_enums.json", "REGION_ENUMS"),
     ("data/resource_lifecycle.json", "RESOURCE_LIFECYCLE"),
     ("data/lambda_runtimes.json", "LAMBDA_RUNTIMES"),

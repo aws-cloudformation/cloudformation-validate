@@ -489,6 +489,76 @@ func containsString(values []string, want string) bool {
 	return false
 }
 
+func TestSingleCombinedCustomAndGuardRuleListings(t *testing.T) {
+	guardRule := cfnvalidate.ExternalRuleSource{
+		Name: "guard_encryption.guard", Content: loadRule(t, "guard_encryption.guard"),
+	}
+	celCustomRule := cfnvalidate.ExternalRuleSource{
+		Name: "cel_custom.json", Content: loadRule(t, "cel_custom.json"),
+	}
+	regoCustomRule := cfnvalidate.ExternalRuleSource{
+		Name: "rego_custom.rego", Content: loadRule(t, "rego_custom.rego"),
+	}
+	cel := mustEngine(t, cfnvalidate.NewCelEngine, &cfnvalidate.EngineConfig{
+		CustomRules: []cfnvalidate.ExternalRuleSource{celCustomRule},
+		GuardRules:  []cfnvalidate.ExternalRuleSource{guardRule},
+	})
+	rego := mustEngine(t, cfnvalidate.NewRegoEngine, &cfnvalidate.EngineConfig{
+		CustomRules: []cfnvalidate.ExternalRuleSource{regoCustomRule},
+		GuardRules:  []cfnvalidate.ExternalRuleSource{guardRule},
+	})
+	composite := mustCompositeEngine(t, &cfnvalidate.CompositeEngineConfig{
+		CelRules:   []cfnvalidate.ExternalRuleSource{celCustomRule},
+		GuardRules: []cfnvalidate.ExternalRuleSource{guardRule},
+	})
+
+	if _, err := rego.ValidateTemplateFile(filepath.Join(templatesRoot, "bad", "invalid_deletion_policy.yaml"), nil); err != nil {
+		t.Fatalf("rego warm-up validation failed: %v", err)
+	}
+
+	listings := map[string][]cfnvalidate.RuleInfo{}
+	for name, engine := range map[string]*cfnvalidate.Engine{"cel": cel, "rego": rego, "composite": composite} {
+		rules, err := engine.ListRules()
+		if err != nil {
+			t.Fatalf("%s: ListRules failed: %v", name, err)
+		}
+		if !sort.SliceIsSorted(rules, func(i, j int) bool { return rules[i].ID < rules[j].ID }) {
+			t.Errorf("%s: rules must be sorted by id", name)
+		}
+		byID := map[string]cfnvalidate.RuleInfo{}
+		for _, rule := range rules {
+			byID[rule.ID] = rule
+		}
+		customRule, ok := byID["CUSTOM001"]
+		if !ok {
+			t.Errorf("%s: CUSTOM001 must be listed", name)
+		} else if customRule.Origin != cfnvalidate.RuleOriginCustom {
+			t.Errorf("%s: CUSTOM001 origin = %s, want CUSTOM", name, customRule.Origin)
+		}
+		guardListing, ok := byID["check_bucket_encryption"]
+		if !ok {
+			t.Errorf("%s: check_bucket_encryption must be listed", name)
+		} else if guardListing.Origin != cfnvalidate.RuleOriginGuard {
+			t.Errorf("%s: check_bucket_encryption origin = %s, want GUARD", name, guardListing.Origin)
+		}
+		listings[name] = rules
+	}
+
+	celJSON, err := json.Marshal(listings["cel"])
+	if err != nil {
+		t.Fatalf("marshaling CEL rules: %v", err)
+	}
+	for _, name := range []string{"rego", "composite"} {
+		otherJSON, err := json.Marshal(listings[name])
+		if err != nil {
+			t.Fatalf("marshaling %s rules: %v", name, err)
+		}
+		if string(otherJSON) != string(celJSON) {
+			t.Errorf("%s must list rules identical to cel", name)
+		}
+	}
+}
+
 func TestCombinedCustomAndGuardRuleListings(t *testing.T) {
 	celConfig := &cfnvalidate.EngineConfig{
 		CustomRules: []cfnvalidate.ExternalRuleSource{{Name: "cel_multi_custom.json", Content: loadRule(t, "cel_multi_custom.json")}},
@@ -567,10 +637,10 @@ func TestCombinedCustomAndGuardRuleListings(t *testing.T) {
 	celJSON, _ := json.Marshal(lists["cel"])
 	regoJSON, _ := json.Marshal(lists["rego"])
 	compositeJSON, _ := json.Marshal(lists["composite"])
-	if !strings.EqualFold(string(celJSON), string(regoJSON)) {
+	if string(celJSON) != string(regoJSON) {
 		t.Error("CEL and Rego must list identical rules with custom + guard sources")
 	}
-	if !strings.EqualFold(string(celJSON), string(compositeJSON)) {
+	if string(celJSON) != string(compositeJSON) {
 		t.Error("composite must list identical rules to the standalone engines with custom + guard sources")
 	}
 }

@@ -13,6 +13,9 @@ Fixtures produced:
     scenario_assignment_budget.yaml
                                bundled-schema composition at the exact 256-world
                                assignment boundary and one condition beyond it
+    whole_properties_item_cardinality_stress.yaml
+                               whole-Properties list cardinality with 17 independently
+                               conditional members and scenario-product covering
     many_resources.yaml        a large number of independent resources
     cross_reference_fanout.yaml
                                500 resources with a dense resource-to-resource
@@ -288,6 +291,8 @@ def gen_scenario_assignment_budget() -> None:
 
     Each configuration property is independently present or absent. The first
     resource reaches the exact assignment limit and must validate every world.
+    The second resource reaches the same value-assignment boundary while its
+    property-presence assignments are a strict projection of those worlds.
     Adding the ninth property exceeds the limit, so validation must report that
     analysis was curtailed without claiming a schema violation it did not prove.
     """
@@ -333,6 +338,27 @@ def gen_scenario_assignment_budget() -> None:
         for index, property_name in enumerate(SCENARIO_ASSIGNMENT_PROPERTIES[:property_count]):
             lines.append(f"        {property_name}: !If [Use{index:02d}, {{}}, !Ref AWS::NoValue]")
 
+    lines.extend(
+        [
+            "  ProjectedBoundaryAgent:",
+            "    Type: AWS::Wisdom::AIAgent",
+            "    Properties:",
+            "      AssistantId: 00000000-0000-0000-0000-000000000000",
+            "      Type: MANUAL_SEARCH",
+            "      Configuration:",
+        ]
+    )
+    for index, property_name in enumerate(
+        SCENARIO_ASSIGNMENT_PROPERTIES[: SCENARIO_ASSIGNMENT_BOUNDARY_INPUTS - 1]
+    ):
+        lines.append(f"        {property_name}: !If [Use{index:02d}, {{}}, !Ref AWS::NoValue]")
+    lines.extend(
+        [
+            f"        {SCENARIO_ASSIGNMENT_PROPERTIES[SCENARIO_ASSIGNMENT_BOUNDARY_INPUTS - 1]}:",
+            f"          Locale: !If [Use{SCENARIO_ASSIGNMENT_BOUNDARY_INPUTS - 1:02d}, en_US, fr_FR]",
+        ]
+    )
+
     write("scenario_assignment_budget.yaml", "\n".join(lines) + "\n")
 
 
@@ -348,6 +374,68 @@ def gen_many_resources() -> None:
         lines.append(f"  Topic{i:04d}:")
         lines.append("    Type: AWS::SNS::Topic")
     write("many_resources.yaml", "\n".join(lines) + "\n")
+
+
+def gen_whole_properties_item_cardinality_stress() -> None:
+    """Exercise whole-Properties cardinality under scenario-product covering."""
+    member_count = 17
+    lines = [
+        HEADER,
+        "AWSTemplateFormatVersion: '2010-09-09'",
+        "Description: 'Fixture: whole-Properties item cardinality with independent members.'",
+        "Parameters:",
+        "  OuterToggle:",
+        "    Type: String",
+        "    AllowedValues: ['true', 'false']",
+    ]
+    for index in range(member_count):
+        lines.extend(
+            [
+                f"  Toggle{index:02d}:",
+                "    Type: String",
+                "    AllowedValues: ['true', 'false']",
+            ]
+        )
+    lines.extend(["Conditions:", "  OuterEnabled: !Equals [!Ref OuterToggle, 'true']"])
+    for index in range(member_count):
+        lines.append(f"  Enabled{index:02d}: !Equals [!Ref Toggle{index:02d}, 'true']")
+    lines.extend(
+        [
+            "Resources:",
+            "  Function:",
+            "    Type: AWS::Lambda::Function",
+            "    Properties:",
+            "      Fn::If:",
+            "        - OuterEnabled",
+            "        - Code: {S3Bucket: example-bucket, S3Key: function.zip}",
+            "          Handler: example.Handler",
+            "          Role: arn:aws:iam::123456789012:role/example",
+            "          Runtime: python3.12",
+            "          Tags: [{Key: Name, Value: cardinality-stress-fixture}]",
+            "          VpcConfig:",
+            "            SecurityGroupIds: [sg-00000000000000000]",
+            "            SubnetIds:",
+        ]
+    )
+    for index in range(member_count):
+        subnet_id = f"subnet-{index:017x}"
+        if index < 9:
+            lines.append(f"              - !If [Enabled{index:02d}, {subnet_id}, !Ref AWS::NoValue]")
+        else:
+            lines.append(f"              - !If [Enabled{index:02d}, !Ref AWS::NoValue, {subnet_id}]")
+    lines.extend(
+        [
+            "        - Code: {S3Bucket: example-bucket, S3Key: function.zip}",
+            "          Handler: example.Handler",
+            "          Role: arn:aws:iam::123456789012:role/example",
+            "          Runtime: python3.12",
+            "          Tags: [{Key: Name, Value: cardinality-stress-fixture}]",
+            "          VpcConfig:",
+            "            SecurityGroupIds: [sg-00000000000000000]",
+            "            SubnetIds: [subnet-00000000000000000]",
+        ]
+    )
+    write("whole_properties_item_cardinality_stress.yaml", "\n".join(lines) + "\n")
 
 
 def gen_cross_reference_fanout() -> None:
@@ -1241,6 +1329,7 @@ def main() -> None:
     gen_deep_nesting()
     gen_many_conditions()
     gen_scenario_assignment_budget()
+    gen_whole_properties_item_cardinality_stress()
     gen_many_resources()
     gen_cross_reference_fanout()
     gen_cross_resource_scale()

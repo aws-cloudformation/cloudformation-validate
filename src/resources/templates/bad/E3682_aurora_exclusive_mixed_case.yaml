@@ -1,0 +1,13 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Parameters:
+  ClusterIdentifier:
+    Type: String
+Resources:
+  Instance:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: Aurora-MySQL
+      DBClusterIdentifier: !Ref ClusterIdentifier
+      DBInstanceClass: db.r6g.large
+      AllocatedStorage: '100'
+      Tags: []

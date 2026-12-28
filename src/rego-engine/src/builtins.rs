@@ -89,9 +89,11 @@ pub(crate) fn register_all(
     register_make_diag_related(rego);
     register_make_diag_conditional(rego);
     register_resolve_scenarios(rego);
+    register_object_field_scenarios(rego)?;
     register_has_unresolved_scenario(rego);
     register_scenario_source_path(rego);
     register_scenario_uses_unresolved_parameter(rego);
+    register_scenario_string_values_coexist(rego)?;
     register_scenario_uses_pseudo_parameter(rego);
     register_json_top_level(rego);
     register_properties_scenarios(rego);
@@ -675,6 +677,37 @@ fn register_resolve_scenarios(rego: &mut regorus::Engine) {
     );
 }
 
+/// Preserve unresolved children when a rule needs to distinguish an absent field
+/// from a present field whose value will only be known at deployment.
+fn register_object_field_scenarios(rego: &mut regorus::Engine) -> anyhow::Result<()> {
+    rego.add_extension(
+        "object_field_scenarios".into(),
+        3,
+        Box::new(|params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let mut fields = BTreeSet::new();
+            for field in params[2].as_array()?.iter() {
+                fields.insert(field.as_string()?.to_string());
+            }
+            let scenarios = model.resolve_object_field_scenarios(resource_id, path, fields);
+            Ok(Value::from(
+                scenarios
+                    .iter()
+                    .map(|(value, conditions)| {
+                        json_to_value(
+                            &serde_json::json!({"value": resolved_value_to_json(value), "conditions": conditions}),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            ))
+        }),
+    )
+}
+
 fn register_has_unresolved_scenario(rego: &mut regorus::Engine) {
     let _ = rego.add_extension(
         "has_unresolved_scenario".into(),
@@ -740,6 +773,22 @@ fn register_scenario_uses_unresolved_parameter(rego: &mut regorus::Engine) {
             )))
         }),
     );
+}
+
+fn register_scenario_string_values_coexist(rego: &mut regorus::Engine) -> anyhow::Result<()> {
+    rego.add_extension(
+        "scenario_string_values_coexist".into(),
+        3,
+        Box::new(|params: Vec<Value>| {
+            let Some(model) = current_model() else { return Ok(Value::Undefined) };
+            let conditions = condition_assumptions(&params[1]).into_iter().collect();
+            let mut fields = Vec::new();
+            for (path, value) in params[2].as_object()? {
+                fields.push((path.as_string()?.as_ref(), value.as_string()?.as_ref()));
+            }
+            Ok(Value::from(model.scenario_string_values_coexist(params[0].as_string()?, &conditions, &fields)))
+        }),
+    )
 }
 
 fn register_scenario_uses_pseudo_parameter(rego: &mut regorus::Engine) {

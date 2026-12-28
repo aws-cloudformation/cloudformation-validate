@@ -95,7 +95,6 @@ Resources:
       Engine: aurora-mysql
       DBInstanceClass: db.r6g.large
       DBClusterIdentifier: my-aurora-cluster
-      BackupRetentionPeriod: 40
   MysqlBackupRetentionAtTheLimit:
     Type: AWS::RDS::DBInstance
     UpdateReplacePolicy: Snapshot

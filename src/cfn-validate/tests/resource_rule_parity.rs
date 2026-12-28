@@ -1,11 +1,12 @@
 use cel_engine::CelEngine;
+use composite_engine::CompositeEngine;
 use diagnostics::{Diagnostic, ReportStatus};
 use rego_engine::RegoEngine;
 use rules::{FilterConfig, RuleFilterConfig};
 use schema_validator::SchemaValidator;
 use std::collections::HashMap;
 use template_model::PseudoParameterOverrides;
-use validation_engine::{EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
+use validation_engine::{CompositeEngineConfig, EngineConfig, ValidateConfig, ValidationEngine, validate_bytes};
 
 fn selected_findings(engine: &dyn ValidationEngine, template: &str, rule_ids: &[&str]) -> Vec<String> {
     selected_findings_with_config(engine, template, rule_ids, ValidateConfig::default())
@@ -88,6 +89,238 @@ fn diagnostic_identity(diagnostic: &Diagnostic) -> String {
 
 fn engines() -> (RegoEngine, CelEngine) {
     (RegoEngine::new(EngineConfig::default()).unwrap(), CelEngine::new(EngineConfig::default()).unwrap())
+}
+
+fn findings_from_all_engines(template: &str, rule_ids: &[&str]) -> [Vec<String>; 3] {
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    [
+        selected_findings_with_spans(&rego, template, rule_ids),
+        selected_findings_with_spans(&cel, template, rule_ids),
+        selected_findings_with_spans(&composite, template, rule_ids),
+    ]
+}
+
+#[test]
+fn ecs_daemon_scheduling_requires_one_shared_parameter_assignment() {
+    let template = r#"
+Transform: AWS::LanguageExtensions
+Parameters:
+  Stage: {Type: String, AllowedValues: [Batch, Web]}
+Mappings:
+  Services:
+    Batch: {Launch: EC2, Strategy: DAEMON}
+    Web: {Launch: FARGATE, Strategy: REPLICA}
+  LaunchByStage:
+    Modes: {Batch: EC2, Web: FARGATE}
+Conditions:
+  Batch: !Equals [!Ref Stage, Batch]
+Resources:
+  SameMapping:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !FindInMap [Services, !Ref Stage, Strategy]
+  Mixed:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !If [Batch, DAEMON, REPLICA]
+  ViolatesInWeb:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !If [Batch, REPLICA, DAEMON]
+  ConditionalMappingKey:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [LaunchByStage, Modes, !If [Batch, Batch, !Ref Stage]]
+      SchedulingStrategy: !If [Batch, REPLICA, DAEMON]
+  MappedWithLiteralStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: DAEMON
+"#;
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    for engine in [&rego as &dyn ValidationEngine, &cel, &composite] {
+        for stage in [None, Some("Batch"), Some("Web")] {
+            let config = ValidateConfig {
+                parameter_overrides: stage.into_iter().map(|stage| ("Stage".into(), stage.into())).collect(),
+                ..Default::default()
+            };
+            let findings = selected_diagnostics_with_config(engine, template, &["E3044"], config);
+            let mut ids: Vec<_> = findings.iter().filter_map(Diagnostic::resource_logical_id).collect();
+            ids.sort_unstable();
+            let expected: &[&str] = if stage == Some("Batch") {
+                &[]
+            } else {
+                &["ConditionalMappingKey", "MappedWithLiteralStrategy", "ViolatesInWeb"]
+            };
+            assert_eq!(ids, expected, "{} Stage={stage:?}", engine.engine_name());
+        }
+        for rule_condition in ["", "    RuleCondition: !Equals [!Ref Stage, Web]\n"] {
+            let rules = format!(
+                "Rules:\n  RequireBatch:\n{rule_condition}    Assertions:\n      - Assert: !Equals [!Ref Stage, Batch]\n"
+            );
+            let restricted = template.replace("Resources:\n", &format!("{rules}Resources:\n"));
+            for stage in [None, Some("Web")] {
+                let config = ValidateConfig {
+                    parameter_overrides: stage.into_iter().map(|stage| ("Stage".into(), stage.into())).collect(),
+                    ..Default::default()
+                };
+                let findings = selected_diagnostics_with_config(engine, &restricted, &["E3044"], config);
+                assert!(findings.is_empty(), "{} cannot use Web: {findings:?}", engine.engine_name());
+            }
+        }
+    }
+}
+
+#[test]
+fn ecs_daemon_scheduling_is_scenario_aware_in_every_engine() {
+    let template = r#"
+Parameters:
+  LaunchToggle:
+    Type: String
+  StrategyToggle:
+    Type: String
+  ControllerToggle:
+    Type: String
+Conditions:
+  UseFargate: !Equals [!Ref LaunchToggle, fargate]
+  UseDaemon: !Equals [!Ref StrategyToggle, daemon]
+  UseController: !Equals [!Ref ControllerToggle, controller]
+  ResourceEnabled: !Equals [!Ref LaunchToggle, enabled]
+Resources:
+  FargateDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: DAEMON
+  ConditionedFargateDaemon:
+    Type: AWS::ECS::Service
+    Condition: ResourceEnabled
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: DAEMON
+  CodeDeployDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: CODE_DEPLOY
+      SchedulingStrategy: DAEMON
+  ExternalDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: EXTERNAL
+      SchedulingStrategy: DAEMON
+  ConditionalFargate:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [UseFargate, FARGATE, EC2]
+      SchedulingStrategy: !If [UseDaemon, DAEMON, REPLICA]
+  ConditionalNoValue:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !If [UseDaemon, DAEMON, !Ref AWS::NoValue]
+  ConditionalController:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: !If [UseController, CODE_DEPLOY, ECS]
+      SchedulingStrategy: DAEMON
+  FargateReplica:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: REPLICA
+  EcsDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: ECS
+      SchedulingStrategy: DAEMON
+  NoValueStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !Ref AWS::NoValue
+"#;
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let engine_diagnostics: Vec<(&str, Vec<Diagnostic>)> = [
+        ("rego", &rego as &dyn ValidationEngine),
+        ("cel", &cel as &dyn ValidationEngine),
+        ("composite", &composite as &dyn ValidationEngine),
+    ]
+    .into_iter()
+    .map(|(name, engine)| {
+        (name, selected_diagnostics_with_config(engine, template, &["E3044", "F3030"], ValidateConfig::default()))
+    })
+    .collect();
+
+    let identities = |diagnostics: &[Diagnostic]| {
+        let mut identities: Vec<String> = diagnostics.iter().map(diagnostic_identity).collect();
+        identities.sort();
+        identities
+    };
+    assert_eq!(identities(&engine_diagnostics[0].1), identities(&engine_diagnostics[1].1));
+    assert_eq!(identities(&engine_diagnostics[1].1), identities(&engine_diagnostics[2].1));
+    let locations = |diagnostics: &[Diagnostic]| {
+        let mut locations: Vec<(String, String)> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (diagnostic.resource_logical_id().unwrap_or_default().to_string(), format!("{:?}", diagnostic.location))
+            })
+            .collect();
+        locations.sort();
+        locations
+    };
+    assert_eq!(locations(&engine_diagnostics[0].1), locations(&engine_diagnostics[1].1));
+    assert_eq!(locations(&engine_diagnostics[1].1), locations(&engine_diagnostics[2].1));
+    for (engine_name, diagnostics) in &engine_diagnostics {
+        assert!(
+            diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3044"),
+            "{engine_name} must not duplicate the dedicated rule with F3030: {diagnostics:?}"
+        );
+        let resources: std::collections::BTreeSet<&str> =
+            diagnostics.iter().filter_map(Diagnostic::resource_logical_id).collect();
+        assert_eq!(
+            resources,
+            std::collections::BTreeSet::from([
+                "CodeDeployDaemon",
+                "ConditionedFargateDaemon",
+                "ConditionalController",
+                "ConditionalFargate",
+                "ConditionalNoValue",
+                "ExternalDaemon",
+                "FargateDaemon",
+            ]),
+            "{engine_name}: {diagnostics:?}"
+        );
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.property_path.as_deref() == Some("Properties.SchedulingStrategy")
+                && diagnostic.message
+                    == "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL"
+        }));
+        for (resource_id, expected_conditions) in [
+            ("ConditionedFargateDaemon", HashMap::from([("ResourceEnabled".to_string(), true)])),
+            ("ConditionalFargate", HashMap::from([("UseDaemon".to_string(), true), ("UseFargate".to_string(), true)])),
+            ("ConditionalNoValue", HashMap::from([("UseDaemon".to_string(), true)])),
+            ("ConditionalController", HashMap::from([("UseController".to_string(), true)])),
+        ] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.resource_logical_id() == Some(resource_id))
+                .unwrap_or_else(|| panic!("{engine_name} missing {resource_id}: {diagnostics:?}"));
+            assert_eq!(diagnostic.condition_scenario, Some(expected_conditions), "{engine_name}: {resource_id}");
+        }
+    }
 }
 
 #[test]
@@ -1076,10 +1309,14 @@ Resources:
         - {ReadCapacityUnits: 5, WriteCapacityUnits: 5}
 "#;
     let (rego, cel) = engines();
-    let rego_findings = selected_findings(&rego, template, &["E3639"]);
-    let cel_findings = selected_findings(&cel, template, &["E3639"]);
+    let rego_findings = selected_findings(&rego, template, &["E3639", "F3003"]);
+    let cel_findings = selected_findings(&cel, template, &["E3639", "F3003"]);
     assert_eq!(rego_findings, cel_findings);
     assert_eq!(rego_findings.len(), 4, "every reachable missing-throughput branch must be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.iter().all(|finding| finding.starts_with("E3639|")),
+        "the explicit semantic required owner must suppress generic F3003: {rego_findings:?}"
+    );
     assert_eq!(rego_findings.iter().filter(|finding| finding.contains("defaults")).count(), 2);
     assert_eq!(rego_findings.iter().filter(|finding| !finding.contains("defaults")).count(), 2);
 }
@@ -2359,6 +2596,223 @@ fn subnet_minimum_skips_other_types_unknown_types_and_parameter_lists() {
     let cel_findings = selected_findings(&cel, template, &["E3680"]);
     assert_eq!(rego_findings, cel_findings);
     assert!(rego_findings.is_empty(), "no load balancer here is a provably under-provisioned ALB: {rego_findings:?}");
+}
+
+#[test]
+fn nested_target_group_restrictions_fire_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/E3681_E3683_E3684_target_group_restrictions.yaml");
+    let findings = findings_from_all_engines(template, &["E3681", "E3683", "E3684"]);
+    assert_eq!(findings[0], findings[1], "TargetGroup diagnostics must match between Rego and CEL");
+    assert_eq!(findings[1], findings[2], "TargetGroup diagnostics must match in Composite");
+    assert_eq!(findings[0].len(), 6, "each invalid TargetGroup branch must produce its owning rule: {:?}", findings[0]);
+    for rule_id in ["E3681", "E3683", "E3684"] {
+        assert_eq!(
+            findings[0].iter().filter(|finding| finding.starts_with(rule_id)).count(),
+            2,
+            "expected two {rule_id} findings: {:?}",
+            findings[0]
+        );
+    }
+    for (rule_id, resource, path) in [
+        ("E3681", "LambdaWithPort", "Properties.Port"),
+        ("E3681", "IpTargetMissingVpcId", "Properties"),
+        ("E3683", "GeneveWithWrongPort", "Properties.Port"),
+        ("E3683", "TcpWithProtocolVersion", "Properties.ProtocolVersion"),
+        ("E3684", "TcpHealthCheckWithMatcher", "Properties.Matcher"),
+        ("E3684", "TcpHealthCheckWithProtocolVersion", "Properties.ProtocolVersion"),
+    ] {
+        assert!(
+            findings[0]
+                .iter()
+                .any(|finding| finding.starts_with(rule_id) && finding.contains(&format!("|{resource}|{path}|"))),
+            "missing {rule_id} finding for {resource} at {path}: {:?}",
+            findings[0]
+        );
+    }
+}
+
+#[test]
+fn valid_target_group_restrictions_stay_silent_in_every_engine() {
+    let template = include_str!("../../resources/templates/good/E3681_E3683_E3684_target_group_restrictions.yaml");
+    let findings = findings_from_all_engines(template, &["E3681", "E3683", "E3684"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    assert!(findings[0].is_empty(), "valid TargetGroup combinations must stay silent: {:?}", findings[0]);
+}
+
+#[test]
+fn incomplete_minus_one_port_pairs_fire_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/E3688_minus_one_port_pairs.yaml");
+    let findings = findings_from_all_engines(template, &["E3688"]);
+    assert_eq!(findings[0], findings[1], "minus-one pair diagnostics must match between Rego and CEL");
+    assert_eq!(findings[1], findings[2], "minus-one pair diagnostics must match in Composite");
+    assert_eq!(
+        findings[0].len(),
+        4,
+        "inline and standalone ingress and egress pairs must all be reported: {:?}",
+        findings[0]
+    );
+    for (resource, path) in [
+        ("Group", "Properties.SecurityGroupIngress.0."),
+        ("StandaloneIcmpIngress", "Properties."),
+        ("GroupWithInvalidEgress", "Properties.SecurityGroupEgress.0."),
+        ("StandaloneInvalidEgress", "Properties."),
+    ] {
+        assert!(
+            findings[0].iter().any(|finding| finding.contains(&format!("|{resource}|{path}"))),
+            "missing {resource} finding at {path}: {:?}",
+            findings[0]
+        );
+    }
+}
+
+#[test]
+fn complete_minus_one_port_pairs_stay_silent_in_every_engine() {
+    let template = include_str!("../../resources/templates/good/E3688_minus_one_port_pairs.yaml");
+    let findings = findings_from_all_engines(template, &["E3688"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    assert!(findings[0].is_empty(), "complete minus-one pairs must stay silent: {:?}", findings[0]);
+}
+
+#[test]
+fn multiaz_cluster_storage_requirements_fire_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/E3692_multiaz_db_cluster_storage.yaml");
+    let findings = findings_from_all_engines(template, &["E3692"]);
+    assert_eq!(findings[0], findings[1], "Multi-AZ storage diagnostics must match between Rego and CEL");
+    assert_eq!(findings[1], findings[2], "Multi-AZ storage diagnostics must match in Composite");
+    assert_eq!(findings[0].len(), 2, "AllocatedStorage and Iops must both be required: {:?}", findings[0]);
+    assert!(
+        findings[0].iter().any(|finding| finding.contains("AllocatedStorage")),
+        "missing AllocatedStorage finding: {:?}",
+        findings[0]
+    );
+    assert!(findings[0].iter().any(|finding| finding.contains("Iops")), "missing Iops finding: {:?}", findings[0]);
+}
+
+#[test]
+fn valid_multiaz_cluster_storage_stays_silent_in_every_engine() {
+    let template = include_str!("../../resources/templates/good/E3692_multiaz_db_cluster_storage.yaml");
+    let findings = findings_from_all_engines(template, &["E3692"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    assert!(findings[0].is_empty(), "complete Multi-AZ storage must stay silent: {:?}", findings[0]);
+}
+
+#[test]
+fn multiaz_restore_still_enforces_explicit_restore_constraints() {
+    let template = r#"
+Resources:
+  InvalidRestore:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: mysql
+      SnapshotIdentifier: multi-az-cluster-snapshot
+      BacktrackWindow: 1
+      StorageType: io1
+"#;
+    let findings = findings_from_all_engines(template, &["E3692"]);
+    assert_eq!(findings[0], findings[1], "restore diagnostics must match between Rego and CEL");
+    assert_eq!(findings[1], findings[2], "restore diagnostics must match in Composite");
+    assert_eq!(findings[0].len(), 2, "BacktrackWindow and missing Iops must both be reported: {:?}", findings[0]);
+    assert!(
+        findings[0].iter().any(|finding| finding.contains("BacktrackWindow")),
+        "missing restore BacktrackWindow finding: {:?}",
+        findings[0]
+    );
+    assert!(
+        findings[0].iter().any(|finding| finding.contains("Iops")),
+        "missing restore Iops finding: {:?}",
+        findings[0]
+    );
+}
+
+#[test]
+fn conditional_multiaz_restore_checks_restore_and_fresh_worlds_independently() {
+    let template = r#"
+Parameters:
+  SnapshotId:
+    Type: String
+    Default: ''
+Conditions:
+  HasSnapshot: !Not [!Equals [!Ref SnapshotId, '']]
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: mysql
+      DBClusterInstanceClass: !If [HasSnapshot, !Ref AWS::NoValue, db.m6gd.large]
+      StorageType: gp3
+      SnapshotIdentifier: !If [HasSnapshot, !Ref SnapshotId, !Ref AWS::NoValue]
+      BacktrackWindow: !If [HasSnapshot, 1, !Ref AWS::NoValue]
+"#;
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let engine_diagnostics = [
+        ("rego", selected_diagnostics_with_config(&rego, template, &["E3692"], ValidateConfig::default())),
+        ("cel", selected_diagnostics_with_config(&cel, template, &["E3692"], ValidateConfig::default())),
+        ("composite", selected_diagnostics_with_config(&composite, template, &["E3692"], ValidateConfig::default())),
+    ];
+    let expected_identities: Vec<String> = engine_diagnostics[0].1.iter().map(diagnostic_identity).collect();
+    for (engine, diagnostics) in &engine_diagnostics {
+        assert_eq!(
+            diagnostics.iter().map(diagnostic_identity).collect::<Vec<_>>(),
+            expected_identities,
+            "{engine} restore-world diagnostics differ"
+        );
+        assert_eq!(diagnostics.len(), 2, "{engine} must report one finding in each world: {diagnostics:?}");
+        let fresh_create = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.message.contains("AllocatedStorage"))
+            .unwrap_or_else(|| panic!("{engine}: missing fresh-create finding: {diagnostics:?}"));
+        assert_eq!(
+            fresh_create.condition_scenario,
+            Some(HashMap::from([("HasSnapshot".to_string(), false)])),
+            "{engine}: AllocatedStorage applies only to fresh create"
+        );
+        let restore = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.property_path.as_deref() == Some("Properties.BacktrackWindow"))
+            .unwrap_or_else(|| panic!("{engine}: missing restore constraint finding: {diagnostics:?}"));
+        assert_eq!(
+            restore.condition_scenario,
+            Some(HashMap::from([("HasSnapshot".to_string(), true)])),
+            "{engine}: restore constraints must remain active"
+        );
+    }
+}
+
+#[test]
+fn symbolic_launch_template_vpc_mismatch_fires_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/E3714_launch_template_vpc_identity.yaml");
+    let findings = findings_from_all_engines(template, &["E3714"]);
+    assert_eq!(findings[0], findings[1], "VPC identity diagnostics must match between Rego and CEL");
+    assert_eq!(findings[1], findings[2], "VPC identity diagnostics must match in Composite");
+    assert_eq!(findings[0].len(), 2, "symbolic and literal cross-VPC pairs must both be reported: {:?}", findings[0]);
+    assert!(
+        findings[0].iter().any(|finding| finding.contains("|GroupB|Properties.VpcId|")),
+        "missing symbolic GroupB mismatch: {:?}",
+        findings[0]
+    );
+    assert!(
+        findings[0].iter().any(|finding| finding.contains("|LiteralGroup|Properties.VpcId|")),
+        "missing literal VPC mismatch: {:?}",
+        findings[0]
+    );
+}
+
+#[test]
+fn same_or_unresolved_launch_template_vpc_identities_stay_silent() {
+    let template = include_str!("../../resources/templates/good/E3714_launch_template_vpc_identity.yaml");
+    let findings = findings_from_all_engines(template, &["E3714"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    assert!(
+        findings[0].is_empty(),
+        "same, mixed, parameter, and import VPC identities must stay conservative: {:?}",
+        findings[0]
+    );
 }
 
 #[test]
@@ -3938,14 +4392,17 @@ fn conditional_value_constraints_report_under_their_owning_rules() {
 }
 
 #[test]
-fn conditional_value_constraints_stay_silent_within_limits_and_outside_their_condition() {
+fn conditional_value_constraints_respect_limits_and_keep_cluster_members_clean() {
     let template = include_str!("../../resources/templates/good/conditional_constraints_within_limits.yaml");
     let (rego, cel) = engines();
     let rule_ids = ["E3717", "E3718", "E3719", "E3723", "E3031"];
     let rego_findings = selected_findings(&rego, template, &rule_ids);
     let cel_findings = selected_findings(&cel, template, &rule_ids);
     assert_eq!(rego_findings, cel_findings);
-    assert!(rego_findings.is_empty(), "values within the conditional limits must not be reported: {rego_findings:?}");
+    assert!(
+        rego_findings.is_empty(),
+        "values within their limits and Aurora cluster members without instance-owned retention must stay clean: {rego_findings:?}"
+    );
 }
 
 #[test]
@@ -4288,6 +4745,106 @@ fn whole_properties_item_cardinality_preserves_nested_member_conditions() {
     assert!(rego_findings[0].contains("expected maximum item count: 16, found: 17"));
     let anchors = selected_finding_anchors(&rego, template, &["F3032"]);
     assert_eq!(anchors, ["Function|Properties.VpcConfig.SubnetIds|89:13"]);
+
+    let mut expected_scenario = HashMap::from([("OuterEnabled".to_string(), true)]);
+    // The final eight members put AWS::NoValue in the true branch.
+    for index in 0..17 {
+        expected_scenario.insert(format!("Enabled{index:02}"), index < 9);
+    }
+    for (engine_name, engine) in [("rego", &rego as &dyn ValidationEngine), ("cel", &cel as &dyn ValidationEngine)] {
+        let diagnostics = selected_diagnostics_with_config(engine, template, &["F3032"], ValidateConfig::default());
+        assert_eq!(diagnostics.len(), 1, "{engine_name}: expected one cardinality finding");
+        assert_eq!(diagnostics[0].condition_scenario.as_ref(), Some(&expected_scenario));
+    }
+}
+
+#[test]
+fn aurora_cluster_member_backup_retention_is_rejected() {
+    let bad = include_str!("../../resources/templates/bad/E3719_aurora_cluster_member_backup_retention.yaml");
+    let good = include_str!("../../resources/templates/good/aurora_dbinstance.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["E3719"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["E3719"]);
+    assert_eq!(rego_bad, cel_bad, "Aurora cluster-member findings must match, spans included");
+    assert_eq!(rego_bad.len(), 1, "BackupRetentionPeriod must be rejected on a cluster member: {rego_bad:?}");
+    assert!(rego_bad[0].contains("|AuroraClusterMemberWithBackupRetention|Properties.BackupRetentionPeriod|"));
+
+    assert!(selected_findings_with_spans(&rego, good, &["E3719"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["E3719"]).is_empty());
+}
+
+#[test]
+fn cluster_member_retention_is_forbidden_even_when_the_value_is_unresolved() {
+    let template = r#"
+Parameters:
+  Days: {Type: Number}
+  Mode: {Type: String}
+  Deployment: {Type: String}
+Conditions:
+  SetRetention: !Equals [!Ref Mode, set]
+  UseCluster: !Equals [!Ref Deployment, cluster]
+Resources:
+  Member:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBInstanceClass: db.r6g.large
+      Engine: aurora-mysql
+      DBClusterIdentifier: !If [UseCluster, example, !Ref 'AWS::NoValue']
+      BackupRetentionPeriod: !If [SetRetention, !Ref Days, !Ref 'AWS::NoValue']
+  SeparateBranches:
+    Type: AWS::RDS::DBInstance
+    Properties: !If
+      - UseCluster
+      - {Engine: aurora-mysql, DBClusterIdentifier: example, DBInstanceClass: db.r6g.large}
+      - {Engine: mysql, BackupRetentionPeriod: 7, DBInstanceClass: db.r6g.large}
+"#;
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel as &dyn ValidationEngine] {
+        let findings = selected_diagnostics_with_config(engine, template, &["E3719"], ValidateConfig::default());
+        assert_eq!(findings.len(), 1);
+        assert_eq!(findings[0].resource_logical_id(), Some("Member"));
+        assert_eq!(findings[0].property_path.as_deref(), Some("Properties.BackupRetentionPeriod"));
+        assert_eq!(
+            findings[0].condition_scenario,
+            Some(HashMap::from([("SetRetention".to_string(), true), ("UseCluster".to_string(), true)]))
+        );
+        assert!(findings[0].message.contains("on the DB cluster"));
+    }
+}
+
+#[test]
+fn aurora_exclusive_properties_are_case_insensitive() {
+    let bad = include_str!("../../resources/templates/bad/E3682_aurora_exclusive_mixed_case.yaml");
+    let good = include_str!("../../resources/templates/good/E3682_aurora_exclusive_mixed_case.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["E3682"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["E3682"]);
+    assert_eq!(rego_bad, cel_bad, "mixed-case Aurora findings must match, spans included");
+    assert_eq!(rego_bad.len(), 1, "AllocatedStorage must be rejected for Aurora: {rego_bad:?}");
+    assert!(rego_bad[0].contains("|Instance|Properties|"));
+
+    assert!(selected_findings_with_spans(&rego, good, &["E3682"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["E3682"]).is_empty());
+}
+
+#[test]
+fn whole_properties_negated_constraints_are_enforced() {
+    let bad = include_str!("../../resources/templates/bad/F3002_whole_properties_negated_constraints.yaml");
+    let good = include_str!("../../resources/templates/good/F3002_whole_properties_negated_constraints.yaml");
+    let (rego, cel) = engines();
+
+    let rego_bad = selected_findings_with_spans(&rego, bad, &["F3002"]);
+    let cel_bad = selected_findings_with_spans(&cel, bad, &["F3002"]);
+    assert_eq!(rego_bad, cel_bad, "whole-Properties schema diagnostics must match, spans included");
+    assert_eq!(rego_bad.len(), 3, "each invalid resource must violate its root negated constraint: {rego_bad:?}");
+    for resource in ["InvalidFlowLog", "InvalidPlacementGroup", "InvalidTargetGroup"] {
+        assert!(rego_bad.iter().any(|finding| finding.contains(&format!("|{resource}|Properties|"))));
+    }
+
+    assert!(selected_findings_with_spans(&rego, good, &["F3002"]).is_empty());
+    assert!(selected_findings_with_spans(&cel, good, &["F3002"]).is_empty());
 }
 
 #[test]
@@ -4338,10 +4895,14 @@ fn route53_record_checks_expand_members_independently() {
 fn route53_cname_record_count_reports_each_invalid_branch() {
     let template = include_str!("../../resources/templates/bad/E3023_cname_conditional_record_counts.yaml");
     let (rego, cel) = engines();
-    let rego_findings = selected_findings_with_spans(&rego, template, &["E3023"]);
-    let cel_findings = selected_findings_with_spans(&cel, template, &["E3023"]);
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E3023", "F3032"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E3023", "F3032"]);
 
     assert_eq!(rego_findings, cel_findings, "conditional CNAME count diagnostics must match, spans included");
+    assert!(
+        rego_findings.iter().all(|finding| finding.starts_with("E3023|")),
+        "E3023 must be the sole owner of CNAME cardinality: {rego_findings:?}"
+    );
     assert_eq!(
         rego_findings.len(),
         3,
@@ -5630,4 +6191,127 @@ Resources:
             "TrailingText: Body is not valid JSON".to_string(),
         ]
     );
+}
+
+#[test]
+fn ebs_iops_distinguishes_missing_values_from_unresolved_and_malformed_values() {
+    let template = include_str!("../../resources/templates/bad/E3671_block_device_iops.yaml");
+    let findings = findings_from_all_engines(template, &["E3671", "F3012"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    let expected = [
+        ("F3012", 1, "is not of type 'integer'"),
+        ("E3671", 2, "'Iops' is a required property"),
+        ("E3671", 3, "'Iops' is a required property"),
+        ("E3671", 4, "99 is less than the minimum of 100"),
+    ];
+    assert_eq!(findings[0].len(), expected.len(), "{findings:?}");
+    for (rule, index, message) in expected {
+        let path = format!("|Properties.BlockDeviceMappings.{index}.Ebs.Iops|");
+        assert!(
+            findings[0]
+                .iter()
+                .any(|finding| finding.starts_with(rule) && finding.contains(&path) && finding.contains(message)),
+            "{findings:?}"
+        );
+    }
+}
+
+#[test]
+fn bundled_extensions_report_their_registered_rule_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/schema_extension_rule_owners.yaml");
+    let cases = [
+        ("E1158", "TopicSubscription"),
+        ("E1160", "CertificateProvider"),
+        ("E3633", "Stream"),
+        ("E3634", "Queue"),
+        ("E3638", "Table"),
+        ("E3661", "Health"),
+        ("E3674", "Interface"),
+        ("E3686", "Cluster"),
+        ("E3693", "Cluster"),
+        ("E3695", "Cache"),
+        ("E3711", "Target"),
+        ("E3713", "Task"),
+        ("E3721", "Replica"),
+        ("E3722", "Distribution"),
+        ("E3725", "FileSystem"),
+        ("W3672", "LaunchTemplate"),
+        ("W3673", "Instance"),
+        ("W3690", "Cluster"),
+        ("W3702", "Function"),
+        ("W3703", "Gateway"),
+    ];
+    let mut ids = Vec::from(cases.map(|(rule, _)| rule));
+    ids.push("E3671");
+    let findings = findings_from_all_engines(template, &ids);
+    assert!(!findings[0].iter().any(|finding| finding.starts_with("E3671")), "{findings:?}");
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    let missing: Vec<_> = cases
+        .iter()
+        .filter(|(id, resource)| {
+            !findings[0].iter().any(|finding| finding.starts_with(id) && finding.contains(&format!("|{resource}|")))
+        })
+        .collect();
+    assert!(missing.is_empty(), "missing extension findings {missing:?}");
+}
+
+#[test]
+fn tcp_minus_one_pair_is_outside_the_port_range_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/E3688_minus_one_port_pairs.yaml");
+    let findings = findings_from_all_engines(template, &["F3034"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    for port in ["FromPort", "ToPort"] {
+        assert!(findings[0].iter().any(|finding| finding.contains(&format!("|NegativeTcpPair|Properties.{port}|"))));
+    }
+}
+
+#[test]
+fn latest_lambda_qualifier_is_valid_for_certificate_provider() {
+    let template = r#"Resources:
+  CertificateProvider:
+    Type: AWS::IoT::CertificateProvider
+    Properties:
+      LambdaFunctionArn: arn:aws:lambda:us-east-1:123456789012:function:issuer:$LATEST
+      AccountDefaultForOperations: [CreateCertificateFromCsr]
+"#;
+    for findings in findings_from_all_engines(template, &["E1160"]) {
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+}
+
+#[test]
+fn unresolved_cluster_settings_and_indirect_references_stay_silent() {
+    let template = r#"Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !ImportValue ClusterEncryption
+  Member:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      StorageEncrypted: true
+  OtherCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: false
+  OtherMember:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Sub '${OtherCluster}-replica'
+      StorageEncrypted: true
+  MemberWithEndpointAsIdentifier:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !GetAtt OtherCluster.Endpoint.Address
+      StorageEncrypted: true
+"#;
+    for findings in findings_from_all_engines(template, &["E3709"]) {
+        assert!(findings.is_empty(), "{findings:?}");
+    }
 }
