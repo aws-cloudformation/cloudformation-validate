@@ -807,6 +807,44 @@ fn collect_condition_property_names(condition: &ConditionSchema, names: &mut BTr
     }
 }
 
+fn validate_list_item_required_groups(
+    out: &mut Vec<Diagnostic>,
+    model: &Arc<SemanticModel>,
+    rid: &str,
+    property_path: &str,
+    required_or: &[String],
+    required_xor: &[String],
+) {
+    let wildcard =
+        property_path.split_once(".{}.").or_else(|| property_path.strip_suffix(".{}").map(|list_path| (list_path, "")));
+    if let Some((list_path, suffix)) = wildcard {
+        // Resolve each authored index once. The concrete path retains the
+        // conditions of every enclosing list without crossing sibling branches.
+        let members = model.resolve_list_member_scenarios_shared(rid, list_path);
+        let indices: BTreeSet<_> = members.iter().map(|member| member.index).collect();
+        for index in indices {
+            let item_path = if suffix.is_empty() {
+                format!("{list_path}.{index}")
+            } else {
+                format!("{list_path}.{index}.{suffix}")
+            };
+            validate_list_item_required_groups(out, model, rid, &item_path, required_or, required_xor);
+        }
+        return;
+    }
+
+    for (value, branch) in outer_resolved_scenarios(model, rid, property_path) {
+        let Some(keys) = resolved_object_keys(&value) else {
+            continue;
+        };
+        let Some(conditions) = merged_scenario_filter(&branch) else {
+            continue;
+        };
+        let _scope = ScenarioFilterScope::enter(conditions);
+        validate_required_groups(out, model, rid, &keys, required_or, required_xor, property_path);
+    }
+}
+
 fn validate_required_groups(
     out: &mut Vec<Diagnostic>,
     m: &Arc<SemanticModel>,
@@ -1125,41 +1163,34 @@ fn required_group_scenario_assignments(
 const MAX_GROUP_PROPERTY_SCENARIOS: usize = MAX_GROUP_SCENARIO_ASSIGNMENTS + 1;
 const MAX_GROUP_WITNESS_MERGE_ATTEMPTS: usize = MAX_GROUP_SCENARIO_MERGE_ATTEMPTS;
 
-fn assignments_describe_same_worlds(current: &[HashMap<String, bool>], alternatives: &[HashMap<String, bool>]) -> bool {
-    if current.len() != alternatives.len() {
-        return false;
-    }
-    let current_worlds: HashSet<_> = current.iter().map(canonical_assignment).collect();
-    current_worlds.len() == current.len()
-        && alternatives.iter().all(|assignment| current_worlds.contains(&canonical_assignment(assignment)))
-}
-
-/// Returns the already-complete assignments that are compatible with a set of
-/// projected assignments. This avoids a Cartesian merge when every projected
-/// condition variable is already bound by every complete assignment.
+/// When all projections bind the same variables, their values form a lookup
+/// key. A compatible join then keeps the complete assignment unchanged.
+/// Mixed variable sets can require combining overlapping partial assignments,
+/// even when both inputs are identical.
 fn merge_projected_assignments(
     complete: &[HashMap<String, bool>],
     projected: &[HashMap<String, bool>],
 ) -> Option<Vec<HashMap<String, bool>>> {
-    let projected_variables: HashSet<&str> =
-        projected.iter().flat_map(|assignment| assignment.keys().map(String::as_str)).collect();
-    if !complete.iter().all(|assignment| projected_variables.iter().all(|variable| assignment.contains_key(*variable)))
-    {
-        return None;
+    let variables: Vec<_> = projected.first()?.keys().collect();
+    let projection_key = |assignment: &HashMap<String, bool>| {
+        variables.iter().map(|variable| assignment.get(*variable).copied()).collect::<Option<Vec<_>>>()
+    };
+
+    let mut projection_keys = HashSet::with_capacity(projected.len());
+    for projection in projected {
+        if projection.len() != variables.len() {
+            return None;
+        }
+        projection_keys.insert(projection_key(projection)?);
     }
 
-    let mut seen_assignments = HashSet::new();
-    let matching_assignments: Vec<_> = complete
-        .iter()
-        .filter(|assignment| {
-            projected.iter().any(|projection| {
-                projection.iter().all(|(name, value)| assignment.get(name).is_some_and(|actual| actual == value))
-            })
-        })
-        .filter(|assignment| seen_assignments.insert(canonical_assignment(assignment)))
-        .cloned()
-        .collect();
-    (!matching_assignments.is_empty()).then_some(matching_assignments)
+    let mut matching_assignments = Vec::new();
+    for assignment in complete {
+        if projection_keys.contains(&projection_key(assignment)?) {
+            matching_assignments.push(assignment.clone());
+        }
+    }
+    Some(matching_assignments)
 }
 
 fn merge_scenario_assignments(
@@ -1167,14 +1198,13 @@ fn merge_scenario_assignments(
     current: &[HashMap<String, bool>],
     alternatives: &[HashMap<String, bool>],
 ) -> Option<Vec<HashMap<String, bool>>> {
-    if alternatives.is_empty() || assignments_describe_same_worlds(current, alternatives) {
+    if alternatives.is_empty() {
         return Some(current.to_vec());
     }
-    if let Some(merged) = merge_projected_assignments(current, alternatives) {
-        return Some(merged);
-    }
-    if let Some(merged) = merge_projected_assignments(alternatives, current) {
-        return Some(merged);
+    if let Some(merged) = merge_projected_assignments(current, alternatives)
+        .or_else(|| merge_projected_assignments(alternatives, current))
+    {
+        return Some(if merged.is_empty() { current.to_vec() } else { merged });
     }
     let mut merged_assignments = Vec::new();
     let mut seen_assignments = HashSet::new();
@@ -3906,6 +3936,17 @@ fn validate_prop(
         || !schema.if_then_else.is_empty()
         || schema.additional_properties.is_some();
     if has_nested_constraints {
+        // A conditional list or member can expose different keys in each
+        // branch. Each object must satisfy its own required group.
+        let (required_or, required_xor): (&[String], &[String]) = if (!schema.required_or.is_empty()
+            || !schema.required_xor.is_empty())
+            && prop_path.split('.').any(|segment| segment == "{}" || segment.parse::<usize>().is_ok())
+        {
+            validate_list_item_required_groups(out, m, rid, prop_path, &schema.required_or, &schema.required_xor);
+            (&[], &[])
+        } else {
+            (&schema.required_or, &schema.required_xor)
+        };
         validate_nested_required_properties(out, m, rid, prop_path, &schema.required);
         let nested_keys = collect_keys_deep(m, rid, prop_path);
         if !nested_keys.is_empty() {
@@ -3921,8 +3962,8 @@ fn validate_prop(
                 &schema.pattern_properties,
                 &schema.dependent_required,
                 &schema.dependent_excluded,
-                &schema.required_or,
-                &schema.required_xor,
+                required_or,
+                required_xor,
                 &schema.all_of,
                 &schema.any_of,
                 &schema.one_of,
@@ -3962,8 +4003,8 @@ fn validate_prop(
                         &schema.pattern_properties,
                         &schema.dependent_required,
                         &schema.dependent_excluded,
-                        &schema.required_or,
-                        &schema.required_xor,
+                        required_or,
+                        required_xor,
                         &schema.all_of,
                         &schema.any_of,
                         &schema.one_of,
@@ -6209,12 +6250,57 @@ mod tests {
     }
 
     #[test]
-    fn identical_assignment_sets_describe_the_same_worlds_regardless_of_order() {
-        let first = HashMap::from([("A".to_string(), true), ("B".to_string(), false)]);
-        let second = HashMap::from([("A".to_string(), false), ("B".to_string(), true)]);
+    fn identical_partial_assignment_sets_also_yield_their_compatible_unions() {
+        let model = Arc::new(
+            SemanticModel::from_bytes(
+                br#"
+Parameters:
+  First: {Type: String, AllowedValues: [on-value, off-value]}
+  Second: {Type: String, AllowedValues: [on-value, off-value]}
+Conditions:
+  A: !Equals [!Ref First, on-value]
+  B: !Equals [!Ref Second, on-value]
+Resources: {}
+"#,
+            )
+            .unwrap(),
+        );
+        let a = HashMap::from([("A".to_string(), false)]);
+        let b = HashMap::from([("B".to_string(), false)]);
+        let combined = HashMap::from([("A".to_string(), false), ("B".to_string(), false)]);
+        let partial = vec![a.clone(), b.clone()];
 
-        assert!(assignments_describe_same_worlds(&[first.clone(), second.clone()], &[second.clone(), first.clone()]));
-        assert!(!assignments_describe_same_worlds(&[first], &[second]));
+        assert_eq!(merge_scenario_assignments(&model, &partial, &partial), Some(vec![a, combined, b]));
+    }
+
+    fn bit_assignment(bits: usize, width: usize) -> HashMap<String, bool> {
+        (0..width).map(|bit| (format!("Bit{bit}"), bits & (1usize << bit) != 0)).collect()
+    }
+
+    #[test]
+    fn indexed_projection_matches_the_subset_across_the_full_group_limit() {
+        let complete: Vec<_> = (0..256).map(|bits| bit_assignment(bits, 8)).collect();
+        let projected: Vec<_> = (0..127).rev().map(|bits| bit_assignment(bits, 7)).collect();
+        let expected: Vec<_> = (0..256).filter(|bits| bits % 128 != 127).map(|bits| bit_assignment(bits, 8)).collect();
+
+        assert_eq!(merge_projected_assignments(&complete, &projected), Some(expected));
+    }
+
+    #[test]
+    fn irregular_projections_record_exhaustion_when_the_pairwise_merge_exceeds_its_budget() {
+        let mut template = json!({"Parameters": {}, "Conditions": {}, "Resources": {}});
+        for bit in 0..7 {
+            let parameter = format!("Choice{bit}");
+            template["Parameters"][&parameter] = json!({"Type": "String", "AllowedValues": ["on", "off"]});
+            template["Conditions"][format!("Bit{bit}")] = json!({"Fn::Equals": [{"Ref": parameter}, "on"]});
+        }
+        let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).unwrap());
+        let complete: Vec<_> = (0..128).map(|bits| bit_assignment(bits, 7)).collect();
+        let mut projected: Vec<_> = (0..64).map(|bits| bit_assignment(bits, 6)).collect();
+        projected.push(bit_assignment(0, 5));
+
+        assert!(merge_scenario_assignments(&model, &complete, &projected).is_none());
+        assert!(model.exhausted_budget_kinds().contains(&BudgetKind::SchemaScenarioMergeAttempts));
     }
 
     fn current_scenario_filter() -> Option<HashMap<String, bool>> {
@@ -6457,6 +6543,68 @@ mod tests {
     fn diagnostics_for_template(store: &CompiledSchemaStore, template: serde_json::Value) -> Vec<Diagnostic> {
         let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).expect("template parses"));
         validate_all_resources(store, &model, None)
+    }
+
+    fn exclusive_list_item_schema() -> serde_json::Value {
+        json!({
+            "type": "object",
+            "properties": {"Left": {"type": "string"}, "Right": {"type": "string"}},
+            "requiredXor": ["Left", "Right"]
+        })
+    }
+
+    fn list_item_exclusive_group_findings(
+        item_schema: serde_json::Value,
+        rows: serde_json::Value,
+    ) -> Vec<(String, HashMap<String, bool>)> {
+        let store = store_with_bundled_schema(
+            "AWS::Example::List",
+            json!({"properties": {"Rows": {"type": "array", "items": item_schema}}}),
+        );
+        let template = json!({
+            "Parameters": {"Mode": {"Type":"String", "AllowedValues":["on","off"]}},
+            "Conditions": {"Include": {"Fn::Equals":[{"Ref":"Mode"}, "on"]}},
+            "Resources": {"Table": {"Type":"AWS::Example::List", "Properties": {"Rows": rows}}}
+        });
+        let mut findings: Vec<_> = diagnostics_for_template(&store, template)
+            .into_iter()
+            .filter(|finding| finding.rule_id == "F3014")
+            .map(|finding| (finding.property_path.unwrap(), finding.condition_scenario.unwrap_or_default()))
+            .collect();
+        findings.sort_by(|first, second| first.0.cmp(&second.0));
+        findings
+    }
+
+    #[test]
+    fn conditional_list_item_exclusive_groups_distinguish_empty_objects_from_absent_items() {
+        let rows = json!({"Fn::If": ["Include", [
+            {}, {"Left":"one"}, {"Left":"one","Right":"two"}, {"Ref":"AWS::NoValue"}
+        ], []]});
+        let scenario = HashMap::from([("Include".to_owned(), true)]);
+        assert_eq!(
+            list_item_exclusive_group_findings(exclusive_list_item_schema(), rows),
+            [("Properties.Rows.0".to_string(), scenario.clone()), ("Properties.Rows.2".to_string(), scenario)]
+        );
+    }
+
+    #[test]
+    fn list_item_exclusive_groups_allow_each_condition_branch_to_choose_a_different_key() {
+        let rows = json!([{"Fn::If": ["Include", {"Left":"one"}, {"Right":"two"}]}]);
+        assert!(list_item_exclusive_group_findings(exclusive_list_item_schema(), rows).is_empty());
+    }
+
+    #[test]
+    fn list_item_exclusive_groups_report_the_full_index_path_inside_nested_conditional_lists() {
+        let item_schema = json!({"type": "object", "properties": {
+            "Entries": {"type": "array", "items": exclusive_list_item_schema()}
+        }});
+        let rows = json!({"Fn::If": ["Include", [
+            {"Entries": [{"Left":"one"}]}, {"Entries": [{"Left":"first"}, {}]}
+        ], [{"Entries": [{"Right":"two"}]}]]});
+        assert_eq!(
+            list_item_exclusive_group_findings(item_schema, rows),
+            [("Properties.Rows.1.Entries.1".to_string(), HashMap::from([("Include".to_owned(), true)]))]
+        );
     }
 
     fn findings_by_resource(diagnostics: &[Diagnostic], rule_id: &str) -> Vec<(String, String)> {

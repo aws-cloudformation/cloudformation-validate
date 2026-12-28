@@ -14171,6 +14171,71 @@
       }
     ]
   },
+  "bad/F3058_conditional_lifecycle_rule_actions.yaml": {
+    "filePath": "bad/F3058_conditional_lifecycle_rule_actions.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 2,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F3058",
+        "severity": "FATAL",
+        "message": "One of ['AbortIncompleteMultipartUpload', 'ExpirationDate', 'ExpirationInDays', 'ExpiredObjectDeleteMarker', 'NoncurrentVersionExpiration', 'NoncurrentVersionExpirationInDays', 'NoncurrentVersionTransition', 'NoncurrentVersionTransitions', 'Transition', 'Transitions'] is a required property",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.0",
+        "category": "Schema",
+        "startLine": 27,
+        "startColumn": 17,
+        "endLine": 27,
+        "endColumn": 18,
+        "conditionScenario": {
+          "EnableLogExpiry": false,
+          "UseCustomRules": true
+        },
+        "ruleDescription": "One of properties required (requiredOr)",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "F3058",
+        "severity": "FATAL",
+        "message": "One of ['AbortIncompleteMultipartUpload', 'ExpirationDate', 'ExpirationInDays', 'ExpiredObjectDeleteMarker', 'NoncurrentVersionExpiration', 'NoncurrentVersionExpirationInDays', 'NoncurrentVersionTransition', 'NoncurrentVersionTransitions', 'Transition', 'Transitions'] is a required property",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "Bucket",
+          "entityType": "Resource",
+          "resourceType": "AWS::S3::Bucket"
+        },
+        "propertyPath": "Properties.LifecycleConfiguration.Rules.1",
+        "category": "Schema",
+        "startLine": 32,
+        "startColumn": 17,
+        "endLine": 32,
+        "endColumn": 18,
+        "conditionScenario": {
+          "EnableBackupExpiry": false,
+          "UseCustomRules": true
+        },
+        "ruleDescription": "One of properties required (requiredOr)",
+        "phase": "SCHEMA"
+      }
+    ]
+  },
   "bad/F6101_getatt_ref_typed_object_attribute.yaml": {
     "filePath": "bad/F6101_getatt_ref_typed_object_attribute.yaml",
     "status": "OK",
@@ -25577,39 +25642,6 @@
         "endColumn": 9,
         "ruleDescription": "Invalid YAML/JSON syntax",
         "phase": "PARSE"
-      }
-    ]
-  },
-  "bad/core/config_parameters.yaml": {
-    "filePath": "bad/core/config_parameters.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 0,
-      "counts": {
-        "fatal": 1,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F0001",
-        "severity": "FATAL",
-        "message": "Resources section must exist and be non-empty",
-        "source": "SCHEMA",
-        "propertyPath": "Resources",
-        "category": "Structure",
-        "startLine": 7,
-        "startColumn": 1,
-        "endLine": 7,
-        "endColumn": 10,
-        "ruleDescription": "Resources section must exist and be non-empty",
-        "phase": "SCHEMA"
       }
     ]
   }

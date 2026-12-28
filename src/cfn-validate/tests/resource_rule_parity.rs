@@ -2962,6 +2962,47 @@ Resources:
 }
 
 #[test]
+fn conditional_lifecycle_rules_require_an_action_in_each_list_item() {
+    let template = include_str!("../../resources/templates/bad/F3058_conditional_lifecycle_rule_actions.yaml");
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        let findings = selected_diagnostics_with_config(engine, template, &["F3058"], ValidateConfig::default());
+        assert_eq!(findings.len(), 2, "both rules can independently lose all their actions");
+        for (index, condition) in [(0, "EnableLogExpiry"), (1, "EnableBackupExpiry")] {
+            let path = format!("Properties.LifecycleConfiguration.Rules.{index}");
+            let finding = findings.iter().find(|finding| finding.property_path.as_deref() == Some(&path));
+            let expected = HashMap::from([("UseCustomRules".into(), true), (condition.into(), false)]);
+            assert_eq!(finding.and_then(|finding| finding.condition_scenario.as_ref()), Some(&expected), "{path}");
+        }
+    }
+}
+
+#[test]
+fn a_valid_lifecycle_rule_cannot_supply_an_action_for_its_sibling() {
+    let template = include_str!("../../resources/templates/bad/F3058_conditional_lifecycle_rule_actions.yaml");
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        for (rule_set, backup_expiry, expected_paths) in [
+            ("custom", "enabled", vec![]),
+            ("custom", "disabled", vec![Some("Properties.LifecycleConfiguration.Rules.1")]),
+            ("default", "disabled", vec![]),
+        ] {
+            let config = ValidateConfig {
+                parameter_overrides: HashMap::from([
+                    ("RuleSet".into(), rule_set.into()),
+                    ("ExpireLogs".into(), "enabled".into()),
+                    ("ExpireBackups".into(), backup_expiry.into()),
+                ]),
+                ..Default::default()
+            };
+            let findings = selected_diagnostics_with_config(engine, template, &["F3058"], config);
+            let paths: Vec<_> = findings.iter().map(|finding| finding.property_path.as_deref()).collect();
+            assert_eq!(paths, expected_paths, "{rule_set} rule set, backup expiry {backup_expiry}");
+        }
+    }
+}
+
+#[test]
 fn equivalent_condition_scenarios_select_the_same_witness_across_engines() {
     let template = r#"
 Parameters:

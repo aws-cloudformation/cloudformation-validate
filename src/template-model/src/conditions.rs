@@ -34,6 +34,35 @@ pub enum Satisfiability {
     Unknown,
 }
 
+enum ParameterEqualityConstraint<'a> {
+    Required(&'a str),
+    Excluded(HashSet<&'a str>),
+    Impossible,
+}
+
+impl<'a> ParameterEqualityConstraint<'a> {
+    fn intersect(&mut self, literal: &'a str, expected: bool) {
+        match self {
+            Self::Required(required) if (*required == literal) != expected => *self = Self::Impossible,
+            Self::Excluded(excluded) if expected => {
+                *self = if excluded.contains(literal) { Self::Impossible } else { Self::Required(literal) };
+            }
+            Self::Excluded(excluded) => {
+                excluded.insert(literal);
+            }
+            Self::Required(_) | Self::Impossible => {}
+        }
+    }
+
+    fn permits(&self, candidate: &str) -> bool {
+        match self {
+            Self::Required(required) => *required == candidate,
+            Self::Excluded(excluded) => !excluded.contains(candidate),
+            Self::Impossible => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum ConditionExpr {
     Equals(ValueExpr, ValueExpr),
@@ -267,7 +296,7 @@ impl ConditionModel {
     /// conservative reachability guard can continue using [`Self::is_satisfiable`].
     #[must_use]
     pub fn satisfiability(&self, assumptions: &[(String, bool)]) -> Satisfiability {
-        self.satisfiability_with_param_overrides(assumptions, &HashMap::new())
+        self.satisfiability_with_param_overrides(assumptions, &HashMap::new(), MAX_SAT_ITERATIONS)
     }
 
     /// Like [`Self::is_satisfiable`], but with the target region pinned as the
@@ -283,7 +312,8 @@ impl ConditionModel {
     #[must_use]
     pub fn is_satisfiable_in_region(&self, assumptions: &[(String, bool)], region: &str) -> bool {
         let overrides = HashMap::from([(PSEUDO_REGION.to_string(), vec![region.to_string()])]);
-        self.satisfiability_with_param_overrides(assumptions, &overrides) != Satisfiability::Unsatisfiable
+        self.satisfiability_with_param_overrides(assumptions, &overrides, MAX_SAT_ITERATIONS)
+            != Satisfiability::Unsatisfiable
     }
 
     /// Satisfiability with a set of parameter/pseudo-parameter candidate-value
@@ -295,6 +325,7 @@ impl ConditionModel {
         &'model self,
         assumptions: &[(String, bool)],
         param_overrides: &'model HashMap<String, Vec<String>>,
+        iteration_limit: u64,
     ) -> Satisfiability {
         // Once the cumulative search budget for this model is spent, no further
         // query can provide an exact answer.
@@ -302,7 +333,7 @@ impl ConditionModel {
             return Satisfiability::Unknown;
         }
 
-        let mut assumed: HashMap<&'model str, bool> = HashMap::with_capacity(assumptions.len());
+        let mut assumed: BTreeMap<&'model str, bool> = BTreeMap::new();
         for (name, expected) in assumptions {
             // A name that names no condition of this template fixes no
             // expression's value, so it constrains nothing.
@@ -319,40 +350,28 @@ impl ConditionModel {
         if assumed.is_empty() {
             return Satisfiability::Satisfiable;
         }
-        if let Some((satisfiable, steps)) = self.simple_parameter_equality_satisfiability(&assumed, param_overrides) {
-            self.charge_satisfiability_work(steps);
-            return if satisfiable { Satisfiability::Satisfiable } else { Satisfiability::Unsatisfiable };
-        }
-        debug!("Checking satisfiability of {:?} against {} conditions", assumptions, self.conditions.len());
+        let mut steps = 0;
+        let decision = self
+            .simple_parameter_equality_satisfiability(&assumed, param_overrides, &mut steps, iteration_limit)
+            .unwrap_or_else(|| {
+                debug!("Checking satisfiability of {:?} against {} conditions", assumptions, self.conditions.len());
+                let mut query = SatisfiabilityQuery::prepare(self, &assumed, param_overrides);
+                query.steps += steps;
+                let decision = query.decide(&assumed, iteration_limit);
+                steps = query.steps;
+                decision
+            });
 
-        let mut query = SatisfiabilityQuery::prepare(self, &assumed, param_overrides);
-
-        // If even the restricted parameter space this query depends on is too
-        // large to enumerate, the answer is unknown rather than proven
-        // satisfiable. The boolean API maps this back to its historical
-        // conservative `true` result.
-        if query.parameter_point_count() > MAX_PARAM_COMBINATIONS {
-            let steps = query.steps;
-            self.charge_satisfiability_work(steps);
-            let query_description = format_satisfiability_assumptions(assumptions);
-            self.record_curtailed_analysis(query_description);
-            self.budget_tracker.record(BudgetKind::ConditionParameterCombinations);
-            return Satisfiability::Unknown;
-        }
-
-        let satisfiable = query.some_point_satisfies(&assumed);
-        let steps = query.steps;
         self.charge_satisfiability_work(steps);
-        if steps > MAX_SAT_ITERATIONS {
-            // Synthetic condition names (inline Fn::If expressions and
-            // Rules-section conditions) are internal; describe them generically
-            // rather than leaking `__`-prefixed identifiers into the advisory.
-            let query_description = format_satisfiability_assumptions(assumptions);
-            self.record_curtailed_analysis(query_description);
-            self.budget_tracker.record(BudgetKind::ConditionSatIterationsPerQuery);
-            return Satisfiability::Unknown;
+        match decision {
+            Ok(true) => Satisfiability::Satisfiable,
+            Ok(false) => Satisfiability::Unsatisfiable,
+            Err(budget) => {
+                self.record_curtailed_analysis(format_satisfiability_assumptions(assumptions));
+                self.budget_tracker.record(budget);
+                Satisfiability::Unknown
+            }
         }
-        if satisfiable { Satisfiability::Satisfiable } else { Satisfiability::Unsatisfiable }
     }
 
     /// Decides assumptions that each constrain one parameter with a literal
@@ -360,39 +379,49 @@ impl ConditionModel {
     /// candidate values is exact and avoids enumerating their Cartesian product.
     fn simple_parameter_equality_satisfiability(
         &self,
-        assumed: &HashMap<&str, bool>,
+        assumed: &BTreeMap<&str, bool>,
         param_overrides: &HashMap<String, Vec<String>>,
-    ) -> Option<(bool, u64)> {
+        steps: &mut u64,
+        iteration_limit: u64,
+    ) -> Option<Result<bool, BudgetKind>> {
         if !self.rule_implications.is_empty() {
             return None;
         }
-        let mut constraints: BTreeMap<&str, Vec<(&str, bool)>> = BTreeMap::new();
+        let mut constraints = BTreeMap::new();
         for (condition_name, expected) in assumed {
+            *steps += 1;
+            if *steps > iteration_limit {
+                return Some(Err(BudgetKind::ConditionSatIterationsPerQuery));
+            }
             let expression = self.conditions.get(*condition_name)?;
             let (parameter, literal) = parameter_literal_equality(expression)?;
-            constraints.entry(parameter).or_default().push((literal, *expected));
-        }
-
-        let mut steps = assumed.len() as u64;
-        for (parameter, mut parameter_constraints) in constraints {
             let candidates =
                 param_overrides.get(parameter).or_else(|| self.referenced_param_values().get(parameter))?.as_slice();
             if candidates.is_empty() {
                 return None;
             }
-            // Assumptions come from a HashMap. Visit their constraints in a stable
-            // order so short-circuiting charges the same work on every run.
-            parameter_constraints.sort_unstable();
-            if !candidates.iter().any(|candidate| {
-                parameter_constraints.iter().all(|(literal, expected)| {
-                    steps += 1;
-                    (candidate.as_str() == *literal) == *expected
-                })
-            }) {
-                return Some((false, steps));
-            }
+            let (_, constraint) = constraints
+                .entry(parameter)
+                .or_insert_with(|| (candidates, ParameterEqualityConstraint::Excluded(HashSet::new())));
+            constraint.intersect(literal, *expected);
         }
-        Some((true, steps))
+
+        'parameters: for (candidates, constraint) in constraints.into_values() {
+            if matches!(constraint, ParameterEqualityConstraint::Impossible) {
+                return Some(Ok(false));
+            }
+            for candidate in candidates {
+                *steps += 1;
+                if *steps > iteration_limit {
+                    return Some(Err(BudgetKind::ConditionSatIterationsPerQuery));
+                }
+                if constraint.permits(candidate) {
+                    continue 'parameters;
+                }
+            }
+            return Some(Ok(false));
+        }
+        Some(Ok(true))
     }
 
     /// Charges satisfiability work to this model's cumulative budget, reporting the
@@ -1151,6 +1180,7 @@ enum PointValue {
 /// The precomputed inputs of one point enumeration, bundled so the recursive
 /// descent carries a single reference rather than three slices.
 struct PointEnumeration<'query> {
+    iteration_limit: u64,
     /// The value each assumed condition must take, by dependency position.
     expectations: &'query [(usize, bool)],
     /// The parameters each dependency's value depends on.
@@ -1163,11 +1193,10 @@ struct PointEnumeration<'query> {
 impl<'model> SatisfiabilityQuery<'model> {
     fn prepare(
         model: &'model ConditionModel,
-        assumed: &HashMap<&'model str, bool>,
+        assumed: &BTreeMap<&'model str, bool>,
         param_overrides: &'model HashMap<String, Vec<String>>,
     ) -> Self {
-        let mut assumed_names: Vec<&'model str> = assumed.keys().copied().collect();
-        assumed_names.sort_unstable();
+        let assumed_names: Vec<&'model str> = assumed.keys().copied().collect();
 
         let mut query = SatisfiabilityQuery {
             model,
@@ -1360,7 +1389,10 @@ impl<'model> SatisfiabilityQuery<'model> {
     /// unbound, so every point below that branch is skipped. That is what keeps a
     /// wide parameter space affordable - the branches that could satisfy the query
     /// are explored, the rest are cut at the level that decided them.
-    fn some_point_satisfies(&mut self, assumed: &HashMap<&'model str, bool>) -> bool {
+    fn decide(&mut self, assumed: &BTreeMap<&'model str, bool>, iteration_limit: u64) -> Result<bool, BudgetKind> {
+        if self.parameter_point_count() > MAX_PARAM_COMBINATIONS {
+            return Err(BudgetKind::ConditionParameterCombinations);
+        }
         let mut expectations: Vec<(usize, bool)> = assumed
             .iter()
             .filter_map(|(name, expected)| self.position_of_dependency.get(name).map(|&at| (at, *expected)))
@@ -1377,18 +1409,20 @@ impl<'model> SatisfiabilityQuery<'model> {
         // through them would only deepen the recursion without branching.
         self.bound_depth = self.parameters.iter().take_while(|(_, candidates)| candidates.len() < 2).count();
         let enumeration = PointEnumeration {
+            iteration_limit,
             expectations: &expectations,
             dependency_masks: &dependency_masks,
             unbound_masks: &unbound_masks,
         };
-        self.extend_point(&enumeration)
+        let satisfiable = self.extend_point(&enumeration);
+        if self.steps > iteration_limit { Err(BudgetKind::ConditionSatIterationsPerQuery) } else { Ok(satisfiable) }
     }
 
     /// Explores the points that agree with the parameters bound so far, returning
     /// whether any of them satisfies the query.
     fn extend_point(&mut self, enumeration: &PointEnumeration<'_>) -> bool {
         self.steps += 1;
-        if self.steps > MAX_SAT_ITERATIONS {
+        if self.steps > enumeration.iteration_limit {
             // The number of points is the product of the candidate values of every
             // parameter the query reads, so it grows exponentially in that
             // parameter count. Once the per-query budget is spent, assume
@@ -3027,6 +3061,68 @@ Resources:
         }
 
         assert_eq!(query_work("prod, dev"), query_work("prod, dev, gamma, qa"));
+    }
+
+    #[test]
+    fn equality_search_reports_a_query_that_needs_one_more_candidate_than_its_budget() {
+        let model = build_condition_model(
+            "Parameters:\n  Stage:\n    Type: String\n    AllowedValues: [dev, qa, prod]\n\
+             Conditions:\n  IsProd: !Equals [!Ref Stage, prod]\n",
+        );
+        let assumptions = [("IsProd".to_string(), true)];
+        let overrides = HashMap::new();
+
+        assert_eq!(model.satisfiability_with_param_overrides(&assumptions, &overrides, 4), Satisfiability::Satisfiable);
+        assert!(model.budget_exhausted_queries().is_empty());
+        let before = model.sat_iterations_used();
+        assert_eq!(model.satisfiability_with_param_overrides(&assumptions, &overrides, 3), Satisfiability::Unknown);
+        assert_eq!(model.sat_iterations_used() - before, 4);
+        assert_eq!(model.budget_exhausted_queries(), ["IsProd=true"]);
+        assert!(model.budget_tracker.exhausted_kinds().contains(&BudgetKind::ConditionSatIterationsPerQuery));
+    }
+
+    #[test]
+    fn general_search_inherits_work_spent_checking_simple_equalities() {
+        let model = build_condition_model(
+            "Parameters:\n  Stage:\n    Type: String\n    AllowedValues: [prod]\n  Mode:\n    Type: String\n    AllowedValues: []\n\
+             Conditions:\n  IsProd: !Equals [!Ref Stage, prod]\n  ModeFast: !Equals [!Ref Mode, fast]\n",
+        );
+        let assumptions = [("IsProd".to_string(), true), ("ModeFast".to_string(), true)];
+        let assumed = BTreeMap::from([("IsProd", true), ("ModeFast", true)]);
+        let overrides = HashMap::new();
+        let mut general_query = SatisfiabilityQuery::prepare(&model, &assumed, &overrides);
+        assert_eq!(general_query.decide(&assumed, MAX_SAT_ITERATIONS), Ok(true));
+
+        assert_eq!(model.satisfiability(&assumptions), Satisfiability::Satisfiable);
+        assert!(model.sat_iterations_used() > general_query.steps);
+        assert_eq!(
+            model.satisfiability_with_param_overrides(&assumptions, &overrides, general_query.steps),
+            Satisfiability::Unknown
+        );
+        assert_eq!(model.budget_exhausted_queries(), ["IsProd=true, ModeFast=true"]);
+    }
+
+    #[test]
+    fn a_parameter_must_satisfy_every_required_and_excluded_literal() {
+        let model = build_condition_model(
+            "Parameters:\n  Stage:\n    Type: String\n    AllowedValues: [dev, prod]\n\
+             Conditions:\n  IsDev: !Equals [!Ref Stage, dev]\n  IsProd: !Equals [!Ref Stage, prod]\n  ProdAgain: !Equals [prod, !Ref Stage]\n",
+        );
+
+        assert_eq!(
+            model.satisfiability(&[("IsDev".into(), false), ("IsProd".into(), false)]),
+            Satisfiability::Unsatisfiable
+        );
+        for (required, excluded) in [("IsProd", "ProdAgain"), ("ProdAgain", "IsProd")] {
+            assert_eq!(
+                model.satisfiability(&[(required.into(), true), (excluded.into(), false)]),
+                Satisfiability::Unsatisfiable
+            );
+        }
+        assert_eq!(
+            model.satisfiability(&[("IsDev".into(), false), ("IsProd".into(), true)]),
+            Satisfiability::Satisfiable
+        );
     }
 
     #[test]
