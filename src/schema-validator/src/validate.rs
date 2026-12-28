@@ -11,7 +11,7 @@ use template_model::coercion::{CoerceResult, coerce_to_number, coerce_to_string,
 use template_model::conditions::Satisfiability;
 use template_model::consts::{
     FN_CONDITION, FN_FOR_EACH_KEY_PREFIX, FN_IF, FN_REF, INTRINSIC_FN_PATH_SEGMENTS, KEY_PROPERTIES, KEY_TYPE,
-    MAX_REQUIRED_PROPERTY_COMBINATIONS, MAX_SCHEMA_MATCH_DEPTH as MAX_MATCH_DEPTH,
+    MARKER_DYNAMIC, MAX_REQUIRED_PROPERTY_COMBINATIONS, MAX_SCHEMA_MATCH_DEPTH as MAX_MATCH_DEPTH,
     MAX_SCHEMA_SCENARIO_ASSIGNMENTS as MAX_GROUP_SCENARIO_ASSIGNMENTS,
     MAX_SCHEMA_SCENARIO_MERGE_ATTEMPTS as MAX_GROUP_SCENARIO_MERGE_ATTEMPTS, PARAM_TYPE_COMMA_DELIMITED_LIST,
     PARAM_TYPE_NUMBER, PARAM_TYPE_STRING, PSEUDO_NO_VALUE, SAM_FUNCTION_TYPE, SAM_SERVERLESS_TYPE_PREFIX,
@@ -826,16 +826,26 @@ fn validate_conditional_branches(
         }
         let operation_selector_properties =
             conditional_operation_selector_properties(resource_type, conditional.diagnostic_rule.as_ref());
-        let Some(assignments) = conditional_scenario_assignments(
-            model,
-            resource_id,
-            &conditional.condition,
-            base_path,
-            operation_selector_properties,
-        ) else {
-            continue;
+        let nonempty_worlds = operation_selector_properties
+            .is_empty()
+            .then(|| nonempty_array_condition_worlds(model, resource_id, base_path, &conditional.condition))
+            .flatten();
+        let assignments = match nonempty_worlds {
+            Some(worlds) => worlds,
+            None => {
+                let Some(worlds) = conditional_scenario_assignments(
+                    model,
+                    resource_id,
+                    &conditional.condition,
+                    base_path,
+                    operation_selector_properties,
+                ) else {
+                    continue;
+                };
+                worlds.into_iter().map(|world| (world, None)).collect()
+            }
         };
-        for assignment in assignments {
+        for (assignment, proven_state) in assignments {
             for (effective_keys, world) in
                 resource_property_key_worlds_under_assignment(model, resource_id, base_path, key_scenarios, &assignment)
             {
@@ -846,14 +856,16 @@ fn validate_conditional_branches(
                     &effective_keys,
                     conditional.diagnostic_rule.as_ref(),
                 );
-                let selected_branch = match condition_match_state_at(
-                    &conditional.condition,
-                    &effective_keys,
-                    model,
-                    resource_id,
-                    definitions,
-                    base_path,
-                ) {
+                let selected_branch = match proven_state.unwrap_or_else(|| {
+                    condition_match_state_at(
+                        &conditional.condition,
+                        &effective_keys,
+                        model,
+                        resource_id,
+                        definitions,
+                        base_path,
+                    )
+                }) {
                     ConditionMatchState::ProvenTrue => &conditional.then_schema,
                     ConditionMatchState::ProvenFalse => &conditional.else_schema,
                     ConditionMatchState::Unknown => continue,
@@ -908,6 +920,89 @@ fn validate_conditional_branches(
             }
         }
     }
+}
+
+/// For a required nonempty array, the first surviving item decides the predicate.
+/// Enumerating the remaining items multiplies worlds without changing that decision.
+fn nonempty_array_condition_worlds(
+    model: &Arc<SemanticModel>,
+    resource_id: &str,
+    base_path: &str,
+    condition: &ConditionSchema,
+) -> Option<Vec<(HashMap<String, bool>, Option<ConditionMatchState>)>> {
+    let [name] = condition.required.as_slice() else { return None };
+    let property = condition.properties.get(name)?;
+    if condition.properties.len() != 1
+        || property.min_items != Some(1)
+        || !property.prop_type.as_ref()?.names().eq(["array"])
+    {
+        return None;
+    }
+    let mut other_tests = condition.clone();
+    other_tests.properties.clear();
+    other_tests.required.clear();
+    let mut other_constraints = property.clone();
+    other_constraints.min_items = None;
+    other_constraints.prop_type = None;
+    if !other_tests.states_nothing() || other_constraints.constrains_value() {
+        return None;
+    }
+    let seed = active_scenario_filter(model, resource_id)?;
+    let path = append_property_path(base_path, name);
+    let root = model.resolve_unexpanded(resource_id, &path)?;
+    let mut pending = vec![(root, seed)];
+    let mut worlds = Vec::new();
+    while let Some((value, mut empty)) = pending.pop() {
+        if worlds.len() + pending.len() >= MAX_GROUP_SCENARIO_ASSIGNMENTS {
+            return None;
+        }
+        let nonempty = match value {
+            ResolvedValue::Conditional { condition, if_true, if_false } => {
+                for (selected, branch) in [(true, if_true), (false, if_false)] {
+                    let mut world = empty.clone();
+                    if world.insert(condition.clone(), selected).is_none_or(|old| old == selected) {
+                        pending.push((*branch, world));
+                    }
+                }
+                continue;
+            }
+            ResolvedValue::Concrete { value } => !value.as_array()?.is_empty(),
+            ResolvedValue::List { items } => {
+                let members = classify_members(&items);
+                let mut present = members.iter().any(|member| member.presence == MemberPresence::Always);
+                if !present {
+                    for member in members {
+                        match member.presence {
+                            MemberPresence::Never => continue,
+                            MemberPresence::When(literals) if literals.len() == 1 => {
+                                let (condition, selected) = &literals[0];
+                                if let Some(previous) = empty.get(condition) {
+                                    if previous == selected {
+                                        present = true;
+                                        break;
+                                    }
+                                } else {
+                                    if worlds.len() >= MAX_GROUP_SCENARIO_ASSIGNMENTS {
+                                        return None;
+                                    }
+                                    let mut first_present = empty.clone();
+                                    first_present.insert(condition.clone(), *selected);
+                                    worlds.push((first_present, Some(ConditionMatchState::ProvenTrue)));
+                                    empty.insert(condition.clone(), !selected);
+                                }
+                            }
+                            _ => return None,
+                        }
+                    }
+                }
+                present
+            }
+            _ => return None,
+        };
+        let state = if nonempty { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse };
+        worlds.push((empty, Some(state)));
+    }
+    Some(worlds)
 }
 
 fn conditional_scenario_assignments(
@@ -1764,6 +1859,10 @@ fn resolved_object_keys(value: &ResolvedValue) -> Option<Vec<String>> {
     Some(keys)
 }
 
+type CanonicalConditionAssignment = Vec<(String, bool)>;
+type ComplementaryAssignmentPair = (CanonicalConditionAssignment, CanonicalConditionAssignment, usize);
+
+#[cfg(test)]
 fn merge_complementary_assignments(
     left: &HashMap<String, bool>,
     right: &HashMap<String, bool>,
@@ -1787,28 +1886,46 @@ fn merge_complementary_assignments(
     Some(merged)
 }
 
-fn minimize_key_scenario_assignments(assignments: &mut Vec<HashMap<String, bool>>) {
-    loop {
-        assignments.sort_by_key(canonical_assignment);
-        assignments.dedup();
-        let mut merged_pair = None;
-        'pairs: for left_index in 0..assignments.len() {
-            for right_index in left_index + 1..assignments.len() {
-                if let Some(merged) =
-                    merge_complementary_assignments(&assignments[left_index], &assignments[right_index])
-                {
-                    merged_pair = Some((left_index, right_index, merged));
-                    break 'pairs;
-                }
-            }
+fn add_complementary_assignment_pairs(
+    assignment: &CanonicalConditionAssignment,
+    live_assignments: &BTreeSet<CanonicalConditionAssignment>,
+    complementary_pairs: &mut BTreeSet<ComplementaryAssignmentPair>,
+) {
+    for differing_index in 0..assignment.len() {
+        let mut neighbor = assignment.clone();
+        neighbor[differing_index].1 = !neighbor[differing_index].1;
+        if !live_assignments.contains(&neighbor) {
+            continue;
         }
-        let Some((left_index, right_index, merged)) = merged_pair else {
-            return;
-        };
-        assignments.remove(right_index);
-        assignments.remove(left_index);
-        assignments.push(merged);
+        let (lower, upper) =
+            if assignment < &neighbor { (assignment.clone(), neighbor) } else { (neighbor, assignment.clone()) };
+        complementary_pairs.insert((lower, upper, differing_index));
     }
+}
+
+fn minimize_key_scenario_assignments(assignments: &mut Vec<HashMap<String, bool>>) {
+    let mut live_assignments: BTreeSet<CanonicalConditionAssignment> =
+        assignments.iter().map(canonical_assignment).collect();
+    let mut complementary_pairs = BTreeSet::new();
+    for assignment in &live_assignments {
+        add_complementary_assignment_pairs(assignment, &live_assignments, &mut complementary_pairs);
+    }
+
+    while let Some((lower, upper, differing_index)) = complementary_pairs.pop_first() {
+        if !live_assignments.contains(&lower) || !live_assignments.contains(&upper) {
+            continue;
+        }
+        live_assignments.remove(&lower);
+        live_assignments.remove(&upper);
+
+        let mut merged = lower;
+        merged.remove(differing_index);
+        if live_assignments.insert(merged.clone()) {
+            add_complementary_assignment_pairs(&merged, &live_assignments, &mut complementary_pairs);
+        }
+    }
+
+    *assignments = live_assignments.into_iter().map(|assignment| assignment.into_iter().collect()).collect();
 }
 
 /// Enumerates object key sets visible at `prop_path`, with the condition
@@ -1818,8 +1935,23 @@ fn object_key_scenarios(
     rid: &str,
     prop_path: &str,
 ) -> Vec<(Vec<String>, HashMap<String, bool>)> {
-    let mut out: Vec<(Vec<String>, HashMap<String, bool>)> = Vec::new();
-    for (value, conditions) in m.resolve_scenarios_shared(rid, prop_path).iter() {
+    // Conditions inside a child list or map cannot remove the child itself.
+    // Expanding them here would enumerate unrelated values just to recover the same key set.
+    let outer = outer_resolved_scenarios(m, rid, prop_path);
+    let has_conditional_members = outer.iter().any(|(value, _)| {
+        matches!(value, ResolvedValue::Map { entries } if entries.iter().any(|entry| {
+            matches!(entry.value, ResolvedValue::Conditional { .. } | ResolvedValue::Enum { .. })
+        }))
+    });
+    let expanded;
+    let scenarios = if has_conditional_members {
+        expanded = m.resolve_scenarios_shared(rid, prop_path);
+        expanded.as_slice()
+    } else {
+        outer.as_slice()
+    };
+    let mut out = Vec::new();
+    for (value, conditions) in scenarios {
         if !is_satisfiable(m, conditions) {
             continue;
         }
@@ -2922,7 +3054,7 @@ fn condition_schema_value_match_state(
         let Some(property_value) = object.get(property_name) else {
             continue;
         };
-        if is_unresolved_intrinsic(property_value) {
+        if is_unresolved_intrinsic(property_value) || is_unresolved_value_marker(property_value) {
             has_unknown = true;
             continue;
         }
@@ -2934,10 +3066,14 @@ fn condition_schema_value_match_state(
         if !condition_property_requires_concrete_value(&resolved) {
             continue;
         }
-        if property_value.is_null() || json_contains_markers(property_value) {
+        if property_value.is_null() {
             has_unknown = true;
-        } else if !schema_value_matches(property_value, &resolved, definitions, depth + 1) {
-            return ConditionMatchState::ProvenFalse;
+            continue;
+        }
+        match schema_value_match_state(property_value, &resolved, definitions, depth + 1) {
+            ConditionMatchState::ProvenTrue => {}
+            ConditionMatchState::ProvenFalse => return ConditionMatchState::ProvenFalse,
+            ConditionMatchState::Unknown => has_unknown = true,
         }
     }
 
@@ -4810,6 +4946,18 @@ fn validate_bundled_conditional_constraints(
             if !projected.constrains_value() {
                 continue;
             }
+            // A list remains an array in every member condition. For a type-only
+            // constraint there is no reason to materialize the list's contents.
+            if constraint == StandardConditionalConstraint::Type
+                && projected.prop_type.as_ref().is_some_and(|types| types.names().any(|name| name == "array"))
+                && !(PropSchema { prop_type: None, ..projected.clone() }).constrains_value()
+                && outer_resolved_scenarios(m, rid, &property_path).iter().all(|(value, _)| {
+                    matches!(value, ResolvedValue::List { .. })
+                        || matches!(value, ResolvedValue::Concrete { value } if value.is_array())
+                })
+            {
+                continue;
+            }
             let shared_scenarios =
                 reusable_scenarios.get_or_insert_with(|| schema_value_scenarios_json_shared(m, rid, &property_path));
             let reusable_scenario_slice = (!shared_scenarios.is_empty()).then_some(shared_scenarios.as_slice());
@@ -5790,6 +5938,34 @@ fn validate_prop(
         let Some(n) = coerce_to_number(val) else {
             continue;
         };
+        if n < 0.0
+            && schema.minimum.is_none_or(|min| n >= min)
+            && matches!(
+                rtype,
+                "AWS::EC2::SecurityGroup" | "AWS::EC2::SecurityGroupIngress" | "AWS::EC2::SecurityGroupEgress"
+            )
+            && let Some((parent, "FromPort" | "ToPort")) = prop_path.rsplit_once('.')
+        {
+            let protocol_path = append_property_path(parent, "IpProtocol");
+            for (protocol, protocol_conditions) in m.resolve_scenarios_json_shared(rid, &protocol_path).iter() {
+                let Some(world) = try_merge_assignments(conds, protocol_conditions) else { continue };
+                if coerce_to_string(protocol).is_some_and(|protocol| {
+                    matches!(protocol.to_ascii_lowercase().as_str(), "tcp" | "udp" | "6" | "17")
+                }) && !defer_value_constraints(m, rid, &protocol_path, protocol, &world)
+                    && is_satisfiable(m, &world)
+                {
+                    out.push(build_diagnostic_conditional(
+                        "F3034",
+                        &format!("{n} is below the minimum TCP or UDP port of 0"),
+                        m,
+                        rid,
+                        prop_path,
+                        None,
+                        condition_map(&world),
+                    ));
+                }
+            }
+        }
         if let Some(max) = schema.maximum
             && n > max
         {
@@ -7128,6 +7304,8 @@ const EC2_IMAGE_ID_FORMAT: &str = "AWS::EC2::Image.Id";
 const EC2_INSTANCE_RESOURCE_TYPE: &str = "AWS::EC2::Instance";
 const EC2_INSTANCE_IMAGE_ID_PATH: &str = "Properties.ImageId";
 const EC2_LAUNCH_TEMPLATE_RESOURCE_TYPE: &str = "AWS::EC2::LaunchTemplate";
+const LAMBDA_FUNCTION_ARN_PATTERN: &str =
+    r"^arn:aws[a-zA-Z-]*:lambda:[a-z0-9-]+:\d{12}:function:[A-Za-z0-9_-]{1,64}(?::(?:[A-Za-z0-9_-]+|\$LATEST))?$";
 const EC2_LAUNCH_TEMPLATE_IMAGE_ID_PATH: &str = "Properties.LaunchTemplateData.ImageId";
 const EC2_SSM_IMAGE_ALIAS_PREFIX: &str = "resolve:ssm:";
 
@@ -7148,10 +7326,7 @@ static FORMAT_PATTERNS: LazyLock<HashMap<&'static str, Arc<CompiledPattern>>> = 
         (EC2_IMAGE_ID_FORMAT, r"^ami-([0-9a-z]{8}|[0-9a-z]{17})$"),
         ("AWS::IAM::Role.Arn", IAM_ROLE_ARN_PATTERN),
         ("AWS::SNS::Topic.Arn", r"^arn:aws[a-zA-Z-]*:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_.-]{1,256}$"),
-        (
-            "AWS::Lambda::Function.Arn",
-            r"^arn:aws[a-zA-Z-]*:lambda:[a-z0-9-]+:\d{12}:function:[A-Za-z0-9-_]{1,64}(?::[A-Za-z0-9-_]+)?$",
-        ),
+        ("AWS::Lambda::Function.Arn", LAMBDA_FUNCTION_ARN_PATTERN),
         ("AWS::IAM::Role.Name", IAM_ROLE_NAME_PATTERN),
         ("AWS::Logs::LogGroup.Name", r"^[\.\-_/#A-Za-z0-9]{1,512}$"),
         ("AWS::EC2::SecurityGroup.Name", SECURITY_GROUP_NAME_PATTERN),
@@ -7189,10 +7364,7 @@ static BRANCH_FORMAT_PATTERNS: LazyLock<HashMap<&'static str, Arc<CompiledPatter
         // KMS alias name: alias/<name>, at most 256 chars including the prefix
         ("AWS::KMS::Alias.AliasName", r"^alias/[a-zA-Z0-9:/_-]{1,250}$"),
         ("AWS::SQS::Queue.Arn", r"^arn:aws[a-zA-Z-]*:sqs:[a-z0-9-]+:\d{12}:[A-Za-z0-9_.-]{1,80}$"),
-        (
-            "AWS::Lambda::Function.Arn",
-            r"^arn:aws[a-zA-Z-]*:lambda:[a-z0-9-]+:\d{12}:function:[A-Za-z0-9-_]{1,64}(?::[A-Za-z0-9-_]+)?$",
-        ),
+        ("AWS::Lambda::Function.Arn", LAMBDA_FUNCTION_ARN_PATTERN),
         // Security group name
         ("AWS::EC2::SecurityGroup.Name", SECURITY_GROUP_NAME_PATTERN),
         // IPv4 CIDR notation
@@ -7619,50 +7791,29 @@ fn validate_extensions(
     }
 }
 
-fn gather_condition_assignment(context: Option<&str>) -> Option<HashMap<String, bool>> {
-    let mut assignment = HashMap::new();
-    for selector in context.into_iter().flat_map(|context| context.split(',')) {
-        let (condition, expected) = selector.strip_prefix('!').map_or((selector, true), |name| (name, false));
-        if condition.is_empty()
-            || assignment.insert(condition.to_string(), expected).is_some_and(|actual| actual != expected)
-        {
-            return None;
-        }
-    }
-    Some(assignment)
-}
-
-fn gather_reference_source_matches(source_path: &str, property_path: &str) -> bool {
-    let Some(effective_path) = effective_path_from_scenario_source_path(source_path) else {
-        return false;
-    };
-    let reference_anchor = effective_path.split_once(".Fn::").map_or(effective_path.as_str(), |(prefix, _)| prefix);
-    let candidate_segments: Vec<&str> = reference_anchor.split('.').collect();
-    let expected_segments: Vec<&str> = property_path.split('.').collect();
-    candidate_segments.len() == expected_segments.len()
-        && expected_segments.iter().zip(candidate_segments).all(|(expected, candidate)| {
-            expected == &candidate || (*expected == "{}" && candidate.parse::<usize>().is_ok())
-        })
-}
-
 fn gather_reference_targets(
+    store: &CompiledSchemaStore,
     model: &Arc<SemanticModel>,
     resource_id: &str,
     reference_path: &str,
 ) -> Vec<(String, HashMap<String, bool>)> {
-    let property_path = format!("Properties.{}", reference_path.trim_start_matches('/').replace('/', "."));
-    let indexed_path = property_path.replace('*', "{}");
+    let path = format!("Properties.{}", reference_path.trim_start_matches('/').replace('/', ".").replace('*', "{}"));
+    let scenarios = outer_resolved_scenarios(model, resource_id, &path);
     let mut targets = BTreeMap::new();
-    for edge in model.graph.outgoing_edges(resource_id).filter(|edge| {
-        gather_reference_source_matches(&edge.source_path, &indexed_path) && model.resources.contains_key(&edge.target)
-    }) {
-        let Some(conditions) = gather_condition_assignment(edge.condition_context.as_deref()) else {
-            continue;
-        };
-        if !is_satisfiable(model, &conditions) {
-            continue;
+    for (value, conditions) in scenarios {
+        if let ResolvedValue::Reference { target, kind } = value
+            && let Some(resource) = model.resources.get(&target)
+            && match kind {
+                RefKind::Ref => true,
+                RefKind::GetAtt { attr } => store
+                    .get(&resource.resource_type)
+                    .is_some_and(|schema| schema.primary_identifier.as_slice() == [attr]),
+                _ => false,
+            }
+            && is_satisfiable(model, &conditions)
+        {
+            targets.entry((target, canonical_assignment(&conditions))).or_insert(conditions);
         }
-        targets.entry((edge.target.clone(), canonical_assignment(&conditions))).or_insert(conditions);
     }
     targets.into_iter().map(|((target, _), conditions)| (target, conditions)).collect()
 }
@@ -7764,25 +7915,58 @@ fn gather_identity_scenarios(
     (scenarios, has_reachable_source)
 }
 
+fn mask_unresolved_gather_leaves(
+    model: &Arc<SemanticModel>,
+    resource: &str,
+    path: &str,
+    conditions: &HashMap<String, bool>,
+    value: &mut serde_json::Value,
+) {
+    if is_unresolved_value_marker(value) {
+        return;
+    }
+    match value {
+        serde_json::Value::Array(items) => {
+            for (index, item) in items.iter_mut().enumerate() {
+                mask_unresolved_gather_leaves(
+                    model,
+                    resource,
+                    &append_property_path(path, &index.to_string()),
+                    conditions,
+                    item,
+                );
+            }
+        }
+        serde_json::Value::Object(properties) => {
+            for (name, child) in properties {
+                mask_unresolved_gather_leaves(model, resource, &append_property_path(path, name), conditions, child);
+            }
+        }
+        _ if defer_value_constraints(model, resource, path, value, conditions) => {
+            *value = serde_json::json!({MARKER_DYNAMIC: "deployment-time value"});
+        }
+        _ => {}
+    }
+}
+
 fn gather_value_scenarios(
     model: &Arc<SemanticModel>,
     target: &str,
     target_conditions: &HashMap<String, bool>,
     property_path: &str,
 ) -> (Vec<GatherPropertyScenario>, bool) {
-    let mut has_reachable_source =
-        value_depends_on_parameter_in_scenario(model, target, property_path, target_conditions)
-            || model.scenario_uses_pseudo_parameter(target, property_path, target_conditions);
+    let has_reachable_source = model.resolve_unexpanded(target, property_path).is_some();
     let scenarios = model
-        .resolve_scenarios_json(target, property_path)
-        .into_iter()
-        .filter_map(|(value, conditions)| {
-            let world = try_merge_assignments(target_conditions, &conditions)?;
+        .resolve_scenarios_shared(target, property_path)
+        .iter()
+        .filter_map(|(resolved, conditions)| {
+            let world = try_merge_assignments(target_conditions, conditions)?;
             if !is_satisfiable(model, &world) {
                 return None;
             }
-            has_reachable_source = true;
-            if defer_value_constraints(model, target, property_path, &value, &world) {
+            let mut value = resolved_value_to_json(resolved);
+            mask_unresolved_gather_leaves(model, target, property_path, &world, &mut value);
+            if is_unresolved_value_marker(&value) {
                 return None;
             }
             Some(GatherPropertyScenario { value, conditions: world, identity_kind: None })
@@ -7925,7 +8109,7 @@ fn validate_cfn_gather(
         let properties = slot.get("properties").and_then(serde_json::Value::as_object);
         let reference_path = slot.get("reference").and_then(serde_json::Value::as_str);
         let targets = match reference_path {
-            Some(reference_path) => gather_reference_targets(model, rid, reference_path),
+            Some(reference_path) => gather_reference_targets(store, model, rid, reference_path),
             None => vec![(rid.to_string(), HashMap::new())],
         };
         if reference_path.is_some() && targets.is_empty() {
@@ -8233,6 +8417,41 @@ mod tests {
     use data_source::compiled_schema::{RefSiblings, compile_schema_with};
     use serde_json::json;
 
+    fn minimize_key_scenario_assignments_reference(assignments: &mut Vec<HashMap<String, bool>>) {
+        loop {
+            assignments.sort_by_key(canonical_assignment);
+            assignments.dedup();
+            let mut merged_pair = None;
+            'pairs: for left_index in 0..assignments.len() {
+                for right_index in left_index + 1..assignments.len() {
+                    if let Some(merged) =
+                        merge_complementary_assignments(&assignments[left_index], &assignments[right_index])
+                    {
+                        merged_pair = Some((left_index, right_index, merged));
+                        break 'pairs;
+                    }
+                }
+            }
+            let Some((left_index, right_index, merged)) = merged_pair else {
+                return;
+            };
+            assignments.remove(right_index);
+            assignments.remove(left_index);
+            assignments.push(merged);
+        }
+    }
+
+    fn complete_assignment(condition_names: &[String], world: usize) -> HashMap<String, bool> {
+        condition_names
+            .iter()
+            .enumerate()
+            .map(|(index, condition_name)| {
+                let bit = condition_names.len() - index - 1;
+                (condition_name.clone(), world & (1 << bit) != 0)
+            })
+            .collect()
+    }
+
     fn current_scenario_filter() -> Option<HashMap<String, bool>> {
         SCENARIO_FILTER.with(|filter| filter.borrow().clone())
     }
@@ -8305,8 +8524,78 @@ mod tests {
             HashMap::from([("A".to_string(), false), ("B".to_string(), false)]),
         ];
         minimize_key_scenario_assignments(&mut diagonal);
-        assert_eq!(diagonal.len(), 2);
-        assert!(diagonal.iter().all(|assignment| assignment.len() == 2));
+        assert_eq!(
+            diagonal,
+            vec![
+                HashMap::from([("A".to_string(), false), ("B".to_string(), false)]),
+                HashMap::from([("A".to_string(), true), ("B".to_string(), true)]),
+            ]
+        );
+    }
+
+    #[test]
+    fn key_scenario_minimization_matches_greedy_reference_for_all_three_condition_world_sets() {
+        let condition_names = ["A", "B", "C"].map(str::to_string);
+        let world_count = 1 << condition_names.len();
+
+        for included_worlds in 0..(1 << world_count) {
+            let assignments: Vec<HashMap<String, bool>> = (0..world_count)
+                .filter(|world| included_worlds & (1 << world) != 0)
+                .map(|world| complete_assignment(&condition_names, world))
+                .collect();
+            let mut expected = assignments.clone();
+            minimize_key_scenario_assignments_reference(&mut expected);
+            let mut actual = assignments;
+            minimize_key_scenario_assignments(&mut actual);
+
+            assert_eq!(actual, expected, "world subset {included_worlds:#010b}");
+        }
+    }
+
+    #[test]
+    fn key_scenario_minimization_matches_greedy_reference_for_mixed_keys_and_duplicates() {
+        let cases = [
+            vec![
+                HashMap::from([("A".to_string(), true)]),
+                HashMap::from([("A".to_string(), false), ("B".to_string(), true)]),
+            ],
+            vec![
+                HashMap::from([("A".to_string(), true), ("B".to_string(), true)]),
+                HashMap::from([("A".to_string(), true), ("B".to_string(), false)]),
+                HashMap::from([("A".to_string(), true)]),
+            ],
+            vec![
+                HashMap::from([("A".to_string(), true), ("B".to_string(), false), ("C".to_string(), false)]),
+                HashMap::from([("A".to_string(), true), ("B".to_string(), false), ("C".to_string(), true)]),
+                HashMap::from([("A".to_string(), false), ("B".to_string(), false)]),
+                HashMap::from([("A".to_string(), false), ("B".to_string(), true), ("C".to_string(), true)]),
+            ],
+            vec![
+                HashMap::from([("A10".to_string(), false), ("a".to_string(), true)]),
+                HashMap::from([("A10".to_string(), true), ("a".to_string(), true)]),
+                HashMap::from([("A10".to_string(), false), ("A2".to_string(), true)]),
+            ],
+        ];
+
+        for assignments in cases {
+            let mut expected = assignments.clone();
+            minimize_key_scenario_assignments_reference(&mut expected);
+            let mut actual = assignments;
+            minimize_key_scenario_assignments(&mut actual);
+
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn key_scenario_minimization_collapses_twelve_condition_cube() {
+        let condition_names: Vec<String> = (0..12).map(|index| format!("Condition{index:02}")).collect();
+        let mut assignments: Vec<HashMap<String, bool>> =
+            (0..(1 << condition_names.len())).rev().map(|world| complete_assignment(&condition_names, world)).collect();
+
+        minimize_key_scenario_assignments(&mut assignments);
+
+        assert_eq!(assignments, vec![HashMap::new()]);
     }
 
     #[test]
@@ -10699,7 +10988,12 @@ mod tests {
         });
         let model = Arc::new(SemanticModel::from_bytes(template.to_string().as_bytes()).unwrap());
 
-        let targets = gather_reference_targets(&model, "Template", "/LaunchTemplateData/SecurityGroupIds/*");
+        let targets = gather_reference_targets(
+            &CompiledSchemaStore::new(),
+            &model,
+            "Template",
+            "/LaunchTemplateData/SecurityGroupIds/*",
+        );
 
         assert_eq!(
             targets,

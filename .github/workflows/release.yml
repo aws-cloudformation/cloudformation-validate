@@ -15,15 +15,10 @@ on:
         type: string
         default: 'main'
       source-branch:
-        description: "Optional source branch whose current head must equal ref"
+        description: "Source branch whose current head must equal an untagged release commit"
         required: false
         type: string
-        default: ''
-      verify-source-branch:
-        description: "Verify source-branch still points to ref"
-        required: false
-        type: boolean
-        default: true
+        default: 'main'
       workflow-source-sha:
         description: "Optional expected SHA of the branch or tag providing this workflow"
         required: false
@@ -115,22 +110,6 @@ jobs:
         id: configs
         uses: ./.github/actions/load-configs
 
-      - name: Verify release branch head
-        if: inputs.source-branch != '' && inputs.verify-source-branch && github.ref_type != 'tag'
-        env:
-          RELEASE_SOURCE_BRANCH: ${{ inputs.source-branch }}
-        run: |
-          set -euo pipefail
-          git check-ref-format --branch "$RELEASE_SOURCE_BRANCH" >/dev/null
-          git fetch --no-tags origin "refs/heads/$RELEASE_SOURCE_BRANCH"
-          source_commit="$(git rev-parse 'HEAD^{commit}')"
-          branch_commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          if [ "$branch_commit" != "$source_commit" ]; then
-            echo "::error::$RELEASE_SOURCE_BRANCH advanced to $branch_commit; refusing to release older commit $source_commit."
-            exit 1
-          fi
-          echo "Verified $RELEASE_SOURCE_BRANCH at release source commit $source_commit."
-
       - name: Get version from Cargo.toml
         id: get-version
         working-directory: ${{ env.WORKING_DIR }}
@@ -197,8 +176,35 @@ jobs:
             echo 'has-missing=false' >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Verify release branch head
+        if: steps.check-tags.outputs.release-tag-missing == 'true'
+        env:
+          RELEASE_SOURCE_BRANCH: ${{ inputs.source-branch || 'main' }}
+        run: |
+          set -euo pipefail
+          intent_version=""
+          if [ -f .github/data-sync-release.json ]; then
+            intent_version="$(jq -er '.version' .github/data-sync-release.json)"
+          fi
+          if [ "$intent_version" = "$RELEASE_TAG" ]; then
+            intent_branch="$(jq -er '.release_branch' .github/data-sync-release.json)"
+            if [ "$intent_branch" != "release/${RELEASE_TAG%.*}" ] || [ "$RELEASE_SOURCE_BRANCH" != "$intent_branch" ]; then
+              echo "::error::This data-sync release must use its reviewed branch $intent_branch."
+              exit 1
+            fi
+          fi
+          git check-ref-format --branch "$RELEASE_SOURCE_BRANCH" >/dev/null
+          git fetch --no-tags origin "refs/heads/$RELEASE_SOURCE_BRANCH"
+          source_commit="$(git rev-parse 'HEAD^{commit}')"
+          branch_commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          if [ "$branch_commit" != "$source_commit" ]; then
+            echo "::error::$RELEASE_SOURCE_BRANCH advanced to $branch_commit; refusing to release older commit $source_commit."
+            exit 1
+          fi
+          echo "Verified $RELEASE_SOURCE_BRANCH at release source commit $source_commit."
+
       - name: Verify release automation matches main
-        if: steps.check-tags.outputs.has-missing == 'true' && github.ref_type != 'tag'
+        if: steps.check-tags.outputs.release-tag-missing == 'true' && github.ref_type != 'tag'
         run: |
           set -euo pipefail
           git fetch --no-tags origin refs/heads/main

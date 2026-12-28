@@ -1,20 +1,24 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: Security group rules with complete minus-one port and ICMP pairs
+Description: TCP and UDP ports, wildcard ICMP, and all-protocol security group rules
 Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
   Group:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: valid minus-one port pairs
-      VpcId: vpc-12345678
+      GroupDescription: valid transport port pairs
+      VpcId: !Ref Vpc
       SecurityGroupIngress:
         - IpProtocol: tcp
-          FromPort: -1
-          ToPort: -1
+          FromPort: 443
+          ToPort: 443
           CidrIp: 10.0.0.0/24
   StandaloneIcmpIngress:
     Type: AWS::EC2::SecurityGroupIngress
     Properties:
-      GroupId: sg-12345678
+      GroupId: !Ref Group
       IpProtocol: icmp
       FromPort: -1
       ToPort: -1
@@ -22,24 +26,24 @@ Resources:
   AllProtocolsIngress:
     Type: AWS::EC2::SecurityGroupIngress
     Properties:
-      GroupId: sg-87654321
+      GroupId: !Ref Group
       IpProtocol: '-1'
       CidrIp: 10.0.2.0/24
   GroupWithValidEgress:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupDescription: valid minus-one egress pair
-      VpcId: vpc-12345678
+      GroupDescription: valid transport egress pair
+      VpcId: !Ref Vpc
       SecurityGroupEgress:
         - IpProtocol: udp
-          FromPort: -1
-          ToPort: -1
+          FromPort: 443
+          ToPort: 443
           CidrIp: 10.0.3.0/24
   StandaloneValidEgress:
     Type: AWS::EC2::SecurityGroupEgress
     Properties:
-      GroupId: sg-11111111
+      GroupId: !Ref GroupWithValidEgress
       IpProtocol: tcp
-      FromPort: -1
-      ToPort: -1
+      FromPort: 443
+      ToPort: 443
       CidrIp: 10.0.4.0/24

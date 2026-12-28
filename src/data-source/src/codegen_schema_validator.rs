@@ -7,6 +7,17 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+#[derive(Debug)]
+pub struct UnsupportedConditionals(Vec<String>);
+
+impl std::fmt::Display for UnsupportedConditionals {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "conditional schemas the compiler cannot represent:\n  {}", self.0.join("\n  "))
+    }
+}
+
+impl std::error::Error for UnsupportedConditionals {}
+
 /// Generate compiled schemas from data-source/generated/ into generated/schema-validator/.
 pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()> {
     let schema_dir = generated_dir.join("patched_schemas");
@@ -48,11 +59,10 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     }
     // A condition the compiler cannot represent would be emitted as one that
     // always or never matches, silently re-scoping its `then` branch.
-    anyhow::ensure!(
-        unsupported_conditionals.is_empty(),
-        "conditional schemas the compiler cannot represent:\n  {}",
-        unsupported_conditionals.join("\n  ")
-    );
+    if !unsupported_conditionals.is_empty() {
+        unsupported_conditionals.sort();
+        return Err(UnsupportedConditionals(unsupported_conditionals).into());
+    }
 
     let json_bytes = serde_json::to_string_pretty(&compiled)?;
     fs::write(output_dir.join("compiled_schemas.json"), json_bytes.as_bytes())?;
@@ -130,12 +140,11 @@ fn resolve_property_type(schema: &serde_json::Value, prop_path: &str) -> String 
         return "string".into();
     };
 
-    if let Some(ref_str) = prop.get("$ref").and_then(|v| v.as_str()) {
-        if let Some(def_name) = ref_str.strip_prefix("#/definitions/") {
-            if let Some(def) = schema.get("definitions").and_then(|d| d.get(def_name)) {
-                return extract_type_string(def);
-            }
-        }
+    if let Some(ref_str) = prop.get("$ref").and_then(|v| v.as_str())
+        && let Some(def_name) = ref_str.strip_prefix("#/definitions/")
+        && let Some(def) = schema.get("definitions").and_then(|d| d.get(def_name))
+    {
+        return extract_type_string(def);
     }
     extract_type_string(prop)
 }
@@ -375,63 +384,63 @@ fn flatten_sf_schema(schema: &mut serde_json::Value) {
     }
 
     let defs_snapshot = schema.get("definitions").cloned().unwrap_or_default();
-    if let Some(defs_obj) = defs_snapshot.as_object() {
-        if let Some(defs_mut) = schema.get_mut("definitions").and_then(|v| v.as_object_mut()) {
-            for (_name, def_val) in defs_mut.iter_mut() {
-                let def_obj = match def_val.as_object_mut() {
-                    Some(o) => o,
-                    None => continue,
-                };
-                let ref_target = match def_obj.get("$ref").and_then(|v| v.as_str()) {
-                    Some(r) => r.to_string(),
-                    None => continue,
-                };
-                // Only merge if this definition has its own content beyond just `$ref`
-                if def_obj.len() <= 1 {
-                    continue;
+    if let Some(defs_obj) = defs_snapshot.as_object()
+        && let Some(defs_mut) = schema.get_mut("definitions").and_then(|v| v.as_object_mut())
+    {
+        for (_name, def_val) in defs_mut.iter_mut() {
+            let def_obj = match def_val.as_object_mut() {
+                Some(o) => o,
+                None => continue,
+            };
+            let ref_target = match def_obj.get("$ref").and_then(|v| v.as_str()) {
+                Some(r) => r.to_string(),
+                None => continue,
+            };
+            // Only merge if this definition has its own content beyond just `$ref`
+            if def_obj.len() <= 1 {
+                continue;
+            }
+            let target_name = match ref_target.strip_prefix("#/definitions/") {
+                Some(n) => n,
+                None => continue,
+            };
+            let target = match defs_obj.get(target_name) {
+                Some(t) => t.clone(),
+                None => continue,
+            };
+            def_obj.remove("$ref");
+            if let Some(target_all_of) = target.get("allOf").and_then(|v| v.as_array()) {
+                let all_of = def_obj
+                    .entry("allOf")
+                    .or_insert_with(|| serde_json::Value::Array(Vec::new()))
+                    .as_array_mut()
+                    .unwrap();
+                for item in target_all_of {
+                    all_of.push(item.clone());
                 }
-                let target_name = match ref_target.strip_prefix("#/definitions/") {
-                    Some(n) => n,
-                    None => continue,
-                };
-                let target = match defs_obj.get(target_name) {
-                    Some(t) => t.clone(),
-                    None => continue,
-                };
-                def_obj.remove("$ref");
-                if let Some(target_all_of) = target.get("allOf").and_then(|v| v.as_array()) {
-                    let all_of = def_obj
-                        .entry("allOf")
-                        .or_insert_with(|| serde_json::Value::Array(Vec::new()))
-                        .as_array_mut()
-                        .unwrap();
-                    for item in target_all_of {
-                        all_of.push(item.clone());
+            }
+            // Merge properties from the referenced definition (don't overwrite existing)
+            if let Some(target_props) = target.get("properties").and_then(|v| v.as_object()) {
+                let props = def_obj
+                    .entry("properties")
+                    .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
+                    .as_object_mut()
+                    .unwrap();
+                for (k, v) in target_props {
+                    if !props.contains_key(k) {
+                        props.insert(k.clone(), v.clone());
                     }
                 }
-                // Merge properties from the referenced definition (don't overwrite existing)
-                if let Some(target_props) = target.get("properties").and_then(|v| v.as_object()) {
-                    let props = def_obj
-                        .entry("properties")
-                        .or_insert_with(|| serde_json::Value::Object(serde_json::Map::new()))
-                        .as_object_mut()
-                        .unwrap();
-                    for (k, v) in target_props {
-                        if !props.contains_key(k) {
-                            props.insert(k.clone(), v.clone());
-                        }
-                    }
-                }
-                if let Some(target_req) = target.get("required").and_then(|v| v.as_array()) {
-                    let req = def_obj
-                        .entry("required")
-                        .or_insert_with(|| serde_json::Value::Array(Vec::new()))
-                        .as_array_mut()
-                        .unwrap();
-                    for item in target_req {
-                        if !req.contains(item) {
-                            req.push(item.clone());
-                        }
+            }
+            if let Some(target_req) = target.get("required").and_then(|v| v.as_array()) {
+                let req = def_obj
+                    .entry("required")
+                    .or_insert_with(|| serde_json::Value::Array(Vec::new()))
+                    .as_array_mut()
+                    .unwrap();
+                for item in target_req {
+                    if !req.contains(item) {
+                        req.push(item.clone());
                     }
                 }
             }
@@ -447,17 +456,17 @@ fn flatten_sf_schema(schema: &mut serde_json::Value) {
 fn rewrite_refs(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(map) => {
-            if let Some(ref_val) = map.get_mut("$ref") {
-                if let Some(s) = ref_val.as_str().map(String::from) {
-                    if s == "#/" {
-                        *ref_val = serde_json::Value::String("#/definitions/__root".into());
-                    } else if let Some(rest) = s.strip_prefix("#/definitions/") {
-                        if rest.contains("/definitions/") {
-                            // e.g. "choice/definitions/Operator" → "choice__Operator"
-                            let mangled = rest.replace("/definitions/", "__");
-                            *ref_val = serde_json::Value::String(format!("#/definitions/{}", mangled));
-                        }
-                    }
+            if let Some(ref_val) = map.get_mut("$ref")
+                && let Some(s) = ref_val.as_str().map(String::from)
+            {
+                if s == "#/" {
+                    *ref_val = serde_json::Value::String("#/definitions/__root".into());
+                } else if let Some(rest) = s.strip_prefix("#/definitions/")
+                    && rest.contains("/definitions/")
+                {
+                    // e.g. "choice/definitions/Operator" → "choice__Operator"
+                    let mangled = rest.replace("/definitions/", "__");
+                    *ref_val = serde_json::Value::String(format!("#/definitions/{}", mangled));
                 }
             }
             for (_, v) in map.iter_mut() {

@@ -4204,126 +4204,70 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    // E3671: an EBS block device mapping's Iops must satisfy the per-VolumeType
-    // rules. io1/io2 require Iops and bound it (io1 100..=64000, io2
-    // 100..=256000); gp3 does not require Iops but bounds it (3000..=16000).
-    // This applies to the `BlockDeviceMappings[*].Ebs` blocks of launch
-    // configurations, instances, launch templates, spot fleets, and OpsWorks
-    // instances - NOT to a standalone AWS::EC2::Volume (whose Iops rules are
-    // enforced by the resource schema directly).
-    let emit_ebs_iops = |name: &str, bdm_path: &str, ebs: &serde_json::Value, out: &mut Vec<Diagnostic>| {
-        let Some(vtype) = ebs.get("VolumeType").and_then(|v| v.as_str()) else {
-            return;
-        };
-        // (required, min, max) per volume type; None => no Iops constraints.
-        let bounds = match vtype {
-            "io1" => Some((true, 100i64, 64000i64)),
-            "io2" => Some((true, 100, 256000)),
-            "gp3" => Some((false, 3000, 16000)),
-            _ => None,
-        };
-        let Some((required, min, max)) = bounds else {
-            return;
-        };
-        let iops_path = format!("{}.Ebs.Iops", bdm_path);
-        // The numeric bounds only apply to a literal Iops. An Iops supplied via a
-        // parameter Ref (whose default happens to be out of range) or another
-        // intrinsic is not flagged - the parameter default is not folded into the
-        // bound check. The required-when-absent check still holds regardless,
-        // since absence is unambiguous.
-        let iops_is_literal = !m.is_from_parameter(name, &iops_path) && !m.is_from_intrinsic(name, &iops_path);
-        match ebs.get("Iops").and_then(coerce_to_integer) {
-            None => {
-                if required {
+    // Launch templates can be registered before EC2 checks their IOPS at launch (W3672).
+    let emit_ebs_iops =
+        |resource_type: &str, name: &str, bdm_path: &str, ebs: &serde_json::Value, out: &mut Vec<Diagnostic>| {
+            let Some(vtype) = ebs.get("VolumeType").and_then(|v| v.as_str()) else {
+                return;
+            };
+            // (required, min, max) per volume type; None => no Iops constraints.
+            let bounds = match vtype {
+                "io1" => Some((true, 100i64, 64000i64)),
+                "io2" => Some((true, 100, 256000)),
+                "gp3" if resource_type == "AWS::EC2::Instance" => Some((false, 100, 80000)),
+                "gp3" => Some((false, 3000, 16000)),
+                _ => None,
+            };
+            let Some((required, min, max)) = bounds else {
+                return;
+            };
+            let iops_path = format!("{}.Ebs.Iops", bdm_path);
+            // The numeric bounds only apply to a literal Iops. An Iops supplied via a
+            // parameter Ref (whose default happens to be out of range) or another
+            // intrinsic is not flagged - the parameter default is not folded into the
+            // bound check. The required-when-absent check still holds regardless,
+            // since absence is unambiguous.
+            let iops_is_literal = !m.is_from_parameter(name, &iops_path) && !m.is_from_intrinsic(name, &iops_path);
+            match ebs.get("Iops").and_then(coerce_to_integer) {
+                None => {
+                    if required {
+                        out.push(make_resource_diagnostic(
+                            "E3671",
+                            &format!("'Iops' is a required property when 'VolumeType' has a value of '{}'", vtype),
+                            m,
+                            name,
+                            &iops_path,
+                            None,
+                        ));
+                    }
+                }
+                Some(iops) if iops_is_literal && iops < min => {
                     out.push(make_resource_diagnostic(
                         "E3671",
-                        &format!("'Iops' is a required property when 'VolumeType' has a value of '{}'", vtype),
+                        &format!("{} is less than the minimum of {}", iops, min),
                         m,
                         name,
                         &iops_path,
                         None,
                     ));
                 }
-            }
-            Some(iops) if iops_is_literal && iops < min => {
-                out.push(make_resource_diagnostic(
-                    "E3671",
-                    &format!("{} is less than the minimum of {}", iops, min),
-                    m,
-                    name,
-                    &iops_path,
-                    None,
-                ));
-            }
-            Some(iops) if iops_is_literal && iops > max => {
-                out.push(make_resource_diagnostic(
-                    "E3671",
-                    &format!("{} is greater than the maximum of {}", iops, max),
-                    m,
-                    name,
-                    &iops_path,
-                    None,
-                ));
-            }
-            Some(_) => {}
-        }
-    };
-    for rpp in &ctx.cached_data.rule_tables.ebs_iops_property_paths {
-        let wc_count = wildcard_count(rpp);
-        if wc_count == 1 {
-            // Single-wildcard: iterate over the array at the prefix path
-            let prefix = property_path_prefix(rpp);
-            for name in m.resources_of_type(&rpp.resource_type) {
-                for (bdm_path, ebs) in ebs_block_device_mappings(m, name, &prefix) {
-                    emit_ebs_iops(name, &bdm_path, &ebs, &mut out);
+                Some(iops) if iops_is_literal && iops > max => {
+                    out.push(make_resource_diagnostic(
+                        "E3671",
+                        &format!("{} is greater than the maximum of {}", iops, max),
+                        m,
+                        name,
+                        &iops_path,
+                        None,
+                    ));
                 }
+                Some(_) => {}
             }
-        } else if wc_count == 2 {
-            // Double-wildcard (SpotFleet pattern): outer array then inner
-            // BlockDeviceMappings. The prefix is the path up to the FIRST
-            // wildcard; the middle segments are between the two wildcards.
-            let Some(first_wc) = rpp.segments.iter().position(|s| matches!(s, PathSegment::Wildcard)) else {
-                continue;
-            };
-            let outer_prefix: String = rpp.segments[..first_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            // Middle segments between first and second wildcard
-            let Some(second_wc) = rpp.segments.iter().rposition(|s| matches!(s, PathSegment::Wildcard)) else {
-                continue;
-            };
-            let middle_segments: String = rpp.segments[first_wc + 1..second_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            for name in m.resources_of_type(&rpp.resource_type) {
-                if let Some(serde_json::Value::Array(specs)) = resolve_concrete(m, name, &outer_prefix) {
-                    for (spec_idx, spec) in specs.iter().enumerate() {
-                        let inner_val = if middle_segments.is_empty() {
-                            Some(spec)
-                        } else {
-                            navigate_json_path(spec, &middle_segments)
-                        };
-                        let Some(serde_json::Value::Array(mappings)) = inner_val else {
-                            continue;
-                        };
-                        for (idx, mapping) in mappings.iter().enumerate() {
-                            if let Some(ebs) = mapping.get("Ebs") {
-                                let path = format!("{}.{}.{}.{}", outer_prefix, spec_idx, middle_segments, idx);
-                                emit_ebs_iops(name, &path, ebs, &mut out);
-                            }
-                        }
-                    }
-                }
+        };
+    for resource_type in ["AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"] {
+        for name in m.resources_of_type(resource_type) {
+            for (path, ebs) in ebs_block_device_mappings(m, name, "Properties.BlockDeviceMappings") {
+                emit_ebs_iops(resource_type, name, &path, &ebs, &mut out);
             }
         }
     }

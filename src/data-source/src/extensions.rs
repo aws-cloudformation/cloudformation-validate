@@ -256,26 +256,24 @@ fn extract_if_then_enums(val: &serde_json::Value, out: &mut HashMap<String, Vec<
 
 fn extract_region_from_if(if_clause: &serde_json::Value) -> Option<String> {
     // The "cfn-lint" key is part of the upstream JSON schema format for region conditions
-    if let Some(region_condition) = if_clause.get("cfn-lint") {
-        if let Some(regions) = region_condition.get("region").and_then(|v| v.as_array()) {
-            if regions.len() == 1 {
-                return regions[0].as_str().map(|s| s.to_string());
-            }
-        }
+    if let Some(region_condition) = if_clause.get("cfn-lint")
+        && let Some(regions) = region_condition.get("region").and_then(|v| v.as_array())
+        && regions.len() == 1
+    {
+        return regions[0].as_str().map(|s| s.to_string());
     }
-    if let Some(funcs) = if_clause.get("functions") {
-        if let Some(eq) = funcs.get("equals").and_then(|v| v.as_array()) {
-            if eq.len() == 2 {
-                let has_ref = eq.iter().any(|v| {
-                    v.get("ref").and_then(|r| r.as_str()) == Some("AWS::Region")
-                        || v.get("Ref").and_then(|r| r.as_str()) == Some("AWS::Region")
-                });
-                if has_ref {
-                    for item in eq {
-                        if let Some(s) = item.as_str() {
-                            return Some(s.to_string());
-                        }
-                    }
+    if let Some(funcs) = if_clause.get("functions")
+        && let Some(eq) = funcs.get("equals").and_then(|v| v.as_array())
+        && eq.len() == 2
+    {
+        let has_ref = eq.iter().any(|v| {
+            v.get("ref").and_then(|r| r.as_str()) == Some("AWS::Region")
+                || v.get("Ref").and_then(|r| r.as_str()) == Some("AWS::Region")
+        });
+        if has_ref {
+            for item in eq {
+                if let Some(s) = item.as_str() {
+                    return Some(s.to_string());
                 }
             }
         }

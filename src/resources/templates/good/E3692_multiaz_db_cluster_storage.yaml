@@ -1,23 +1,51 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: Multi-AZ DB cluster with allocated storage and provisioned IOPS
+Parameters:
+  ClusterNamePrefix:
+    Type: String
+    Description: Unique short prefix for the three new cluster identifiers
+  SubnetGroup:
+    Type: String
+    Description: DB subnet group spanning three Availability Zones
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup::Id
+  ClusterSnapshot:
+    Type: String
+    Description: Identifier of an existing MySQL Multi-AZ DB cluster snapshot
+  RestoreSource:
+    Type: String
+    Description: Identifier of an existing MySQL Multi-AZ DB cluster with a restorable time
 Resources:
   Cluster:
     Type: AWS::RDS::DBCluster
     Properties:
+      DBClusterIdentifier: !Sub '${ClusterNamePrefix}-fresh'
+      DBSubnetGroupName: !Ref SubnetGroup
+      VpcSecurityGroupIds: [!Ref SecurityGroup]
+      PubliclyAccessible: false
       Engine: mysql
       DBClusterInstanceClass: db.m6gd.large
       AllocatedStorage: 100
       StorageType: io1
       Iops: 3000
+      MasterUsername: dbadmin
       ManageMasterUserPassword: true
   SnapshotRestore:
     Type: AWS::RDS::DBCluster
     Properties:
+      DBClusterIdentifier: !Sub '${ClusterNamePrefix}-snapshot'
+      DBSubnetGroupName: !Ref SubnetGroup
+      VpcSecurityGroupIds: [!Ref SecurityGroup]
+      PubliclyAccessible: false
       Engine: mysql
-      SnapshotIdentifier: multi-az-cluster-snapshot
+      SnapshotIdentifier: !Ref ClusterSnapshot
   PointInTimeRestore:
     Type: AWS::RDS::DBCluster
     Properties:
-      Engine: postgres
-      SourceDBClusterIdentifier: source-multi-az-cluster
+      DBClusterIdentifier: !Sub '${ClusterNamePrefix}-restore'
+      DBSubnetGroupName: !Ref SubnetGroup
+      VpcSecurityGroupIds: [!Ref SecurityGroup]
+      PubliclyAccessible: false
+      Engine: mysql
+      SourceDBClusterIdentifier: !Ref RestoreSource
       UseLatestRestorableTime: true

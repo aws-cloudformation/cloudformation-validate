@@ -1,4 +1,5 @@
 use anyhow::Context;
+use data_source::codegen_schema_validator::UnsupportedConditionals;
 use data_source::{
     AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, SourceCheckoutMode, SourceCheckoutProvenance, generate_all,
     generate_aws_cli_catalog_with_provenance, preserve_aws_cli_catalog, resolve_aws_cli_checkout,
@@ -56,8 +57,6 @@ fn main() -> anyhow::Result<()> {
     let rule_source_root = rule_source_root.ok_or_else(|| anyhow::anyhow!("--cfn-lint-root <DIR> is required"))?;
     let cfn_lint_provenance = resolve_cfn_lint_checkout(Path::new(&rule_source_root), checkout_mode)?;
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let upstream_dir = manifest.join("upstream");
-    let generated_dir = manifest.join("generated");
     let handwritten_dir = manifest.join("handwritten");
 
     // The AWS CLI operation catalog lives in `generated/data`, which is cleared
@@ -69,13 +68,35 @@ fn main() -> anyhow::Result<()> {
             let provenance = resolve_aws_cli_checkout(&aws_cli_root, checkout_mode)?;
             CatalogStep::Generate { aws_cli_root, provenance }
         }
-        None => CatalogStep::Restore(preserve_aws_cli_catalog(&generated_dir)?.ok_or_else(|| {
+        None => CatalogStep::Restore(preserve_aws_cli_catalog(&manifest.join("generated"))?.ok_or_else(|| {
             anyhow::anyhow!(
                 "no AWS CLI operation catalog exists at generated/data/{AWS_CLI_OPERATION_CATALOG_FILE}; \
                  pass --aws-cli-root <DIR> so sync can generate it"
             )
         })?),
     };
+
+    let catalog_is_release = match &catalog_step {
+        CatalogStep::Generate { provenance, .. } => provenance.is_exact_release(),
+        CatalogStep::Restore(preserved) => preserved.is_exact_release(),
+    };
+    anyhow::ensure!(
+        checkout_mode != SourceCheckoutMode::Pinned || catalog_is_release,
+        "pinned sync requires a release AWS CLI catalog; supply its clean tagged checkout"
+    );
+    let output_root = if !cfn_lint_provenance.is_exact_release() || !catalog_is_release {
+        let repo = manifest.ancestors().nth(2).context("cannot locate repository root")?;
+        let scratch = repo.join("tmp/manual-schema-sync");
+        fs::create_dir_all(&scratch)?;
+        let directory = scratch.join(format!("{}-{}", chrono::Utc::now().format("%Y%m%dT%H%M%S%.9f"), process::id()));
+        fs::create_dir(&directory)?;
+        info!("Writing local revision output to {}", directory.display());
+        directory
+    } else {
+        manifest
+    };
+    let upstream_dir = output_root.join("upstream");
+    let generated_dir = output_root.join("generated");
 
     // Every file under these directories is rewritten by a full sync, so clear
     // them first: a source that stops being produced must not linger as a stale
@@ -86,7 +107,13 @@ fn main() -> anyhow::Result<()> {
     }
 
     sync_upstream_with_provenance(&upstream_dir, &rule_source_root, &cfn_lint_provenance)?;
-    generate_all(&upstream_dir, &generated_dir, &handwritten_dir)?;
+    if let Err(error) = generate_all(&upstream_dir, &generated_dir, &handwritten_dir) {
+        if checkout_mode == SourceCheckoutMode::Pinned && error.is::<UnsupportedConditionals>() {
+            eprintln!("{error:#}");
+            process::exit(78);
+        }
+        return Err(error);
+    }
     match catalog_step {
         CatalogStep::Generate { aws_cli_root, provenance } => {
             generate_aws_cli_catalog_with_provenance(&upstream_dir, &generated_dir, &aws_cli_root, &provenance)?
@@ -117,8 +144,7 @@ fn print_usage() {
         "Usage: cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <DIR> [--aws-cli-root <DIR>] [--pinned-source-releases]
 
 Refreshes all upstream sources, records their versions, and generates every output.
-By default, local checkout package versions are recorded without release-tag or clean-tree
-requirements. --pinned-source-releases requires numeric X.Y.Z versions at clean exact release tags.
+Local revisions outside clean release tags write to tmp/manual-schema-sync/ with their commit and dirty status in provenance. --pinned-source-releases requires numeric X.Y.Z versions at clean exact release tags.
 With --aws-cli-root, the AWS CLI operation catalog is regenerated from that checkout's
 bundled botocore models as the final step; without it, the committed catalog is kept
 and re-verified against the refreshed schemas.

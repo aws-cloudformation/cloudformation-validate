@@ -5,11 +5,14 @@ Parameters:
     AllowedValues: ['true', 'false']
   UnknownStorageEncrypted:
     Type: String
+    AllowedPattern: '^(true|false)$'
 Resources:
   Cluster:
     Type: AWS::RDS::DBCluster
     Properties:
       Engine: aurora-mysql
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true
       StorageEncrypted: !Ref StorageEncrypted
   Member:
     Type: AWS::RDS::DBInstance
@@ -23,6 +26,8 @@ Resources:
     Type: AWS::RDS::DBCluster
     Properties:
       Engine: aurora-mysql
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true
       StorageEncrypted: !Ref UnknownStorageEncrypted
   LiteralMember:
     Type: AWS::RDS::DBInstance
@@ -30,4 +35,3 @@ Resources:
       Engine: aurora-mysql
       DBClusterIdentifier: !Ref UnknownCluster
       DBInstanceClass: db.t4g.medium
-      StorageEncrypted: true

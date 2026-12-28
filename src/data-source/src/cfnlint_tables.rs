@@ -63,6 +63,8 @@ pub fn resolve_cfn_lint_checkout(
     rule_source_dir: &Path,
     mode: SourceCheckoutMode,
 ) -> anyhow::Result<SourceCheckoutProvenance> {
+    let canonical_root = std::fs::canonicalize(rule_source_dir)?;
+    let rule_source_dir = canonical_root.as_path();
     let version_file = rule_source_dir.join("src/cfnlint/version.py");
     let release = read_python_version_assignment(&version_file, "__version__", "cfn-lint")?;
     let provenance = resolve_source_checkout(
@@ -95,6 +97,17 @@ pub fn verify_cfn_lint_checkout(rule_source_dir: &Path) -> anyhow::Result<String
 /// cfn-lint's Python rule code. Embedded tables go to `data_output_dir`; the raw
 /// GetAtt additions intermediate goes to `upstream_dir`.
 pub fn sync_cfnlint_tables(
+    rule_source_dir: &Path,
+    data_output_dir: &Path,
+    upstream_dir: &Path,
+) -> anyhow::Result<(SyncStats, String)> {
+    let provenance = resolve_cfn_lint_checkout(rule_source_dir, SourceCheckoutMode::Manual)?;
+    let stats = extract_cfnlint_tables(provenance.root(), data_output_dir, upstream_dir)?;
+    provenance.verify_unchanged()?;
+    Ok((stats, provenance.recorded_source().to_string()))
+}
+
+pub(crate) fn extract_cfnlint_tables(
     rule_source_dir: &Path,
     data_output_dir: &Path,
     upstream_dir: &Path,

@@ -221,15 +221,14 @@ fn collect_referenced_defs(
 ) {
     match val {
         Value::Object(map) => {
-            if let Some(ref_str) = map.get("$ref").and_then(|r| r.as_str()) {
-                if let Some(name) = ref_str.strip_prefix("#/definitions/") {
-                    if !visited.contains(name) {
-                        visited.insert(name.to_string());
-                        if let Some(def) = all_defs.get(name) {
-                            local_defs.insert(name.to_string(), def.clone());
-                            collect_referenced_defs(def, all_defs, local_defs, visited);
-                        }
-                    }
+            if let Some(ref_str) = map.get("$ref").and_then(|r| r.as_str())
+                && let Some(name) = ref_str.strip_prefix("#/definitions/")
+                && !visited.contains(name)
+            {
+                visited.insert(name.to_string());
+                if let Some(def) = all_defs.get(name) {
+                    local_defs.insert(name.to_string(), def.clone());
+                    collect_referenced_defs(def, all_defs, local_defs, visited);
                 }
             }
             for (_, v) in map {

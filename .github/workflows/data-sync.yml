@@ -54,7 +54,10 @@ jobs:
           fi
           latest_index=$((${#production_tags[@]} - 1))
           release_tag="${production_tags[$latest_index]}"
-          if ! git diff --quiet "$release_tag" HEAD -- .github/workflows .github/actions .github/versions.env; then
+          diff_status=0
+          git diff --quiet "$release_tag" HEAD -- .github/workflows .github/actions .github/versions.env || diff_status=$?
+          if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
+          if [ "$diff_status" -eq 1 ]; then
             echo "The latest production tag $release_tag does not contain the current automation files; waiting for the next production release."
             exit 0
           fi
@@ -78,6 +81,7 @@ jobs:
           echo "Dispatched Data Sync from production tag $release_tag."
 
       - name: Verify the production tag workflow source
+        id: tag-source
         if: github.ref_type == 'tag'
         run: |
           set -euo pipefail
@@ -93,18 +97,23 @@ jobs:
           latest_index=$((${#production_tags[@]} - 1))
           latest_production_tag="${production_tags[$latest_index]}"
           if [ "$GITHUB_REF_NAME" != "$latest_production_tag" ]; then
-            echo "::error::Data Sync must run from latest production tag $latest_production_tag, not $GITHUB_REF_NAME."
-            exit 1
+            echo "Production advanced to $latest_production_tag. Skipping $GITHUB_REF_NAME."
+            exit 0
           fi
           git fetch --no-tags origin refs/heads/main
           main_commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
-          if ! git diff --quiet "$GITHUB_SHA" "$main_commit" -- .github/workflows .github/actions .github/versions.env; then
-            echo "::error::Production tag $GITHUB_REF_NAME no longer contains the current automation files; wait for the next production release."
-            exit 1
+          diff_status=0
+          git diff --quiet "$GITHUB_SHA" "$main_commit" -- .github/workflows .github/actions .github/versions.env || diff_status=$?
+          if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
+          if [ "$diff_status" -eq 1 ]; then
+            echo "Main automation changed. Waiting for the next release."
+            exit 0
           fi
 
+          echo 'current=true' >> "$GITHUB_OUTPUT"
+
       - name: Decide whether Data Sync should run
-        if: github.ref_type == 'tag'
+        if: steps.tag-source.outputs.current == 'true'
         id: tag-decision
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,16 +207,16 @@ jobs:
           latest_index=$((${#production_tags[@]} - 1))
           base_tag="${production_tags[$latest_index]}"
           if [ "$base_tag" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Workflow source tag $GITHUB_REF_NAME is not latest production tag $base_tag."
-            exit 1
+            echo "Production advanced to $base_tag. Skipping this sync."
+            exit 0
           fi
           release_line="${base_tag%.*}"
           release_branch="release/$release_line"
           tag_sha="$(git rev-parse "$base_tag^{commit}")"
           branch_sha="$(git ls-remote --heads origin "refs/heads/$release_branch" | awk '{print $1}')"
           if [ -n "$branch_sha" ] && [ "$branch_sha" != "$tag_sha" ]; then
-            echo "::error::$release_branch is at $branch_sha, but the latest production tag $base_tag is at $tag_sha. Finish or repair that release line before starting another sync."
-            exit 1
+            echo "$release_branch advanced. Skipping this sync."
+            exit 0
           fi
           base_sha="${branch_sha:-$tag_sha}"
           git checkout --detach "$base_sha"
@@ -220,6 +229,7 @@ jobs:
           echo "Preparing the next patch after $base_tag from $release_branch @ $base_sha."
 
       - name: Load pinned data source versions
+        if: steps.stable.outputs.base-sha != ''
         id: source-versions
         run: |
           set -euo pipefail
@@ -250,6 +260,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Check out pinned cfn-lint
+        if: steps.stable.outputs.base-sha != ''
         uses: actions/checkout@v6
         with:
           repository: aws-cloudformation/cfn-lint
@@ -258,6 +269,7 @@ jobs:
           persist-credentials: false
 
       - name: Check out pinned AWS CLI
+        if: steps.stable.outputs.base-sha != ''
         uses: actions/checkout@v6
         with:
           repository: aws/aws-cli
@@ -266,15 +278,18 @@ jobs:
           persist-credentials: false
 
       - name: Load build configs
+        if: steps.stable.outputs.base-sha != ''
         id: configs
         uses: ./.github/actions/load-configs
 
       - name: Install Rust ${{ steps.configs.outputs.rust-toolchain }}
+        if: steps.stable.outputs.base-sha != ''
         uses: dtolnay/rust-toolchain@4360b52568e2003a75bf9bc1d59f33a8e3fc893c
         with:
           toolchain: ${{ steps.configs.outputs.rust-toolchain }}
 
       - name: Setup Python 3.13 for current data sources
+        if: steps.stable.outputs.base-sha != ''
         uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -284,6 +299,7 @@ jobs:
             external/aws-cli/pyproject.toml
 
       - name: Install data source dependencies
+        if: steps.stable.outputs.base-sha != ''
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check \
@@ -291,6 +307,8 @@ jobs:
             ./external/aws-cli
 
       - name: Synchronize and generate validation data
+        id: sync
+        if: steps.stable.outputs.base-sha != ''
         working-directory: src
         run: |
           set -euo pipefail
@@ -315,6 +333,11 @@ jobs:
             else
               sync_status=$?
             fi
+            if [ "$sync_status" -eq 78 ]; then
+              echo "::warning::Skipping this update because an upstream conditional requires compiler support."
+              echo "Schema update deferred. See the sync log for unsupported conditionals." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             if [ "$attempt" -eq "$max_attempts" ]; then
               echo "::error::Schema synchronization failed after $max_attempts attempts (exit $sync_status)."
               exit "$sync_status"
@@ -322,11 +345,13 @@ jobs:
             sleep "$((base_retry_delay_seconds * attempt))"
           done
           cp "$preserved_lambda_runtimes" "$lambda_runtimes_file"
+          echo 'complete=true' >> "$GITHUB_OUTPUT"
 
       - name: Remove external source checkouts
         run: rm -rf external
 
       - name: Verify schema-only synchronization
+        if: steps.sync.outputs.complete == 'true'
         env:
           PINNED_AWS_CLI_SOURCE: ${{ steps.source-versions.outputs.aws-cli-source }}
           PINNED_CFN_LINT_SOURCE: ${{ steps.source-versions.outputs.cfn-lint-source }}
@@ -371,6 +396,7 @@ jobs:
           done < <(git status --short | cut -c4-)
 
       - name: Detect generated changes
+        if: steps.sync.outputs.complete == 'true'
         id: generated
         run: |
           set -euo pipefail
@@ -510,6 +536,7 @@ jobs:
           fetch-tags: true
 
       - name: Create or verify the stable release branch
+        id: stable
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
           BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
@@ -529,16 +556,22 @@ jobs:
           verified_base_tag="${production_tags[$latest_index]}"
           verified_base_sha="$(git rev-parse "$verified_base_tag^{commit}")"
           verified_release_branch="release/${verified_base_tag%.*}"
-          if [ "$BASE_TAG" != "$verified_base_tag" ] \
-            || [ "$BASE_SHA" != "$verified_base_sha" ] \
+          if [ "$BASE_TAG" != "$verified_base_tag" ]; then
+            echo "Production advanced to $verified_base_tag. Skipping this candidate."
+            exit 0
+          fi
+          if [ "$BASE_SHA" != "$verified_base_sha" ] \
             || [ "$RELEASE_BRANCH" != "$verified_release_branch" ]; then
             echo '::error::Data Sync preparation outputs do not match the latest production release line.'
             exit 1
           fi
           git fetch --no-tags origin refs/heads/main
-          if ! git diff --quiet "$BASE_SHA" FETCH_HEAD -- .github/workflows .github/actions .github/versions.env; then
-            echo '::error::The production tag automation files no longer match main; wait for the next production release.'
-            exit 1
+          diff_status=0
+          git diff --quiet "$BASE_SHA" FETCH_HEAD -- .github/workflows .github/actions .github/versions.env || diff_status=$?
+          if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
+          if [ "$diff_status" -eq 1 ]; then
+            echo 'Main automation changed. Waiting for the next production release.'
+            exit 0
           fi
           branch_sha="$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH" | awk '{print $1}')"
           if [ -z "$branch_sha" ]; then
@@ -546,11 +579,14 @@ jobs:
             branch_sha="$(git ls-remote --heads origin "refs/heads/$RELEASE_BRANCH" | awk '{print $1}')"
           fi
           if [ "$branch_sha" != "$BASE_SHA" ]; then
-            echo "::error::$RELEASE_BRANCH is at ${branch_sha:-missing}, expected $BASE_SHA."
-            exit 1
+            echo "$RELEASE_BRANCH moved. Skipping this candidate."
+            exit 0
           fi
 
+          echo 'current=true' >> "$GITHUB_OUTPUT"
+
       - name: Verify prepare artifact inventory
+        if: steps.stable.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -568,11 +604,13 @@ jobs:
           fi
 
       - uses: actions/download-artifact@v8
+        if: steps.stable.outputs.current == 'true'
         with:
           name: data-sync-patch
           path: ${{ runner.temp }}
 
       - name: Apply and verify the generated change set
+        if: steps.stable.outputs.current == 'true'
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
           BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
@@ -737,6 +775,7 @@ jobs:
           done < "$staged_diff"
 
       - name: Push or reuse the artifact build candidate
+        if: steps.stable.outputs.current == 'true'
         id: candidate
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
@@ -792,7 +831,7 @@ jobs:
 
   build-artifacts:
     needs: [ prepare, create-candidate ]
-    if: needs.prepare.outputs.has-changes == 'true'
+    if: needs.create-candidate.outputs.head-sha != ''
     uses: ./.github/workflows/build-artifacts.yml
     permissions:
       contents: write
@@ -817,7 +856,7 @@ jobs:
 
   record-provenance:
     needs: [ prepare, create-candidate, build-artifacts ]
-    if: needs.prepare.outputs.has-changes == 'true'
+    if: needs.create-candidate.outputs.head-sha != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read

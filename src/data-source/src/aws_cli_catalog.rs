@@ -71,6 +71,14 @@ pub struct PreservedAwsCliCatalog {
     aws_cli_version: String,
 }
 
+impl PreservedAwsCliCatalog {
+    pub fn is_exact_release(&self) -> bool {
+        self.aws_cli_version
+            .strip_prefix(&format!("{AWS_CLI_SOURCE}@"))
+            .is_some_and(crate::checkout::is_production_release)
+    }
+}
+
 fn catalog_path(generated_dir: &Path) -> PathBuf {
     generated_dir.join("data").join(AWS_CLI_OPERATION_CATALOG_FILE)
 }
@@ -129,6 +137,8 @@ pub fn resolve_aws_cli_checkout(
     aws_cli_root: &Path,
     mode: SourceCheckoutMode,
 ) -> anyhow::Result<SourceCheckoutProvenance> {
+    let canonical_root = fs::canonicalize(aws_cli_root)?;
+    let aws_cli_root = canonical_root.as_path();
     let release = extract_aws_cli_release(aws_cli_root)?;
     let provenance = resolve_source_checkout(
         SourceCheckoutRequest {
@@ -169,7 +179,11 @@ pub fn preserve_aws_cli_catalog(generated_dir: &Path) -> anyhow::Result<Option<P
         .ok_or_else(|| anyhow::anyhow!("{} does not record aws_cli_version", source_versions_path.display()))?;
     let catalog_release = format!("{AWS_CLI_SOURCE}@{}", catalog.source.aws_cli_version);
     anyhow::ensure!(
-        aws_cli_version == catalog_release,
+        aws_cli_version == catalog_release
+            || aws_cli_version.strip_prefix(&format!("{catalog_release}+git.")).is_some_and(|revision| {
+                let sha = revision.strip_suffix(".dirty").unwrap_or(revision);
+                matches!(sha.len(), 40 | 64) && sha.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }),
         "committed catalog reports {catalog_release}, but {} records {aws_cli_version}",
         source_versions_path.display()
     );
@@ -214,7 +228,7 @@ pub fn restore_aws_cli_catalog(generated_dir: &Path, preserved: PreservedAwsCliC
 /// `generated_dir/schema-validator/compiled_schemas.json`; both must already
 /// exist, so this runs as the final `sync` step after `generate_all`.
 pub fn generate_aws_cli_catalog(upstream_dir: &Path, generated_dir: &Path, aws_cli_root: &Path) -> anyhow::Result<()> {
-    let provenance = resolve_aws_cli_checkout(aws_cli_root, SourceCheckoutMode::Pinned)?;
+    let provenance = resolve_aws_cli_checkout(aws_cli_root, SourceCheckoutMode::Manual)?;
     generate_aws_cli_catalog_with_provenance(upstream_dir, generated_dir, aws_cli_root, &provenance)
 }
 
@@ -224,6 +238,8 @@ pub fn generate_aws_cli_catalog_with_provenance(
     aws_cli_root: &Path,
     provenance: &SourceCheckoutProvenance,
 ) -> anyhow::Result<()> {
+    provenance.verify_checkout_root(aws_cli_root)?;
+    let aws_cli_root = provenance.root();
     let botocore_root = aws_cli_root.join("awscli");
     let botocore_package = botocore_root.join("botocore").join("__init__.py");
     let provider_schemas = upstream_dir.join("schemas");
@@ -233,7 +249,6 @@ pub fn generate_aws_cli_catalog_with_provenance(
 
     anyhow::ensure!(script_path.is_file(), "AWS CLI catalog generator not found at {}", script_path.display());
     anyhow::ensure!(aws_cli_root.is_dir(), "AWS CLI checkout not found at {}", aws_cli_root.display());
-    provenance.verify_checkout_root(aws_cli_root)?;
     let verified_release = provenance.release();
     anyhow::ensure!(
         botocore_package.is_file(),

@@ -6073,3 +6073,102 @@ Resources:
         ]
     );
 }
+
+#[test]
+fn bundled_extensions_report_their_registered_rule_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/schema_extension_rule_owners.yaml");
+    let cases = [
+        ("E1158", "TopicSubscription"),
+        ("E1160", "CertificateProvider"),
+        ("E3633", "Stream"),
+        ("E3634", "Queue"),
+        ("E3638", "Table"),
+        ("E3661", "Health"),
+        ("E3674", "Interface"),
+        ("E3686", "Cluster"),
+        ("E3693", "Cluster"),
+        ("E3695", "Cache"),
+        ("E3711", "Target"),
+        ("E3713", "Task"),
+        ("E3721", "Replica"),
+        ("E3722", "Distribution"),
+        ("E3725", "FileSystem"),
+        ("W3672", "LaunchTemplate"),
+        ("W3673", "Instance"),
+        ("W3690", "Cluster"),
+        ("W3702", "Function"),
+        ("W3703", "Gateway"),
+    ];
+    let mut ids = Vec::from(cases.map(|(rule, _)| rule));
+    ids.push("E3671");
+    let findings = findings_from_all_engines(template, &ids);
+    assert!(!findings[0].iter().any(|finding| finding.starts_with("E3671")), "{findings:?}");
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    let missing: Vec<_> = cases
+        .iter()
+        .filter(|(id, resource)| {
+            !findings[0].iter().any(|finding| finding.starts_with(id) && finding.contains(&format!("|{resource}|")))
+        })
+        .collect();
+    assert!(missing.is_empty(), "missing extension findings {missing:?}");
+}
+
+#[test]
+fn tcp_minus_one_pair_is_outside_the_port_range_in_every_engine() {
+    let template = include_str!("../../resources/templates/bad/E3688_minus_one_port_pairs.yaml");
+    let findings = findings_from_all_engines(template, &["F3034"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    for port in ["FromPort", "ToPort"] {
+        assert!(findings[0].iter().any(|finding| finding.contains(&format!("|NegativeTcpPair|Properties.{port}|"))));
+    }
+}
+
+#[test]
+fn latest_lambda_qualifier_is_valid_for_certificate_provider() {
+    let template = r#"Resources:
+  CertificateProvider:
+    Type: AWS::IoT::CertificateProvider
+    Properties:
+      LambdaFunctionArn: arn:aws:lambda:us-east-1:123456789012:function:issuer:$LATEST
+      AccountDefaultForOperations: [CreateCertificateFromCsr]
+"#;
+    for findings in findings_from_all_engines(template, &["E1160"]) {
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+}
+
+#[test]
+fn unresolved_cluster_settings_and_indirect_references_stay_silent() {
+    let template = r#"Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: !ImportValue ClusterEncryption
+  Member:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Ref Cluster
+      StorageEncrypted: true
+  OtherCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      StorageEncrypted: false
+  OtherMember:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !Sub '${OtherCluster}-replica'
+      StorageEncrypted: true
+  MemberWithEndpointAsIdentifier:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      DBClusterIdentifier: !GetAtt OtherCluster.Endpoint.Address
+      StorageEncrypted: true
+"#;
+    for findings in findings_from_all_engines(template, &["E3709"]) {
+        assert!(findings.is_empty(), "{findings:?}");
+    }
+}

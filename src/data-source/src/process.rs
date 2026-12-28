@@ -134,13 +134,13 @@ pub(crate) fn resolve_schema(
             if visited.contains(def_name) {
                 return schema.clone();
             }
-            if let Some(defs_map) = defs {
-                if let Some(def) = defs_map.get(def_name) {
-                    visited.insert(def_name.to_string());
-                    let resolved = resolve_schema(def, defs, visited);
-                    visited.remove(def_name);
-                    return resolved;
-                }
+            if let Some(defs_map) = defs
+                && let Some(def) = defs_map.get(def_name)
+            {
+                visited.insert(def_name.to_string());
+                let resolved = resolve_schema(def, defs, visited);
+                visited.remove(def_name);
+                return resolved;
             }
         }
         return schema.clone();
@@ -1049,10 +1049,10 @@ fn remove_dependent_excluded_trigger(value: &mut serde_json::Value, trigger: &st
     let mut removed = 0;
     match value {
         serde_json::Value::Object(map) => {
-            if let Some(de) = map.get_mut("dependentExcluded").and_then(|v| v.as_object_mut()) {
-                if de.remove(trigger).is_some() {
-                    removed += 1;
-                }
+            if let Some(de) = map.get_mut("dependentExcluded").and_then(|v| v.as_object_mut())
+                && de.remove(trigger).is_some()
+            {
+                removed += 1;
             }
             for v in map.values_mut() {
                 removed += remove_dependent_excluded_trigger(v, trigger);
@@ -1157,14 +1157,14 @@ fn generate_primary_identifiers(raw: &HashMap<String, serde_json::Value>) -> Str
 fn generate_resource_lifecycle(raw_schemas: &HashMap<String, serde_json::Value>) -> String {
     let mut lifecycle_map: BTreeMap<String, serde_json::Value> = BTreeMap::new();
     for (type_name, schema) in raw_schemas {
-        if let Some(lc) = schema.get("lifecycle").and_then(|v| v.as_object()) {
-            if let Some(status) = lc.get("status").and_then(|s| s.as_str()) {
-                let mut entry = serde_json::json!({"status": status});
-                if let Some(date) = lc.get("date").and_then(|d| d.as_str()) {
-                    entry["date"] = serde_json::Value::String(date.to_string());
-                }
-                lifecycle_map.insert(type_name.clone(), entry);
+        if let Some(lc) = schema.get("lifecycle").and_then(|v| v.as_object())
+            && let Some(status) = lc.get("status").and_then(|s| s.as_str())
+        {
+            let mut entry = serde_json::json!({"status": status});
+            if let Some(date) = lc.get("date").and_then(|d| d.as_str()) {
+                entry["date"] = serde_json::Value::String(date.to_string());
             }
+            lifecycle_map.insert(type_name.clone(), entry);
         }
     }
     serde_json::to_string_pretty(&serde_json::json!({"resource_lifecycle": lifecycle_map})).unwrap()

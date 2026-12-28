@@ -253,8 +253,22 @@ fn whole_properties_cardinality_stress_is_bounded_and_exact() {
         })
         .expect("whole-Properties cardinality stress must return a report");
         let findings: Vec<_> = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3032").collect();
-        assert_eq!(findings.len(), 1, "{engine_name}: the reachable 17-subnet world must be reported exactly once");
-        let finding = findings[0];
+        assert_eq!(findings.len(), 2, "{engine_name}: expected the empty and 17-subnet worlds");
+        let mut empty_world = expected_scenario.clone();
+        for index in 0..17 {
+            empty_world.insert(format!("Enabled{index:02}"), index >= 9);
+        }
+        let empty = findings
+            .iter()
+            .find(|finding| finding.condition_scenario.as_ref() == Some(&empty_world))
+            .expect("the security group requires at least one subnet in the empty world");
+        assert_eq!(empty.message, "expected minimum item count: 1, found: 0");
+        assert_eq!(empty.resource_logical_id(), Some("Function"));
+        assert_eq!(empty.property_path.as_deref(), Some("Properties.VpcConfig.SubnetIds"));
+        let finding = findings
+            .iter()
+            .find(|finding| finding.condition_scenario.as_ref() == Some(&expected_scenario))
+            .expect("the reachable 17-subnet world must still be reported");
         assert_eq!(finding.resource_logical_id(), Some("Function"));
         assert_eq!(finding.property_path.as_deref(), Some("Properties.VpcConfig.SubnetIds"));
         assert_eq!(finding.message, "expected maximum item count: 16, found: 17");

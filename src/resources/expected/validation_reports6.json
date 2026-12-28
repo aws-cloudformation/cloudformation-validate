@@ -1,4 +1,212 @@
 {
+  "good/E3031_cognito_user_pool_domain_pattern.yaml": {
+    "filePath": "good/E3031_cognito_user_pool_domain_pattern.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 5,
+      "counts": {
+        "fatal": 0,
+        "errors": 0,
+        "warnings": 0,
+        "informational": 8,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'UserPoolId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "HostedUiPrefix",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.UserPoolId",
+        "category": "Best Practice",
+        "startLine": 18,
+        "startColumn": 7,
+        "endLine": 18,
+        "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'UserPool'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Domain' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "HostedUiPrefix",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.Domain",
+        "category": "Best Practice",
+        "startLine": 19,
+        "startColumn": 7,
+        "endLine": 19,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'UserPoolId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SingleCharacterPrefix",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.UserPoolId",
+        "category": "Best Practice",
+        "startLine": 23,
+        "startColumn": 7,
+        "endLine": 23,
+        "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'UserPool'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Domain' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SingleCharacterPrefix",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.Domain",
+        "category": "Best Practice",
+        "startLine": 24,
+        "startColumn": 7,
+        "endLine": 24,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'UserPoolId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "CustomDomain",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.UserPoolId",
+        "category": "Best Practice",
+        "startLine": 28,
+        "startColumn": 7,
+        "endLine": 28,
+        "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'UserPool'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Domain' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "CustomDomain",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.Domain",
+        "category": "Best Practice",
+        "startLine": 29,
+        "startColumn": 7,
+        "endLine": 29,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'UserPoolId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionallyCustomDomain",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.UserPoolId",
+        "category": "Best Practice",
+        "startLine": 35,
+        "startColumn": 7,
+        "endLine": 35,
+        "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'UserPool'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Domain' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionallyCustomDomain",
+          "entityType": "Resource",
+          "resourceType": "AWS::Cognito::UserPoolDomain"
+        },
+        "propertyPath": "Properties.Domain",
+        "category": "Best Practice",
+        "startLine": 36,
+        "startColumn": 7,
+        "endLine": 36,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Fn::If on condition 'UseCustomDomain'"
+        }
+      }
+    ]
+  },
   "good/E3505_sqs_default_visibility_timeout_covers_function.yaml": {
     "filePath": "good/E3505_sqs_default_visibility_timeout_covers_function.yaml",
     "status": "OK",
@@ -2168,12 +2376,12 @@
     "filePath": "good/E3688_minus_one_port_pairs.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 5,
+      "resourcesScanned": 6,
       "counts": {
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 19,
+        "informational": 21,
         "debug": 0
       },
       "suppressed": 0,
@@ -2184,18 +2392,40 @@
       {
         "ruleId": "I9001",
         "severity": "INFO",
-        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "message": "Property 'CidrBlock' is create-only; updating it will cause resource replacement",
         "source": "ENGINE",
         "entity": {
-          "logicalId": "Group",
+          "logicalId": "Vpc",
           "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
+          "resourceType": "AWS::EC2::VPC"
         },
-        "propertyPath": "Properties.GroupDescription",
+        "propertyPath": "Properties.CidrBlock",
         "category": "Best Practice",
         "startLine": 7,
         "startColumn": 7,
         "endLine": 7,
+        "endColumn": 16,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupDescription' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Group",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.GroupDescription",
+        "category": "Best Practice",
+        "startLine": 11,
+        "startColumn": 7,
+        "endLine": 11,
         "endColumn": 23,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -2215,14 +2445,15 @@
         },
         "propertyPath": "Properties.VpcId",
         "category": "Best Practice",
-        "startLine": 8,
+        "startLine": 12,
         "startColumn": 7,
-        "endLine": 8,
+        "endLine": 12,
         "endColumn": 12,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
-          "lifecycle": "create-only"
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'Vpc'"
         }
       },
       {
@@ -2237,15 +2468,16 @@
         },
         "propertyPath": "Properties.GroupId",
         "category": "Best Practice",
-        "startLine": 17,
+        "startLine": 21,
         "startColumn": 7,
-        "endLine": 17,
+        "endLine": 21,
         "endColumn": 14,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
-          "lifecycle": "create-only"
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'Group'"
         }
       },
       {
@@ -2260,9 +2492,9 @@
         },
         "propertyPath": "Properties.IpProtocol",
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 22,
         "startColumn": 7,
-        "endLine": 18,
+        "endLine": 22,
         "endColumn": 17,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2283,9 +2515,9 @@
         },
         "propertyPath": "Properties.FromPort",
         "category": "Best Practice",
-        "startLine": 19,
+        "startLine": 23,
         "startColumn": 7,
-        "endLine": 19,
+        "endLine": 23,
         "endColumn": 15,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2306,9 +2538,9 @@
         },
         "propertyPath": "Properties.ToPort",
         "category": "Best Practice",
-        "startLine": 20,
+        "startLine": 24,
         "startColumn": 7,
-        "endLine": 20,
+        "endLine": 24,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2329,9 +2561,9 @@
         },
         "propertyPath": "Properties.CidrIp",
         "category": "Best Practice",
-        "startLine": 21,
+        "startLine": 25,
         "startColumn": 7,
-        "endLine": 21,
+        "endLine": 25,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2352,15 +2584,16 @@
         },
         "propertyPath": "Properties.GroupId",
         "category": "Best Practice",
-        "startLine": 25,
+        "startLine": 29,
         "startColumn": 7,
-        "endLine": 25,
+        "endLine": 29,
         "endColumn": 14,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
-          "lifecycle": "create-only"
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'Group'"
         }
       },
       {
@@ -2375,9 +2608,9 @@
         },
         "propertyPath": "Properties.IpProtocol",
         "category": "Best Practice",
-        "startLine": 26,
+        "startLine": 30,
         "startColumn": 7,
-        "endLine": 26,
+        "endLine": 30,
         "endColumn": 17,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2398,9 +2631,9 @@
         },
         "propertyPath": "Properties.CidrIp",
         "category": "Best Practice",
-        "startLine": 27,
+        "startLine": 31,
         "startColumn": 7,
-        "endLine": 27,
+        "endLine": 31,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2421,9 +2654,9 @@
         },
         "propertyPath": "Properties.GroupDescription",
         "category": "Best Practice",
-        "startLine": 31,
+        "startLine": 35,
         "startColumn": 7,
-        "endLine": 31,
+        "endLine": 35,
         "endColumn": 23,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -2443,14 +2676,15 @@
         },
         "propertyPath": "Properties.VpcId",
         "category": "Best Practice",
-        "startLine": 32,
+        "startLine": 36,
         "startColumn": 7,
-        "endLine": 32,
+        "endLine": 36,
         "endColumn": 12,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
-          "lifecycle": "create-only"
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'Vpc'"
         }
       },
       {
@@ -2465,15 +2699,16 @@
         },
         "propertyPath": "Properties.GroupId",
         "category": "Best Practice",
-        "startLine": 41,
+        "startLine": 45,
         "startColumn": 7,
-        "endLine": 41,
+        "endLine": 45,
         "endColumn": 14,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
-          "lifecycle": "create-only"
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'GroupWithValidEgress'"
         }
       },
       {
@@ -2488,9 +2723,9 @@
         },
         "propertyPath": "Properties.IpProtocol",
         "category": "Best Practice",
-        "startLine": 42,
+        "startLine": 46,
         "startColumn": 7,
-        "endLine": 42,
+        "endLine": 46,
         "endColumn": 17,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2511,9 +2746,9 @@
         },
         "propertyPath": "Properties.FromPort",
         "category": "Best Practice",
-        "startLine": 43,
+        "startLine": 47,
         "startColumn": 7,
-        "endLine": 43,
+        "endLine": 47,
         "endColumn": 15,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2534,9 +2769,9 @@
         },
         "propertyPath": "Properties.ToPort",
         "category": "Best Practice",
-        "startLine": 44,
+        "startLine": 48,
         "startColumn": 7,
-        "endLine": 44,
+        "endLine": 48,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2557,9 +2792,9 @@
         },
         "propertyPath": "Properties.CidrIp",
         "category": "Best Practice",
-        "startLine": 45,
+        "startLine": 49,
         "startColumn": 7,
-        "endLine": 45,
+        "endLine": 49,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2567,6 +2802,26 @@
         "context": {
           "lifecycle": "create-only"
         }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'Vpc' of type 'AWS::EC2::VPC' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Vpc",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::VPC"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 6,
+        "startColumn": 5,
+        "endLine": 6,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
       },
       {
         "ruleId": "I9040",
@@ -2581,9 +2836,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 6,
+        "startLine": 10,
         "startColumn": 5,
-        "endLine": 6,
+        "endLine": 10,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -2601,9 +2856,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 30,
+        "startLine": 34,
         "startColumn": 5,
-        "endLine": 30,
+        "endLine": 34,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -2619,7 +2874,7 @@
         "fatal": 0,
         "errors": 0,
         "warnings": 0,
-        "informational": 19,
+        "informational": 29,
         "debug": 0
       },
       "suppressed": 0,
@@ -2638,9 +2893,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 4,
+        "startLine": 19,
         "startColumn": 3,
-        "endLine": 4,
+        "endLine": 19,
         "endColumn": 10,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -2656,9 +2911,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 4,
+        "startLine": 19,
         "startColumn": 3,
-        "endLine": 4,
+        "endLine": 19,
         "endColumn": 10,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -2674,9 +2929,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 13,
+        "startLine": 33,
         "startColumn": 3,
-        "endLine": 13,
+        "endLine": 33,
         "endColumn": 18,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -2692,9 +2947,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 13,
+        "startLine": 33,
         "startColumn": 3,
-        "endLine": 13,
+        "endLine": 33,
         "endColumn": 18,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -2710,9 +2965,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 42,
         "startColumn": 3,
-        "endLine": 18,
+        "endLine": 42,
         "endColumn": 21,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -2728,9 +2983,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 42,
         "startColumn": 3,
-        "endLine": 18,
+        "endLine": 42,
         "endColumn": 21,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -2747,9 +3002,9 @@
         },
         "propertyPath": "Properties",
         "category": "Best Practice",
-        "startLine": 6,
+        "startLine": 21,
         "startColumn": 5,
-        "endLine": 6,
+        "endLine": 21,
         "endColumn": 15,
         "ruleDescription": "Check resources with auto expiring content have explicit retention period",
         "phase": "LINT"
@@ -2766,9 +3021,9 @@
         },
         "propertyPath": "Properties",
         "category": "Best Practice",
-        "startLine": 15,
+        "startLine": 35,
         "startColumn": 5,
-        "endLine": 15,
+        "endLine": 35,
         "endColumn": 15,
         "ruleDescription": "Check resources with auto expiring content have explicit retention period",
         "phase": "LINT"
@@ -2785,12 +3040,83 @@
         },
         "propertyPath": "Properties",
         "category": "Best Practice",
-        "startLine": 20,
+        "startLine": 44,
         "startColumn": 5,
-        "endLine": 20,
+        "endLine": 44,
         "endColumn": 15,
         "ruleDescription": "Check resources with auto expiring content have explicit retention period",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Cluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.DBClusterIdentifier",
+        "category": "Best Practice",
+        "startLine": 22,
+        "startColumn": 7,
+        "endLine": 22,
+        "endColumn": 26,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "dynamic (Sub:${ClusterNamePrefix}-fresh)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DBSubnetGroupName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Cluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.DBSubnetGroupName",
+        "category": "Best Practice",
+        "startLine": 23,
+        "startColumn": 7,
+        "endLine": 23,
+        "endColumn": 24,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'SubnetGroup' (type String)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'PubliclyAccessible' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Cluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.PubliclyAccessible",
+        "category": "Best Practice",
+        "startLine": 25,
+        "startColumn": 7,
+        "endLine": 25,
+        "endColumn": 25,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
       },
       {
         "ruleId": "I9001",
@@ -2804,15 +3130,109 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 7,
+        "startLine": 26,
         "startColumn": 7,
-        "endLine": 7,
+        "endLine": 26,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
           "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Cluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.MasterUsername",
+        "category": "Best Practice",
+        "startLine": 31,
+        "startColumn": 7,
+        "endLine": 31,
+        "endColumn": 21,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SnapshotRestore",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.DBClusterIdentifier",
+        "category": "Best Practice",
+        "startLine": 36,
+        "startColumn": 7,
+        "endLine": 36,
+        "endColumn": 26,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "dynamic (Sub:${ClusterNamePrefix}-snapshot)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DBSubnetGroupName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SnapshotRestore",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.DBSubnetGroupName",
+        "category": "Best Practice",
+        "startLine": 37,
+        "startColumn": 7,
+        "endLine": 37,
+        "endColumn": 24,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'SubnetGroup' (type String)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'PubliclyAccessible' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "SnapshotRestore",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.PubliclyAccessible",
+        "category": "Best Practice",
+        "startLine": 39,
+        "startColumn": 7,
+        "endLine": 39,
+        "endColumn": 25,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
         }
       },
       {
@@ -2827,9 +3247,9 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 16,
+        "startLine": 40,
         "startColumn": 7,
-        "endLine": 16,
+        "endLine": 40,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2850,9 +3270,81 @@
         },
         "propertyPath": "Properties.SnapshotIdentifier",
         "category": "Best Practice",
-        "startLine": 17,
+        "startLine": 41,
         "startColumn": 7,
-        "endLine": 17,
+        "endLine": 41,
+        "endColumn": 25,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'ClusterSnapshot' (type String)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DBClusterIdentifier' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PointInTimeRestore",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.DBClusterIdentifier",
+        "category": "Best Practice",
+        "startLine": 45,
+        "startColumn": 7,
+        "endLine": 45,
+        "endColumn": 26,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "dynamic (Sub:${ClusterNamePrefix}-restore)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'DBSubnetGroupName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PointInTimeRestore",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.DBSubnetGroupName",
+        "category": "Best Practice",
+        "startLine": 46,
+        "startColumn": 7,
+        "endLine": 46,
+        "endColumn": 24,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'SubnetGroup' (type String)"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'PubliclyAccessible' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "PointInTimeRestore",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.PubliclyAccessible",
+        "category": "Best Practice",
+        "startLine": 48,
+        "startColumn": 7,
+        "endLine": 48,
         "endColumn": 25,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2873,9 +3365,9 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 21,
+        "startLine": 49,
         "startColumn": 7,
-        "endLine": 21,
+        "endLine": 49,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2896,15 +3388,16 @@
         },
         "propertyPath": "Properties.SourceDBClusterIdentifier",
         "category": "Best Practice",
-        "startLine": 22,
+        "startLine": 50,
         "startColumn": 7,
-        "endLine": 22,
+        "endLine": 50,
         "endColumn": 32,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
-          "lifecycle": "create-only"
+          "lifecycle": "create-only",
+          "resolutionSource": "parameter 'RestoreSource' (type String)"
         }
       },
       {
@@ -2919,9 +3412,9 @@
         },
         "propertyPath": "Properties.UseLatestRestorableTime",
         "category": "Best Practice",
-        "startLine": 23,
+        "startLine": 51,
         "startColumn": 7,
-        "endLine": 23,
+        "endLine": 51,
         "endColumn": 30,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -2952,9 +3445,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 6,
+        "startLine": 21,
         "startColumn": 5,
-        "endLine": 6,
+        "endLine": 21,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -2972,9 +3465,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 15,
+        "startLine": 35,
         "startColumn": 5,
-        "endLine": 15,
+        "endLine": 35,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -2992,9 +3485,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 20,
+        "startLine": 44,
         "startColumn": 5,
-        "endLine": 20,
+        "endLine": 44,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -3129,7 +3622,7 @@
         "fatal": 0,
         "errors": 0,
         "warnings": 1,
-        "informational": 25,
+        "informational": 26,
         "debug": 0
       },
       "suppressed": 0,
@@ -3149,9 +3642,9 @@
         },
         "propertyPath": "Properties.StorageEncrypted",
         "category": "Best Practice",
-        "startLine": 26,
+        "startLine": 31,
         "startColumn": 7,
-        "endLine": 26,
+        "endLine": 31,
         "endColumn": 23,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Property type coercion warning",
@@ -3171,9 +3664,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 9,
+        "startLine": 10,
         "startColumn": 3,
-        "endLine": 9,
+        "endLine": 10,
         "endColumn": 10,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3189,9 +3682,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 9,
+        "startLine": 10,
         "startColumn": 3,
-        "endLine": 9,
+        "endLine": 10,
         "endColumn": 10,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3207,9 +3700,9 @@
           "resourceType": "AWS::RDS::DBInstance"
         },
         "category": "Best Practice",
-        "startLine": 14,
+        "startLine": 17,
         "startColumn": 3,
-        "endLine": 14,
+        "endLine": 17,
         "endColumn": 9,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3225,9 +3718,9 @@
           "resourceType": "AWS::RDS::DBInstance"
         },
         "category": "Best Practice",
-        "startLine": 14,
+        "startLine": 17,
         "startColumn": 3,
-        "endLine": 14,
+        "endLine": 17,
         "endColumn": 9,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3243,9 +3736,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 22,
+        "startLine": 25,
         "startColumn": 3,
-        "endLine": 22,
+        "endLine": 25,
         "endColumn": 17,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3261,9 +3754,9 @@
           "resourceType": "AWS::RDS::DBCluster"
         },
         "category": "Best Practice",
-        "startLine": 22,
+        "startLine": 25,
         "startColumn": 3,
-        "endLine": 22,
+        "endLine": 25,
         "endColumn": 17,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3279,9 +3772,9 @@
           "resourceType": "AWS::RDS::DBInstance"
         },
         "category": "Best Practice",
-        "startLine": 27,
+        "startLine": 32,
         "startColumn": 3,
-        "endLine": 27,
+        "endLine": 32,
         "endColumn": 16,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3297,9 +3790,9 @@
           "resourceType": "AWS::RDS::DBInstance"
         },
         "category": "Best Practice",
-        "startLine": 27,
+        "startLine": 32,
         "startColumn": 3,
-        "endLine": 27,
+        "endLine": 32,
         "endColumn": 16,
         "ruleDescription": "Check stateful resources have a set UpdateReplacePolicy/DeletionPolicy",
         "phase": "LINT"
@@ -3316,9 +3809,9 @@
         },
         "propertyPath": "Properties",
         "category": "Best Practice",
-        "startLine": 11,
+        "startLine": 12,
         "startColumn": 5,
-        "endLine": 11,
+        "endLine": 12,
         "endColumn": 15,
         "ruleDescription": "Check resources with auto expiring content have explicit retention period",
         "phase": "LINT"
@@ -3335,9 +3828,9 @@
         },
         "propertyPath": "Properties",
         "category": "Best Practice",
-        "startLine": 24,
+        "startLine": 27,
         "startColumn": 5,
-        "endLine": 24,
+        "endLine": 27,
         "endColumn": 15,
         "ruleDescription": "Check resources with auto expiring content have explicit retention period",
         "phase": "LINT"
@@ -3354,10 +3847,33 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 12,
+        "startLine": 13,
         "startColumn": 7,
-        "endLine": 12,
+        "endLine": 13,
         "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Cluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.MasterUsername",
+        "category": "Best Practice",
+        "startLine": 14,
+        "startColumn": 7,
+        "endLine": 14,
+        "endColumn": 21,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -3377,9 +3893,9 @@
         },
         "propertyPath": "Properties.StorageEncrypted",
         "category": "Best Practice",
-        "startLine": 13,
+        "startLine": 16,
         "startColumn": 7,
-        "endLine": 13,
+        "endLine": 16,
         "endColumn": 23,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3401,9 +3917,9 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 17,
+        "startLine": 20,
         "startColumn": 7,
-        "endLine": 17,
+        "endLine": 20,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3424,9 +3940,9 @@
         },
         "propertyPath": "Properties.DBClusterIdentifier",
         "category": "Best Practice",
-        "startLine": 18,
+        "startLine": 21,
         "startColumn": 7,
-        "endLine": 18,
+        "endLine": 21,
         "endColumn": 26,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3448,9 +3964,9 @@
         },
         "propertyPath": "Properties.StorageEncrypted",
         "category": "Best Practice",
-        "startLine": 20,
+        "startLine": 23,
         "startColumn": 7,
-        "endLine": 20,
+        "endLine": 23,
         "endColumn": 23,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3472,10 +3988,33 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 25,
+        "startLine": 28,
         "startColumn": 7,
-        "endLine": 25,
+        "endLine": 28,
         "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "conditional-create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'MasterUsername' is conditionally create-only; updating it may cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "UnknownCluster",
+          "entityType": "Resource",
+          "resourceType": "AWS::RDS::DBCluster"
+        },
+        "propertyPath": "Properties.MasterUsername",
+        "category": "Best Practice",
+        "startLine": 29,
+        "startColumn": 7,
+        "endLine": 29,
+        "endColumn": 21,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -3495,9 +4034,9 @@
         },
         "propertyPath": "Properties.StorageEncrypted",
         "category": "Best Practice",
-        "startLine": 26,
+        "startLine": 31,
         "startColumn": 7,
-        "endLine": 26,
+        "endLine": 31,
         "endColumn": 23,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-rds",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3519,9 +4058,9 @@
         },
         "propertyPath": "Properties.Engine",
         "category": "Best Practice",
-        "startLine": 30,
+        "startLine": 35,
         "startColumn": 7,
-        "endLine": 30,
+        "endLine": 35,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3542,9 +4081,9 @@
         },
         "propertyPath": "Properties.DBClusterIdentifier",
         "category": "Best Practice",
-        "startLine": 31,
+        "startLine": 36,
         "startColumn": 7,
-        "endLine": 31,
+        "endLine": 36,
         "endColumn": 26,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -3552,29 +4091,6 @@
         "context": {
           "lifecycle": "create-only",
           "resolutionSource": "Ref to 'UnknownCluster'"
-        }
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'StorageEncrypted' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "LiteralMember",
-          "entityType": "Resource",
-          "resourceType": "AWS::RDS::DBInstance"
-        },
-        "propertyPath": "Properties.StorageEncrypted",
-        "category": "Best Practice",
-        "startLine": 33,
-        "startColumn": 7,
-        "endLine": 33,
-        "endColumn": 23,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
         }
       },
       {
@@ -3599,9 +4115,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 11,
+        "startLine": 12,
         "startColumn": 5,
-        "endLine": 11,
+        "endLine": 12,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -3619,9 +4135,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 16,
+        "startLine": 19,
         "startColumn": 5,
-        "endLine": 16,
+        "endLine": 19,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -3639,9 +4155,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 24,
+        "startLine": 27,
         "startColumn": 5,
-        "endLine": 24,
+        "endLine": 27,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -3659,9 +4175,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 29,
+        "startLine": 34,
         "startColumn": 5,
-        "endLine": 29,
+        "endLine": 34,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -23622,45 +24138,6 @@
         "startLine": 78,
         "startColumn": 5,
         "endLine": 78,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "good/minimal.yaml": {
-    "filePath": "good/minimal.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 0,
-        "errors": 0,
-        "warnings": 0,
-        "informational": 1,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'IamPipeline' of type 'AWS::CloudFormation::Stack' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "IamPipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CloudFormation::Stack"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 9,
-        "startColumn": 5,
-        "endLine": 9,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

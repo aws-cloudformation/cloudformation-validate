@@ -47,6 +47,14 @@ pub struct SourceCheckoutProvenance {
 }
 
 impl SourceCheckoutProvenance {
+    pub(crate) fn root(&self) -> &Path {
+        &self.checkout_root
+    }
+
+    pub fn is_exact_release(&self) -> bool {
+        is_production_release(&self.release) && self.state.is_clean() && self.state.has_release_tag(&self.release)
+    }
+
     pub fn release(&self) -> &str {
         &self.release
     }
@@ -174,7 +182,13 @@ pub(crate) fn resolve_source_checkout(
         );
         require_exact_release_state(&checkout_root, request.release, request.display_name, &state)?;
     }
-    let release_source = format!("{}@{}", request.source_url, request.release);
+    let mut release_source = format!("{}@{}", request.source_url, request.release);
+    if !is_production_release(request.release) || !state.is_clean() || !state.has_release_tag(request.release) {
+        release_source.push_str(&format!("+git.{}", state.head));
+        if !state.is_clean() {
+            release_source.push_str(".dirty");
+        }
+    }
 
     Ok(SourceCheckoutProvenance {
         checkout_root,
@@ -185,7 +199,7 @@ pub(crate) fn resolve_source_checkout(
     })
 }
 
-fn is_production_release(release: &str) -> bool {
+pub(crate) fn is_production_release(release: &str) -> bool {
     let parts: Vec<&str> = release.split('.').collect();
     parts.len() == 3 && parts.iter().all(|part| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit()))
 }
@@ -255,6 +269,23 @@ mod tests {
         assert!(status.success());
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn checkout_alias_resolves_to_the_verified_directory() {
+        let checkout = temporary_repository("checkout-alias");
+        let alias = checkout.with_extension("alias");
+        std::os::unix::fs::symlink(&checkout, &alias).unwrap();
+        let provenance = resolve_source_checkout(
+            SourceCheckoutRequest { checkout_root: &alias, release: "1.2.3", display_name: "test", source_url: "test" },
+            SourceCheckoutMode::Pinned,
+        )
+        .unwrap();
+        fs::remove_file(alias).unwrap();
+        assert_eq!(provenance.root(), fs::canonicalize(&checkout).unwrap());
+        provenance.verify_unchanged().unwrap();
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
     #[test]
     fn exact_clean_release_tag_is_accepted() {
         let checkout = temporary_repository("exact-tag");
@@ -283,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn manual_dirty_checkout_records_declared_version() {
+    fn manual_dirty_checkout_records_commit_and_dirty_state() {
         let checkout = temporary_repository("manual-dirty");
         fs::write(checkout.join("source.txt"), "modified\n").unwrap();
 
@@ -298,7 +329,10 @@ mod tests {
         )
         .expect("manual mode should accept and identify a dirty checkout");
 
-        assert_eq!(provenance.recorded_source(), "https://example.com/source@1.2.3");
+        assert_eq!(
+            provenance.recorded_source(),
+            format!("https://example.com/source@1.2.3+git.{}.dirty", provenance.state.head)
+        );
         fs::remove_dir_all(checkout).unwrap();
     }
 
@@ -402,7 +436,10 @@ mod tests {
             SourceCheckoutMode::Manual,
         )
         .expect("binary diff output must not require UTF-8");
-        assert_eq!(provenance.recorded_source(), "https://example.com/source@1.2.3");
+        assert_eq!(
+            provenance.recorded_source(),
+            format!("https://example.com/source@1.2.3+git.{}.dirty", provenance.state.head)
+        );
         fs::write(checkout.join("source.txt"), b"caf\xe8\n").unwrap();
 
         let error = provenance.verify_unchanged().expect_err("changed non-UTF-8 contents must fail");
@@ -412,7 +449,7 @@ mod tests {
     }
 
     #[test]
-    fn manual_checkout_accepts_commit_beyond_release_and_records_declared_version() {
+    fn manual_checkout_beyond_release_records_commit() {
         let checkout = temporary_repository("manual-beyond-tag");
         commit(&checkout, "after release\n");
 
@@ -428,7 +465,10 @@ mod tests {
         .expect("manual mode should accept an untagged local commit");
 
         assert_eq!(provenance.release(), "1.2.3");
-        assert_eq!(provenance.release_source(), "https://example.com/source@1.2.3");
+        assert_eq!(
+            provenance.recorded_source(),
+            format!("https://example.com/source@1.2.3+git.{}", provenance.state.head)
+        );
         assert_eq!(provenance.recorded_source(), provenance.release_source());
         fs::remove_dir_all(checkout).unwrap();
     }

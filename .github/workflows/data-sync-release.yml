@@ -391,7 +391,7 @@ jobs:
                 exit 1
                 ;;
             esac
-            failed_release_run_count="$(jq '[.[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out"))] | length' <<< "$release_runs")"
+            failed_release_run_count="$(jq '[.[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out")) | .run_attempt] | add // 0' <<< "$release_runs")"
             max_release_attempts=3
             if [ "$failed_release_run_count" -ge "$max_release_attempts" ]; then
               echo "::error::Release $release_version failed $failed_release_run_count times; automatic retries are exhausted."
@@ -423,28 +423,6 @@ jobs:
               | awk '{print $1}'
           }
 
-          release_automation="$(automation_manifest "$MERGE_COMMIT")"
-          verified_main_commit="$(resolve_branch_commit main)"
-          if [ -z "$verified_main_commit" ]; then
-            echo '::error::Protected main branch is missing.'
-            exit 1
-          fi
-          main_automation="$(automation_manifest "$verified_main_commit")"
-          if [ "$release_automation" != "$main_automation" ]; then
-            if [ -n "$release_tag_commit" ]; then
-              echo "::warning::No-op: branch-only release policy prevents retrying $release_version because protected main automation differs from the verified tag."
-            else
-              echo "::warning::No-op: release $release_version is waiting because its automation files do not match protected main."
-            fi
-            exit 0
-          fi
-          release_workflow_ref='refs/heads/main'
-          if [ -n "$release_tag_commit" ]; then
-            verify_release_branch='false'
-          else
-            verify_release_branch='true'
-          fi
-
           current_release_tag_commit="$(resolve_tag_commit "$release_version")"
           if [ -n "$current_release_tag_commit" ] && [ "$current_release_tag_commit" != "$MERGE_COMMIT" ]; then
             echo "::error::Tag $release_version moved to $current_release_tag_commit during verification; expected $MERGE_COMMIT."
@@ -472,29 +450,42 @@ jobs:
 
             release_branch_commit="$(resolve_branch_commit "$BASE_BRANCH")"
             if [ "$release_branch_commit" != "$MERGE_COMMIT" ]; then
-              raced_latest_production_tag="$(resolve_latest_production_tag)"
-              if [ "$raced_latest_production_tag" != "$intent_base_tag" ]; then
-                echo "No-op: $BASE_BRANCH advanced because production reached $raced_latest_production_tag during verification."
-                exit 0
+              if [ -n "$release_branch_commit" ]; then
+                branch_status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$MERGE_COMMIT...$release_branch_commit" --jq '.status')"
+                if [ "$branch_status" = 'ahead' ]; then
+                  echo "Release branch advanced past the reviewed merge. Waiting for the next hourly check."
+                  exit 0
+                fi
               fi
-              echo "::error::$BASE_BRANCH is at ${release_branch_commit:-missing}, not reviewed merge $MERGE_COMMIT."
+              echo "::error::$BASE_BRANCH is missing or diverged from the reviewed merge $MERGE_COMMIT."
               exit 1
             fi
 
           fi
 
+          if [ -n "$release_tag_commit" ] && [ -n "$latest_release_run" ]; then
+            # GitHub reuses the original workflow revision and successful jobs.
+            # This keeps the protected branch environment and the tagged source.
+            run_id="$(jq -er '.id' <<< "$latest_release_run")"
+            gh run rerun "$run_id" --failed --repo "$GITHUB_REPOSITORY"
+            echo "Resuming failed publication jobs from $release_run_url for $release_tag_commit."
+            exit 0
+          fi
+
           current_main_commit="$(resolve_branch_commit main)"
           if [ -z "$current_main_commit" ]; then
-            echo '::error::Protected main branch disappeared during verification.'
+            echo '::error::Protected main branch is missing.'
             exit 1
           fi
-          if [ "$current_main_commit" != "$verified_main_commit" ]; then
-            current_main_automation="$(automation_manifest "$current_main_commit")"
-            if [ "$release_automation" != "$current_main_automation" ]; then
-              echo "::warning::No-op: protected main automation changed during release verification."
+          if [ -z "$release_tag_commit" ]; then
+            release_automation="$(automation_manifest "$MERGE_COMMIT")"
+            main_automation="$(automation_manifest "$current_main_commit")"
+            if [ "$release_automation" != "$main_automation" ]; then
+              echo "::warning::Release $release_version is waiting for matching protected main automation."
               exit 0
             fi
           fi
+          release_workflow_ref='refs/heads/main'
 
           gh workflow run release.yml \
             --repo "$GITHUB_REPOSITORY" \
@@ -502,7 +493,6 @@ jobs:
             --field tag="$release_version" \
             --field ref="$MERGE_COMMIT" \
             --field source-branch="$BASE_BRANCH" \
-            --field verify-source-branch="$verify_release_branch" \
             --field workflow-source-sha="$current_main_commit"
           if [ -n "$release_tag_commit" ]; then
             echo "Dispatched tagged release $release_version from protected main automation at $current_main_commit with source $MERGE_COMMIT."

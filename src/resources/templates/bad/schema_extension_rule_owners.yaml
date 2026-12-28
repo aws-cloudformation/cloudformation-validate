@@ -1,0 +1,116 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Parameters:
+  Subnet:
+    Type: AWS::EC2::Subnet::Id
+  RoleArn:
+    Type: String
+  ListenerArn:
+    Type: String
+  Image:
+    Type: String
+Resources:
+  TopicSubscription:
+    Type: AWS::SNS::Subscription
+    Properties: {Protocol: https, TopicArn: invalid-topic}
+  CertificateProvider:
+    Type: AWS::IoT::CertificateProvider
+    Properties: {LambdaFunctionArn: invalid-function, AccountDefaultForOperations: [CreateCertificateFromCsr]}
+  Stream:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties: {FunctionName: consumer, EventSourceArn: 'arn:aws:kinesis:us-east-1:123456789012:stream/events'}
+  Queue:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties: {FunctionName: consumer, EventSourceArn: 'arn:aws:sqs:us-east-1:123456789012:events', StartingPosition: LATEST}
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      KeySchema: [{AttributeName: Id, KeyType: HASH}]
+      AttributeDefinitions: [{AttributeName: Id, AttributeType: S}]
+      BillingMode: PAY_PER_REQUEST
+      ProvisionedThroughput: {ReadCapacityUnits: 1, WriteCapacityUnits: 1}
+  Health:
+    Type: AWS::Route53::HealthCheck
+    Properties: {HealthCheckConfig: {Type: CLOUDWATCH_METRIC}}
+  Interface:
+    Type: AWS::EC2::NetworkInterface
+    Properties:
+      SubnetId: !Ref Subnet
+      PrivateIpAddress: 10.0.0.4
+      PrivateIpAddresses: [{Primary: true, PrivateIpAddress: 10.0.0.5}]
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      EngineVersion: '5.7.12'
+      EngineMode: provisioned
+      ScalingConfiguration: {MinCapacity: 2, MaxCapacity: 4}
+      AllocatedStorage: 100
+  Cache:
+    Type: AWS::ElastiCache::CacheCluster
+    Properties: {Engine: redis, EngineVersion: '99.99', CacheNodeType: cache.t4g.micro, NumCacheNodes: 1}
+  Target:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties: {Protocol: GENEVE, Port: 6081}
+  ListenerRule:
+    Type: AWS::ElasticLoadBalancingV2::ListenerRule
+    Properties:
+      ListenerArn: !Ref ListenerArn
+      Priority: 1
+      Conditions: [{Field: path-pattern, Values: [/probe]}]
+      Actions: [{Type: forward, TargetGroupArn: !Ref Target}]
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      Cpu: '256'
+      Memory: '512'
+      NetworkMode: awsvpc
+      RequiresCompatibilities: [FARGATE]
+      ContainerDefinitions:
+        - Name: app
+          Image: !Ref Image
+          LogConfiguration: {LogDriver: json-file}
+  Service:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      TaskDefinition: !Ref Task
+      NetworkConfiguration: {AwsvpcConfiguration: {Subnets: [!Ref Subnet]}}
+  Replica:
+    Type: AWS::RDS::DBInstance
+    Properties: {Engine: oracle-ee, ReplicaMode: invalid}
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: false
+        Origins:
+          - Id: origin
+            DomainName: example.invalid
+            CustomOriginConfig: {OriginProtocolPolicy: https-only}
+        DefaultCacheBehavior:
+          TargetOriginId: origin
+          ViewerProtocolPolicy: https-only
+          ForwardedValues: {QueryString: false, Cookies: {Forward: invalid}}
+  FileSystem:
+    Type: AWS::FSx::FileSystem
+    Properties: {FileSystemType: LUSTRE, StorageCapacity: 32, SubnetIds: [!Ref Subnet]}
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateData:
+        BlockDeviceMappings: [{DeviceName: /dev/sdb, Ebs: {VolumeType: io1}}]
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      BlockDeviceMappings: [{DeviceName: /dev/sdb, Ebs: {VolumeType: gp3, Iops: 200}}]
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Code: {ZipFile: 'def handler(event, context): return None'}
+      Role: !Ref RoleArn
+      Handler: index.handler
+      Runtime: python3.13
+      Layers: ['arn:aws:lambda:::awslayer:example']
+  Gateway:
+    Type: AWS::EC2::VPNGateway
+    Properties: {Type: invalid}

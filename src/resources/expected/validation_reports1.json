@@ -7738,12 +7738,12 @@
     "filePath": "bad/E3688_minus_one_port_pairs.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 4,
+      "resourcesScanned": 5,
       "counts": {
-        "fatal": 0,
+        "fatal": 5,
         "errors": 6,
         "warnings": 0,
-        "informational": 16,
+        "informational": 21,
         "debug": 0
       },
       "suppressed": 0,
@@ -7751,6 +7751,134 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "F3034",
+        "severity": "FATAL",
+        "message": "-1 is below the minimum TCP or UDP port of 0",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "Group",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.SecurityGroupIngress.0.FromPort",
+        "category": "Schema",
+        "startLine": 11,
+        "startColumn": 11,
+        "endLine": 11,
+        "endColumn": 19,
+        "ruleDescription": "Numeric value out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": -1,
+          "extra": {
+            "minimum": -1.0
+          }
+        }
+      },
+      {
+        "ruleId": "F3034",
+        "severity": "FATAL",
+        "message": "-1 is below the minimum TCP or UDP port of 0",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "GroupWithInvalidEgress",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroup"
+        },
+        "propertyPath": "Properties.SecurityGroupEgress.0.ToPort",
+        "category": "Schema",
+        "startLine": 30,
+        "startColumn": 11,
+        "endLine": 30,
+        "endColumn": 17,
+        "ruleDescription": "Numeric value out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": -1,
+          "extra": {
+            "minimum": -1.0
+          }
+        }
+      },
+      {
+        "ruleId": "F3034",
+        "severity": "FATAL",
+        "message": "-1 is below the minimum TCP or UDP port of 0",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "StandaloneInvalidEgress",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupEgress"
+        },
+        "propertyPath": "Properties.ToPort",
+        "category": "Schema",
+        "startLine": 38,
+        "startColumn": 7,
+        "endLine": 38,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Numeric value out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": -1,
+          "extra": {
+            "minimum": -1.0
+          }
+        }
+      },
+      {
+        "ruleId": "F3034",
+        "severity": "FATAL",
+        "message": "-1 is below the minimum TCP or UDP port of 0",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.FromPort",
+        "category": "Schema",
+        "startLine": 45,
+        "startColumn": 7,
+        "endLine": 45,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Numeric value out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": -1,
+          "extra": {
+            "minimum": -1.0
+          }
+        }
+      },
+      {
+        "ruleId": "F3034",
+        "severity": "FATAL",
+        "message": "-1 is below the minimum TCP or UDP port of 0",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.ToPort",
+        "category": "Schema",
+        "startLine": 46,
+        "startColumn": 7,
+        "endLine": 46,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Numeric value out of bounds",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": -1,
+          "extra": {
+            "minimum": -1.0
+          }
+        }
+      },
       {
         "ruleId": "E3688",
         "severity": "ERROR",
@@ -8179,6 +8307,121 @@
         "startLine": 39,
         "startColumn": 7,
         "endLine": 39,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'GroupId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.GroupId",
+        "category": "Best Practice",
+        "startLine": 43,
+        "startColumn": 7,
+        "endLine": 43,
+        "endColumn": 14,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'IpProtocol' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.IpProtocol",
+        "category": "Best Practice",
+        "startLine": 44,
+        "startColumn": 7,
+        "endLine": 44,
+        "endColumn": 17,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'FromPort' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.FromPort",
+        "category": "Best Practice",
+        "startLine": 45,
+        "startColumn": 7,
+        "endLine": 45,
+        "endColumn": 15,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ToPort' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.ToPort",
+        "category": "Best Practice",
+        "startLine": 46,
+        "startColumn": 7,
+        "endLine": 46,
+        "endColumn": 13,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'CidrIp' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "NegativeTcpPair",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::SecurityGroupIngress"
+        },
+        "propertyPath": "Properties.CidrIp",
+        "category": "Best Practice",
+        "startLine": 47,
+        "startColumn": 7,
+        "endLine": 47,
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",

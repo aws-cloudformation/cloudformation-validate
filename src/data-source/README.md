@@ -34,7 +34,7 @@ from the latest production tag after confirming that the tag contains the curren
 version configuration and completed its production release successfully. The tagged run skips synchronization when an
 `automated/data-sync-*` PR is open; otherwise, it reads the source-qualified cfn-lint and AWS CLI versions from
 `generated/data/source_versions.json`, checks out those exact tags, and passes `--pinned-source-releases` to the full
-sync against that production release line. The workflow preserves the committed `lambda_runtimes.json` during this run because its lifecycle bands depend on the synchronization date rather than a floating CloudFormation schema; a developer's plain `sync` still refreshes it with every other cfn-lint-derived output. The workflow fails closed if either pinned source changes during sync or if the pre-release generated diff
+sync against that production release line. If an upstream schema conditional cannot be compiled, the workflow records the reason and skips the update before creating a candidate. The workflow preserves the committed `lambda_runtimes.json` during this run because its lifecycle bands depend on the synchronization date rather than a floating CloudFormation schema; a developer's plain `sync` still refreshes it with every other cfn-lint-derived output. The workflow fails closed if either pinned source changes during sync or if the pre-release generated diff
 contains anything other than outputs derived from refreshed provider/SAM schemas. The AWS CLI operation catalog is the
 one mixed-source output: the AWS CLI tag remains pinned while refreshed provider handler metadata can change which
 CloudFormation resource and property each operation maps to. A changed sync
@@ -48,21 +48,17 @@ retrieving expiring provenance, then verifies the immutable candidate, validated
 release-branch head recorded by the originating Data Sync run. Before tags exist, it verifies automation parity and
 dispatches the Release workflow from protected `main` with the exact merge commit pinned as its source; a production
 advance or protected-main automation change detected during verification is a successful no-op for the next hourly
-check. Release environments are branch-only, so post-tag retries also dispatch protected `main`, but only after its
-automation manifest matches the reviewed tag and its SHA is pinned into the Release request. If main has changed, the
-hourly workflow records a warning no-op for manual action instead of turning permanently red; the already-created tag
-still pins release source content, and release-branch movement is no longer checked. This policy cannot provide
-main-independent tag retries. Only completed `failure` and `timed_out` runs consume the three-attempt automatic retry
+check. For a partially published release, the monitor retries failed jobs in the original Release run.
+GitHub retains the verified workflow revision, the pinned source commit, and the successful publication jobs.
+If the release tag exists without a matching run, protected main can resume publication from the verified tagged commit.
+Only completed `failure` and `timed_out` runs consume the three-attempt automatic retry
 budget; cancelled, action-required, startup-failed, skipped, neutral, and stale runs stop for manual review without
 consuming it. Beta releases are excluded, and unreleased minor-version work on `main` is unaffected.
 
-`--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. Plain local invocations are
-engineer mode: they accept any cfn-lint and AWS CLI checkout revision and record only the versions declared by those
-source trees (`cfn_lint_version` and `aws_cli_version`). They never derive stored versions from Git tags, commits, or
-`git describe`. Because the version-only manifest cannot distinguish local commits from their declared release,
-engineer-mode output is not proof that the corresponding tags reproduce it. Before using that output for a release,
-rerun with `--pinned-source-releases` from clean exact tags or use the pinned automated workflow. Activate the prepared
-Python environment for the selected checkout or checkouts before starting so all imports resolve.
+`--cfn-lint-root` is required by `sync`, which fails before starting work when it is absent. Plain local invocations accept any cfn-lint and AWS CLI checkout revision.
+A clean numeric release tag records the package version. Other revisions append `+git.<commit>` to the declared
+version, with a `.dirty` suffix for local changes. Syncs with these revisions write the complete output to a new
+directory under repository-root `tmp/manual-schema-sync/`. The sync log gives its path.
 
 GitHub workflow dispatches pass `--pinned-source-releases`. That explicit mode requires each supplied checkout's
 numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. These Git checks are transient and are
@@ -102,7 +98,7 @@ refreshed handler metadata can add, remove, or reclassify the resource-property 
 catalog would leave `validateAwsCliCommand` inconsistent with the compiled schemas. `sync` produces it as its final
 step, after the provider schemas and compiled schemas exist. With `--aws-cli-root <DIR>` (a local aws-cli checkout whose
 `awscli/` supplies botocore), `sync` runs `scripts/generate_aws_cli_catalog.py` and records the checkout's declared
-package release as `aws_cli_version` in `generated/data/source_versions.json`. Without it, `sync` keeps the committed
+release or local revision as `aws_cli_version` in `generated/data/source_versions.json`. Without it, `sync` keeps the committed
 catalog, carries that version forward unchanged, and re-verifies its mappings
 against the refreshed compiled schemas, failing with a request for `--aws-cli-root` if any mapped property no longer
 exists or became read-only. A repository that has never generated a catalog must pass `--aws-cli-root`, because the
