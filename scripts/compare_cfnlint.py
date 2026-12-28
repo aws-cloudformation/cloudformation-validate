@@ -1,20 +1,29 @@
 #!/usr/bin/env python3
 """Compare cloudformation-validate diagnostics against cfn-lint expected results.
 
-Builds the native Rust engine (cargo release), runs cfn-benchmark to generate
-fresh per-template JSON reports, then compares against cfn-lint baselines and
-writes a comprehensive markdown report.
-
-Only runs native Rust benchmarks - WASM and Java bindings produce identical
-diagnostics so they are not needed for cfn-lint parity comparison.
-Use compare_benchmarks.py for cross-binding performance comparison.
+Builds the native Rust engine, runs cfn-benchmark on this project's templates,
+and compares the resulting diagnostics with the expected results in the supplied
+cfn-lint checkout. To reproduce the tracked reports, run cfn-lint on this
+project's actual templates with the provider schema snapshot shown in the report.
 
 Usage:
     python3 scripts/compare_cfnlint.py --cfn-lint-root /path/to/cfn-lint [--engine rego|cel|composite] [--skip-build]
     CFN_LINT_ROOT=/path/to/cfn-lint python3 scripts/compare_cfnlint.py [--engine rego|cel|composite] [--skip-build]
+    python3 scripts/compare_cfnlint.py --cfn-lint-root /path/to/cfn-lint --fresh-cfn-lint
 
-When no flags are provided, runs all engines × all formats (standard, full).
-Reports are written to scripts/<engine>/report_<engine>_<format>.md.
+Fresh mode requires the selected checkout's dependencies in the active Python
+environment and a populated cfn-lint schema cache or bundled schemas. On Linux
+use XDG_CACHE_HOME=/path/to/cache to select a prepared cache containing
+aws/cfn-lint/schemas/{version.json,providers/,resources/}. To prepare a new
+isolated cache, run cfn-lint --update-specs with that same XDG_CACHE_HOME.
+The comparison reads the selected schemas and leaves the cache and checkout
+untouched. It includes experimental and informational rules and applies the
+per-template flags from the checkout's scripts/update_snapshot_results.sh.
+Fresh reference workers use PYTHONHASHSEED=0 and the us-east-1 default region
+because upstream conditional findings can vary with Python's hash order.
+
+By default, all three engines run. Each writes its detailed report to
+scripts/snapshots/report_<engine>_detailed.md.
 """
 
 import json
@@ -38,6 +47,7 @@ CFN_LINT_RESULTS = None
 CFN_LINT_TEMPLATES = None
 OUTPUT_PATH = None
 SKIP_BUILD = False
+FRESH_CFN_LINT = False
 
 
 ALL_ENGINES = ["rego", "cel", "composite"]
@@ -69,7 +79,7 @@ def init_rule_origins():
 
 
 def parse_args():
-    global CFN_LINT_ROOT, CFN_LINT_RESULTS, CFN_LINT_TEMPLATES, SKIP_BUILD, ENGINE_NAME
+    global CFN_LINT_ROOT, CFN_LINT_RESULTS, CFN_LINT_TEMPLATES, SKIP_BUILD, ENGINE_NAME, FRESH_CFN_LINT
     engine_set = False
     i = 1
     while i < len(sys.argv):
@@ -86,6 +96,12 @@ def parse_args():
         elif sys.argv[i] == "--skip-build":
             SKIP_BUILD = True
             i += 1
+        elif sys.argv[i] == "--fresh-cfn-lint":
+            FRESH_CFN_LINT = True
+            i += 1
+        elif sys.argv[i] in ("-h", "--help"):
+            print(__doc__)
+            sys.exit(0)
         else:
             i += 1
 
@@ -136,7 +152,7 @@ def build():
         return
     print("=== Building release binary ===")
     result = subprocess.run(
-        ["cargo", "build", "--profile", "release"],
+        ["cargo", "build", "--locked", "--release", "-p", "cfn-validate", "--bin", "cfn-benchmark"],
         cwd=str(SRC_DIR), capture_output=True, text=True,
     )
     if result.returncode != 0:
@@ -171,7 +187,7 @@ def _warn_if_benchmark_stale(bench_bin):
     if newest_src > bench_mtime:
         print(
             f"WARNING: cfn-benchmark is older than {newest_path} - it may be stale. "
-            f"Run `cargo build --release` (whole workspace) or drop --skip-build.",
+            f"Run `cargo build --locked --release -p cfn-validate --bin cfn-benchmark` or drop --skip-build.",
             file=sys.stderr,
         )
 
@@ -194,6 +210,17 @@ def run_bench():
 
 
 # ── Load cfn-lint expected results ───────────────────────────────────────────
+
+def normalize_nested_stack_conditions(message):
+    # E3043 formats its condition map in iteration order. Sort the conjunction
+    # so the same reference finding has the same text across Python processes.
+    prefix, marker, conditions = message.partition(' when condition ')
+    if marker:
+        clauses = conditions.split(' and when condition ')
+        if all(re.fullmatch(r'"[^"]+" is (?:True|False)', clause) for clause in clauses):
+            return prefix + marker + ' and when condition '.join(sorted(clauses))
+    return message
+
 
 def normalize_cfnlint_diags(diags):
     # cfn-lint metadata validation rules are out of scope for this engine
@@ -218,6 +245,9 @@ def normalize_cfnlint_diags(diags):
                 prop_path = ".".join(str(part) for part in path_parts[2:])
         cfnlint_id = rule.get("Id", "")
         cfnlint_sev = d.get("Level", "")
+        message = d.get("Message", "")
+        if cfnlint_id == "E3043":
+            message = normalize_nested_stack_conditions(message)
         engine_id = cfnlint_rule_to_engine(cfnlint_id)
         engine_sev = cfnlint_severity_to_engine(cfnlint_sev, cfnlint_id)
         out.append({
@@ -226,7 +256,7 @@ def normalize_cfnlint_diags(diags):
             "rule_description": rule.get("ShortDescription", ""),
             "rule_source": rule.get("Source", ""),
             "severity": engine_sev,
-            "message": d.get("Message", ""),
+            "message": message,
             "resource_id": resource_id,
             "resource_path": prop_path,
             "json_path": ".".join(str(p) for p in path_parts) if path_parts else "",
@@ -263,6 +293,11 @@ def normalize_cfnlint_diags(diags):
             continue
         normalized_diagnostics.append(diagnostic)
     return normalized_diagnostics
+
+
+def template_key(relative_path):
+    path = Path(relative_path)
+    return "_".join(path.with_suffix("").parts) + "_" + path.suffix[1:]
 
 
 def _load_cfnlint_result_file(f, prefix, results):
@@ -312,8 +347,7 @@ def _derive_key_from_template_path(result_file):
         base = stem[: -(len(ext) + 1)] if stem.endswith(f"_{ext}") else stem
         template = relative.with_name(f"{base}.{ext}")
         if (CFN_LINT_TEMPLATES / template).exists():
-            key_path = str(template.with_suffix("")).replace(os.sep, "_")
-            return f"{key_path}_{ext}"
+            return template_key(template)
     return None
 
 
@@ -438,7 +472,7 @@ def cfnlint_severity_to_engine(cfnlint_severity, rule_id):
 
 # ── Load engine results ──────────────────────────────────────────────────────
 
-def load_engine_results():
+def load_engine_results(engine_sources=None):
     results = {}
     for f in sorted(ENGINE_REPORTS.glob("*.json")):
         if f.name.startswith(".") or f.name.startswith("__"):
@@ -447,6 +481,9 @@ def load_engine_results():
             data = json.loads(f.read_text())
         except (json.JSONDecodeError, UnicodeDecodeError):
             continue
+        if engine_sources is not None:
+            metadata = data["metadata"]
+            engine_sources.add((data["version"], metadata["cfnLintVersion"], metadata["resourceSchemaVersion"]))
         key = f.stem
         diags = []
         for d in data.get("diagnostics", []):
@@ -713,7 +750,7 @@ def fmt_diag(d, template):
             loc += f"-{d['end_line']}"
         parts.append(loc)
     parts.append(f"in `{template}`")
-    msg = d["message"][:200]
+    msg = re.sub(r"\s+", " ", d["message"]).strip()[:200].rstrip()
     return f"- {' '.join(parts)}\n  > {msg}"
 
 
@@ -730,9 +767,11 @@ def compute_template_coverage(cfnlint_all, engine_all):
     return matched_keys, cfnlint_only, engine_only
 
 
-def run_single():
-    cfnlint_all = {**load_cfnlint_inline_results(), **load_cfnlint_results_from_files()}
-    engine_all = load_engine_results()
+def run_single(cfnlint_all=None, reference_provenance=(), corpus_hash=None, verify_sources=None):
+    if cfnlint_all is None:
+        cfnlint_all = {**load_cfnlint_inline_results(), **load_cfnlint_results_from_files()}
+    engine_sources = set()
+    engine_all = load_engine_results(engine_sources if corpus_hash else None)
 
     # Sort diagnostics within each template for deterministic comparison/output
     for key in cfnlint_all:
@@ -741,6 +780,13 @@ def run_single():
         engine_all[key] = sorted(engine_all[key], key=_diag_sort_key)
 
     matched_keys, cfnlint_only, engine_only = compute_template_coverage(cfnlint_all, engine_all)
+    if corpus_hash:
+        aggregate = json.loads((ENGINE_REPORTS.parent / f"aggregate_{OUTPUT_FORMAT}.json").read_bytes())
+        if (cfnlint_only or engine_only or aggregate["corpus_file_count"] != len(matched_keys)
+                or aggregate["corpus_fingerprint"] != corpus_hash):
+            raise ValueError(f"{ENGINE_NAME} and cfn-lint did not validate the same project corpus")
+        if len(engine_sources) != 1:
+            raise ValueError(f"Inconsistent {ENGINE_NAME} versions in benchmark reports: {engine_sources}")
 
     # Aggregate per-template comparison
     total_tp = total_fp = total_fn = total_ee = 0
@@ -841,6 +887,11 @@ def run_single():
     w("")
     w(f"> Generated: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
     w(f"> Engine: **{ENGINE_NAME}**")
+    if corpus_hash:
+        version, cfnlint_source, schema_source = engine_sources.pop()
+        w(f"> Engine {version} with embedded cfn-lint data `{cfnlint_source}` and provider schemas `{schema_source}`")
+        for source in reference_provenance:
+            w(f"> {source}")
     w(f"> Detail level: **{OUTPUT_FORMAT}**")
     w("> Matching: exact rule IDs before aliases at `(rule_id, resource_id, path)`, then `(rule_id, resource_id)`, with SAM fallback")
     w(f"> Templates compared: **{len(matched_keys)}**")
@@ -852,10 +903,10 @@ def run_single():
     w("| Term | Meaning |")
     w("|------|---------|")
     w("| **TP** (True Positive) | Engine and cfn-lint agree - correct finding |")
-    w("| **FP** (False Positive) | Engine reports it, cfn-lint doesn't - noise or engine bug |")
+    w("| **FP** (False Positive) | Unmatched engine finding for a comparable rule. Review against CloudFormation behavior. |")
     w("| **EE** (Engine Extra) | Correct engine finding that cfn-lint does not cover |")
     w("| **FN** (False Negative) | cfn-lint expects it, engine misses it - gap in coverage |")
-    w("| **Precision** | TP/(TP+FP) - excludes Engine Extra from noise count |")
+    w("| **Precision** | TP/(TP+FP) for comparable rules |")
     w("| **Recall** | TP/(TP+FN) - how much of what cfn-lint expects the engine catches |")
     w("| **F1** | Harmonic mean of Precision and Recall - single quality score |")
     w("")
@@ -866,7 +917,7 @@ def run_single():
     w("| Metric | Value |")
     w("|--------|------:|")
     w(f"| True Positives | {total_tp} |")
-    w(f"| False Positives (engine bugs) | {total_fp} |")
+    w(f"| False Positives (unmatched engine findings) | {total_fp} |")
     w(f"| Engine Extra (correct, cfn-lint gap) | {total_ee} |")
     w(f"| False Negatives (engine misses) | {total_fn} |")
     w(f"| Precision | {precision:.2f}% |")
@@ -924,7 +975,7 @@ def run_single():
     fp_rules = {rid: r for rid, r in rules.items() if r["fp"]}
     w(f"## False Positives - {total_fp} extra findings across {len(fp_rules)} rules")
     w("")
-    w("These are diagnostics the engine reports but cfn-lint does not expect (potential bugs).")
+    w("These comparable-rule findings have no cfn-lint match. CloudFormation evidence determines whether each finding is correct.")
     w("")
 
     for rid in sorted(fp_rules, key=lambda r: (-len(fp_rules[r]["fp"]), r)):
@@ -1087,8 +1138,8 @@ def run_single():
             fp_by_cause["Stricter than cfn-lint (warnings)"]["count"] += n
             fp_by_cause["Stricter than cfn-lint (warnings)"]["rules"].add(rid)
         elif rid.startswith("E3") or rid.startswith("E1"):
-            fp_by_cause["Over-reporting property/intrinsic errors"]["count"] += n
-            fp_by_cause["Over-reporting property/intrinsic errors"]["rules"].add(rid)
+            fp_by_cause["Property and intrinsic findings"]["count"] += n
+            fp_by_cause["Property and intrinsic findings"]["rules"].add(rid)
         elif rid.startswith("I"):
             fp_by_cause["Extra informational findings"]["count"] += n
             fp_by_cause["Extra informational findings"]["rules"].add(rid)
@@ -1096,9 +1147,9 @@ def run_single():
             fp_by_cause["Other"]["count"] += n
             fp_by_cause["Other"]["rules"].add(rid)
 
-    w("### False Positive Root Causes")
+    w("### Unmatched Engine Findings by Category")
     w("")
-    w("| Cause | Count | % of FP | Rules |")
+    w("| Category | Count | % of FP | Rules |")
     w("|-------|------:|--------:|-------|")
     for cause, info in sorted(fp_by_cause.items(), key=lambda x: (-x[1]["count"], x[0])):
         pct = info["count"] / total_fp * 100 if total_fp else 0
@@ -1135,6 +1186,8 @@ def run_single():
         w("")
 
     # ── Write ────────────────────────────────────────────────────────────
+    if verify_sources is not None:
+        verify_sources()
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text("\n".join(lines) + "\n")
     print(f"\nReport written to {OUTPUT_PATH} ({len(lines)} lines)")
@@ -1146,7 +1199,20 @@ def run_single():
 
 def main():
     engine_set = parse_args()
+    references, provenance, corpus_hash, verify_sources = None, (), None, None
+    if FRESH_CFN_LINT:
+        from fresh_cfnlint import lint_project_corpus
+
+        corpus = SRC_DIR / "resources/templates"
+        findings, provenance, corpus_hash, verify_sources = lint_project_corpus(CFN_LINT_ROOT, corpus)
+    else:
+        findings = None
     init_rule_origins()
+    if findings is not None:
+        references = {template_key(path.relative_to(corpus)): normalize_cfnlint_diags(rows)
+                      for path, rows in findings.items()}
+        if len(references) != len(findings):
+            raise ValueError("Project template paths collide after benchmark filename normalization")
     clean_reports()
     build()
     engines = [ENGINE_NAME] if engine_set else ALL_ENGINES
@@ -1156,7 +1222,7 @@ def main():
         print(f"  Engine: {engine}")
         print(f"{'='*60}")
         run_bench()
-        run_single()
+        run_single(references, provenance, corpus_hash, verify_sources)
 
 
 if __name__ == "__main__":

@@ -147,8 +147,8 @@ For each rule in `rules/src/registry.rs`, its TRUE origin is, in priority order:
    shape, even when cfn-lint performs the same check. Schema rules are Fatal or Error; a promoted rule keeps the
    cfn-lint number with E→F (for example, `E3006` → `F3006`).
 2. **Exact cfn-lint ID → CfnLint** - only when not schema-grounded.
-3. **Engine ID that aliases a cfn-lint rule → CfnLint** (split/generic, for example `E9003`/`E9004` ← `E1010`,
-   `E9006` ← `E3690`), again only when not schema-grounded.
+3. **Engine ID that aliases a cfn-lint rule → CfnLint** (split/generic, for example `E9003`/`E9004` ← `E1010`),
+   again only when not schema-grounded.
 4. **Otherwise → Engine** (or `Engine(collision)` if the number exists under another prefix).
 
 A cfn-lint number is reserved for the equivalent check; engine-assigned rules use the 9xxx range. A rule is

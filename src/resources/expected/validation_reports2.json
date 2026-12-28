@@ -1,4 +1,264 @@
 {
+  "bad/conditions/equals_not_useful.yaml": {
+    "filePath": "bad/conditions/equals_not_useful.yaml",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 0,
+      "counts": {
+        "fatal": 1,
+        "errors": 0,
+        "warnings": 6,
+        "informational": 0,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "F0001",
+        "severity": "FATAL",
+        "message": "Resources section must exist and be non-empty",
+        "source": "SCHEMA",
+        "propertyPath": "Resources",
+        "category": "Structure",
+        "startLine": 11,
+        "startColumn": 1,
+        "endLine": 11,
+        "endColumn": 10,
+        "ruleDescription": "Resources section must exist and be non-empty",
+        "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "W8001",
+        "severity": "WARN",
+        "message": "Condition 'IsTrue' is not used by any resource or Fn::If",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IsTrue",
+          "entityType": "Condition"
+        },
+        "propertyPath": "Conditions/IsTrue",
+        "category": "Best Practice",
+        "startLine": 8,
+        "startColumn": 3,
+        "endLine": 8,
+        "endColumn": 9,
+        "ruleDescription": "Check if Conditions are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W8001",
+        "severity": "WARN",
+        "message": "Condition 'IsFalse' is not used by any resource or Fn::If",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IsFalse",
+          "entityType": "Condition"
+        },
+        "propertyPath": "Conditions/IsFalse",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 3,
+        "endLine": 9,
+        "endColumn": 10,
+        "ruleDescription": "Check if Conditions are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W8001",
+        "severity": "WARN",
+        "message": "Condition 'IsDevEnvironment' is not used by any resource or Fn::If",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IsDevEnvironment",
+          "entityType": "Condition"
+        },
+        "propertyPath": "Conditions/IsDevEnvironment",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 3,
+        "endLine": 10,
+        "endColumn": 19,
+        "ruleDescription": "Check if Conditions are Used",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "W8003",
+        "severity": "WARN",
+        "message": "Fn::Equals in condition 'IsTrue' will always return True",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IsTrue",
+          "entityType": "Condition"
+        },
+        "propertyPath": "Conditions/IsTrue",
+        "category": "Best Practice",
+        "startLine": 8,
+        "startColumn": 3,
+        "endLine": 8,
+        "endColumn": 9,
+        "ruleDescription": "Fn::Equals will always return true or false",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "W8003",
+        "severity": "WARN",
+        "message": "Fn::Equals in condition 'IsFalse' will always return False",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IsFalse",
+          "entityType": "Condition"
+        },
+        "propertyPath": "Conditions/IsFalse",
+        "category": "Best Practice",
+        "startLine": 9,
+        "startColumn": 3,
+        "endLine": 9,
+        "endColumn": 10,
+        "ruleDescription": "Fn::Equals will always return true or false",
+        "phase": "PARSE"
+      },
+      {
+        "ruleId": "W8003",
+        "severity": "WARN",
+        "message": "Fn::Equals in condition 'IsDevEnvironment' will always return True",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "IsDevEnvironment",
+          "entityType": "Condition"
+        },
+        "propertyPath": "Conditions/IsDevEnvironment",
+        "category": "Best Practice",
+        "startLine": 10,
+        "startColumn": 3,
+        "endLine": 10,
+        "endColumn": 19,
+        "ruleDescription": "Fn::Equals will always return true or false",
+        "phase": "PARSE"
+      }
+    ]
+  },
+  "bad/conditions/properties_fn_if.json": {
+    "filePath": "bad/conditions/properties_fn_if.json",
+    "status": "OK",
+    "metadata": {
+      "resourcesScanned": 1,
+      "counts": {
+        "fatal": 0,
+        "errors": 3,
+        "warnings": 0,
+        "informational": 1,
+        "debug": 0
+      },
+      "suppressed": 0,
+      "strict": false,
+      "severityLevel": "DEBUG"
+    },
+    "diagnostics": [
+      {
+        "ruleId": "E1152",
+        "severity": "ERROR",
+        "message": "'ami-1234567' does not match format 'AWS::EC2::Image.Id'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myInstance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.ImageId",
+        "category": "Intrinsic Function",
+        "startLine": 19,
+        "startColumn": 25,
+        "endLine": 19,
+        "endColumn": 33,
+        "conditionScenario": {
+          "IsProduction": true
+        },
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Validate AMI id format",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "ami-1234567"
+        }
+      },
+      {
+        "ruleId": "E1152",
+        "severity": "ERROR",
+        "message": "'ami-abcdefg' does not match format 'AWS::EC2::Image.Id'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myInstance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.ImageId",
+        "category": "Intrinsic Function",
+        "startLine": 26,
+        "startColumn": 33,
+        "endLine": 26,
+        "endColumn": 41,
+        "conditionScenario": {
+          "IsDev": true,
+          "IsProduction": false
+        },
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Validate AMI id format",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "ami-1234567"
+        }
+      },
+      {
+        "ruleId": "E1152",
+        "severity": "ERROR",
+        "message": "'ami-123abcd' does not match format 'AWS::EC2::Image.Id'",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "myInstance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.ImageId",
+        "category": "Intrinsic Function",
+        "startLine": 30,
+        "startColumn": 33,
+        "endLine": 30,
+        "endColumn": 41,
+        "conditionScenario": {
+          "IsDev": false,
+          "IsProduction": false
+        },
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Validate AMI id format",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "ami-1234567"
+        }
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'myInstance' of type 'AWS::EC2::Instance' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "myInstance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 15,
+        "startColumn": 13,
+        "endLine": 15,
+        "endColumn": 24,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      }
+    ]
+  },
   "bad/core/E3001_resource_shape.yaml": {
     "filePath": "bad/core/E3001_resource_shape.yaml",
     "status": "OK",
@@ -5853,7 +6113,7 @@
       {
         "ruleId": "E3044",
         "severity": "ERROR",
-        "message": "Fargate launch type does not support DAEMON scheduling strategy",
+        "message": "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "FargateDaemon",
@@ -5861,7 +6121,7 @@
           "resourceType": "AWS::ECS::Service"
         },
         "propertyPath": "Properties.SchedulingStrategy",
-        "suggestedFix": "Use REPLICA scheduling strategy with Fargate",
+        "suggestedFix": "Use REPLICA scheduling strategy",
         "category": "Resource",
         "startLine": 7,
         "startColumn": 7,
@@ -79584,600 +79844,6 @@
         "startLine": 62,
         "startColumn": 5,
         "endLine": 62,
-        "endColumn": 15,
-        "ruleDescription": "Resource should have Tags",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/parameters/default.yaml": {
-    "filePath": "bad/parameters/default.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 0,
-      "counts": {
-        "fatal": 11,
-        "errors": 3,
-        "warnings": 9,
-        "informational": 0,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F0001",
-        "severity": "FATAL",
-        "message": "Resources section must exist and be non-empty",
-        "source": "SCHEMA",
-        "propertyPath": "Resources",
-        "category": "Structure",
-        "startLine": 61,
-        "startColumn": 1,
-        "endLine": 61,
-        "endColumn": 10,
-        "ruleDescription": "Resources section must exist and be non-empty",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2012",
-        "severity": "FATAL",
-        "message": "Parameter 'myAllowedValue' Default 'us-east-1a' is not in AllowedValues ['us-east-1b', 'us-east-1c', 'us-east-1d']",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myAllowedValue",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myAllowedValue/Default",
-        "category": "Parameter",
-        "startLine": 18,
-        "startColumn": 5,
-        "endLine": 18,
-        "endColumn": 12,
-        "ruleDescription": "Parameter Default must be in AllowedValues",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2012",
-        "severity": "FATAL",
-        "message": "Parameter 'CDLAllowedValues' Default 'three' is not in AllowedValues ['one', 'two', 'three,four']",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "CDLAllowedValues",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedValues/Default",
-        "category": "Parameter",
-        "startLine": 47,
-        "startColumn": 5,
-        "endLine": 47,
-        "endColumn": 12,
-        "ruleDescription": "Parameter Default must be in AllowedValues",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2012",
-        "severity": "FATAL",
-        "message": "Parameter 'CDLAllowedValuesWithSpaces' Default 'four' is not in AllowedValues ['one', 'two', 'three, four']",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "CDLAllowedValuesWithSpaces",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedValuesWithSpaces/Default",
-        "category": "Parameter",
-        "startLine": 56,
-        "startColumn": 5,
-        "endLine": 56,
-        "endColumn": 12,
-        "ruleDescription": "Parameter Default must be in AllowedValues",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2012",
-        "severity": "FATAL",
-        "message": "Parameter 'CDLAllowedValuesWithSpaces' Default 'three' is not in AllowedValues ['one', 'two', 'three, four']",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "CDLAllowedValuesWithSpaces",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedValuesWithSpaces/Default",
-        "category": "Parameter",
-        "startLine": 56,
-        "startColumn": 5,
-        "endLine": 56,
-        "endColumn": 12,
-        "ruleDescription": "Parameter Default must be in AllowedValues",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2015",
-        "severity": "FATAL",
-        "message": "Parameter 'myAllowedPattern' Default 'vpc!@#$' does not match AllowedPattern '^[a-zA-Z0-9]*$'",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myAllowedPattern",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myAllowedPattern/Default",
-        "category": "Parameter",
-        "startLine": 6,
-        "startColumn": 5,
-        "endLine": 6,
-        "endColumn": 12,
-        "ruleDescription": "Default value is within parameter constraints",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2015",
-        "severity": "FATAL",
-        "message": "Parameter 'myMinValue' Default 0 is less than MinValue 1",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myMinValue",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myMinValue/Default",
-        "category": "Parameter",
-        "startLine": 10,
-        "startColumn": 5,
-        "endLine": 10,
-        "endColumn": 12,
-        "ruleDescription": "Default value is within parameter constraints",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2015",
-        "severity": "FATAL",
-        "message": "Parameter 'myMaxValue' Default 1 exceeds MaxValue 0",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myMaxValue",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myMaxValue/Default",
-        "category": "Parameter",
-        "startLine": 14,
-        "startColumn": 5,
-        "endLine": 14,
-        "endColumn": 12,
-        "ruleDescription": "Default value is within parameter constraints",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2015",
-        "severity": "FATAL",
-        "message": "Parameter 'myMinLength' Default length 3 is less than MinLength 5",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myMinLength",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myMinLength/Default",
-        "category": "Parameter",
-        "startLine": 25,
-        "startColumn": 5,
-        "endLine": 25,
-        "endColumn": 12,
-        "ruleDescription": "Default value is within parameter constraints",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2015",
-        "severity": "FATAL",
-        "message": "Parameter 'myMaxLength' Default length 3 exceeds MaxLength 1",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "myMaxLength",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myMaxLength/Default",
-        "category": "Parameter",
-        "startLine": 29,
-        "startColumn": 5,
-        "endLine": 29,
-        "endColumn": 12,
-        "ruleDescription": "Default value is within parameter constraints",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F2015",
-        "severity": "FATAL",
-        "message": "Parameter 'CDLAllowedPattern' Default does not match AllowedPattern '[a-z]*$'",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "CDLAllowedPattern",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedPattern/Default",
-        "category": "Parameter",
-        "startLine": 42,
-        "startColumn": 5,
-        "endLine": 42,
-        "endColumn": 12,
-        "ruleDescription": "Default value is within parameter constraints",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "E2001",
-        "severity": "ERROR",
-        "message": "Parameter 'MyEmptyDefault': Default must be a string",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyEmptyDefault",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/MyEmptyDefault/Default",
-        "category": "Parameter",
-        "startLine": 33,
-        "startColumn": 5,
-        "endLine": 33,
-        "endColumn": 12,
-        "ruleDescription": "Parameters have appropriate properties",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "E2001",
-        "severity": "ERROR",
-        "message": "Parameter 'MyRefDefault': Type must be a string",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyRefDefault",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/MyRefDefault/Type",
-        "category": "Parameter",
-        "startLine": 35,
-        "startColumn": 5,
-        "endLine": 35,
-        "endColumn": 9,
-        "ruleDescription": "Parameters have appropriate properties",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "E2001",
-        "severity": "ERROR",
-        "message": "Parameter 'MyRefDefault': Default must be a string",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyRefDefault",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/MyRefDefault/Default",
-        "category": "Parameter",
-        "startLine": 36,
-        "startColumn": 5,
-        "endLine": 36,
-        "endColumn": 12,
-        "ruleDescription": "Parameters have appropriate properties",
-        "phase": "PARSE"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'myAllowedPattern' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myAllowedPattern",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myAllowedPattern",
-        "category": "Best Practice",
-        "startLine": 4,
-        "startColumn": 3,
-        "endLine": 4,
-        "endColumn": 19,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'myMinValue' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myMinValue",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myMinValue",
-        "category": "Best Practice",
-        "startLine": 8,
-        "startColumn": 3,
-        "endLine": 8,
-        "endColumn": 13,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'myMaxValue' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myMaxValue",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myMaxValue",
-        "category": "Best Practice",
-        "startLine": 12,
-        "startColumn": 3,
-        "endLine": 12,
-        "endColumn": 13,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'myAllowedValue' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "myAllowedValue",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/myAllowedValue",
-        "category": "Best Practice",
-        "startLine": 16,
-        "startColumn": 3,
-        "endLine": 16,
-        "endColumn": 17,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'MyEmptyDefault' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyEmptyDefault",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/MyEmptyDefault",
-        "category": "Best Practice",
-        "startLine": 31,
-        "startColumn": 3,
-        "endLine": 31,
-        "endColumn": 17,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'MyRefDefault' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "MyRefDefault",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/MyRefDefault",
-        "category": "Best Practice",
-        "startLine": 34,
-        "startColumn": 3,
-        "endLine": 34,
-        "endColumn": 15,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'CDLAllowedPattern' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "CDLAllowedPattern",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedPattern",
-        "category": "Best Practice",
-        "startLine": 37,
-        "startColumn": 3,
-        "endLine": 37,
-        "endColumn": 20,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'CDLAllowedValues' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "CDLAllowedValues",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedValues",
-        "category": "Best Practice",
-        "startLine": 43,
-        "startColumn": 3,
-        "endLine": 43,
-        "endColumn": 19,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W2001",
-        "severity": "WARN",
-        "message": "Parameter 'CDLAllowedValuesWithSpaces' is not referenced anywhere in the template",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "CDLAllowedValuesWithSpaces",
-          "entityType": "Parameter"
-        },
-        "propertyPath": "Parameters/CDLAllowedValuesWithSpaces",
-        "category": "Best Practice",
-        "startLine": 52,
-        "startColumn": 3,
-        "endLine": 52,
-        "endColumn": 29,
-        "ruleDescription": "Check if Parameters are Used",
-        "phase": "LINT"
-      }
-    ]
-  },
-  "bad/pipeline_no_source_first_stage.yaml": {
-    "filePath": "bad/pipeline_no_source_first_stage.yaml",
-    "status": "OK",
-    "metadata": {
-      "resourcesScanned": 1,
-      "counts": {
-        "fatal": 2,
-        "errors": 1,
-        "warnings": 2,
-        "informational": 2,
-        "debug": 0
-      },
-      "suppressed": 0,
-      "strict": false,
-      "severityLevel": "DEBUG"
-    },
-    "diagnostics": [
-      {
-        "ruleId": "F3014",
-        "severity": "FATAL",
-        "message": "Exactly one of ['ArtifactStore', 'ArtifactStores'] must be specified",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "propertyPath": "Properties",
-        "category": "Schema",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-codepipeline",
-        "ruleDescription": "Exactly one of properties required (requiredXor)",
-        "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "F3032",
-        "severity": "FATAL",
-        "message": "expected minimum item count: 2, found: 1",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "propertyPath": "Properties.Stages",
-        "category": "Schema",
-        "startLine": 8,
-        "startColumn": 7,
-        "endLine": 8,
-        "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-codepipeline",
-        "ruleDescription": "Array item count out of bounds",
-        "phase": "SCHEMA",
-        "context": {
-          "extra": {
-            "actual_count": 1,
-            "min_items": 2
-          }
-        }
-      },
-      {
-        "ruleId": "E3700",
-        "severity": "ERROR",
-        "message": "First stage of a pipeline must contain at least one Source action",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "propertyPath": "Properties.Stages[0]",
-        "suggestedFix": "Add an action with ActionTypeId.Category=Source to the first stage",
-        "category": "Resource",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
-        "endColumn": 15,
-        "ruleDescription": "Validate CodePipeline Source actions are only in the first stage",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9002",
-        "severity": "WARN",
-        "message": "Property 'RoleArn' has a hardcoded ARN - use Ref, GetAtt, or a parameter instead",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "propertyPath": "Properties.RoleArn",
-        "category": "Best Practice",
-        "startLine": 7,
-        "startColumn": 7,
-        "endLine": 7,
-        "endColumn": 14,
-        "ruleDescription": "Hardcoded ARN property",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "W9013",
-        "severity": "WARN",
-        "message": "Hardcoded account ID in ARN - use AWS::AccountId pseudo-parameter",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "category": "Security",
-        "startLine": 3,
-        "startColumn": 3,
-        "endLine": 3,
-        "endColumn": 11,
-        "ruleDescription": "Hardcoded account ID in ARN",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "I9001",
-        "severity": "INFO",
-        "message": "Property 'Name' is create-only; updating it will cause resource replacement",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "propertyPath": "Properties.Name",
-        "category": "Best Practice",
-        "startLine": 6,
-        "startColumn": 7,
-        "endLine": 6,
-        "endColumn": 11,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-codepipeline",
-        "ruleDescription": "Create-only property updated triggers resource replacement",
-        "phase": "SCHEMA",
-        "context": {
-          "lifecycle": "create-only"
-        }
-      },
-      {
-        "ruleId": "I9040",
-        "severity": "INFO",
-        "message": "Resource 'Pipeline' of type 'AWS::CodePipeline::Pipeline' supports Tags but none are configured",
-        "source": "ENGINE",
-        "entity": {
-          "logicalId": "Pipeline",
-          "entityType": "Resource",
-          "resourceType": "AWS::CodePipeline::Pipeline"
-        },
-        "propertyPath": "Properties.Tags",
-        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
-        "category": "Best Practice",
-        "startLine": 5,
-        "startColumn": 5,
-        "endLine": 5,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

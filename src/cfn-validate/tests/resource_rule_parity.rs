@@ -103,6 +103,227 @@ fn findings_from_all_engines(template: &str, rule_ids: &[&str]) -> [Vec<String>;
 }
 
 #[test]
+fn ecs_daemon_scheduling_requires_one_shared_parameter_assignment() {
+    let template = r#"
+Transform: AWS::LanguageExtensions
+Parameters:
+  Stage: {Type: String, AllowedValues: [Batch, Web]}
+Mappings:
+  Services:
+    Batch: {Launch: EC2, Strategy: DAEMON}
+    Web: {Launch: FARGATE, Strategy: REPLICA}
+  LaunchByStage:
+    Modes: {Batch: EC2, Web: FARGATE}
+Conditions:
+  Batch: !Equals [!Ref Stage, Batch]
+Resources:
+  SameMapping:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !FindInMap [Services, !Ref Stage, Strategy]
+  Mixed:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !If [Batch, DAEMON, REPLICA]
+  ViolatesInWeb:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: !If [Batch, REPLICA, DAEMON]
+  ConditionalMappingKey:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [LaunchByStage, Modes, !If [Batch, Batch, !Ref Stage]]
+      SchedulingStrategy: !If [Batch, REPLICA, DAEMON]
+  MappedWithLiteralStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !FindInMap [Services, !Ref Stage, Launch]
+      SchedulingStrategy: DAEMON
+"#;
+    let (rego, cel) = engines();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    for engine in [&rego as &dyn ValidationEngine, &cel, &composite] {
+        for stage in [None, Some("Batch"), Some("Web")] {
+            let config = ValidateConfig {
+                parameter_overrides: stage.into_iter().map(|stage| ("Stage".into(), stage.into())).collect(),
+                ..Default::default()
+            };
+            let findings = selected_diagnostics_with_config(engine, template, &["E3044"], config);
+            let mut ids: Vec<_> = findings.iter().filter_map(Diagnostic::resource_logical_id).collect();
+            ids.sort_unstable();
+            let expected: &[&str] = if stage == Some("Batch") {
+                &[]
+            } else {
+                &["ConditionalMappingKey", "MappedWithLiteralStrategy", "ViolatesInWeb"]
+            };
+            assert_eq!(ids, expected, "{} Stage={stage:?}", engine.engine_name());
+        }
+        for rule_condition in ["", "    RuleCondition: !Equals [!Ref Stage, Web]\n"] {
+            let rules = format!(
+                "Rules:\n  RequireBatch:\n{rule_condition}    Assertions:\n      - Assert: !Equals [!Ref Stage, Batch]\n"
+            );
+            let restricted = template.replace("Resources:\n", &format!("{rules}Resources:\n"));
+            for stage in [None, Some("Web")] {
+                let config = ValidateConfig {
+                    parameter_overrides: stage.into_iter().map(|stage| ("Stage".into(), stage.into())).collect(),
+                    ..Default::default()
+                };
+                let findings = selected_diagnostics_with_config(engine, &restricted, &["E3044"], config);
+                assert!(findings.is_empty(), "{} cannot use Web: {findings:?}", engine.engine_name());
+            }
+        }
+    }
+}
+
+#[test]
+fn ecs_daemon_scheduling_is_scenario_aware_in_every_engine() {
+    let template = r#"
+Parameters:
+  LaunchToggle:
+    Type: String
+  StrategyToggle:
+    Type: String
+  ControllerToggle:
+    Type: String
+Conditions:
+  UseFargate: !Equals [!Ref LaunchToggle, fargate]
+  UseDaemon: !Equals [!Ref StrategyToggle, daemon]
+  UseController: !Equals [!Ref ControllerToggle, controller]
+  ResourceEnabled: !Equals [!Ref LaunchToggle, enabled]
+Resources:
+  FargateDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: DAEMON
+  ConditionedFargateDaemon:
+    Type: AWS::ECS::Service
+    Condition: ResourceEnabled
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: DAEMON
+  CodeDeployDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: CODE_DEPLOY
+      SchedulingStrategy: DAEMON
+  ExternalDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: EXTERNAL
+      SchedulingStrategy: DAEMON
+  ConditionalFargate:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: !If [UseFargate, FARGATE, EC2]
+      SchedulingStrategy: !If [UseDaemon, DAEMON, REPLICA]
+  ConditionalNoValue:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !If [UseDaemon, DAEMON, !Ref AWS::NoValue]
+  ConditionalController:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: !If [UseController, CODE_DEPLOY, ECS]
+      SchedulingStrategy: DAEMON
+  FargateReplica:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: REPLICA
+  EcsDaemon:
+    Type: AWS::ECS::Service
+    Properties:
+      DeploymentController:
+        Type: ECS
+      SchedulingStrategy: DAEMON
+  NoValueStrategy:
+    Type: AWS::ECS::Service
+    Properties:
+      LaunchType: FARGATE
+      SchedulingStrategy: !Ref AWS::NoValue
+"#;
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let engine_diagnostics: Vec<(&str, Vec<Diagnostic>)> = [
+        ("rego", &rego as &dyn ValidationEngine),
+        ("cel", &cel as &dyn ValidationEngine),
+        ("composite", &composite as &dyn ValidationEngine),
+    ]
+    .into_iter()
+    .map(|(name, engine)| {
+        (name, selected_diagnostics_with_config(engine, template, &["E3044", "F3030"], ValidateConfig::default()))
+    })
+    .collect();
+
+    let identities = |diagnostics: &[Diagnostic]| {
+        let mut identities: Vec<String> = diagnostics.iter().map(diagnostic_identity).collect();
+        identities.sort();
+        identities
+    };
+    assert_eq!(identities(&engine_diagnostics[0].1), identities(&engine_diagnostics[1].1));
+    assert_eq!(identities(&engine_diagnostics[1].1), identities(&engine_diagnostics[2].1));
+    let locations = |diagnostics: &[Diagnostic]| {
+        let mut locations: Vec<(String, String)> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (diagnostic.resource_logical_id().unwrap_or_default().to_string(), format!("{:?}", diagnostic.location))
+            })
+            .collect();
+        locations.sort();
+        locations
+    };
+    assert_eq!(locations(&engine_diagnostics[0].1), locations(&engine_diagnostics[1].1));
+    assert_eq!(locations(&engine_diagnostics[1].1), locations(&engine_diagnostics[2].1));
+    for (engine_name, diagnostics) in &engine_diagnostics {
+        assert!(
+            diagnostics.iter().all(|diagnostic| diagnostic.rule_id == "E3044"),
+            "{engine_name} must not duplicate the dedicated rule with F3030: {diagnostics:?}"
+        );
+        let resources: std::collections::BTreeSet<&str> =
+            diagnostics.iter().filter_map(Diagnostic::resource_logical_id).collect();
+        assert_eq!(
+            resources,
+            std::collections::BTreeSet::from([
+                "CodeDeployDaemon",
+                "ConditionedFargateDaemon",
+                "ConditionalController",
+                "ConditionalFargate",
+                "ConditionalNoValue",
+                "ExternalDaemon",
+                "FargateDaemon",
+            ]),
+            "{engine_name}: {diagnostics:?}"
+        );
+        assert!(diagnostics.iter().all(|diagnostic| {
+            diagnostic.property_path.as_deref() == Some("Properties.SchedulingStrategy")
+                && diagnostic.message
+                    == "DAEMON scheduling strategy is not supported with FARGATE, CODE_DEPLOY, or EXTERNAL"
+        }));
+        for (resource_id, expected_conditions) in [
+            ("ConditionedFargateDaemon", HashMap::from([("ResourceEnabled".to_string(), true)])),
+            ("ConditionalFargate", HashMap::from([("UseDaemon".to_string(), true), ("UseFargate".to_string(), true)])),
+            ("ConditionalNoValue", HashMap::from([("UseDaemon".to_string(), true)])),
+            ("ConditionalController", HashMap::from([("UseController".to_string(), true)])),
+        ] {
+            let diagnostic = diagnostics
+                .iter()
+                .find(|diagnostic| diagnostic.resource_logical_id() == Some(resource_id))
+                .unwrap_or_else(|| panic!("{engine_name} missing {resource_id}: {diagnostics:?}"));
+            assert_eq!(diagnostic.condition_scenario, Some(expected_conditions), "{engine_name}: {resource_id}");
+        }
+    }
+}
+
+#[test]
 fn redundant_substitution_has_identical_intrinsic_path_and_span() {
     let template = "Resources:\n  Instance:\n    Type: AWS::EC2::Instance\n    Metadata:\n      Files:\n        /etc/awslogs/awslogs.conf:\n          content:\n            Fn::Sub: no-vars\n";
     let (rego, cel) = engines();
@@ -5973,6 +6194,30 @@ Resources:
 }
 
 #[test]
+fn ebs_iops_distinguishes_missing_values_from_unresolved_and_malformed_values() {
+    let template = include_str!("../../resources/templates/bad/E3671_block_device_iops.yaml");
+    let findings = findings_from_all_engines(template, &["E3671", "F3012"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    let expected = [
+        ("F3012", 1, "is not of type 'integer'"),
+        ("E3671", 2, "'Iops' is a required property"),
+        ("E3671", 3, "'Iops' is a required property"),
+        ("E3671", 4, "99 is less than the minimum of 100"),
+    ];
+    assert_eq!(findings[0].len(), expected.len(), "{findings:?}");
+    for (rule, index, message) in expected {
+        let path = format!("|Properties.BlockDeviceMappings.{index}.Ebs.Iops|");
+        assert!(
+            findings[0]
+                .iter()
+                .any(|finding| finding.starts_with(rule) && finding.contains(&path) && finding.contains(message)),
+            "{findings:?}"
+        );
+    }
+}
+
+#[test]
 fn bundled_extensions_report_their_registered_rule_in_every_engine() {
     let template = include_str!("../../resources/templates/bad/schema_extension_rule_owners.yaml");
     let cases = [
@@ -5997,7 +6242,10 @@ fn bundled_extensions_report_their_registered_rule_in_every_engine() {
         ("W3702", "Function"),
         ("W3703", "Gateway"),
     ];
-    let findings = findings_from_all_engines(template, &cases.map(|(rule, _)| rule));
+    let mut ids = Vec::from(cases.map(|(rule, _)| rule));
+    ids.push("E3671");
+    let findings = findings_from_all_engines(template, &ids);
+    assert!(!findings[0].iter().any(|finding| finding.starts_with("E3671")), "{findings:?}");
     assert_eq!(findings[0], findings[1]);
     assert_eq!(findings[1], findings[2]);
     let missing: Vec<_> = cases
