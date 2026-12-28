@@ -74,24 +74,15 @@ release being replaced. It records the reason and defers the update after three 
 schema conditional requires compiler support. Invalid schema data, digest mismatches, provenance errors and local
 I/O errors fail the run. A local sync returns a nonzero exit status for a failed download.
 
-On the tagged path, the workflow verifies that the sync changed only permitted generated outputs. If all generated
-files match the checkout, the run ends. Any generated file change, including source metadata, pruning reports or
-catalog input digests, qualifies for a patch. The workflow regenerates validation snapshots and bumps the patch
-version. Before creating a candidate, it rechecks the production tag, automation, release branch and open PRs for
-the next patch. It builds the release artifacts and validates the completed PR head, which contains the data,
-snapshots and artifacts. If a run fails after opening its PR, rerun only the failed jobs to reuse the immutable candidate.
+On the tagged path, a sync whose generated files match the checkout ends before the version bump. Any change to a
+permitted generated file, including source metadata or a pruning report, triggers snapshot generation. If the
+release is still current and there is no open PR for the next patch, the workflow increments the patch version,
+builds the release artifacts and opens a PR against `release/<major>.<minor>`. CI validates the completed PR head.
+If a run fails after opening its PR, rerun only the failed jobs to reuse that candidate.
 
-After the PR merges, `.github/workflows/data-sync-release.yml` checks hourly. It skips superseded releases before
-retrieving expiring provenance, then verifies the immutable candidate, validated PR head, merge tree, and current
-release-branch head recorded by the originating Data Sync run. Before tags exist, it verifies automation parity and
-dispatches the Release workflow from protected `main` with the exact merge commit pinned as its source; a production
-advance or protected-main automation change detected during verification is a successful no-op for the next hourly
-check. For a partially published release, the monitor retries failed jobs in the original Release run.
-GitHub retains the verified workflow revision, the pinned source commit, and the successful publication jobs.
-If the release tag exists without a matching run, protected main can resume publication from the verified tagged commit.
-Only completed `failure` and `timed_out` runs consume the three-attempt automatic retry
-budget; cancelled, action-required, startup-failed, skipped, neutral, and stale runs stop for manual review without
-consuming it. Beta releases are excluded, and unreleased minor-version work on `main` is unaffected.
+After the PR merges, the hourly Data Sync Release workflow verifies that the merge contains the candidate and
+artifacts validated by CI. It dispatches Release from protected `main` with the reviewed merge commit as its
+source. If publication fails after tagging, the monitor can rerun the failed jobs from the original Release run.
 
 `--cfn-lint-root` is required by `sync`. A local refresh applies the selected checkouts to the working tree.
 A clean numeric release tag records the package version. Other revisions append `+git.<commit>` to the declared

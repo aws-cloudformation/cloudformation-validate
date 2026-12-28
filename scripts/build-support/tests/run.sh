@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-SYNC_SCRIPTS="$SCRIPT_DIR/../../../.github/actions/data-sync"
+SYNC_WORKFLOW="$SCRIPT_DIR/../../../.github/workflows/data-sync.yml"
 ARCHITECTURE_SCRIPT="$SCRIPT_DIR/../rust-host-architecture.sh"
 TEST_ROOT="$(mktemp -d)"
 FAKE_BIN_DIR="$TEST_ROOT/bin"
@@ -65,101 +65,68 @@ assert_failure "" "Error: rustc did not report a host target"
 
 echo "Build architecture detection tests passed."
 
-schema_repository="$TEST_ROOT/schema-repository"
-git init --quiet "$schema_repository"
-generated_directory="$schema_repository/src/data-source/generated"
-snapshot_directory="$schema_repository/src/resources/expected"
-mkdir -p "$generated_directory/data" "$generated_directory/schema-validator" "$snapshot_directory"
+# Execute the workflow's actual steps against the same Git data used to produce the patch.
+ruby -ryaml - "$SYNC_WORKFLOW" "$TEST_ROOT" <<'RUBY'
+steps = YAML.load_file(ARGV[0]).fetch("jobs").values.flat_map { |job| job.fetch("steps", []) }
+%w[generated package verify-data].each do |id|
+  step = steps.find { |entry| entry["id"] == id } || abort("Missing Data Sync step #{id}")
+  File.binwrite(File.join(ARGV[1], "#{id}.sh"), step.fetch("run"))
+end
+RUBY
 
-echo '{}' > "$generated_directory/data/source_versions.json"
-echo '{}' > "$generated_directory/schema-validator/compiled_schemas.json"
-echo '1.2.3' > "$snapshot_directory/version.txt"
-for index in 1 2; do echo '{}' > "$snapshot_directory/validation_reports$index.json"; done
-touch "$schema_repository/src/Cargo.toml" "$schema_repository/src/Cargo.lock"
-git -C "$schema_repository" add .
-git -C "$schema_repository" -c user.name=Test -c user.email=test@example.invalid \
-    -c commit.gpgsign=false commit --quiet -m 'Baseline generated outputs'
+source_repo="$TEST_ROOT/source"
+git init --quiet "$source_repo"
+cd "$source_repo"
+manifest=src/data-source/generated/data/source_versions.json
+report=src/data-source/generated/data/sync_pruning_report.json
+snapshot=src/resources/expected/validation_reports2.json
+mkdir -p "${manifest%/*}" "${snapshot%/*}"
+cp "$SCRIPT_DIR/../../../$manifest" "$manifest"
+echo '{}' > "$snapshot"
+echo '{}' > "${snapshot%/*}/validation_reports1.json"
+git add .
+git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit --quiet -m 'Baseline data'
 
-expect_schema_change_decision() {
-    local expected="$1"
-    local decision
-    decision="$(cd "$schema_repository" && bash "$SYNC_SCRIPTS/detect-schema-changes.sh")"
-    if [ "$decision" != "$expected" ]; then
-        echo "Expected schema update decision $expected, found $decision." >&2
-        exit 1
-    fi
+export GITHUB_OUTPUT="$TEST_ROOT/output" GITHUB_STEP_SUMMARY="$TEST_ROOT/summary" RUNNER_TEMP="$TEST_ROOT"
+check_generated() {
+    : > "$GITHUB_OUTPUT"
+    : > "$GITHUB_STEP_SUMMARY"
+    GITHUB_REF_TYPE="$1" bash "$TEST_ROOT/generated.sh"
+    test "$(<"$GITHUB_OUTPUT")" = "$2"
 }
 
-expect_schema_change_decision false
-mkdir -p "$schema_repository/.github"
-echo '{}' > "$schema_repository/.github/data-sync-release.json"
-echo '1.2.4' > "$snapshot_directory/version.txt"
-expect_schema_change_decision false
-rm "$generated_directory/schema-validator/compiled_schemas.json"
-expect_schema_change_decision true
-git -C "$schema_repository" restore src/data-source/generated/schema-validator/compiled_schemas.json
-for output in data/aws_cli_operation_catalog.json data/lambda_runtimes.json; do
-    echo '{}' > "$generated_directory/$output"
-    expect_schema_change_decision true
-    rm "$generated_directory/$output"
+check_generated tag ''
+jq '.resource_schema_version = "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2099-01-01T00:00:00Z"' \
+    "$SCRIPT_DIR/../../../$manifest" > "$manifest"
+check_generated branch ''
+grep -Fq "$manifest" "$GITHUB_STEP_SUMMARY"
+check_generated tag 'has-changes=true'
+
+# Include staged data, a new report, and a deleted snapshot; exclude staged release metadata.
+echo 'excluded' > src/Cargo.toml
+git add "$manifest" src/Cargo.toml
+echo '{"pruned_mappings":[]}' > "$report"
+rm "$snapshot"
+bash "$TEST_ROOT/package.sh"
+git clone --quiet --local "$source_repo" "$TEST_ROOT/candidate"
+export BASE_SHA
+BASE_SHA="$(git rev-parse HEAD)"
+cd "$TEST_ROOT/candidate"
+bash "$TEST_ROOT/verify-data.sh"
+expected_paths="$(printf '%s\n' "$manifest" "$report" "$snapshot")"
+test "$(git diff --cached --name-only)" = "$expected_paths"
+for path in "$manifest" "$report"; do
+    test "$(git rev-parse ":$path")" = "$(git -C "$source_repo" rev-parse ":$path")"
 done
-expect_schema_change_decision false
-
-echo '{"resource_schema_version":"updated"}' > "$generated_directory/data/source_versions.json"
-expect_schema_change_decision true
-git -C "$schema_repository" add src/data-source/generated/data/source_versions.json
-expect_schema_change_decision true
-echo '{"pruned_mappings":[]}' > "$generated_directory/data/sync_pruning_report.json"
-rm "$snapshot_directory/validation_reports2.json"
-
-(cd "$schema_repository" && RUNNER_TEMP="$TEST_ROOT" bash "$SYNC_SCRIPTS/package-changes.sh")
-
-patch_repository="$TEST_ROOT/patch-repository"
-git clone --quiet --local "$schema_repository" "$patch_repository"
-git -C "$patch_repository" apply --index "$TEST_ROOT/data-sync.patch"
-(cd "$patch_repository" && bash "$SYNC_SCRIPTS/detect-schema-changes.sh" | grep -qx true)
-cmp "$generated_directory/data/source_versions.json" "$patch_repository/src/data-source/generated/data/source_versions.json"
-cmp "$generated_directory/data/sync_pruning_report.json" "$patch_repository/src/data-source/generated/data/sync_pruning_report.json"
-test ! -e "$patch_repository/src/resources/expected/validation_reports2.json"
-test -f "$patch_repository/src/resources/expected/validation_reports1.json"
-
-echo "Schema sync change detection and patch packaging tests passed."
-
-cat > "$FAKE_BIN_DIR/git" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-case "$1" in
-    ls-remote) if [ -n "$INITIAL_HEAD" ]; then printf '%s\trefs/heads/release/1.2\n' "$INITIAL_HEAD"; fi ;;
-    fetch) exit 0 ;;
-    rev-parse) printf '%s\n' "$FETCHED_HEAD" ;;
-    merge-base) [ "$2" = --is-ancestor ] && [ "$3" = "$FETCHED_HEAD" ] && [ "$4" = production ] || exit 2
-                exit "$ANCESTRY_STATUS" ;;
-    *) exit 2 ;;
-esac
-EOF
-chmod +x "$FAKE_BIN_DIR/git"
-
-expect_release_branch_state() {
-    local initial="$1" fetched="$2" ancestry="$3" expected="$4"
-    local state
-    state="$(INITIAL_HEAD="$initial" FETCHED_HEAD="$fetched" ANCESTRY_STATUS="$ancestry" PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" \
-        bash "$SYNC_SCRIPTS/schema-release-branch.sh" release/1.2 production)"
-    if [ "$state" != "$expected" ]; then
-        echo "Expected $expected for release branch at '${initial:-missing}' and fetched head '$fetched', found $state." >&2
-        exit 1
-    fi
-}
-
-expect_release_branch_state '' '' 0 absent
-expect_release_branch_state production production 0 current
-expect_release_branch_state predecessor production 0 current
-expect_release_branch_state predecessor predecessor 0 behind
-expect_release_branch_state successor successor 1 blocked
-
-if INITIAL_HEAD=other FETCHED_HEAD=other ANCESTRY_STATUS=2 PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" \
-    bash "$SYNC_SCRIPTS/schema-release-branch.sh" release/1.2 production; then
-    echo 'Expected a failed ancestry query to stop release branch selection.' >&2
+test ! -e "$snapshot"
+git restore --source=HEAD --staged --worktree -- "$manifest" "$report" "$snapshot"
+cd "$source_repo"
+jq '.aws_cli_version = "unexpected"' "$manifest" > "$TEST_ROOT/changed-pins"
+mv "$TEST_ROOT/changed-pins" "$manifest"
+bash "$TEST_ROOT/package.sh"
+if (cd "$TEST_ROOT/candidate" && bash "$TEST_ROOT/verify-data.sh") > "$TEST_ROOT/pin-error" 2>&1; then
+    echo 'Expected changed tool pins to fail candidate verification.' >&2
     exit 1
 fi
-
-echo "Schema release branch checks passed."
+grep -Fq 'changed tool pins' "$TEST_ROOT/pin-error"
+echo "Data Sync change detection and patch packaging tests passed."

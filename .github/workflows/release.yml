@@ -15,12 +15,7 @@ on:
         type: string
         default: 'main'
       source-branch:
-        description: "Source branch whose current head must equal an untagged release commit"
-        required: false
-        type: string
-        default: 'main'
-      workflow-source-sha:
-        description: "Optional expected SHA of the branch or tag providing this workflow"
+        description: "Optional source branch whose current head must equal ref"
         required: false
         type: string
         default: ''
@@ -38,40 +33,19 @@ jobs:
     outputs:
       sha: ${{ steps.source.outputs.sha }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 0
+          fetch-tags: true
+
       - name: Pin release source commit
         id: source
         env:
-          EXPECTED_WORKFLOW_SOURCE_SHA: ${{ inputs.workflow-source-sha }}
-          GH_TOKEN: ${{ github.token }}
           RELEASE_SOURCE_REF: ${{ inputs.ref }}
-          RELEASE_TAG: ${{ inputs.tag }}
-          WORKFLOW_SOURCE_REF: ${{ github.ref }}
-          WORKFLOW_SOURCE_SHA: ${{ github.sha }}
-          WORKFLOW_SOURCE_TYPE: ${{ github.ref_type }}
         run: |
           set -euo pipefail
-          encoded_source_ref="$(jq -rn --arg ref "$RELEASE_SOURCE_REF" '$ref | @uri')"
-          source_commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded_source_ref" --jq '.sha')"
-          if [[ ! "$source_commit" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "::error::Could not resolve $RELEASE_SOURCE_REF to a Git commit."
-            exit 1
-          fi
-          if [ -n "$EXPECTED_WORKFLOW_SOURCE_SHA" ] && [ "$WORKFLOW_SOURCE_SHA" != "$EXPECTED_WORKFLOW_SOURCE_SHA" ]; then
-            echo "::error::Release workflow ran at $WORKFLOW_SOURCE_SHA, expected verified automation $EXPECTED_WORKFLOW_SOURCE_SHA."
-            exit 1
-          fi
-          if [ "$WORKFLOW_SOURCE_TYPE" = 'tag' ]; then
-            expected_workflow_ref="refs/tags/$RELEASE_TAG"
-            if [ "$WORKFLOW_SOURCE_REF" != "$expected_workflow_ref" ]; then
-              echo "::error::Tagged release retry uses $WORKFLOW_SOURCE_REF, expected $expected_workflow_ref."
-              exit 1
-            fi
-            if [ "$WORKFLOW_SOURCE_SHA" != "$source_commit" ]; then
-              echo "::error::Workflow tag $WORKFLOW_SOURCE_REF ran at $WORKFLOW_SOURCE_SHA, not release source $source_commit."
-              exit 1
-            fi
-            echo "Verified tagged workflow source $WORKFLOW_SOURCE_REF at $source_commit."
-          fi
+          source_commit="$(git rev-parse 'HEAD^{commit}')"
           echo "sha=$source_commit" >> "$GITHUB_OUTPUT"
           echo "Resolved release source $RELEASE_SOURCE_REF to commit $source_commit."
 
@@ -93,14 +67,11 @@ jobs:
       group: release-tag-creation
       queue: max
     permissions:
-      actions: read
       contents: write
     outputs:
       release-kind: ${{ steps.validate-release.outputs.release-kind }}
-      superseded: ${{ steps.check-tags.outputs.superseded }}
       release-version: ${{ steps.validate-release.outputs.release-version }}
       cargo-version: ${{ steps.validate-release.outputs.cargo-version }}
-      node-toolchain: ${{ steps.configs.outputs.node-version }}
       python-toolchain: ${{ steps.configs.outputs.python-version }}
       python-version: ${{ steps.validate-release.outputs.python-version }}
     env:
@@ -113,9 +84,13 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
+      - name: Load build configs
+        id: configs
+        uses: ./.github/actions/load-configs
+
       - name: Get version from Cargo.toml
         id: get-version
-        working-directory: src
+        working-directory: ${{ env.WORKING_DIR }}
         run: |
           set -euo pipefail
           VERSION="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
@@ -165,48 +140,9 @@ jobs:
 
       - name: Check release tags
         id: check-tags
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           source_commit="$(git rev-parse 'HEAD^{commit}')"
-
-          if [ -f .github/data-sync-release.json ]; then
-            intent_version="$(jq -er '.version' .github/data-sync-release.json)"
-            if [ "$intent_version" = "$RELEASE_TAG" ]; then
-              if git rev-parse -q --verify "refs/tags/$RELEASE_TAG" >/dev/null; then
-                tag_commit="$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")"
-                if [ "$tag_commit" != "$source_commit" ]; then
-                  main_owned="$(gh api --paginate --slurp \
-                    "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
-                    | jq -r --arg prefix "Release $RELEASE_TAG from main by " --arg sha "$tag_commit" '
-                      any(.[] | .workflow_runs[];
-                        .head_branch == "main" and .head_sha == $sha and
-                        (.display_title | startswith($prefix)) and .status == "completed" and .conclusion == "success")')"
-                  if [ "$main_owned" = true ]; then
-                    git fetch --no-tags origin refs/heads/main
-                    if git merge-base --is-ancestor "$tag_commit" FETCH_HEAD; then
-                      echo 'superseded=true' >> "$GITHUB_OUTPUT"
-                      echo "Release $RELEASE_TAG already published a different commit from main. Skipping the superseded schema patch."
-                      exit 0
-                    fi
-                  fi
-                fi
-              else
-                base_tag="$(jq -er '.base_tag' .github/data-sync-release.json)"
-                latest_tag="$(git tag --list | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/' | sort -V | tail -n 1)"
-                if [ -z "$latest_tag" ]; then
-                  echo '::error::No production tag was found for the reviewed data sync release.'
-                  exit 1
-                fi
-                if [ "$latest_tag" != "$base_tag" ]; then
-                  echo 'superseded=true' >> "$GITHUB_OUTPUT"
-                  echo "Production advanced from $base_tag to $latest_tag while validating $RELEASE_TAG. Skipping publication."
-                  exit 0
-                fi
-              fi
-            fi
-          fi
 
           check_tag() {
             local tag="$1"
@@ -233,23 +169,31 @@ jobs:
             echo 'has-missing=false' >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Verify release branch head
-        if: steps.check-tags.outputs.release-tag-missing == 'true'
+      - name: Verify release source branch and data sync base
         env:
-          RELEASE_SOURCE_BRANCH: ${{ inputs.source-branch || 'main' }}
+          RELEASE_SOURCE_BRANCH: ${{ inputs.source-branch }}
+          RELEASE_TAG_MISSING: ${{ steps.check-tags.outputs.release-tag-missing }}
         run: |
           set -euo pipefail
-          intent_version=""
           if [ -f .github/data-sync-release.json ]; then
             intent_version="$(jq -er '.version' .github/data-sync-release.json)"
-          fi
-          if [ "$intent_version" = "$RELEASE_TAG" ]; then
-            intent_branch="$(jq -er '.release_branch' .github/data-sync-release.json)"
-            if [ "$intent_branch" != "release/${RELEASE_TAG%.*}" ] || [ "$RELEASE_SOURCE_BRANCH" != "$intent_branch" ]; then
-              echo "::error::This data-sync release must use its reviewed branch $intent_branch."
-              exit 1
+            if [ "$intent_version" = "$RELEASE_TAG" ]; then
+              # A matching existing tag pins the reviewed source for publication retries.
+              if [ "$RELEASE_TAG_MISSING" = false ]; then exit 0; fi
+              intent_branch="$(jq -er '.release_branch' .github/data-sync-release.json)"
+              if [ "$intent_branch" != "release/${RELEASE_TAG%.*}" ] || [ "$RELEASE_SOURCE_BRANCH" != "$intent_branch" ]; then
+                echo "::error::This data-sync release must use its reviewed branch $intent_branch."
+                exit 1
+              fi
+              base_tag="$(jq -er '.base_tag' .github/data-sync-release.json)"
+              latest_tag="$(git tag --list | awk '/^[0-9]+[.][0-9]+[.][0-9]+$/' | sort -V | tail -n 1)"
+              if [ "$latest_tag" != "$base_tag" ]; then
+                echo "::error::The latest production tag is ${latest_tag:-missing}; this patch was prepared from $base_tag."
+                exit 1
+              fi
             fi
           fi
+          if [ -z "$RELEASE_SOURCE_BRANCH" ]; then exit 0; fi
           git check-ref-format --branch "$RELEASE_SOURCE_BRANCH" >/dev/null
           git fetch --no-tags origin "refs/heads/$RELEASE_SOURCE_BRANCH"
           source_commit="$(git rev-parse 'HEAD^{commit}')"
@@ -272,11 +216,6 @@ jobs:
             echo '::error::The release source, running workflow and protected main must contain the same automation before creating a new tag.'
             exit 1
           fi
-
-      - name: Load build configs
-        if: steps.check-tags.outputs.superseded != 'true'
-        id: configs
-        uses: ./.github/actions/load-configs
 
       - name: Configure Git
         if: steps.check-tags.outputs.has-missing == 'true'
@@ -307,7 +246,6 @@ jobs:
 
   release:
     needs: [ resolve-ref, version-and-tag ]
-    if: needs.version-and-tag.outputs.superseded != 'true'
     runs-on: ubuntu-latest
     environment: release-github
     permissions:
@@ -515,6 +453,12 @@ jobs:
       RELEASE_KIND: ${{ needs.version-and-tag.outputs.release-kind }}
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          sparse-checkout: release-bin
+          persist-credentials: false
+
       - name: Verify published GitHub release artifacts
         env:
           GH_TOKEN: ${{ github.token }}
@@ -539,13 +483,7 @@ jobs:
             exit 1
           fi
 
-          encoded_tag_ref="$(jq -rn --arg ref "refs/tags/$RELEASE_TAG" '$ref | @uri')"
-          published_tag_commit="$(
-            gh api \
-              --method GET \
-              "repos/$GITHUB_REPOSITORY/commits/$encoded_tag_ref" \
-              --jq '.sha'
-          )"
+          published_tag_commit="$(git rev-parse 'HEAD^{commit}')"
           if [ "$published_tag_commit" != "$EXPECTED_SOURCE_SHA" ]; then
             echo "::error::Tag $RELEASE_TAG resolves to $published_tag_commit, expected $EXPECTED_SOURCE_SHA."
             exit 1
@@ -563,26 +501,25 @@ jobs:
             'cloudformation-validate-maven-signing-key.asc.fingerprint'
           )
 
-          gh api --method GET "repos/$GITHUB_REPOSITORY/contents/release-bin" -f ref="$EXPECTED_SOURCE_SHA" \
-            | jq -r '.[] | select(.type == "file" and (.name | startswith("cfn-validate-"))) | [.name, .sha] | @tsv' \
-            > "$verification_directory/committed-binaries"
-          if [ "$(wc -l < "$verification_directory/committed-binaries")" -ne 8 ]; then
-            echo "::error::Expected eight committed cfn-validate binaries at $EXPECTED_SOURCE_SHA."
+          committed_binaries=("$GITHUB_WORKSPACE"/release-bin/cfn-validate-*)
+          if [ ${#committed_binaries[@]} -ne 8 ]; then
+            echo "::error::Expected eight committed cfn-validate binaries, found ${#committed_binaries[@]}."
             exit 1
           fi
-          while IFS=$'\t' read -r binary_name blob; do
+          for binary in "${committed_binaries[@]}"; do
+            binary_name="$(basename "$binary")"
             platform="${binary_name#cfn-validate-}"
             extension=''
             case "$platform" in
               *.exe) platform="${platform%.exe}"; extension='.exe' ;;
             esac
             artifact="cfn-validate-$RELEASE_TAG-${platform}${extension}"
-            if [ "$(git hash-object "$download_directory/$artifact")" != "$blob" ]; then
+            if ! cmp -s "$binary" "$download_directory/$artifact"; then
               echo "::error::$artifact differs from $binary_name at $EXPECTED_SOURCE_SHA."
               exit 1
             fi
             expected_artifacts+=("$artifact")
-          done < "$verification_directory/committed-binaries"
+          done
 
           expected_files=(
             'signing-key.pem'
@@ -862,13 +799,20 @@ jobs:
       GO_MODULE_TAG: src/bindings-go/go/v${{ inputs.tag }}
       RELEASE_SOURCE_COMMIT: ${{ needs.resolve-ref.outputs.sha }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-ref.outputs.sha }}
+          fetch-depth: 0
+          fetch-tags: true
+
       - name: Verify Go module tag
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          encoded_tag_ref="$(jq -rn --arg ref "refs/tags/$GO_MODULE_TAG" '$ref | @uri')"
-          tag_commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$encoded_tag_ref" --jq '.sha')"
+          if ! git rev-parse -q --verify "refs/tags/$GO_MODULE_TAG" >/dev/null; then
+            echo "::error::Go module tag $GO_MODULE_TAG was not created with the release tag."
+            exit 1
+          fi
+          tag_commit="$(git rev-parse "refs/tags/$GO_MODULE_TAG^{commit}")"
           if [ "$tag_commit" != "$RELEASE_SOURCE_COMMIT" ]; then
             echo "::error::Existing tag $GO_MODULE_TAG points to $tag_commit, not source commit $RELEASE_SOURCE_COMMIT."
             exit 1
@@ -1504,14 +1448,23 @@ jobs:
           npm publish "${publish_options[@]}"
 
   verify-publish-npm:
-    needs: [ version-and-tag, publish-npm ]
+    needs: [ resolve-ref, version-and-tag, publish-npm ]
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.resolve-ref.outputs.sha }}
+          sparse-checkout: .github
+
+      - name: Load build configs
+        id: configs
+        uses: ./.github/actions/load-configs
+
       - uses: actions/setup-node@v6
         with:
-          node-version: ${{ needs.version-and-tag.outputs.node-toolchain }}
+          node-version: ${{ steps.configs.outputs.node-version }}
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 

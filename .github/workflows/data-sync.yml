@@ -110,7 +110,6 @@ jobs:
       base-tag: ${{ needs.guard.outputs.base-tag }}
       has-changes: ${{ steps.generated.outputs.has-changes }}
       release-branch: ${{ needs.guard.outputs.release-branch }}
-      release-version: ${{ steps.bump.outputs.release-version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -250,52 +249,30 @@ jobs:
             exit 1
           fi
 
-      - name: Verify patch output paths
-        if: steps.sync.outputs.complete == 'true' && github.ref_type == 'tag'
-        run: |
-          set -euo pipefail
-          while IFS= read -r changed_path; do
-            case "$changed_path" in
-              src/data-source/generated/data/aws_cli_operation_catalog.json|\
-              src/data-source/generated/data/getatt_attributes.json|\
-              src/data-source/generated/data/known_resource_types.json|\
-              src/data-source/generated/data/lambda_runtimes.json|\
-              src/data-source/generated/data/primary_identifiers.json|\
-              src/data-source/generated/data/region_resource_types.json|\
-              src/data-source/generated/data/resource_lifecycle.json|\
-              src/data-source/generated/data/schema_metadata.json|\
-              src/data-source/generated/data/sync_pruning_report.json|\
-              src/data-source/generated/data/source_versions.json|\
-              src/data-source/generated/schema-validator/compiled_schemas.json|\
-              src/data-source/generated/schema-validator/ref_types.json)
-                ;;
-              *)
-                echo "::error::Data synchronization changed an unexpected path: $changed_path"
-                exit 1
-                ;;
-            esac
-          done < <(git status --short | cut -c4-)
-
-      - name: Detect generated changes
+      - name: Report generated changes
         if: steps.sync.outputs.complete == 'true'
         id: generated
         run: |
           set -euo pipefail
-          has_changes="$(bash .github/actions/data-sync/detect-schema-changes.sh)"
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo "has-changes=$has_changes" >> "$GITHUB_OUTPUT"
+            unexpected_paths="$(git status --porcelain=v1 --untracked-files=all -- . ':(exclude)src/data-source/generated/**')"
+            if [ -n "$unexpected_paths" ]; then
+              echo '::error::Data sync changed files outside src/data-source/generated.'
+              printf '%s\n' "$unexpected_paths"
+              exit 1
+            fi
           else
             echo 'Read-only sync on main completed.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "$has_changes" = true ]; then
-            {
-              echo '```'
-              git status --short --untracked-files=all -- src/data-source/generated
-              echo '```'
-            } | tee -a "$GITHUB_STEP_SUMMARY"
-            git diff --stat -- src/data-source/generated
-          else
+
+          changes="$(git status --porcelain=v1 --untracked-files=all -- src/data-source/generated)"
+          if [ -z "$changes" ]; then
             echo 'All generated validation data is already current.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s\n' '~~~' "$changes" '~~~' >> "$GITHUB_STEP_SUMMARY"
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo 'has-changes=true' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Regenerate validation snapshots
@@ -303,61 +280,15 @@ jobs:
         working-directory: src
         run: cargo run --locked --release -p resources --example generate_validation_reports
 
-      - name: Bump the stable patch version
+      - name: Package the proposed changes
         if: steps.generated.outputs.has-changes == 'true'
-        id: bump
-        working-directory: src
-        env:
-          BASE_TAG: ${{ needs.guard.outputs.base-tag }}
-          RELEASE_BRANCH: ${{ needs.guard.outputs.release-branch }}
+        id: package
         run: |
           set -euo pipefail
-          workspace_version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
-          if [ "$workspace_version" != "$BASE_TAG" ]; then
-            echo "::error::Stable source version $workspace_version does not match latest production tag $BASE_TAG."
-            exit 1
-          fi
-
-          IFS=. read -r major minor patch <<< "$BASE_TAG"
-          release_version="$major.$minor.$((10#$patch + 1))"
-          metadata="$(cargo metadata --locked --no-deps --format-version 1)"
-          mapfile -t workspace_packages < <(jq -r '.packages[].name' <<< "$metadata")
-
-          WORKSPACE_VERSION="$workspace_version" RELEASE_VERSION="$release_version" perl -0pi -e '
-            my $workspace = $ENV{"WORKSPACE_VERSION"};
-            my $release = $ENV{"RELEASE_VERSION"};
-            my $workspace_updates = s{(\[workspace\.package\]\s*\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
-            die "expected one workspace version update\n" unless $workspace_updates == 1;
-            my $dependency_updates = s{version = "=\Q$workspace\E"}{qq{version = "=$release"}}ge;
-            die "expected ten internal dependency updates\n" unless $dependency_updates == 10;
-          ' Cargo.toml
-
-          for package in "${workspace_packages[@]}"; do
-            PACKAGE="$package" WORKSPACE_VERSION="$workspace_version" RELEASE_VERSION="$release_version" perl -0pi -e '
-              my $package = $ENV{"PACKAGE"};
-              my $workspace = $ENV{"WORKSPACE_VERSION"};
-              my $release = $ENV{"RELEASE_VERSION"};
-              my $updates = s{(\[\[package\]\]\nname = "\Q$package\E"\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
-              die "expected one lock entry for $package\n" unless $updates == 1;
-            ' Cargo.lock
-          done
-
-          printf '%s\n' "$release_version" > resources/expected/version.txt
-          source_versions_sha256="$(sha256sum data-source/generated/data/source_versions.json | awk '{print $1}')"
-          jq -n \
-            --arg base_tag "$BASE_TAG" \
-            --arg release_branch "$RELEASE_BRANCH" \
-            --arg source_versions_sha256 "$source_versions_sha256" \
-            --arg version "$release_version" \
-            '{base_tag: $base_tag, release_branch: $release_branch, source_versions_sha256: $source_versions_sha256, version: $version}' \
-            > "$GITHUB_WORKSPACE/.github/data-sync-release.json"
-
-          cargo metadata --locked --no-deps --format-version 1 >/dev/null
-          echo "release-version=$release_version" >> "$GITHUB_OUTPUT"
-
-      - name: Verify and package the proposed changes
-        if: steps.generated.outputs.has-changes == 'true'
-        run: bash .github/actions/data-sync/package-changes.sh
+          paths=(src/data-source/generated 'src/resources/expected/validation_reports*.json')
+          git add -A -- "${paths[@]}"
+          git diff --cached --check -- "${paths[@]}"
+          git diff --cached --no-renames --binary --full-index -- "${paths[@]}" > "$RUNNER_TEMP/data-sync.patch"
 
       - name: Upload the proposed changes
         if: steps.generated.outputs.has-changes == 'true'
@@ -373,12 +304,12 @@ jobs:
     if: needs.prepare.outputs.has-changes == 'true'
     runs-on: ubuntu-latest
     permissions:
-      actions: read
       contents: write
       pull-requests: read
     outputs:
       candidate-branch: ${{ steps.candidate.outputs.branch }}
       head-sha: ${{ steps.candidate.outputs.head-sha }}
+      release-version: ${{ steps.bump.outputs.release-version }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -454,42 +385,24 @@ jobs:
             echo "A data sync PR for the next patch on $RELEASE_BRANCH is already open. Skipping candidate creation."
             exit 0
           fi
-          branch_state="$(bash .github/actions/data-sync/schema-release-branch.sh "$RELEASE_BRANCH" "$BASE_SHA")"
-          if [ "$branch_state" != current ]; then
-            if [ "$branch_state" = blocked ]; then
-              echo "$RELEASE_BRANCH contains commits outside $BASE_TAG. Skipping this candidate."
-              exit 0
-            fi
-            # An ordinary push creates the branch or fast-forwards it to a newer production release.
-            if ! git push origin "$BASE_SHA:refs/heads/$RELEASE_BRANCH"; then
-              branch_state="$(bash .github/actions/data-sync/schema-release-branch.sh "$RELEASE_BRANCH" "$BASE_SHA")"
-              case "$branch_state" in
-                current) ;;
-                blocked) echo "$RELEASE_BRANCH moved. Skipping this candidate."; exit 0 ;;
-                *) echo "::error::Could not advance $RELEASE_BRANCH to $BASE_TAG."; exit 1 ;;
-              esac
+          branch_ref="refs/heads/$RELEASE_BRANCH"
+          if ! git push origin "$BASE_SHA:$branch_ref"; then
+            git fetch --no-tags origin "$branch_ref"
+            branch_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+            if [ "$branch_sha" != "$BASE_SHA" ]; then
+              if git merge-base --is-ancestor "$branch_sha" "$BASE_SHA"; then
+                echo "::error::Could not advance $RELEASE_BRANCH to $BASE_TAG."
+                exit 1
+              else
+                status=$?
+                if [ "$status" -ne 1 ]; then exit "$status"; fi
+                echo "$RELEASE_BRANCH contains commits outside $BASE_TAG. Skipping this candidate."
+                exit 0
+              fi
             fi
           fi
 
           echo 'current=true' >> "$GITHUB_OUTPUT"
-
-      - name: Verify prepare artifact inventory
-        if: steps.stable.outputs.current == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          artifacts="$(gh api \
-            --paginate \
-            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.expired == false) | .name' \
-            | LC_ALL=C sort)" \
-            || exit 1
-          if [ "$artifacts" != 'data-sync-patch' ]; then
-            echo '::error::Prepare produced a missing, duplicate, or unexpected artifact inventory.'
-            printf 'Observed artifacts:\n%s\n' "$artifacts"
-            exit 1
-          fi
 
       - uses: actions/download-artifact@v8
         if: steps.stable.outputs.current == 'true'
@@ -497,124 +410,15 @@ jobs:
           name: data-sync-patch
           path: ${{ runner.temp }}
 
-      - name: Apply and verify the generated change set
+      - name: Apply and verify the generated data and validation reports
         if: steps.stable.outputs.current == 'true'
+        id: verify-data
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
-          BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
-          RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
         run: |
           set -euo pipefail
-          git apply --index "${{ runner.temp }}/data-sync.patch"
-          release_intent="$(git show ':./.github/data-sync-release.json')"
-          cargo_manifest="$(git show ':./src/Cargo.toml')"
-          manifest_version="$(
-            awk '
-              $0 == "[workspace.package]" { in_workspace_package = 1; next }
-              /^\[/ { in_workspace_package = 0 }
-              in_workspace_package && /^version = "/ {
-                value = $0
-                sub(/^version = "/, "", value)
-                sub(/"$/, "", value)
-                print value
-                exit
-              }
-            ' <<< "$cargo_manifest"
-          )"
-          IFS=. read -r major minor patch <<< "$BASE_TAG"
-          expected_release_version="$major.$minor.$((10#$patch + 1))"
-          if [ "$RELEASE_VERSION" != "$expected_release_version" ] \
-            || [ "$(jq -er '.base_tag' <<< "$release_intent")" != "$BASE_TAG" ] \
-            || [ "$(jq -er '.release_branch' <<< "$release_intent")" != "$RELEASE_BRANCH" ] \
-            || [ "$(jq -er '.version' <<< "$release_intent")" != "$expected_release_version" ] \
-            || [ "$manifest_version" != "$expected_release_version" ] \
-            || [ "$(git show ':./src/resources/expected/version.txt')" != "$expected_release_version" ]; then
-            echo '::error::Data synchronization patch does not match the independently derived release line and version.'
-            exit 1
-          fi
-
-          base_source_versions="$(git show "$BASE_SHA:src/data-source/generated/data/source_versions.json")"
-          pinned_aws_cli_source="$(jq -er '.aws_cli_version' <<< "$base_source_versions")"
-          pinned_cfn_lint_source="$(jq -er '.cfn_lint_version' <<< "$base_source_versions")"
-          staged_source_versions="$RUNNER_TEMP/staged-source_versions.json"
-          git show ':./src/data-source/generated/data/source_versions.json' > "$staged_source_versions"
-          source_versions="$(<"$staged_source_versions")"
-          if ! jq -e \
-            --arg aws_cli_source "$pinned_aws_cli_source" \
-            --arg cfn_lint_source "$pinned_cfn_lint_source" \
-            '
-              keys == ["aws_cli_version", "cfn_lint_version", "resource_schema_version"]
-              and .aws_cli_version == $aws_cli_source
-              and .cfn_lint_version == $cfn_lint_source
-              and (.resource_schema_version | test("^https://github\\.com/aws-cloudformation/resource-provider-enhanced-schemas@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
-            ' <<< "$source_versions" >/dev/null
-          then
-            echo '::error::Candidate source provenance differs from the independently resolved cfn-lint or AWS CLI pins.'
-            exit 1
-          fi
-          source_versions_sha256="$(sha256sum "$staged_source_versions" | awk '{print $1}')"
-          expected_release_intent="$RUNNER_TEMP/expected-data-sync-release.json"
-          jq -n \
-            --arg base_tag "$BASE_TAG" \
-            --arg release_branch "$RELEASE_BRANCH" \
-            --arg source_versions_sha256 "$source_versions_sha256" \
-            --arg version "$expected_release_version" \
-            '{base_tag: $base_tag, release_branch: $release_branch, source_versions_sha256: $source_versions_sha256, version: $version}' \
-            > "$expected_release_intent"
-          if ! git show ':./.github/data-sync-release.json' | cmp -s "$expected_release_intent" -; then
-            echo '::error::Candidate release intent differs from the independently reconstructed manifest.'
-            exit 1
-          fi
-
-          expected_manifest="$RUNNER_TEMP/expected-Cargo.toml"
-          git show "$BASE_SHA:src/Cargo.toml" > "$expected_manifest"
-          WORKSPACE_VERSION="$BASE_TAG" RELEASE_VERSION="$RELEASE_VERSION" perl -0pi -e '
-            my $workspace = $ENV{"WORKSPACE_VERSION"};
-            my $release = $ENV{"RELEASE_VERSION"};
-            my $workspace_updates = s{(\[workspace\.package\]\s*\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
-            die "expected one workspace version update\n" unless $workspace_updates == 1;
-            my $dependency_updates = s{version = "=\Q$workspace\E"}{qq{version = "=$release"}}ge;
-            die "expected ten internal dependency updates\n" unless $dependency_updates == 10;
-          ' "$expected_manifest"
-          if ! git show ':./src/Cargo.toml' | cmp -s "$expected_manifest" -; then
-            echo '::error::Candidate Cargo.toml contains changes beyond the expected workspace and internal dependency version bump.'
-            exit 1
-          fi
-
-          expected_lock="$RUNNER_TEMP/expected-Cargo.lock"
-          git show "$BASE_SHA:src/Cargo.lock" > "$expected_lock"
-          mapfile -t workspace_packages < <(
-            WORKSPACE_VERSION="$BASE_TAG" python3 - "$expected_lock" <<'PY'
-          import os
-          from pathlib import Path
-          import sys
-          import tomllib
-
-          lock = tomllib.loads(Path(sys.argv[1]).read_text())
-          for package in lock.get("package", []):
-              if package.get("version") == os.environ["WORKSPACE_VERSION"] and "source" not in package:
-                  print(package["name"])
-          PY
-          )
-          if [ ${#workspace_packages[@]} -eq 0 ]; then
-            echo '::error::Base Cargo.lock contains no workspace packages at the release version.'
-            exit 1
-          fi
-          for package in "${workspace_packages[@]}"; do
-            PACKAGE="$package" WORKSPACE_VERSION="$BASE_TAG" RELEASE_VERSION="$RELEASE_VERSION" perl -0pi -e '
-              my $package = $ENV{"PACKAGE"};
-              my $workspace = $ENV{"WORKSPACE_VERSION"};
-              my $release = $ENV{"RELEASE_VERSION"};
-              my $updates = s{(\[\[package\]\]\nname = "\Q$package\E"\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
-              die "expected one lock entry for $package\n" unless $updates == 1;
-            ' "$expected_lock"
-          done
-          if ! git show ':./src/Cargo.lock' | cmp -s "$expected_lock" -; then
-            echo '::error::Candidate Cargo.lock contains changes beyond the expected workspace package version bump.'
-            exit 1
-          fi
-
+          git apply --index "$RUNNER_TEMP/data-sync.patch"
+          has_generated_changes=false
           staged_diff="$RUNNER_TEMP/staged-diff.raw"
           git diff --cached --no-renames --raw -z > "$staged_diff"
           while IFS= read -r -d '' metadata && IFS= read -r -d '' changed_path; do
@@ -629,9 +433,6 @@ jobs:
               exit 1
             fi
             case "$changed_path" in
-              .github/data-sync-release.json|\
-              src/Cargo.toml|\
-              src/Cargo.lock|\
               src/data-source/generated/data/aws_cli_operation_catalog.json|\
               src/data-source/generated/data/getatt_attributes.json|\
               src/data-source/generated/data/known_resource_types.json|\
@@ -643,11 +444,11 @@ jobs:
               src/data-source/generated/data/sync_pruning_report.json|\
               src/data-source/generated/data/source_versions.json|\
               src/data-source/generated/schema-validator/compiled_schemas.json|\
-              src/data-source/generated/schema-validator/ref_types.json|\
-              src/resources/expected/version.txt)
+              src/data-source/generated/schema-validator/ref_types.json)
+                has_generated_changes=true
                 ;;
               src/resources/expected/validation_reports*.json)
-                if [[ ! "$changed_path" =~ ^src/resources/expected/validation_reports[0-9]+\.json$ ]]; then
+                if [[ ! "$changed_path" =~ ^src/resources/expected/validation_reports[1-9][0-9]*\.json$ ]]; then
                   echo "::error::Data synchronization patch contains an invalid snapshot path: $changed_path"
                   exit 1
                 fi
@@ -658,26 +459,90 @@ jobs:
                 ;;
             esac
             if [ "$status" = 'A' ] \
-              && [ "$changed_path" != '.github/data-sync-release.json' ] \
               && [ "$changed_path" != 'src/data-source/generated/data/sync_pruning_report.json' ] \
-              && [[ ! "$changed_path" =~ ^src/resources/expected/validation_reports[0-9]+\.json$ ]]; then
+              && [[ ! "$changed_path" =~ ^src/resources/expected/validation_reports[1-9][0-9]*\.json$ ]]; then
               echo "::error::Data synchronization patch unexpectedly adds $changed_path"
               exit 1
             fi
           done < "$staged_diff"
 
-          has_changes="$(bash .github/actions/data-sync/detect-schema-changes.sh)"
-          if [ "$has_changes" != true ]; then
+          if [ "$has_generated_changes" != true ]; then
             echo '::error::Data synchronization patch contains no generated file changes.'
             exit 1
           fi
+
+          manifest=src/data-source/generated/data/source_versions.json
+          git show "$BASE_SHA:$manifest" > "$RUNNER_TEMP/base-source-versions.json"
+          git show ":$manifest" > "$RUNNER_TEMP/candidate-source-versions.json"
+          if ! jq -e --slurpfile base "$RUNNER_TEMP/base-source-versions.json" '
+            keys == ["aws_cli_version", "cfn_lint_version", "resource_schema_version"]
+            and .aws_cli_version == $base[0].aws_cli_version
+            and .cfn_lint_version == $base[0].cfn_lint_version
+            and (.resource_schema_version | test("^https://github\\.com/aws-cloudformation/resource-provider-enhanced-schemas@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
+          ' "$RUNNER_TEMP/candidate-source-versions.json" >/dev/null; then
+            echo '::error::Candidate source manifest has invalid provenance or changed tool pins.'
+            exit 1
+          fi
+
+      - name: Bump the stable patch version
+        if: steps.stable.outputs.current == 'true'
+        id: bump
+        working-directory: src
+        env:
+          BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
+          RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
+        run: |
+          set -euo pipefail
+          workspace_version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"(.*)".*/\1/')"
+          if [ "$workspace_version" != "$BASE_TAG" ]; then
+            echo "::error::Stable source version $workspace_version does not match latest production tag $BASE_TAG."
+            exit 1
+          fi
+
+          IFS=. read -r major minor patch <<< "$BASE_TAG"
+          release_version="$major.$minor.$((10#$patch + 1))"
+          metadata="$(cargo metadata --locked --no-deps --format-version 1)"
+          workspace_packages="$(jq -er '.packages[].name' <<< "$metadata")"
+
+          WORKSPACE_VERSION="$workspace_version" RELEASE_VERSION="$release_version" perl -0pi -e '
+            my $workspace = $ENV{"WORKSPACE_VERSION"};
+            my $release = $ENV{"RELEASE_VERSION"};
+            my $workspace_updates = s{(\[workspace\.package\]\s*\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
+            die "expected one workspace version update\n" unless $workspace_updates == 1;
+            my $dependency_updates = s{version = "=\Q$workspace\E"}{qq{version = "=$release"}}ge;
+            die "expected ten internal dependency updates\n" unless $dependency_updates == 10;
+          ' Cargo.toml
+
+          while IFS= read -r package; do
+            PACKAGE="$package" WORKSPACE_VERSION="$workspace_version" RELEASE_VERSION="$release_version" perl -0pi -e '
+              my $package = $ENV{"PACKAGE"};
+              my $workspace = $ENV{"WORKSPACE_VERSION"};
+              my $release = $ENV{"RELEASE_VERSION"};
+              my $updates = s{(\[\[package\]\]\nname = "\Q$package\E"\nversion = )"\Q$workspace\E"}{$1 . qq{"$release"}}e;
+              die "expected one lock entry for $package\n" unless $updates == 1;
+            ' Cargo.lock
+          done <<< "$workspace_packages"
+
+          printf '%s\n' "$release_version" > resources/expected/version.txt
+          source_versions_sha256="$(git show :src/data-source/generated/data/source_versions.json | sha256sum | awk '{print $1}')"
+          jq -n \
+            --arg base_tag "$BASE_TAG" \
+            --arg release_branch "$RELEASE_BRANCH" \
+            --arg source_versions_sha256 "$source_versions_sha256" \
+            --arg version "$release_version" \
+            '{base_tag: $base_tag, release_branch: $release_branch, source_versions_sha256: $source_versions_sha256, version: $version}' \
+            > "$GITHUB_WORKSPACE/.github/data-sync-release.json"
+
+          cargo metadata --locked --no-deps --format-version 1 >/dev/null
+          git add -- Cargo.toml Cargo.lock resources/expected/version.txt ../.github/data-sync-release.json
+          echo "release-version=$release_version" >> "$GITHUB_OUTPUT"
 
       - name: Push or reuse the artifact build candidate
         if: steps.stable.outputs.current == 'true'
         id: candidate
         env:
           BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
+          RELEASE_VERSION: ${{ steps.bump.outputs.release-version }}
         run: |
           set -euo pipefail
           candidate_branch="${DATA_SYNC_BRANCH_PREFIX}${RELEASE_VERSION}-${GITHUB_RUN_ID}"
@@ -738,19 +603,19 @@ jobs:
       source-ref: ${{ needs.create-candidate.outputs.head-sha }}
       pull-request-base: ${{ needs.prepare.outputs.release-branch }}
       pull-request-branch: ${{ needs.create-candidate.outputs.candidate-branch }}
-      pull-request-title: 'chore: Sync data sources and release ${{ needs.prepare.outputs.release-version }}'
+      pull-request-title: 'chore: Sync data sources and release ${{ needs.create-candidate.outputs.release-version }}'
       pull-request-labels: 'automated, build-artifacts'
       pull-request-body: |
         Automated data synchronization and patch release preparation.
 
         - Base release: `${{ needs.prepare.outputs.base-tag }}`
-        - Proposed release: `${{ needs.prepare.outputs.release-version }}`
+        - Proposed release: `${{ needs.create-candidate.outputs.release-version }}`
         - Release branch: `${{ needs.prepare.outputs.release-branch }}`
         - Validation run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
         This PR contains the synchronized data, validation snapshots, and all cross-platform release artifacts. The Build Artifacts workflow validates the completed PR head before this Data Sync run succeeds. Merge only after that run succeeds.
 
-        **Merging this PR authorizes the Release workflow to publish `${{ needs.prepare.outputs.release-version }}` from the exact merge commit.**
+        **Merging this PR authorizes the Release workflow to publish `${{ needs.create-candidate.outputs.release-version }}` from the exact merge commit.**
 
   record-provenance:
     needs: [ prepare, create-candidate, build-artifacts ]
@@ -766,7 +631,7 @@ jobs:
           PR_HEAD_COMMIT: ${{ needs.build-artifacts.outputs.pull-request-head-sha }}
           PR_NUMBER: ${{ needs.build-artifacts.outputs.pull-request-number }}
           RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
-          RELEASE_VERSION: ${{ needs.prepare.outputs.release-version }}
+          RELEASE_VERSION: ${{ needs.create-candidate.outputs.release-version }}
         run: |
           set -euo pipefail
           if [[ ! "$CANDIDATE_COMMIT" =~ ^[0-9a-f]{40,64}$ ]] \
