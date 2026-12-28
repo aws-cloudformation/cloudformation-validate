@@ -6,6 +6,7 @@ the semantic model, the schema validator, custom rules, and error handling.
 Standard library only - no test dependencies.
 """
 
+import datetime
 import json
 import os
 import tempfile
@@ -48,7 +49,7 @@ RESOURCES = os.path.join(WORKSPACE, "resources")
 TEMPLATES = os.path.join(RESOURCES, "templates")
 RULES_DIR = os.path.join(RESOURCES, "rules")
 
-GOOD_TEMPLATE = os.path.join(TEMPLATES, "good", "aurora_dbinstance.yaml")
+GOOD_TEMPLATE = os.path.join(TEMPLATES, "good", "minimal.yaml")
 
 UNENCRYPTED_BUCKET = b"""
 Resources:
@@ -75,6 +76,32 @@ LAMBDA_OVERLAY_SCHEMA = """{
   "typeName": "AWS::Lambda::Function",
   "properties": {"TestForOverride": {"type": "string"}}
 }"""
+
+OPEN_SSH_TEMPLATE = b"""
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  BucketSuffix:
+    Type: String
+    MinLength: 3
+    MaxLength: 10
+Resources:
+  DataBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "example-bucket-${BucketSuffix}"
+  WebSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow inbound web traffic
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 22
+          ToPort: 22
+          CidrIp: 0.0.0.0/0
+"""
+
+OPEN_SSH_RULE_ID = "W2508"
+BROKEN_REGO_RULE = ExternalRuleSource(name="broken.rego", content="not valid rego {{{")
 
 
 def read_expected_version():
@@ -147,6 +174,7 @@ class ValidateTest(unittest.TestCase):
         for engine in (REGO, CEL, COMPOSITE):
             report = engine.validate_template(GOOD_TEMPLATE)
             self.assertEqual(ReportStatus.OK, report.status)
+            self.assertEqual(GOOD_TEMPLATE, report.file_path, engine.engine_name())
             errors = [d for d in report.diagnostics if d.severity in (Severity.ERROR, Severity.FATAL)]
             self.assertEqual([], errors, f"good template must have no errors via {engine.engine_name()}")
 
@@ -169,10 +197,41 @@ class ValidateTest(unittest.TestCase):
             )
 
     def test_severity_level_filters_below_threshold(self):
+        below_error = (Severity.WARN, Severity.INFO, Severity.DEBUG)
+        unfiltered = REGO.validate_template(UNENCRYPTED_BUCKET)
+        self.assertTrue(
+            any(d.severity in below_error for d in unfiltered.diagnostics),
+            "fixture must produce below-ERROR diagnostics",
+        )
+
         config = ValidateConfig(severity_level=Severity.ERROR)
         report = REGO.validate_template(UNENCRYPTED_BUCKET, config)
-        below = [d for d in report.diagnostics if d.severity in (Severity.WARN, Severity.INFO, Severity.DEBUG)]
+        below = [d for d in report.diagnostics if d.severity in below_error]
         self.assertEqual([], below, "severity_level=ERROR must exclude WARN/INFO/DEBUG")
+
+    def test_strict_promotes_warnings_to_errors_on_all_engines(self):
+        lenient_config = ValidateConfig(severity_level=Severity.WARN)
+        strict_config = ValidateConfig(severity_level=Severity.WARN, strict=True)
+
+        for engine in (REGO, CEL, COMPOSITE):
+            name = engine.engine_name()
+            lenient = engine.validate_template(OPEN_SSH_TEMPLATE, lenient_config)
+            strict = engine.validate_template(OPEN_SSH_TEMPLATE, strict_config)
+
+            self.assertEqual(
+                [(OPEN_SSH_RULE_ID, Severity.WARN)],
+                [(d.rule_id, d.severity) for d in lenient.diagnostics],
+                f"{name}: lenient diagnostics",
+            )
+            self.assertFalse(lenient.metadata.strict, f"{name}: metadata.strict without strict")
+            self.assertEqual(
+                [(OPEN_SSH_RULE_ID, Severity.ERROR)],
+                [(d.rule_id, d.severity) for d in strict.diagnostics],
+                f"{name}: strict diagnostics",
+            )
+            self.assertTrue(strict.metadata.strict, f"{name}: metadata.strict under strict")
+            self.assertEqual(0, strict.metadata.counts.warnings, f"{name}: strict warning count")
+            self.assertEqual(1, strict.metadata.counts.errors, f"{name}: strict error count")
 
     def test_report_counts_match_diagnostics(self):
         report = REGO.validate_template(UNENCRYPTED_BUCKET)
@@ -323,8 +382,20 @@ class CustomRulesTest(unittest.TestCase):
     def assert_custom_rule_fires(self, engine):
         report = engine.validate_template(UNENCRYPTED_BUCKET)
         custom = [d for d in report.diagnostics if d.rule_id == "CUSTOM001"]
-        self.assertEqual(1, len(custom), f"custom rule must fire once via {engine.engine_name()}")
-        self.assertEqual("S3 bucket must have encryption configured", custom[0].message)
+        name = engine.engine_name()
+        self.assertEqual(1, len(custom), f"custom rule must fire once via {name}")
+        self.assertEqual(
+            ["CUSTOM001"],
+            [d.rule_id for d in report.diagnostics if d.source == RuleOrigin.CUSTOM],
+            f"{name}: no other custom-origin diagnostic may appear",
+        )
+        finding = custom[0]
+        self.assertEqual(Severity.ERROR, finding.severity, name)
+        self.assertEqual(RuleOrigin.CUSTOM, finding.source, name)
+        self.assertIsNotNone(finding.entity, name)
+        self.assertEqual("MyBucket", finding.entity.logical_id, name)
+        self.assertEqual("AWS::S3::Bucket", finding.entity.resource_type, name)
+        self.assertEqual("S3 bucket must have encryption configured", finding.message, name)
 
     def test_cel_custom_rule_fires(self):
         config = EngineConfig(
@@ -360,8 +431,14 @@ class CustomRulesTest(unittest.TestCase):
         )
         for engine in engines:
             report = engine.validate_template(UNENCRYPTED_BUCKET)
-            guard_hits = [d for d in report.diagnostics if "encryption" in d.message.lower()]
-            self.assertTrue(guard_hits, f"guard rule must fire via {engine.engine_name()}")
+            guard_hits = [d for d in report.diagnostics if d.rule_id == "check_bucket_encryption"]
+            self.assertEqual(1, len(guard_hits), f"guard rule must fire once via {engine.engine_name()}")
+            finding = guard_hits[0]
+            self.assertEqual(RuleOrigin.GUARD, finding.source, engine.engine_name())
+            self.assertEqual(Severity.ERROR, finding.severity, engine.engine_name())
+            self.assertIsNotNone(finding.entity, engine.engine_name())
+            self.assertEqual("MyBucket", finding.entity.logical_id, engine.engine_name())
+            self.assertEqual("S3 bucket must have encryption configured", finding.message, engine.engine_name())
 
 
 class CompositeEngineTest(unittest.TestCase):
@@ -369,15 +446,15 @@ class CompositeEngineTest(unittest.TestCase):
         self.assertEqual("composite", COMPOSITE.engine_name())
 
     def test_default_composite_matches_builtin_engine_diagnostics(self):
-        composite_keys = diagnostic_keys(COMPOSITE.validate_template(UNENCRYPTED_BUCKET))
+        composite_diagnostics = COMPOSITE.validate_template(UNENCRYPTED_BUCKET).diagnostics
         self.assertEqual(
-            diagnostic_keys(CEL.validate_template(UNENCRYPTED_BUCKET)),
-            composite_keys,
+            CEL.validate_template(UNENCRYPTED_BUCKET).diagnostics,
+            composite_diagnostics,
             "composite with no custom rules must produce exactly the built-in diagnostics",
         )
         self.assertEqual(
-            diagnostic_keys(REGO.validate_template(UNENCRYPTED_BUCKET)),
-            composite_keys,
+            REGO.validate_template(UNENCRYPTED_BUCKET).diagnostics,
+            composite_diagnostics,
             "composite defaults must match the parity engines",
         )
 
@@ -391,14 +468,10 @@ class CompositeEngineTest(unittest.TestCase):
         self.assertEqual(1, len(custom), "custom cel rule must fire exactly once")
         self.assertEqual("S3 bucket must have encryption configured", custom[0].message)
 
-        builtin_keys = sorted(
-            (d.rule_id, d.severity.name, d.start_line, d.start_column)
-            for d in report.diagnostics
-            if d.rule_id != "CUSTOM001"
-        )
+        builtin_diagnostics = [d for d in report.diagnostics if d.source != RuleOrigin.CUSTOM]
         self.assertEqual(
-            diagnostic_keys(CEL.validate_template(UNENCRYPTED_BUCKET)),
-            builtin_keys,
+            CEL.validate_template(UNENCRYPTED_BUCKET).diagnostics,
+            builtin_diagnostics,
             "built-in diagnostics must appear exactly once alongside the custom cel finding",
         )
 
@@ -412,16 +485,24 @@ class CompositeEngineTest(unittest.TestCase):
         self.assertEqual(1, len(custom), "custom rego rule must fire exactly once")
         self.assertEqual("S3 bucket must have encryption configured", custom[0].message)
 
-        builtin_keys = sorted(
-            (d.rule_id, d.severity.name, d.start_line, d.start_column)
-            for d in report.diagnostics
-            if d.rule_id != "CUSTOM001"
-        )
+        builtin_diagnostics = [d for d in report.diagnostics if d.source != RuleOrigin.CUSTOM]
         self.assertEqual(
-            diagnostic_keys(CEL.validate_template(UNENCRYPTED_BUCKET)),
-            builtin_keys,
+            CEL.validate_template(UNENCRYPTED_BUCKET).diagnostics,
+            builtin_diagnostics,
             "built-in diagnostics must appear exactly once alongside the custom finding",
         )
+
+    def test_disable_builtin_rules_leaves_only_the_external_guard_finding(self):
+        guard_rule = ExternalRuleSource(name="guard_encryption.guard", content=load_rule("guard_encryption.guard"))
+        composite = CompositeEngine(CompositeEngineConfig(guard_rules=[guard_rule]))
+
+        report = composite.validate_template(
+            os.path.join(TEMPLATES, "bad", "invalid_deletion_policy.yaml"),
+            ValidateConfig(disable_builtin_rules=True),
+        )
+
+        rule_ids = [d.rule_id for d in report.diagnostics]
+        self.assertEqual(["check_bucket_encryption"], rule_ids)
 
 
 class TemplateModelTest(unittest.TestCase):
@@ -443,6 +524,18 @@ class TemplateModelTest(unittest.TestCase):
         self.assertGreater(span.start_line, 0)
         self.assertIsNone(model.source_location("Resources/DoesNotExist"))
 
+    def test_parameters_expose_declared_type_and_length_constraints(self):
+        parameters = TemplateModel(OPEN_SSH_TEMPLATE).parameters()
+
+        self.assertEqual(["BucketSuffix"], list(parameters))
+        suffix = parameters["BucketSuffix"]
+        self.assertEqual("String", suffix.param_type)
+        self.assertEqual(3, suffix.min_length)
+        self.assertEqual(10, suffix.max_length)
+
+    def test_parameters_are_empty_when_the_template_declares_none(self):
+        self.assertEqual({}, TemplateModel(UNENCRYPTED_BUCKET).parameters())
+
     def test_diagnostic_model_lists_resources(self):
         diagnostic = TemplateModel(UNENCRYPTED_BUCKET).to_diagnostic_model()
         self.assertEqual(1, len(diagnostic.resources))
@@ -454,13 +547,30 @@ class ErrorHandlingTest(unittest.TestCase):
             TemplateModel(b"\x00\x01garbage")
 
     def test_invalid_custom_rule_raises_validation_error(self):
-        config = EngineConfig(custom_rules=[ExternalRuleSource(name="broken.rego", content="not valid rego {{{")])
-        with self.assertRaises(ValidationError):
+        config = EngineConfig(custom_rules=[BROKEN_REGO_RULE])
+        with self.assertRaises(ValidationError) as context:
             RegoEngine(config)
+        self.assertIn(BROKEN_REGO_RULE.name, str(context.exception))
+
+    def test_fresh_engine_validates_after_failed_construction(self):
+        with self.assertRaises(ValidationError):
+            RegoEngine(EngineConfig(custom_rules=[BROKEN_REGO_RULE]))
+
+        report = RegoEngine().validate_template(GOOD_TEMPLATE)
+
+        self.assertEqual(ReportStatus.OK, report.status)
 
 
 class LogicalIdFilterTest(unittest.TestCase):
     def test_exclude_filter_scopes_diagnostics_to_matching_entity_type(self):
+        unfiltered = REGO.validate_template(UNENCRYPTED_BUCKET)
+        self.assertTrue(
+            any(
+                diagnostic.entity is not None and diagnostic.entity.logical_id == "MyBucket"
+                for diagnostic in unfiltered.diagnostics
+            ),
+            "fixture must produce MyBucket diagnostics",
+        )
         config = ValidateConfig(
             exclude=RuleFilterConfig(
                 logical_ids=[
@@ -520,17 +630,18 @@ class TemplateModelFixtureTest(unittest.TestCase):
 
 
 class CombinedCustomGuardListingTest(unittest.TestCase):
-    def assert_sorted_and_identical(self, cel, rego):
+    def assert_sorted_and_identical(self, cel, rego, composite):
         # Rego discovers custom rule metadata during evaluation.
         rego.validate_template(os.path.join(TEMPLATES, "bad", "invalid_deletion_policy.yaml"))
         listings = {}
-        for name, engine in (("cel", cel), ("rego", rego)):
+        for name, engine in (("cel", cel), ("rego", rego), ("composite", composite)):
             rules = engine.list_rules()
             ids = [r.id for r in rules]
             self.assertEqual(ids, sorted(ids), f"{name}: rules must be sorted by id")
-            listings[name] = [(r.id, r.severity, r.origin, r.description) for r in rules]
+            listings[name] = rules
         self.assertEqual(listings["cel"], listings["rego"])
-        return {r[0]: r for r in listings["rego"]}
+        self.assertEqual(listings["cel"], listings["composite"])
+        return {rule.id: rule for rule in listings["rego"]}
 
     def test_single_combined_custom_and_guard(self):
         cel = CelEngine(
@@ -549,9 +660,17 @@ class CombinedCustomGuardListingTest(unittest.TestCase):
                 ],
             )
         )
-        rules = self.assert_sorted_and_identical(cel, rego)
-        self.assertEqual(RuleOrigin.CUSTOM, rules["CUSTOM001"][2])
-        self.assertEqual(RuleOrigin.GUARD, rules["check_bucket_encryption"][2])
+        composite = CompositeEngine(
+            CompositeEngineConfig(
+                cel_rules=[ExternalRuleSource(name="cel_custom.json", content=load_rule("cel_custom.json"))],
+                guard_rules=[
+                    ExternalRuleSource(name="guard_encryption.guard", content=load_rule("guard_encryption.guard"))
+                ],
+            )
+        )
+        rules = self.assert_sorted_and_identical(cel, rego, composite)
+        self.assertEqual(RuleOrigin.CUSTOM, rules["CUSTOM001"].origin)
+        self.assertEqual(RuleOrigin.GUARD, rules["check_bucket_encryption"].origin)
 
     def test_multi_combined_custom_and_guard(self):
         guard_rules = [
@@ -574,7 +693,15 @@ class CombinedCustomGuardListingTest(unittest.TestCase):
                 guard_rules=guard_rules,
             )
         )
-        rules = self.assert_sorted_and_identical(cel, rego)
+        composite = CompositeEngine(
+            CompositeEngineConfig(
+                cel_rules=[
+                    ExternalRuleSource(name="cel_multi_custom.json", content=load_rule("cel_multi_custom.json"))
+                ],
+                guard_rules=guard_rules,
+            )
+        )
+        rules = self.assert_sorted_and_identical(cel, rego, composite)
         expected = {
             "CUSTOM010": (Severity.ERROR, RuleOrigin.CUSTOM, "S3 bucket must have versioning enabled"),
             "CUSTOM011": (Severity.WARN, RuleOrigin.CUSTOM, "S3 bucket should have lifecycle rules configured"),
@@ -584,11 +711,11 @@ class CombinedCustomGuardListingTest(unittest.TestCase):
         }
         for rule_id, (severity, origin, description) in expected.items():
             self.assertIn(rule_id, rules, f"{rule_id} must be listed")
-            _, actual_severity, actual_origin, actual_description = rules[rule_id]
+            actual = rules[rule_id]
             if severity is not None:
-                self.assertEqual(severity, actual_severity, rule_id)
-            self.assertEqual(origin, actual_origin, rule_id)
-            self.assertEqual(description, actual_description, rule_id)
+                self.assertEqual(severity, actual.severity, rule_id)
+            self.assertEqual(origin, actual.origin, rule_id)
+            self.assertEqual(description, actual.description, rule_id)
 
 
 class AwsCliCommandTest(unittest.TestCase):
@@ -659,6 +786,52 @@ class AwsCliCommandTest(unittest.TestCase):
             self.assertEqual(AwsCliCommandValidationStatus.SKIPPED, alias_validation.status, name)
             self.assertNotIn("AWS::CloudWatch::Alarm", alias_validation.resource_types, name)
             self.assertIsNone(alias_validation.template, name)
+
+    def test_marks_unsupported_request_values_conservatively_instead_of_coercing_them(self):
+        supported_request = AwsCliCommand("s3", "CreateBucket", {"Bucket": "synthetic-bucket"})
+        unsupported_request = AwsCliCommand("s3", "CreateBucket", {"Bucket": object()})
+
+        for engine in (REGO, CEL, COMPOSITE):
+            name = engine.engine_name()
+            supported = engine.validate_aws_cli_command(supported_request)
+            self.assertEqual(
+                AwsCliCommandValidationStatus.VALIDATED,
+                supported.status,
+                f"{name}: supported control status",
+            )
+
+            validation = engine.validate_aws_cli_command(unsupported_request)
+            self.assertEqual(AwsCliCommandValidationStatus.SKIPPED, validation.status, name)
+            self.assertIsNone(validation.report, name)
+            self.assertIsNone(validation.template, name)
+
+    def test_preserves_signed_and_unsigned_64_bit_extremes(self):
+        request = AwsCliCommand(
+            "lambda",
+            "CreateFunction",
+            {"MemorySize": 2**64 - 1, "Timeout": -(2**63)},
+        )
+
+        for engine in (REGO, CEL, COMPOSITE):
+            name = engine.engine_name()
+            validation = engine.validate_aws_cli_command(request)
+            self.assertEqual(AwsCliCommandValidationStatus.VALIDATED, validation.status, name)
+            self.assertIsNotNone(validation.template, f"{name}: validated request must carry template bytes")
+            template = validation.template.decode("utf-8")
+            self.assertIn('"MemorySize":18446744073709551615', template, name)
+            self.assertIn('"Timeout":-9223372036854775808', template, name)
+
+    def test_encodes_python_datetime_values_as_iso_8601_strings(self):
+        timestamp = datetime.datetime(2024, 1, 2, 3, 4, 5, tzinfo=datetime.timezone.utc)
+        request = AwsCliCommand("lambda", "CreateFunction", {"Description": timestamp})
+
+        for engine in (REGO, CEL, COMPOSITE):
+            name = engine.engine_name()
+            validation = engine.validate_aws_cli_command(request)
+            self.assertEqual(AwsCliCommandValidationStatus.VALIDATED, validation.status, name)
+            self.assertIsNotNone(validation.template, f"{name}: validated request must carry template bytes")
+            template = validation.template.decode("utf-8")
+            self.assertIn('"Description":"2024-01-02T03:04:05+00:00"', template, name)
 
 
 if __name__ == "__main__":
