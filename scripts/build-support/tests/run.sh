@@ -67,7 +67,13 @@ echo "Build architecture detection tests passed."
 
 # Execute the workflow's actual steps against the same Git data used to produce the patch.
 ruby -ryaml - "$SYNC_WORKFLOW" "$TEST_ROOT" <<'RUBY'
-steps = YAML.load_file(ARGV[0]).fetch("jobs").values.flat_map { |job| job.fetch("steps", []) }
+jobs = YAML.load_file(ARGV[0]).fetch("jobs")
+%w[prepare create-candidate].each do |name|
+  checkout = jobs.fetch(name).fetch("steps").find { |step| step["uses"].to_s.start_with?("actions/checkout@") }
+  event_sha = '${{ github.sha }}'
+  abort("#{name} must check out the workflow event commit") unless checkout.fetch("with", {}).fetch("ref", event_sha) == event_sha
+end
+steps = jobs.values.flat_map { |job| job.fetch("steps", []) }
 %w[production generated package verify-data].each do |id|
   step = steps.find { |entry| entry["id"] == id } || abort("Missing Data Sync step #{id}")
   File.binwrite(File.join(ARGV[1], "#{id}.sh"), step.fetch("run"))
@@ -130,8 +136,18 @@ check_routing() {
 }
 check_routing refs/heads/main branch HEAD 1.2.3
 test "$(<"$DISPATCH_LOG")" = 'workflow run data-sync.yml --repo example/validator --ref 1.2.3'
+test ! -s "$GITHUB_OUTPUT"
+check_routing refs/heads/main branch 1.2.3 1.2.3
+test "$(<"$DISPATCH_LOG")" = 'workflow run data-sync.yml --repo example/validator --ref 1.2.3'
+test ! -s "$GITHUB_OUTPUT"
 check_routing refs/tags/1.2.3 tag 1.2.3 1.2.3
 grep -Fx "base-sha=$(git rev-parse 1.2.3)" "$GITHUB_OUTPUT"
+if check_routing refs/tags/1.2.3 tag HEAD 1.2.3 > "$TEST_ROOT/moved-tag"; then
+    echo 'Expected a production tag pointing to a different commit than the workflow event to fail.' >&2
+    exit 1
+fi
+grep -Fq 'Production tag 1.2.3 moved' "$TEST_ROOT/moved-tag"
+test ! -s "$GITHUB_OUTPUT"
 check_routing refs/heads/main branch HEAD 1.2.2
 test ! -s "$DISPATCH_LOG"
 test ! -s "$GITHUB_OUTPUT"

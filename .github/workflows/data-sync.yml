@@ -88,31 +88,28 @@ jobs:
 
   prepare:
     needs: [ guard ]
-    if: needs.guard.outputs.base-sha != ''
+    if: github.ref_type == 'tag' && needs.guard.outputs.base-sha == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 180
     permissions:
       contents: read
     outputs:
-      base-sha: ${{ needs.guard.outputs.base-sha }}
       base-tag: ${{ needs.guard.outputs.base-tag }}
       has-changes: ${{ steps.generated.outputs.has-changes }}
       release-branch: ${{ needs.guard.outputs.release-branch }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.guard.outputs.base-sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
 
       - name: Load pinned data source versions
         id: source-versions
-        env:
-          BASE_SHA: ${{ needs.guard.outputs.base-sha }}
         run: |
           set -euo pipefail
-          source_versions="$(git show "$BASE_SHA:src/data-source/generated/data/source_versions.json")"
+          source_versions="$(git show "$GITHUB_SHA:src/data-source/generated/data/source_versions.json")"
           cfn_lint_source="$(jq -er '.cfn_lint_version' <<< "$source_versions")"
           aws_cli_source="$(jq -er '.aws_cli_version' <<< "$source_versions")"
           if ! cfn_lint_version="$(
@@ -358,6 +355,8 @@ jobs:
     permissions:
       contents: write
       pull-requests: read
+    env:
+      BASE_SHA: ${{ github.sha }}
     outputs:
       candidate-branch: ${{ steps.candidate.outputs.branch }}
       head-sha: ${{ steps.candidate.outputs.head-sha }}
@@ -365,7 +364,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ needs.prepare.outputs.base-sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -373,7 +372,6 @@ jobs:
         id: stable
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
           BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
           RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
         run: |
@@ -465,8 +463,6 @@ jobs:
       - name: Apply and verify the generated data and validation reports
         if: steps.stable.outputs.current == 'true'
         id: verify-data
-        env:
-          BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
         run: |
           set -euo pipefail
           git apply --index "$RUNNER_TEMP/data-sync.patch"
@@ -592,7 +588,6 @@ jobs:
         if: steps.stable.outputs.current == 'true'
         id: candidate
         env:
-          BASE_SHA: ${{ needs.prepare.outputs.base-sha }}
           RELEASE_VERSION: ${{ steps.bump.outputs.release-version }}
         run: |
           set -euo pipefail
