@@ -20,3 +20,4 @@ jobs:
       pull-requests: read
     with:
       release-run: false
+      require-release-pins: true

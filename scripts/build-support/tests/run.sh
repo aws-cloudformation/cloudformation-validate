@@ -68,10 +68,13 @@ echo "Build architecture detection tests passed."
 # Execute the workflow's actual steps against the same Git data used to produce the patch.
 ruby -ryaml - "$SYNC_WORKFLOW" "$TEST_ROOT" <<'RUBY'
 steps = YAML.load_file(ARGV[0]).fetch("jobs").values.flat_map { |job| job.fetch("steps", []) }
-%w[generated package verify-data].each do |id|
+%w[production generated package verify-data].each do |id|
   step = steps.find { |entry| entry["id"] == id } || abort("Missing Data Sync step #{id}")
   File.binwrite(File.join(ARGV[1], "#{id}.sh"), step.fetch("run"))
 end
+validation = YAML.load_file(File.join(File.dirname(ARGV[0]), "validate.yml"))
+pin_check = validation.fetch("jobs").fetch("lint").fetch("steps").find { |step| step["name"] == "Verify production data source versions" }
+File.binwrite(File.join(ARGV[1], "release-pins.sh"), pin_check.fetch("run"))
 RUBY
 
 source_repo="$TEST_ROOT/source"
@@ -81,26 +84,77 @@ manifest=src/data-source/generated/data/source_versions.json
 report=src/data-source/generated/data/sync_pruning_report.json
 snapshot=src/resources/expected/validation_reports2.json
 mkdir -p "${manifest%/*}" "${snapshot%/*}"
-cp "$SCRIPT_DIR/../../../$manifest" "$manifest"
+jq -n '{
+    cfn_lint_version: "https://github.com/aws-cloudformation/cfn-lint@1.63.0",
+    aws_cli_version: "https://github.com/aws/aws-cli@2.44.0",
+    resource_schema_version: "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-01-01T00:00:00Z"
+}' > "$TEST_ROOT/release-manifest.json"
+cp "$TEST_ROOT/release-manifest.json" "$manifest"
+(cd src && bash "$TEST_ROOT/release-pins.sh")
+for field in aws_cli_version cfn_lint_version; do
+    jq --arg field "$field" '.[$field] += "+git.abc123.dirty"' "$TEST_ROOT/release-manifest.json" > "$manifest"
+    if (cd src && bash "$TEST_ROOT/release-pins.sh") > "$TEST_ROOT/pin-error" 2>&1; then
+        echo "Expected production validation to reject a development revision for $field." >&2
+        exit 1
+    fi
+done
+cp "$TEST_ROOT/release-manifest.json" "$manifest"
 echo '{}' > "$snapshot"
 echo '{}' > "${snapshot%/*}/validation_reports1.json"
 git add .
 git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit --quiet -m 'Baseline data'
 
 export GITHUB_OUTPUT="$TEST_ROOT/output" GITHUB_STEP_SUMMARY="$TEST_ROOT/summary" RUNNER_TEMP="$TEST_ROOT"
+git tag 1.2.3
+mkdir -p .github/workflows
+echo 'RUST_TOOLCHAIN=1.96.0' > .github/versions.env
+git add .github/versions.env
+git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit --quiet -m 'Update build toolchain on main'
+git update-ref refs/remotes/origin/main HEAD
+cat > "$FAKE_BIN_DIR/gh" <<'EOF'
+#!/usr/bin/env bash
+set -eu
+case "$1" in
+    api) echo "$PUBLISHED_TAG" ;;
+    workflow) echo "$*" >> "$DISPATCH_LOG" ;;
+    *) exit 2 ;;
+esac
+EOF
+chmod +x "$FAKE_BIN_DIR/gh"
+export DISPATCH_LOG="$TEST_ROOT/dispatches"
+check_routing() {
+    : > "$GITHUB_OUTPUT"
+    : > "$DISPATCH_LOG"
+    GITHUB_REF="$1" GITHUB_REF_NAME="${1##*/}" GITHUB_REF_TYPE="$2" GITHUB_SHA="$(git rev-parse "$3")" \
+        GITHUB_REPOSITORY=example/validator PUBLISHED_TAG="$4" PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/production.sh"
+}
+check_routing refs/heads/main branch HEAD 1.2.3
+test "$(<"$DISPATCH_LOG")" = 'workflow run data-sync.yml --repo example/validator --ref 1.2.3'
+check_routing refs/tags/1.2.3 tag 1.2.3 1.2.3
+grep -Fx "base-sha=$(git rev-parse 1.2.3)" "$GITHUB_OUTPUT"
+check_routing refs/heads/main branch HEAD 1.2.2
+test ! -s "$DISPATCH_LOG"
+test ! -s "$GITHUB_OUTPUT"
+echo 'name: New workflow' > .github/workflows/example.yml
+git add .github/workflows
+git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit --quiet -m 'Update workflow on main'
+git update-ref refs/remotes/origin/main HEAD
+check_routing refs/heads/main branch HEAD 1.2.3
+test ! -s "$DISPATCH_LOG"
+test ! -s "$GITHUB_OUTPUT"
+
 check_generated() {
     : > "$GITHUB_OUTPUT"
     : > "$GITHUB_STEP_SUMMARY"
-    GITHUB_REF_TYPE="$1" bash "$TEST_ROOT/generated.sh"
-    test "$(<"$GITHUB_OUTPUT")" = "$2"
+    bash "$TEST_ROOT/generated.sh"
+    test "$(<"$GITHUB_OUTPUT")" = "$1"
 }
 
-check_generated tag ''
+check_generated ''
 jq '.resource_schema_version = "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2099-01-01T00:00:00Z"' \
-    "$SCRIPT_DIR/../../../$manifest" > "$manifest"
-check_generated branch ''
+    "$TEST_ROOT/release-manifest.json" > "$manifest"
+check_generated 'has-changes=true'
 grep -Fq "$manifest" "$GITHUB_STEP_SUMMARY"
-check_generated tag 'has-changes=true'
 
 # Include staged data, a new report, and a deleted snapshot; exclude staged release metadata.
 echo 'excluded' > src/Cargo.toml
@@ -130,3 +184,68 @@ if (cd "$TEST_ROOT/candidate" && bash "$TEST_ROOT/verify-data.sh") > "$TEST_ROOT
 fi
 grep -Fq 'changed tool pins' "$TEST_ROOT/pin-error"
 echo "Data Sync change detection and patch packaging tests passed."
+
+export GITHUB_REPOSITORY=example/validator SYNC_RUN_ID=123 PR_NUMBER=17 BASE_BRANCH=release/1.2
+export intent_base_tag=1.2.3 release_version=1.2.4 base_tag_commit artifact_source_commit PR_HEAD_COMMIT
+base_tag_commit="$(printf '%040d' 1)"
+artifact_source_commit="$(printf '%040d' 2)"
+PR_HEAD_COMMIT="$(printf '%040d' 3)"
+ruby -ryaml - "$SYNC_WORKFLOW" "$TEST_ROOT" <<'RUBY'
+producer, output = ARGV
+monitor = YAML.load_file(File.join(File.dirname(producer), "data-sync-release.yml"))
+step = monitor.fetch("jobs").fetch("dispatch-release").fetch("steps").map { |entry| entry["run"] }.compact
+function = step.filter_map { |script| script[/^verify_data_sync_provenance\(\) \{\n.*?^\}/m] }.fetch(0)
+File.write(File.join(output, "provenance.sh"), "set -euo pipefail\n#{function}\nverify_data_sync_provenance\n")
+outputs = { "prepare.outputs.base-tag" => "intent_base_tag", "create-candidate.outputs.release-version" => "release_version",
+            "prepare.outputs.release-branch" => "BASE_BRANCH", "build-artifacts.outputs.pull-request-number" => "PR_NUMBER",
+            "create-candidate.outputs.head-sha" => "artifact_source_commit", "build-artifacts.outputs.pull-request-head-sha" => "PR_HEAD_COMMIT" }
+label = YAML.load_file(producer).fetch("jobs").fetch("record-provenance").fetch("name")
+File.write(File.join(output, "job-name"), label.gsub(/\$\{\{ needs\.([^ ]+) \}\}/) { ENV.fetch(outputs.fetch($1)) })
+RUBY
+export TEST_ROOT
+cat > "$FAKE_BIN_DIR/gh" <<'EOF_GH'
+#!/usr/bin/env bash
+set -eu
+if [ "$*" = "api --paginate --slurp repos/$GITHUB_REPOSITORY/actions/runs/$SYNC_RUN_ID/jobs?filter=all&per_page=100" ]; then
+    cat "$TEST_ROOT/jobs"
+elif [ "$1 $2 $3 $4 $5 $6 $7 $8" = "run download $SYNC_RUN_ID --repo $GITHUB_REPOSITORY --name data-sync-provenance --dir" ]; then
+    cp "$TEST_ROOT/legacy.json" "$9/data-sync-provenance.json"
+else
+    exit 2
+fi
+EOF_GH
+
+recorded_job() {
+    jq -cn --arg name "$1" --arg conclusion "$2" --argjson run_id "${3:-$SYNC_RUN_ID}" \
+        --argjson run_attempt "${4:-1}" --arg head_sha "$base_tag_commit" \
+        '{name:$name, conclusion:$conclusion, status:"completed", run_id:$run_id, run_attempt:$run_attempt, head_sha:$head_sha, id:$run_attempt}'
+}
+
+check_provenance() {
+    local expected="$1"; shift
+    printf '%s\n' "$@" | jq -s 'map({jobs:[.]})' > "$TEST_ROOT/jobs"
+    if PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/provenance.sh" > "$TEST_ROOT/provenance-result" 2>&1; then
+        test "$expected" = success || { echo 'Unexpected release authorization' >&2; exit 1; }
+    else
+        test "$expected" = failure || { cat "$TEST_ROOT/provenance-result" >&2; exit 1; }
+    fi
+}
+
+native_name="$(cat "$TEST_ROOT/job-name")"
+legacy_job="$(recorded_job record-provenance success)"
+check_provenance success "$(recorded_job "$native_name" success)" "$(recorded_job "$native_name" skipped "$SYNC_RUN_ID" 2)"
+check_provenance failure "$legacy_job"
+jq -n --arg base "$intent_base_tag" --arg version "$release_version" --arg branch "$BASE_BRANCH" \
+    --arg pr "$PR_NUMBER" --arg source "$artifact_source_commit" --arg head "$PR_HEAD_COMMIT" \
+    '{base_tag:$base,release_version:$version,release_branch:$branch,pr_number:$pr,candidate_commit:$source,pr_head_commit:$head}' > "$TEST_ROOT/legacy.json"
+check_provenance success "$legacy_job"
+check_provenance failure "$(recorded_job "${native_name% *} $base_tag_commit" success)"
+check_provenance failure "$(recorded_job "$native_name" success 124)"
+check_provenance failure "$(recorded_job "$native_name" success | jq --arg sha "$PR_HEAD_COMMIT" '.head_sha = $sha')"
+check_provenance failure "$(recorded_job "$native_name" failure)"
+check_provenance failure "$(recorded_job unrelated success)"
+check_provenance failure "$(recorded_job "$native_name" success)" "$(recorded_job "${native_name% *} $base_tag_commit" success "$SYNC_RUN_ID" 2)"
+jq '.pr_number = "19"' "$TEST_ROOT/legacy.json" > "$TEST_ROOT/mismatched.json"
+mv "$TEST_ROOT/mismatched.json" "$TEST_ROOT/legacy.json"
+check_provenance failure "$legacy_job"
+echo 'Data Sync native and legacy provenance tests passed.'

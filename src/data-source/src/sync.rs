@@ -1,10 +1,11 @@
 use anyhow::Context;
 use data_source::codegen_schema_validator::UnsupportedConditionals;
 use data_source::schema::TemporarySchemaDownload;
+use data_source::source_versions::{SOURCE_VERSIONS_FILE, SourceVersions};
 use data_source::{
-    AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, SourceCheckoutMode, SourceCheckoutProvenance, generate_all,
-    generate_aws_cli_catalog_with_provenance, preserve_aws_cli_catalog, resolve_aws_cli_checkout,
-    resolve_cfn_lint_checkout, restore_aws_cli_catalog, sync_upstream_with_provenance,
+    AWS_CLI_OPERATION_CATALOG_FILE, PreservedAwsCliCatalog, SourceCheckoutMode, SourceCheckoutProvenance,
+    generate_all_with_baseline, generate_aws_cli_catalog_with_provenance, preserve_aws_cli_catalog,
+    resolve_aws_cli_checkout, resolve_cfn_lint_checkout, restore_aws_cli_catalog, sync_upstream_with_provenance,
 };
 use log::{error, info};
 use std::env;
@@ -81,14 +82,25 @@ fn main() -> anyhow::Result<()> {
         })?),
     };
 
-    let catalog_is_release = match &catalog_step {
-        CatalogStep::Generate { provenance, .. } => provenance.is_exact_release(),
-        CatalogStep::Restore(preserved) => preserved.is_exact_release(),
-    };
-    anyhow::ensure!(
-        checkout_mode != SourceCheckoutMode::Pinned || catalog_is_release,
-        "pinned sync requires a release AWS CLI catalog; supply its clean tagged checkout"
-    );
+    if checkout_mode == SourceCheckoutMode::Pinned {
+        let pins = SourceVersions::read(&manifest.join("generated/data").join(SOURCE_VERSIONS_FILE))
+            .map_err(anyhow::Error::msg)?;
+        anyhow::ensure!(
+            pins.cfn_lint_version == cfn_lint_provenance.recorded_source(),
+            "pinned sync requires the recorded cfn-lint release {}; use a manual sync to update it",
+            pins.cfn_lint_version
+        );
+        let matches_aws_cli_pin = match &catalog_step {
+            CatalogStep::Generate { provenance, .. } => {
+                pins.aws_cli_version.as_deref() == Some(provenance.recorded_source())
+            }
+            CatalogStep::Restore(preserved) => preserved.is_exact_release(),
+        };
+        anyhow::ensure!(
+            matches_aws_cli_pin,
+            "pinned sync requires the recorded AWS CLI release; use a manual sync to update it"
+        );
+    }
     let output_root = scratch.join(format!("{}-{}", chrono::Utc::now().format("%Y%m%dT%H%M%S%.9f"), process::id()));
     fs::create_dir(&output_root)?;
     info!("Preparing refresh in {}", output_root.display());
@@ -97,7 +109,18 @@ fn main() -> anyhow::Result<()> {
 
     let prepare = (|| -> anyhow::Result<()> {
         sync_upstream_with_provenance(&upstream_dir, &rule_source_root, &cfn_lint_provenance)?;
-        generate_all(&upstream_dir, &generated_dir, &handwritten_dir)?;
+        if checkout_mode == SourceCheckoutMode::Pinned {
+            // Lifecycle bands depend on the day of the sync, independently of either schema source.
+            let lifecycle = Path::new("data/lambda_runtimes.json");
+            fs::copy(manifest.join("generated").join(lifecycle), generated_dir.join(lifecycle))
+                .context("failed to preserve the pinned Lambda runtime lifecycle")?;
+        }
+        generate_all_with_baseline(
+            &upstream_dir,
+            &generated_dir,
+            &handwritten_dir,
+            &manifest.join("generated/schema-validator/compiled_schemas.json"),
+        )?;
         match catalog_step {
             CatalogStep::Generate { aws_cli_root, provenance } => {
                 generate_aws_cli_catalog_with_provenance(&upstream_dir, &generated_dir, &aws_cli_root, &provenance)
@@ -175,12 +198,12 @@ Supply both checkout roots for a full refresh of schemas, cfn-lint data, and AWS
 operations. Omitting --aws-cli-root refreshes schemas and cfn-lint while reusing and
 checking the existing AWS CLI catalog.
 All revisions update the working tree after generation succeeds. Local revisions record
-their commit and dirty status. --pinned-source-releases requires clean exact X.Y.Z release tags.
+their commit and dirty status. --pinned-source-releases requires the clean exact release tags recorded in the manifest.
 
 Options:
   --cfn-lint-root <DIR>         Path to cfn-lint repo (required)
   --aws-cli-root <DIR>          Path to a local aws-cli checkout (optional)
-  --pinned-source-releases      Require clean exact release tags for supplied checkouts
+  --pinned-source-releases      Use the tool releases recorded in generated/data/source_versions.json
   -h, --help                    Show this help"
     );
 }

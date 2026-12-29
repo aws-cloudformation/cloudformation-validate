@@ -240,37 +240,46 @@ jobs:
             exit 1
           fi
 
-          provenance_directory="$RUNNER_TEMP/data-sync-provenance"
-          mkdir -p "$provenance_directory"
-          gh run download "$SYNC_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name data-sync-provenance \
-            --dir "$provenance_directory"
-          provenance_file="$provenance_directory/data-sync-provenance.json"
-          if [ ! -f "$provenance_file" ]; then
-            echo "::error::Data Sync run $SYNC_RUN_ID has no validated provenance record."
-            exit 1
-          fi
-          validated_base_tag="$(jq -er '.base_tag' "$provenance_file")"
-          validated_candidate_commit="$(jq -er '.candidate_commit' "$provenance_file")"
-          validated_pr_head_commit="$(jq -er '.pr_head_commit' "$provenance_file")"
-          validated_pr_number="$(jq -er '.pr_number' "$provenance_file")"
-          validated_release_branch="$(jq -er '.release_branch' "$provenance_file")"
-          validated_release_version="$(jq -er '.release_version' "$provenance_file")"
-          if [ "$validated_base_tag" != "$intent_base_tag" ] \
-            || [ "$validated_candidate_commit" != "$artifact_source_commit" ] \
-            || [ "$validated_pr_head_commit" != "$PR_HEAD_COMMIT" ] \
-            || [ "$validated_pr_number" != "$PR_NUMBER" ] \
-            || [ "$validated_release_branch" != "$BASE_BRANCH" ] \
-            || [ "$validated_release_version" != "$release_version" ]; then
-            echo "::error::Merged PR #$PR_NUMBER does not match the source and head validated by Data Sync run $SYNC_RUN_ID."
-            exit 1
-          fi
+          verify_data_sync_provenance() {
+            local expected_job recorded_job legacy_directory
+            expected_job="Validated data sync $intent_base_tag to $release_version on $BASE_BRANCH PR $PR_NUMBER source $artifact_source_commit head $PR_HEAD_COMMIT"
+            # Failed-job retries can reuse a successful provenance job from an earlier attempt.
+            recorded_job="$(
+              gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SYNC_RUN_ID/jobs?filter=all&per_page=100" |
+                jq -er --arg run "$SYNC_RUN_ID" --arg sha "$base_tag_commit" '
+                  [.[] | .jobs[] | select(.name == "record-provenance" or (.name | startswith("Validated data sync ")))
+                   | select(.conclusion != "skipped")]
+                  | max_by(.run_attempt, .id)
+                  | select((.run_id | tostring) == $run and .head_sha == $sha and .status == "completed" and .conclusion == "success")
+                  | .name'
+            )" || {
+              echo "::error::Data Sync run $SYNC_RUN_ID has no successful provenance job for $base_tag_commit."
+              return 1
+            }
+            if [ "$recorded_job" = "$expected_job" ]; then return; fi
+            if [ "$recorded_job" != record-provenance ]; then
+              echo "::error::Merged PR #$PR_NUMBER does not match the candidate validated by Data Sync run $SYNC_RUN_ID."
+              return 1
+            fi
+
+            # Older tagged workflows bound these fields in a run-scoped artifact.
+            legacy_directory="$(mktemp -d "$RUNNER_TEMP/data-sync-provenance.XXXXXXXX")"
+            gh run download "$SYNC_RUN_ID" --repo "$GITHUB_REPOSITORY" --name data-sync-provenance --dir "$legacy_directory"
+            jq -e --arg base "$intent_base_tag" --arg version "$release_version" --arg branch "$BASE_BRANCH" \
+              --arg pr "$PR_NUMBER" --arg source "$artifact_source_commit" --arg head "$PR_HEAD_COMMIT" '
+              . == {base_tag:$base, release_version:$version, release_branch:$branch,
+                    pr_number:$pr, candidate_commit:$source, pr_head_commit:$head}
+            ' "$legacy_directory/data-sync-provenance.json" >/dev/null || {
+              echo "::error::Legacy provenance for Data Sync run $SYNC_RUN_ID does not match merged PR #$PR_NUMBER."
+              return 1
+            }
+          }
+          verify_data_sync_provenance
           candidate_parent="$(gh api \
-            "repos/$GITHUB_REPOSITORY/git/commits/$validated_candidate_commit" \
+            "repos/$GITHUB_REPOSITORY/git/commits/$artifact_source_commit" \
             --jq 'if (.parents | length) == 1 then .parents[0].sha else empty end')"
           if [ "$candidate_parent" != "$base_tag_commit" ]; then
-            echo "::error::Validated candidate $validated_candidate_commit must have base tag commit $base_tag_commit as its sole parent."
+            echo "::error::Validated candidate $artifact_source_commit must have base tag commit $base_tag_commit as its sole parent."
             exit 1
           fi
           if [ "$intent_branch" != "$BASE_BRANCH" ]; then
@@ -422,15 +431,14 @@ jobs:
               echo "::error::$BASE_BRANCH is missing or diverged from $MERGE_COMMIT."
               exit 1
             fi
-            automation_manifest() {
+            workflows_tree() {
               gh api --method GET "repos/$GITHUB_REPOSITORY/contents/.github" -f ref="$1" \
-                | jq -cer '[.[] | select(.name == "workflows" or .name == "actions" or .name == "versions.env")
-                            | [.name, .sha]] | sort | select(length == 3)'
+                | jq -er '.[] | select(.name == "workflows" and .type == "dir") | .sha'
             }
-            reviewed_automation="$(automation_manifest "$MERGE_COMMIT")"
-            main_automation="$(automation_manifest refs/heads/main)"
-            if [ "$reviewed_automation" != "$main_automation" ]; then
-              echo 'Release automation differs from protected main. Waiting for the next hourly check.'
+            reviewed_workflows="$(workflows_tree "$MERGE_COMMIT")"
+            main_workflows="$(workflows_tree refs/heads/main)"
+            if [ "$reviewed_workflows" != "$main_workflows" ]; then
+              echo 'Release workflows differ from protected main. Waiting for the next hourly check.'
               exit 0
             fi
           fi

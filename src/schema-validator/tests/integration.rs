@@ -92,6 +92,17 @@ fn valid_resources_produce_no_fatal_diagnostics() {
 }
 
 #[test]
+fn batch_queue_priorities_compare_deployed_integers_and_defer_overridable_values() {
+    let invalid = validate_fixture("bad/F3002_batch_queue_order.yaml");
+    let duplicates = diags_for(&invalid, "F3002");
+    assert_eq!(duplicates.len(), 1, "{duplicates:?}");
+    assert_eq!(duplicates[0].message, "Array items are not unique for keys ['Order']");
+    assert_eq!(duplicates[0].property_path.as_deref(), Some("Properties.ComputeEnvironmentOrder"));
+    let valid = validate_fixture("good/F3002_batch_queue_order.yaml");
+    assert!(!has_rule(&valid, "F3002"), "{valid:?}");
+}
+
+#[test]
 fn minimal_template_no_schema_errors() {
     let diags = validate_fixture("good/minimal.yaml");
     let schema_fatals: Vec<_> =

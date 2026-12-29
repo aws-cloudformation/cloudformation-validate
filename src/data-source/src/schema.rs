@@ -291,8 +291,8 @@ pub fn download_schemas(upstream_dir: &Path) -> anyhow::Result<(SyncStats, Strin
             format!("resource schema archive entry {resource_path} for {type_name} is not valid JSON")
         })?;
         drop(entry);
-        let filename = type_name.replace("::", "-").to_lowercase();
-        fs::write(schemas_out.join(format!("{filename}.json")), serde_json::to_string_pretty(&schema)?)?;
+        write_resource_schema(&schemas_out, type_name, &schema)
+            .with_context(|| format!("failed to save resource schema entry {resource_path} for {type_name}"))?;
         stats.files_written += 1;
     }
     info!("Wrote {} resource type schemas to {}", stats.files_written, schemas_out.display());
@@ -312,11 +312,25 @@ fn download_sam_schemas(output_dir: &Path) -> anyhow::Result<usize> {
     let resources =
         sam_resource_schemas(&schema).with_context(|| format!("invalid SAM schema from {SAM_SCHEMA_URL}"))?;
     for (type_name, resource) in &resources {
-        let filename = type_name.replace("::", "-").to_lowercase();
-        fs::write(output_dir.join(format!("{filename}.json")), serde_json::to_string_pretty(resource)?)?;
-        debug!("SAM: {type_name} -> {filename}.json");
+        write_resource_schema(output_dir, type_name, resource)?;
+        debug!("Wrote SAM schema for {type_name}");
     }
     Ok(resources.len())
+}
+
+fn write_resource_schema(directory: &Path, type_name: &str, schema: &Value) -> anyhow::Result<()> {
+    // Regional availability uses the provider-map key; the compiler indexes the document by its declared name.
+    let declared = schema.get("typeName").and_then(Value::as_str).context("missing resource schema typeName")?;
+    anyhow::ensure!(declared == type_name, "expected resource type {type_name}, schema declares {declared}");
+    let mut parts = type_name.split("::");
+    anyhow::ensure!(
+        parts.clone().count() == 3
+            && parts.all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric())),
+        "invalid CloudFormation resource type name {type_name}"
+    );
+    let filename = format!("{}.json", type_name.replace("::", "-").to_ascii_lowercase());
+    fs::write(directory.join(filename), serde_json::to_string_pretty(schema)?)?;
+    Ok(())
 }
 
 fn sam_definition<'a>(reference: &Value, definitions: &'a Map<String, Value>) -> anyhow::Result<(&'a str, &'a Value)> {
@@ -434,6 +448,20 @@ pub(crate) fn providers_dir(upstream_dir: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn provider_map_and_document_must_name_the_same_resource() {
+        let schema = serde_json::json!({"typeName": "AWS::SQS::Queue"});
+        let directory = std::env::temp_dir().join(format!("cfn-provider-type-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let error = write_resource_schema(&directory, "AWS::SNS::Topic", &schema).unwrap_err();
+        assert!(error.to_string().contains("expected resource type AWS::SNS::Topic, schema declares AWS::SQS::Queue"));
+        assert!(!directory.join("aws-sns-topic.json").exists());
+        write_resource_schema(&directory, "AWS::SQS::Queue", &schema).unwrap();
+        let contents = fs::read(directory.join("aws-sqs-queue.json")).unwrap();
+        assert_eq!(serde_json::from_slice::<Value>(&contents).unwrap(), schema);
+        fs::remove_dir_all(directory).unwrap();
+    }
 
     fn sam_schema(properties: Value) -> Value {
         serde_json::json!({

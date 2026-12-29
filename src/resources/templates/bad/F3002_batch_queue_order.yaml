@@ -1,0 +1,17 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: An integer and its quoted representation assign the same priority to two environments.
+Parameters:
+  FirstEnvironment:
+    Type: String
+  SecondEnvironment:
+    Type: String
+Resources:
+  Queue:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - ComputeEnvironment: !Ref FirstEnvironment
+          Order: 1
+        - ComputeEnvironment: !Ref SecondEnvironment
+          Order: '1'

@@ -157,8 +157,8 @@ Resources:
         - {Order: !If [Enabled, 2, 1], ComputeEnvironment: !Ref OtherEnv}
         - {Order: !Ref Env, ComputeEnvironment: c}
       JobStateTimeLimitActions:
-        - {State: RUNNABLE, Reason: CAPACITY}
-        - {State: RUNNABLE, Reason: DIFFERENT}
+        - {State: RUNNABLE, Reason: '001'}
+        - {State: RUNNABLE, Reason: '1'}
         - {State: RUNNABLE}
 "#;
     let all = validate(&validator, template);

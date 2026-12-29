@@ -98520,7 +98520,9 @@
             "enum": [
               "Initial",
               "Benchmark"
-            ]
+            ],
+            "min_length": 1,
+            "max_length": 128
           },
           "TimeRange": {
             "ref_name": "TimeRange"
@@ -98721,6 +98723,7 @@
           },
           "MetricFilters": {
             "type": "array",
+            "min_items": 0,
             "max_items": 1,
             "items": {
               "ref_name": "MetricFilterV2"
@@ -98736,7 +98739,9 @@
             "enum": [
               "Initial",
               "Benchmark"
-            ]
+            ],
+            "min_length": 1,
+            "max_length": 128
           },
           "Thresholds": {
             "type": "array",
@@ -98771,7 +98776,9 @@
             "enum": [
               "Initial",
               "Benchmark"
-            ]
+            ],
+            "min_length": 1,
+            "max_length": 128
           }
         },
         "additional_properties": false
@@ -99217,7 +99224,9 @@
             "enum": [
               "Initial",
               "Benchmark"
-            ]
+            ],
+            "min_length": 1,
+            "max_length": 128
           },
           "TimeRange": {
             "ref_name": "TimeRange"
@@ -99397,6 +99406,7 @@
           },
           "MetricFilters": {
             "type": "array",
+            "min_items": 0,
             "max_items": 1,
             "items": {
               "ref_name": "MetricFilterV2"
@@ -99412,7 +99422,9 @@
             "enum": [
               "Initial",
               "Benchmark"
-            ]
+            ],
+            "min_length": 1,
+            "max_length": 128
           },
           "Thresholds": {
             "type": "array",
@@ -99447,7 +99459,9 @@
             "enum": [
               "Initial",
               "Benchmark"
-            ]
+            ],
+            "min_length": 1,
+            "max_length": 128
           }
         },
         "additional_properties": false
@@ -448173,6 +448187,9 @@
           "OversizeHandling"
         ],
         "additional_properties": false
+      },
+      "IAMRoleArn": {
+        "format": "AWS::IAM::Role.Arn"
       },
       "IPSetForwardedIPConfiguration": {
         "type": "object",

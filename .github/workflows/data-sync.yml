@@ -46,8 +46,8 @@ jobs:
             echo "::error::Unsupported Data Sync ref $GITHUB_REF. Select main or a numeric production tag."
             exit 1
           fi
-          production_tags="$(git tag --list | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/' | sort -Vr)"
-          if [ -z "$production_tags" ]; then
+          base_tag="$(git tag --list | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/' | sort -V | tail -n 1)"
+          if [ -z "$base_tag" ]; then
             echo '::error::No production release tag matching MAJOR.MINOR.PATCH exists.'
             exit 1
           fi
@@ -55,41 +55,29 @@ jobs:
             "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
             --jq '.workflow_runs[] | select(.status == "completed" and .conclusion == "success")
                   | .display_title | split(" ") | select(.[0] == "Release") | .[1]')"
-          latest_tag="${production_tags%%$'\n'*}"
-          base_tag=''
-          while IFS= read -r tag; do
-            if grep -Fxq -- "$tag" <<< "$successful_releases"; then base_tag="$tag"; break; fi
-          done <<< "$production_tags"
-          if [ -z "$base_tag" ]; then
-            echo '::error::No successfully published production release is available for source pins.'
-            exit 1
+          if ! grep -Fxq -- "$base_tag" <<< "$successful_releases"; then
+            echo "Schema sync deferred until production release $base_tag has published successfully." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
           base_sha="$(git rev-parse "refs/tags/$base_tag^{commit}")"
 
-          dispatch_ref=''
-          if [ "$GITHUB_REF" = refs/heads/main ]; then
-            diff_status=0
-            git diff --quiet "$base_sha" "$GITHUB_SHA" -- .github/workflows .github/actions .github/versions.env || diff_status=$?
-            if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
-            if [ "$base_tag" = "$latest_tag" ] && [ "$diff_status" -eq 0 ]; then
-              dispatch_ref="$base_tag"
-            else
-              echo "Running a read-only sync on main using production pins from $base_tag."
-            fi
-          else
+          diff_status=0
+          git diff --quiet "$base_sha" refs/remotes/origin/main -- .github/workflows || diff_status=$?
+          if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
+          if [ "$diff_status" -eq 1 ]; then
+            echo "Schema sync deferred until a production release includes the workflows on main. $base_tag has different workflow definitions." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
             tagged_sha="$(git rev-parse "refs/tags/$GITHUB_REF_NAME^{commit}")"
             if [ "$GITHUB_SHA" != "$tagged_sha" ]; then
               echo "::error::Production tag $GITHUB_REF_NAME moved from workflow commit $GITHUB_SHA to $tagged_sha."
               exit 1
             fi
-            if [ "$GITHUB_REF_NAME" != "$latest_tag" ] || [ "$GITHUB_REF_NAME" != "$base_tag" ]; then
-              echo "Production advanced or publication is pending. Routing this sync through main."
-              dispatch_ref=main
-            fi
           fi
-          if [ -n "$dispatch_ref" ]; then
-            gh workflow run data-sync.yml --repo "$GITHUB_REPOSITORY" --ref "$dispatch_ref"
-            echo "Dispatched Data Sync from $dispatch_ref."
+          if [ "$GITHUB_REF" != "refs/tags/$base_tag" ]; then
+            gh workflow run data-sync.yml --repo "$GITHUB_REPOSITORY" --ref "$base_tag"
+            echo "Dispatched Data Sync from $base_tag."
             exit 0
           fi
           {
@@ -113,7 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ needs.guard.outputs.base-sha }}
           fetch-depth: 0
           fetch-tags: true
           persist-credentials: false
@@ -324,15 +312,11 @@ jobs:
         id: generated
         run: |
           set -euo pipefail
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            unexpected_paths="$(git status --porcelain=v1 --untracked-files=all -- . ':(exclude)src/data-source/generated/**')"
-            if [ -n "$unexpected_paths" ]; then
-              echo '::error::Data sync changed files outside src/data-source/generated.'
-              printf '%s\n' "$unexpected_paths"
-              exit 1
-            fi
-          else
-            echo 'Read-only sync on main completed.' >> "$GITHUB_STEP_SUMMARY"
+          unexpected_paths="$(git status --porcelain=v1 --untracked-files=all -- . ':(exclude)src/data-source/generated/**')"
+          if [ -n "$unexpected_paths" ]; then
+            echo '::error::Data sync changed files outside src/data-source/generated.'
+            printf '%s\n' "$unexpected_paths"
+            exit 1
           fi
 
           changes="$(git status --porcelain=v1 --untracked-files=all -- src/data-source/generated)"
@@ -341,9 +325,7 @@ jobs:
             exit 0
           fi
           printf '%s\n' '~~~' "$changes" '~~~' >> "$GITHUB_STEP_SUMMARY"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            echo 'has-changes=true' >> "$GITHUB_OUTPUT"
-          fi
+          echo 'has-changes=true' >> "$GITHUB_OUTPUT"
 
       - name: Regenerate validation snapshots
         if: steps.generated.outputs.has-changes == 'true'
@@ -420,7 +402,7 @@ jobs:
           fi
           git fetch --no-tags origin refs/heads/main
           diff_status=0
-          git diff --quiet "$BASE_SHA" FETCH_HEAD -- .github/workflows .github/actions .github/versions.env || diff_status=$?
+          git diff --quiet "$BASE_SHA" FETCH_HEAD -- .github/workflows || diff_status=$?
           if [ "$diff_status" -gt 1 ]; then exit "$diff_status"; fi
           if [ "$diff_status" -eq 1 ]; then
             echo 'Main automation changed. Waiting for the next production release.'
@@ -506,7 +488,6 @@ jobs:
               src/data-source/generated/data/aws_cli_operation_catalog.json|\
               src/data-source/generated/data/getatt_attributes.json|\
               src/data-source/generated/data/known_resource_types.json|\
-              src/data-source/generated/data/lambda_runtimes.json|\
               src/data-source/generated/data/primary_identifiers.json|\
               src/data-source/generated/data/region_resource_types.json|\
               src/data-source/generated/data/resource_lifecycle.json|\
@@ -688,20 +669,21 @@ jobs:
         **Merging this PR authorizes the Release workflow to publish `${{ needs.create-candidate.outputs.release-version }}` from the exact merge commit.**
 
   record-provenance:
+    # GitHub keeps the completed job name in the run history after artifact expiration.
+    name: >-
+      Validated data sync ${{ needs.prepare.outputs.base-tag }} to ${{ needs.create-candidate.outputs.release-version }}
+      on ${{ needs.prepare.outputs.release-branch }} PR ${{ needs.build-artifacts.outputs.pull-request-number }}
+      source ${{ needs.create-candidate.outputs.head-sha }} head ${{ needs.build-artifacts.outputs.pull-request-head-sha }}
     needs: [ prepare, create-candidate, build-artifacts ]
     if: needs.create-candidate.outputs.head-sha != ''
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {}
     steps:
       - name: Record validated data sync provenance
         env:
-          BASE_TAG: ${{ needs.prepare.outputs.base-tag }}
           CANDIDATE_COMMIT: ${{ needs.create-candidate.outputs.head-sha }}
           PR_HEAD_COMMIT: ${{ needs.build-artifacts.outputs.pull-request-head-sha }}
           PR_NUMBER: ${{ needs.build-artifacts.outputs.pull-request-number }}
-          RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
-          RELEASE_VERSION: ${{ needs.create-candidate.outputs.release-version }}
         run: |
           set -euo pipefail
           if [[ ! "$CANDIDATE_COMMIT" =~ ^[0-9a-f]{40,64}$ ]] \
@@ -710,21 +692,3 @@ jobs:
             echo '::error::The artifact build did not return valid pull request provenance.'
             exit 1
           fi
-          jq -n \
-            --arg base_tag "$BASE_TAG" \
-            --arg candidate_commit "$CANDIDATE_COMMIT" \
-            --arg pr_head_commit "$PR_HEAD_COMMIT" \
-            --arg pr_number "$PR_NUMBER" \
-            --arg release_branch "$RELEASE_BRANCH" \
-            --arg release_version "$RELEASE_VERSION" \
-            '{base_tag: $base_tag, candidate_commit: $candidate_commit, pr_head_commit: $pr_head_commit, pr_number: $pr_number, release_branch: $release_branch, release_version: $release_version}' \
-            > "$RUNNER_TEMP/data-sync-provenance.json"
-
-      - name: Upload validated data sync provenance
-        uses: actions/upload-artifact@v7
-        with:
-          name: data-sync-provenance
-          path: ${{ runner.temp }}/data-sync-provenance.json
-          if-no-files-found: error
-          overwrite: true
-          retention-days: 90

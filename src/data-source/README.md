@@ -60,40 +60,45 @@ refresh='tmp/manual-schema-sync/<timestamp-pid>'
 ## Automated sync and patch release
 
 `.github/workflows/data-sync.yml` runs every Monday and Thursday at 08:00 UTC and on manual dispatch from
-`main`. It reads the cfn-lint and AWS CLI release pins from the newest successfully published production tag's
-`generated/data/source_versions.json`. If that tag is also the newest production tag and contains the same
-workflows, local actions and build version configuration as `main`, the workflow dispatches Data Sync at the tag.
-Otherwise it runs the current generator on `main` with the published pins and reports changed files in the run
-summary. This read-only run ends there. A tagged run that becomes stale while queued routes back through `main`
-to select the current pins. Both paths fetch the exact tool tags, verify their provenance with
-`--pinned-source-releases`, and refresh provider schemas and the latest SAM schema. Lambda runtimes can also
-cross a lifecycle date recorded by the pinned cfn-lint release. The workflow includes those transitions in the patch.
+`main`. It dispatches Data Sync at the newest numeric production tag after publication succeeds. The generator,
+validator, build configuration and tool pins all come from that tag. GitHub's workflow-file permissions require
+the production workflow definitions to match `main` before the bot creates release refs. When definitions change,
+publish a production release containing them to enable the updated automation. The run summary reports a deferral
+while publication or workflow alignment is pending.
+
+The tagged workflow reads the cfn-lint and AWS CLI versions from `generated/data/source_versions.json`, fetches
+their exact release tags, verifies them with `--pinned-source-releases`, and refreshes provider schemas and the
+latest SAM schema. It preserves the published Lambda runtime lifecycle bands. A local tool refresh recalculates
+those bands for the sync date.
 
 The workflow retries transient network failures while fetching the tool tags and installing Python dependencies.
 It makes up to three schema download attempts for network errors, GitHub rate limits, or a provider release being
-replaced. It records the reason and defers the update when those retries are exhausted or an upstream schema
-conditional requires compiler support. Invalid schema data, digest mismatches, provenance errors and local I/O
-errors fail the run. A local sync returns a nonzero exit status for a failed download.
+replaced. It records the reason and defers the update when those retries are exhausted or an unsupported
+conditional cannot be isolated from a previously shipped resource definition. Invalid schema data, digest
+mismatches, provenance errors and local I/O errors fail the run. A local sync returns a nonzero exit status
+for a failed download.
 
-On the tagged path, a sync whose generated files match the checkout ends before the version bump. Any change to a
+A sync whose generated files match the checkout ends before the version bump. Any change to a
 permitted generated file, including source metadata or a pruning report, triggers snapshot generation. If the
 release is still current and there is no open PR for the next patch, the workflow increments the patch version,
 builds the release artifacts and opens a PR against `release/<major>.<minor>`. CI validates the completed PR head.
 If a run fails after opening its PR, rerun only the failed jobs to reuse that candidate.
 
 After the PR merges, the hourly Data Sync Release workflow verifies that the merge contains the candidate and
-artifacts validated by CI. It dispatches Release from protected `main` with the reviewed merge commit as its
-source. If publication fails after tagging, the monitor can rerun the failed jobs from the original Release run.
+artifacts validated by CI. It matches the candidate, PR head, version and target against the successful
+provenance job in the originating tagged Data Sync run. Older runs use their original provenance artifact.
+The monitor dispatches Release from protected `main` with the reviewed merge commit as its source. If publication
+fails after tagging, the monitor can rerun the failed jobs from the original Release run.
 
 `--cfn-lint-root` is required by `sync`. A local refresh applies the selected checkouts to the working tree.
 A clean numeric release tag records the package version. Other revisions append `+git.<commit>` to the declared
 version, with a `.dirty` suffix for local changes. For a publishable update, supply clean checkouts of the desired
-cfn-lint and AWS CLI release tags so the resulting manifest contains reproducible production pins.
+cfn-lint and AWS CLI release tags so the resulting manifest contains reproducible production pins. Pull request
+validation and production release validation both check those pins.
 
-GitHub workflow dispatches pass `--pinned-source-releases`. That explicit mode requires each supplied checkout's
-numeric X.Y.Z package version to match an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The workflow independently
-verifies the resulting manifest against the selected release pins. The local integration test accepts release and
-revision-qualified pins in the three-field manifest.
+GitHub workflow dispatches pass `--pinned-source-releases`. Each supplied checkout's numeric X.Y.Z package
+version must match the committed manifest and an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The workflow also
+verifies the resulting manifest against the selected release pins.
 
 The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
 setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested
@@ -118,6 +123,12 @@ When a refreshed archive removes a resource type or property that a cfn-lint ext
 `source`, `resource_type`, `mapping`, and `reason` to `generated/data/sync_pruning_report.json`. Each prune is also
 logged. Invalid JSON, malformed references, unregistered rules, invalid transform values, and structurally invalid
 targets still fail the sync.
+
+The compiler records unsupported conditionals in the same report. It can omit a whole independent root
+conditional or `allOf` member when the resource is new or the remaining schema preserves every shipped
+constraint. New properties and named definitions can ship alongside that omission. A new resource with an
+inseparable conditional remains a known type, with its schema and derived metadata deferred together.
+An existing resource with an inseparable change defers the whole refresh.
 
 ### AWS CLI operation catalog
 

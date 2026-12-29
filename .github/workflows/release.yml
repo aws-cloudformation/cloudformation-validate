@@ -59,6 +59,7 @@ jobs:
       ref: ${{ needs.resolve-ref.outputs.sha }}
       fail-fast: true
       performance-gate: false
+      require-release-pins: ${{ !endsWith(inputs.tag, '-beta') }}
 
   version-and-tag:
     needs: [ resolve-ref, validate ]
@@ -123,21 +124,6 @@ jobs:
             echo "python-version=$python_version"
           } >> "$GITHUB_OUTPUT"
           echo "Tag $RELEASE_TAG is a $release_kind release; Cargo version is $RELEASE_TAG and Python version is $python_version."
-
-      - name: Verify production data source versions
-        if: steps.validate-release.outputs.release-kind == 'production'
-        working-directory: src
-        run: |
-          set -euo pipefail
-          if ! jq -e '
-            keys == ["aws_cli_version", "cfn_lint_version", "resource_schema_version"]
-            and (.aws_cli_version | test("^https://github\\.com/aws/aws-cli@[0-9]+\\.[0-9]+\\.[0-9]+$"))
-            and (.cfn_lint_version | test("^https://github\\.com/aws-cloudformation/cfn-lint@[0-9]+\\.[0-9]+\\.[0-9]+$"))
-            and (.resource_schema_version | test("^https://github\\.com/aws-cloudformation/resource-provider-enhanced-schemas@[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"))
-          ' data-source/generated/data/source_versions.json >/dev/null; then
-            echo '::error::Production releases require exact cfn-lint and AWS CLI release versions and a provider schema timestamp.'
-            exit 1
-          fi
 
       - name: Check release tags
         id: check-tags
@@ -205,16 +191,16 @@ jobs:
           fi
           echo "Verified $RELEASE_SOURCE_BRANCH at release source commit $source_commit."
 
-      - name: Verify release automation matches main
+      - name: Verify release workflows match main
         if: steps.check-tags.outputs.release-tag-missing == 'true'
         env:
           WORKFLOW_SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           git fetch --no-tags origin refs/heads/main
-          if ! git diff --quiet HEAD "$WORKFLOW_SOURCE_SHA" -- .github/workflows .github/actions .github/versions.env \
-            || ! git diff --quiet HEAD FETCH_HEAD -- .github/workflows .github/actions .github/versions.env; then
-            echo '::error::The release source, running workflow and protected main must contain the same automation before creating a new tag.'
+          if ! git diff --quiet HEAD "$WORKFLOW_SOURCE_SHA" -- .github/workflows \
+            || ! git diff --quiet HEAD FETCH_HEAD -- .github/workflows; then
+            echo '::error::The release source, running workflow and protected main must contain the same workflow definitions before creating a new tag with GITHUB_TOKEN.'
             exit 1
           fi
 

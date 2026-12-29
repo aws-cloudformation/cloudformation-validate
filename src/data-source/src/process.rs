@@ -1,5 +1,6 @@
 use crate::SyncStats;
 use crate::cfnlint_tables::GETATT_ADDITIONS_NAME;
+use crate::codegen_schema_validator::retain_supported_schemas;
 use crate::compiled_schema::keywords;
 use crate::extensions::EXTENSION_MANIFEST_FILE;
 use crate::types::PRIMARY_IDENTIFIER_OVERRIDES;
@@ -519,6 +520,20 @@ fn apply_targeted_extensions(
 /// Process schemas: load the (already-patched) raw schemas, apply extension
 /// fragments, then generate shared metadata files consumed by all engine crates.
 pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<SyncStats> {
+    process_with_baseline(
+        upstream_dir,
+        generated_dir,
+        handwritten_dir,
+        &generated_dir.join("schema-validator/compiled_schemas.json"),
+    )
+}
+
+pub(crate) fn process_with_baseline(
+    upstream_dir: &Path,
+    generated_dir: &Path,
+    handwritten_dir: &Path,
+    baseline: &Path,
+) -> anyhow::Result<SyncStats> {
     let mut stats = SyncStats::default();
     let schema_source = crate::schema::schema_dir(upstream_dir);
     if !schema_source.exists() {
@@ -575,6 +590,19 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
         info!("Stripped {} dependentExcluded entries superseded by dedicated engine rules", stripped);
     }
 
+    let mut known_types: BTreeSet<String> = raw_schemas.keys().cloned().collect();
+    let deferred = retain_supported_schemas(&mut raw_schemas, baseline)?;
+    for (resource_type, reasons) in deferred {
+        for reason in reasons {
+            pruning_report.record(PrunedMapping {
+                source: "schema_compiler".into(),
+                resource_type: resource_type.clone(),
+                mapping: "conditional schema".into(),
+                reason,
+            });
+        }
+    }
+
     let mut schemas: HashMap<String, (String, SchemaTop)> = HashMap::new();
     for (type_name, json) in &raw_schemas {
         let content = serde_json::to_string(json)?;
@@ -586,10 +614,20 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
 
     let patched_dir = generated_dir.join("patched_schemas");
     fs::create_dir_all(&patched_dir)?;
+    let mut written = HashSet::new();
     for (type_name, json) in &raw_schemas {
-        let filename = type_name.replace("::", "-").to_lowercase();
-        fs::write(patched_dir.join(format!("{}.json", filename)), serde_json::to_string_pretty(json)?)?;
+        let path = patched_dir.join(format!("{}.json", type_name.replace("::", "-").to_lowercase()));
+        fs::write(&path, serde_json::to_string_pretty(json)?)?;
+        written.insert(path);
         stats.files_written += 1;
+    }
+    // Offline generation reuses this directory. A previously removed schema must not re-enter
+    // the compiler after it has disappeared from the admitted resource metadata.
+    for entry in fs::read_dir(&patched_dir)? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|extension| extension == "json") && !written.contains(&path) {
+            fs::remove_file(path)?;
+        }
     }
     info!("Wrote {} patched schemas to patched_schemas/", raw_schemas.len());
 
@@ -598,11 +636,13 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
     // (into upstream_dir) and folded into getatt_attributes here; getatt_return_type_overrides
     // is a hand-maintained correction (CloudFormation stringifies some GetAtt
     // values) that has no cfn-lint equivalent.
-    let (getatt_additions, getatt_pruned_mappings) = read_getatt_additions(upstream_dir)?;
+    let (mut getatt_additions, getatt_pruned_mappings) = read_getatt_additions(upstream_dir)?;
     for pruned_mapping in getatt_pruned_mappings {
         pruning_report.record(pruned_mapping);
     }
-    let getatt_return_overrides = read_getatt_return_type_overrides(handwritten_dir)?;
+    let mut getatt_return_overrides = read_getatt_return_type_overrides(handwritten_dir)?;
+    getatt_additions.retain(|name, _| !known_types.contains(name) || raw_schemas.contains_key(name));
+    getatt_return_overrides.retain(|name, _| !known_types.contains(name) || raw_schemas.contains_key(name));
     fs::write(
         data_dir.join("getatt_attributes.json"),
         generate_getatt_data(&schemas, &getatt_additions, &getatt_return_overrides),
@@ -611,7 +651,6 @@ pub fn process_schemas(upstream_dir: &Path, generated_dir: &Path, handwritten_di
     // CloudFormation accepts (e.g. AWS::CDK::Metadata) have no provider schema but
     // appear only in the per-region type maps. The single `known_resource_types`
     // set is the source of truth
-    let mut known_types: BTreeSet<String> = schemas.keys().cloned().collect();
     let region_types = read_region_resource_types_union(&data_dir)?;
     known_types.extend(region_types);
     let known_types_sorted: Vec<String> = known_types.into_iter().collect();
@@ -1173,6 +1212,7 @@ fn generate_resource_lifecycle(raw_schemas: &HashMap<String, serde_json::Value>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::compiled_schema::{RefSiblings, compile_schema_with};
     use serde_json::json;
 
     #[test]
@@ -2051,15 +2091,23 @@ mod tests {
             .unwrap(),
         )
         .unwrap();
-        fs::write(
-            schemas_dir.join("aws-lambda-function.json"),
-            serde_json::to_vec_pretty(&json!({
-                "typeName": "AWS::Lambda::Function",
-                "properties": { "PackageType": { "type": "string" } }
-            }))
-            .unwrap(),
-        )
-        .unwrap();
+        let lambda = "AWS::Lambda::Function";
+        let mut updated = json!({"typeName":lambda, "properties":{"PackageType":{"type":"string"}}});
+        let previous = compile_schema_with(lambda, &updated, RefSiblings::Ignore);
+        let baseline = upstream_dir.join("previous_compiled.json");
+        fs::write(&baseline, serde_json::to_vec(&json!({(lambda):previous})).unwrap()).unwrap();
+        updated["properties"]["Runtime"] = json!({"$ref":"#/definitions/Runtime"});
+        updated["definitions"] = json!({"Runtime":{"type":"string"}});
+        updated["allOf"] = json!([{"if":{"futurePredicate":true}, "then":{"required":["Runtime"]}}]);
+        fs::write(schemas_dir.join("aws-lambda-function.json"), serde_json::to_vec(&updated).unwrap()).unwrap();
+        let new_type = "AWS::Test::Future";
+        let future = json!({"typeName":new_type, "properties":{"Mode":{"type":"string"}}, "oneOf":[
+            {"if":{"futurePredicate":true},"then":{"required":["Mode"]}}, {"properties":{"Mode":false}}
+        ]});
+        fs::write(schemas_dir.join("aws-test-future.json"), serde_json::to_vec(&future).unwrap()).unwrap();
+        let patched_dir = output_dir.join("patched_schemas");
+        fs::create_dir_all(&patched_dir).unwrap();
+        fs::write(patched_dir.join("aws-test-future.json"), serde_json::to_vec(&future).unwrap()).unwrap();
         fs::write(
             extensions_dir.join(EXTENSION_MANIFEST_FILE),
             serde_json::to_vec_pretty(&json!({
@@ -2080,7 +2128,7 @@ mod tests {
         fs::write(
             upstream_dir.join(format!("{GETATT_ADDITIONS_NAME}.json")),
             serde_json::to_vec_pretty(&json!({
-                "getatt_additions": { "AWS::CloudWatch::Alarm": ["AlarmArn"] }
+                "getatt_additions": { "AWS::CloudWatch::Alarm": ["AlarmArn"], (new_type): ["Mode"] }
             }))
             .unwrap(),
         )
@@ -2101,7 +2149,7 @@ mod tests {
         )
         .unwrap();
 
-        let stats = process_schemas(&upstream_dir, &output_dir, &manifest.join("handwritten"))
+        let stats = process_with_baseline(&upstream_dir, &output_dir, &manifest.join("handwritten"), &baseline)
             .expect("complete process fixture should succeed");
         assert!(stats.files_written > 0);
         for output in [
@@ -2116,12 +2164,29 @@ mod tests {
 
         let pruning_report: serde_json::Value =
             serde_json::from_slice(&fs::read(data_dir.join("sync_pruning_report.json")).unwrap()).unwrap();
-        assert_eq!(pruning_report["pruned_mappings"], json!([]));
+        let pruned = pruning_report["pruned_mappings"].as_array().unwrap();
+        assert_eq!(pruned.len(), 2);
+        assert_eq!(pruned[0]["resource_type"], lambda);
+        assert!(pruned[0]["reason"].as_str().unwrap().contains("allOf[0].if"));
+        assert_eq!(pruned[1]["resource_type"], new_type);
+        assert!(pruned[1]["reason"].as_str().unwrap().contains("deferred new compiled resource schema"));
 
         let metadata: serde_json::Value =
             serde_json::from_slice(&fs::read(data_dir.join("schema_metadata.json")).unwrap()).unwrap();
         let alarm = &metadata["schema_metadata"]["AWS::CloudWatch::Alarm"];
         assert_eq!(alarm["properties"], json!(["AlarmArn", "Period"]));
+        assert_eq!(metadata["schema_metadata"][lambda]["properties"], json!(["PackageType", "Runtime"]));
+        assert!(metadata["schema_metadata"].get(new_type).is_none());
+        assert!(!patched_dir.join("aws-test-future.json").exists());
+        let lambda_schema: serde_json::Value =
+            serde_json::from_slice(&fs::read(patched_dir.join("aws-lambda-function.json")).unwrap()).unwrap();
+        assert!(lambda_schema.get("allOf").is_none());
+        let names: serde_json::Value =
+            serde_json::from_slice(&fs::read(data_dir.join("known_resource_types.json")).unwrap()).unwrap();
+        assert!(names["known_resource_types"].as_array().unwrap().contains(&json!(new_type)));
+        let attributes: serde_json::Value =
+            serde_json::from_slice(&fs::read(data_dir.join("getatt_attributes.json")).unwrap()).unwrap();
+        assert!(attributes["getatt_attributes"].get(new_type).is_none());
         let patched: serde_json::Value =
             serde_json::from_slice(&fs::read(output_dir.join("patched_schemas/aws-cloudwatch-alarm.json")).unwrap())
                 .unwrap();

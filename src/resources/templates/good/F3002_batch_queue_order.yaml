@@ -1,0 +1,22 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: A Batch queue gives its second environment a distinct priority for every parameter value.
+Parameters:
+  FirstEnvironment:
+    Type: String
+  SecondEnvironment:
+    Type: String
+  QueueOrder:
+    Type: Number
+    Default: 1
+Conditions:
+  UseRequestedOrder: !Equals [!Ref QueueOrder, '2']
+Resources:
+  Queue:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - ComputeEnvironment: !Ref FirstEnvironment
+          Order: 1
+        - ComputeEnvironment: !Ref SecondEnvironment
+          Order: !If [UseRequestedOrder, !Ref QueueOrder, 3]

@@ -2582,10 +2582,10 @@ fn schema_value_failure_reasons(
                 property_path,
             ));
         }
-        if let Some(keys) = effective.member_constraints.unique_keys.as_deref()
-            && duplicate_key_values(items, keys)
+        if let Some(keys) = unique_keys(effective, effective.items.as_deref(), defs)
+            && duplicate_key_values(items, &keys)
         {
-            reasons.push(CompositionFailureReason::new(unique_keys_message(keys), property_path));
+            reasons.push(CompositionFailureReason::new(unique_keys_message(&keys), property_path));
         }
         if effective.unique_items == Some(true) {
             let mut duplicate_found = false;
@@ -4812,7 +4812,15 @@ fn validate_direct_bundled_conditional_constraints(
                 | StandardConditionalConstraint::UniqueItems
                 | StandardConditionalConstraint::UniqueKeys
         ) {
-            validate_item_cardinality(out, model, resource_id, base_path, &projected);
+            validate_item_cardinality(
+                out,
+                model,
+                resource_id,
+                base_path,
+                &projected,
+                resolved.items.as_deref(),
+                definitions,
+            );
             continue;
         }
         let shared_scenarios =
@@ -4947,7 +4955,15 @@ fn validate_bundled_conditional_constraints(
             {
                 let direct_constraint = direct_conditional_constraint(&resolved_property, constraint);
                 if direct_constraint.constrains_value() {
-                    validate_item_cardinality(out, m, rid, &property_path, &direct_constraint);
+                    validate_item_cardinality(
+                        out,
+                        m,
+                        rid,
+                        &property_path,
+                        &direct_constraint,
+                        resolved_property.items.as_deref(),
+                        defs,
+                    );
                     include_direct_constraint = false;
                 }
             }
@@ -6178,7 +6194,7 @@ fn validate_prop(
         || schema.unique_items == Some(true)
         || schema.member_constraints.unique_keys.is_some()
     {
-        validate_item_cardinality(out, m, rid, prop_path, schema);
+        validate_item_cardinality(out, m, rid, prop_path, schema, schema.items.as_deref(), defs);
     }
 
     let has_nested_constraints = !schema.properties.is_empty()
@@ -6364,7 +6380,10 @@ fn validate_item_cardinality(
     rid: &str,
     prop_path: &str,
     schema: &PropSchema,
+    item_schema: Option<&PropSchema>,
+    definitions: &HashMap<String, PropSchema>,
 ) {
+    let unique_keys = unique_keys(schema, item_schema, definitions);
     for (container, outer_conditions) in outer_resolved_scenarios(m, rid, prop_path) {
         let Some(effective_conditions) = merged_scenario_filter(&outer_conditions) else {
             continue;
@@ -6379,13 +6398,25 @@ fn validate_item_cardinality(
                 if schema.unique_items == Some(true) {
                     validate_member_uniqueness(out, m, rid, prop_path, &members, &effective_conditions, None);
                 }
-                if let Some(keys) = schema.member_constraints.unique_keys.as_deref().filter(|keys| !keys.is_empty()) {
+                if let Some(keys) = &unique_keys {
                     validate_member_uniqueness(out, m, rid, prop_path, &members, &effective_conditions, Some(keys));
                 }
             }
-            ResolvedValue::Concrete { value } if value.is_array() => {
-                let value = value.0.clone();
-                validate_item_cardinality_of_value(out, m, rid, prop_path, schema, &value, &effective_conditions);
+            ResolvedValue::Concrete { value } if let Some(array) = value.as_array() => {
+                if let Some(keys) = &unique_keys {
+                    let items: Vec<_> =
+                        array.iter().map(|item| ResolvedValue::Concrete { value: item.clone().into() }).collect();
+                    validate_member_uniqueness(
+                        out,
+                        m,
+                        rid,
+                        prop_path,
+                        &classify_members(&items),
+                        &effective_conditions,
+                        Some(keys),
+                    );
+                }
+                validate_item_cardinality_of_value(out, m, rid, prop_path, schema, value, &effective_conditions);
             }
             _ => {}
         }
@@ -6680,7 +6711,7 @@ fn validate_member_uniqueness(
     prop_path: &str,
     members: &[ContainerMember<'_>],
     outer_conditions: &HashMap<String, bool>,
-    keys: Option<&[String]>,
+    keys: Option<&[UniqueKey<'_>]>,
 ) {
     let alternative_groups = equal_value_alternative_groups(m, rid, prop_path, members, outer_conditions, keys);
     if alternative_groups.was_incomplete {
@@ -6729,7 +6760,7 @@ fn equal_value_alternative_groups(
     prop_path: &str,
     members: &[ContainerMember<'_>],
     outer_conditions: &HashMap<String, bool>,
-    keys: Option<&[String]>,
+    keys: Option<&[UniqueKey<'_>]>,
 ) -> EqualValueAlternativeGroups {
     let mut groups: HashMap<String, Vec<MemberAlternative>> = HashMap::new();
     let mut value_order = Vec::new();
@@ -6744,7 +6775,7 @@ fn equal_value_alternative_groups(
         let projected;
         let value = if let Some(keys) = keys {
             let Some(fields) =
-                keys.iter().map(|key| resolved_value_at_path(member.value, key)).collect::<Option<Vec<_>>>()
+                keys.iter().map(|key| resolved_value_at_path(member.value, key.name)).collect::<Option<Vec<_>>>()
             else {
                 continue;
             };
@@ -6771,12 +6802,14 @@ fn equal_value_alternative_groups(
                     if json.is_null() {
                         return None;
                     }
-                    if !json_contains_markers(&json) && !json.is_string() {
-                        return Some(serde_json::json!(["literal", key_ordered_json(&json)]));
+                    let path = format!("{prop_path}.{member_index}.{}", key.name);
+                    if !json_contains_markers(&json) && !defer_value_constraints(m, rid, &path, &json, &conditions) {
+                        return Some(serde_json::json!(["literal", key.canonical_value(&json)]));
                     }
-                    let path = format!("{prop_path}.{member_index}.{key}");
                     match m.scenario_string_identity(rid, &path, &conditions, field)? {
-                        ScenarioStringIdentity::Concrete(value) => Some(serde_json::json!(["literal", value])),
+                        ScenarioStringIdentity::Concrete(value) => {
+                            Some(serde_json::json!(["literal", key.canonical_value(&value.into())]))
+                        }
                         ScenarioStringIdentity::Expression(identity) => {
                             Some(serde_json::json!(["expression", identity]))
                         }
@@ -6872,27 +6905,53 @@ fn key_ordered_json(value: &serde_json::Value) -> serde_json::Value {
     }
 }
 
-fn unique_keys_message(keys: &[String]) -> String {
-    let names = keys.iter().map(|key| format!("'{key}'")).collect::<Vec<_>>().join(", ");
+struct UniqueKey<'a> {
+    name: &'a str,
+    field_type: Option<String>,
+}
+
+impl UniqueKey<'_> {
+    fn canonical_value(&self, value: &serde_json::Value) -> serde_json::Value {
+        if let Some(expected) = &self.field_type
+            && let CoerceResult::Coerced(coerced, _) = coerce_value(value, expected)
+        {
+            return key_ordered_json(&coerced);
+        }
+        key_ordered_json(value)
+    }
+}
+
+fn unique_keys<'a>(
+    schema: &'a PropSchema,
+    items: Option<&PropSchema>,
+    definitions: &HashMap<String, PropSchema>,
+) -> Option<Vec<UniqueKey<'a>>> {
+    let names = schema.member_constraints.unique_keys.as_deref().filter(|keys| !keys.is_empty())?;
+    let item_schema = items.map(|items| items.resolve(definitions));
+    let field_type = |key: &str| {
+        let field = item_schema.as_ref()?.properties.get(key)?.resolve(definitions);
+        let mut types = field.prop_type.as_ref()?.names().filter(|name| *name != "null");
+        let name = types.next()?;
+        types.next().is_none().then(|| name.to_string())
+    };
+    Some(names.iter().map(|name| UniqueKey { name, field_type: field_type(name) }).collect())
+}
+
+fn unique_keys_message(keys: &[UniqueKey<'_>]) -> String {
+    let names = keys.iter().map(|key| format!("'{}'", key.name)).collect::<Vec<_>>().join(", ");
     format!("Array items are not unique for keys [{names}]")
 }
 
-fn duplicate_key_values(items: &[serde_json::Value], keys: &[String]) -> bool {
-    if keys.is_empty() {
-        return false;
-    }
+fn duplicate_key_values(items: &[serde_json::Value], keys: &[UniqueKey<'_>]) -> bool {
     let mut seen = HashSet::new();
-    for item in items {
+    items.iter().any(|item| {
         let fields = keys.iter().map(|key| {
-            item.get(key).filter(|value| !value.is_null() && !json_contains_markers(value)).map(canonical_json_key)
+            item.get(key.name)
+                .filter(|value| !value.is_null() && !json_contains_markers(value))
+                .map(|value| key.canonical_value(value))
         });
-        if let Some(tuple) = fields.collect::<Option<Vec<_>>>()
-            && !seen.insert(tuple)
-        {
-            return true;
-        }
-    }
-    false
+        fields.collect::<Option<Vec<_>>>().is_some_and(|tuple| !seen.insert(tuple))
+    })
 }
 
 fn validate_item_cardinality_of_value(
@@ -6907,19 +6966,6 @@ fn validate_item_cardinality_of_value(
     let Some(items) = value.as_array() else {
         return;
     };
-    if let Some(keys) = schema.member_constraints.unique_keys.as_deref()
-        && duplicate_key_values(items, keys)
-    {
-        out.push(build_diagnostic_conditional(
-            "F3002",
-            &unique_keys_message(keys),
-            m,
-            rid,
-            prop_path,
-            None,
-            condition_map(conditions),
-        ));
-    }
     // A null element is an `AWS::NoValue` that CloudFormation removes from the
     // list at deploy time, so it is not a real member.
     let surviving: Vec<&serde_json::Value> = items.iter().filter(|item| !item.is_null()).collect();
@@ -7665,7 +7711,15 @@ fn validate_prop_composition<'a>(
         let remaining;
         let constraint = if branch.member_constraints.unique_keys.is_some() {
             let first_diagnostic = out.len();
-            validate_item_cardinality(out, m, rid, prop_path, branch);
+            validate_item_cardinality(
+                out,
+                m,
+                rid,
+                prop_path,
+                branch,
+                branch.items.as_deref().or(schema.items.as_deref()),
+                defs,
+            );
             apply_diagnostic_rule(out, first_diagnostic, branch.diagnostic_rule.as_deref());
             remaining = {
                 let mut schema = branch.clone();

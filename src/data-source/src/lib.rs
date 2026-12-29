@@ -29,7 +29,7 @@ pub mod rule_data;
 #[cfg(feature = "maintenance")]
 pub mod schema;
 #[cfg(feature = "maintenance")]
-mod source_versions;
+pub mod source_versions;
 pub mod types;
 
 pub use additional_schema_source::{AdditionalSchemaSource, SchemaSourceError};
@@ -197,10 +197,26 @@ pub fn sync_upstream_with_provenance(
 
 #[cfg(feature = "maintenance")]
 pub fn generate_all(upstream_dir: &Path, generated_dir: &Path, handwritten_dir: &Path) -> anyhow::Result<()> {
+    generate_all_with_baseline(
+        upstream_dir,
+        generated_dir,
+        handwritten_dir,
+        &generated_dir.join("schema-validator/compiled_schemas.json"),
+    )
+}
+
+#[cfg(feature = "maintenance")]
+pub fn generate_all_with_baseline(
+    upstream_dir: &Path,
+    generated_dir: &Path,
+    handwritten_dir: &Path,
+    compiled_baseline: &Path,
+) -> anyhow::Result<()> {
     info!("=== Generate phase ===");
 
     info!("Step 1: Processing schemas (extensions, metadata)");
-    process::process_schemas(upstream_dir, generated_dir, handwritten_dir)?.fail_on_errors("Process")?;
+    process::process_with_baseline(upstream_dir, generated_dir, handwritten_dir, compiled_baseline)?
+        .fail_on_errors("Process")?;
 
     info!("Step 2: Generating CEL rules");
     codegen_cel::generate(generated_dir, handwritten_dir)?;

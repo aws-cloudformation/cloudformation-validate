@@ -1,11 +1,13 @@
 use crate::compiled_schema::{
-    CompiledSchema, RefSiblings, compile_schema_with, keywords, unsupported_root_conditionals,
+    CompiledSchema, RefSiblings, audit_conditionals, compile_schema_with, keywords, unsupported_root_conditionals,
 };
 use crate::extensions::EXTENSION_MANIFEST_FILE;
 use crate::process::extension_rule_has_dedicated_implementation;
+use anyhow::Context;
 use log::info;
+use serde_json::Value;
 use std::collections::BTreeMap;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -33,8 +35,8 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     fs::create_dir_all(&output_dir)?;
 
     let mut raw: BTreeMap<String, serde_json::Value> = BTreeMap::new();
-    for entry in fs::read_dir(&schema_dir)?.flatten() {
-        let p = entry.path();
+    for entry in fs::read_dir(&schema_dir)? {
+        let p = entry?.path();
         if p.extension().and_then(|e| e.to_str()) != Some("json") {
             continue;
         }
@@ -51,21 +53,13 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     anyhow::ensure!(!raw.is_empty(), "no patched schemas found in {}", schema_dir.display());
 
     let mut compiled: BTreeMap<String, CompiledSchema> = BTreeMap::new();
-    let mut unsupported_conditionals = Vec::new();
     for (tn, schema) in &raw {
-        unsupported_conditionals.extend(unsupported_root_conditionals(tn, schema));
-        // Bundled schemas compile with `$ref` evaluation - keywords
-        // beside a reference are ignored, matching what the CloudFormation
-        // registry itself enforces. Overlay schemas opt into enforcing them.
+        let findings = unsupported_root_conditionals(tn, schema);
+        if !findings.is_empty() {
+            return Err(UnsupportedConditionals(findings).into());
+        }
         compiled.insert(tn.clone(), compile_schema_with(tn, schema, RefSiblings::Ignore));
     }
-    // A condition the compiler cannot represent would be emitted as one that
-    // always or never matches, silently re-scoping its `then` branch.
-    if !unsupported_conditionals.is_empty() {
-        unsupported_conditionals.sort();
-        return Err(UnsupportedConditionals(unsupported_conditionals).into());
-    }
-
     let json_bytes = serde_json::to_string_pretty(&compiled)?;
     fs::write(output_dir.join("compiled_schemas.json"), json_bytes.as_bytes())?;
     info!("Compiled {} schemas ({} bytes) -> compiled_schemas.json", compiled.len(), json_bytes.len());
@@ -76,6 +70,118 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     generate_gather_extension_data(upstream_dir, &output_dir)?;
 
     Ok(())
+}
+
+pub(crate) fn retain_supported_schemas(
+    schemas: &mut HashMap<String, Value>,
+    baseline: &Path,
+) -> anyhow::Result<BTreeMap<String, Vec<String>>> {
+    let mut previous_schemas: Option<BTreeMap<String, Value>> = None;
+    let mut deferred = BTreeMap::new();
+    let mut omitted = Vec::new();
+    let mut inseparable = Vec::new();
+    for (tn, schema) in schemas.iter_mut() {
+        let definitions = schema.get(keywords::DEFINITIONS).and_then(Value::as_object);
+        let audit = audit_conditionals(tn, schema, definitions);
+        if audit.messages.is_empty() {
+            continue;
+        }
+        anyhow::ensure!(!audit.invalid, "invalid conditional schema:\n  {}", audit.messages.join("\n  "));
+        if previous_schemas.is_none() {
+            if !baseline.try_exists()? {
+                inseparable.extend(audit.messages);
+                continue;
+            }
+            previous_schemas = Some(
+                serde_json::from_slice(&fs::read(baseline)?)
+                    .with_context(|| format!("invalid compiled schema baseline {}", baseline.display()))?,
+            );
+        }
+        let previous = previous_schemas.as_ref().and_then(|schemas| schemas.get(tn));
+        match supported_root_constraints(tn, schema, previous)? {
+            Some(supported) => {
+                *schema = supported;
+                deferred.insert(tn.clone(), audit.messages);
+            }
+            None if previous.is_none() => {
+                omitted.push(tn.clone());
+                deferred.insert(
+                    tn.clone(),
+                    audit
+                        .messages
+                        .into_iter()
+                        .map(|reason| format!("deferred new compiled resource schema: {reason}"))
+                        .collect(),
+                );
+            }
+            None => inseparable.extend(audit.messages),
+        }
+    }
+    if !inseparable.is_empty() {
+        inseparable.sort();
+        return Err(UnsupportedConditionals(inseparable).into());
+    }
+    for name in omitted {
+        schemas.remove(&name);
+    }
+    Ok(deferred)
+}
+
+fn supported_root_constraints(type_name: &str, raw: &Value, previous: Option<&Value>) -> anyhow::Result<Option<Value>> {
+    let definitions = raw.get(keywords::DEFINITIONS).and_then(Value::as_object);
+    let mut supported = raw.clone();
+    let members = supported.as_object_mut().context("expected a resource schema object")?;
+    omit_unsupported_conditional(type_name, members, definitions);
+    // A whole root conjunct can be omitted independently. Changing a branch of a disjunction,
+    // negation or predicate can reverse which templates the enclosing expression accepts.
+    if let Some(conjuncts) = members.get_mut(keywords::ALL_OF).and_then(Value::as_array_mut) {
+        conjuncts.retain_mut(|conjunct| {
+            if audit_conditionals(type_name, conjunct, definitions).messages.is_empty() {
+                return true;
+            }
+            let Some(members) = conjunct.as_object_mut() else { return false };
+            omit_unsupported_conditional(type_name, members, definitions);
+            !members.is_empty() && audit_conditionals(type_name, conjunct, definitions).messages.is_empty()
+        });
+        if conjuncts.is_empty() {
+            members.remove(keywords::ALL_OF);
+        }
+    }
+    if !unsupported_root_conditionals(type_name, &supported).is_empty() {
+        return Ok(None);
+    }
+    if let Some(previous) = previous {
+        let mut existing = serde_json::to_value(compile_schema_with(type_name, &supported, RefSiblings::Ignore))?;
+        // New named properties and definitions can ship alongside the independent new
+        // conjunct. Every previously shipped constraint must still compile identically.
+        for field in [keywords::PROPERTIES, keywords::DEFINITIONS] {
+            if let Some(names) = existing.get_mut(field).and_then(Value::as_object_mut) {
+                names.retain(|name, _| previous[field].get(name).is_some());
+            }
+        }
+        if &existing != previous {
+            return Ok(None);
+        }
+    }
+    Ok(Some(supported))
+}
+
+fn omit_unsupported_conditional(
+    type_name: &str,
+    members: &mut serde_json::Map<String, Value>,
+    definitions: Option<&serde_json::Map<String, Value>>,
+) {
+    if !members.contains_key(keywords::IF) {
+        return;
+    }
+    let keys = [keywords::IF, keywords::THEN, keywords::ELSE];
+    let conditional =
+        keys.into_iter().filter_map(|key| members.get(key).map(|value| (key.to_string(), value.clone()))).collect();
+    if !audit_conditionals(type_name, &Value::Object(conditional), definitions).messages.is_empty() {
+        for key in keys {
+            members.remove(key);
+        }
+    }
 }
 
 /// Compile Ref return types (primaryIdentifier → property type resolution) and
@@ -488,8 +594,50 @@ fn rewrite_refs(value: &mut serde_json::Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::apply_gather_semantic_corrections;
+    use super::{apply_gather_semantic_corrections, supported_root_constraints};
+    use crate::compiled_schema::{RefSiblings, audit_conditionals, compile_schema_with};
     use serde_json::json;
+
+    #[test]
+    fn a_new_root_conjunct_can_be_deferred_without_changing_shipped_constraints() {
+        let resource = "AWS::Test::Widget";
+        let mut schema = json!({"properties":{"Mode":{"type":"string"}}, "allOf":[{"required":["Mode"]}]});
+        let shipped = serde_json::to_value(compile_schema_with(resource, &schema, RefSiblings::Ignore)).unwrap();
+        let unsupported = json!({"if":{"futureKeyword":true}, "then":{"required":["Other"]}});
+        schema["allOf"][0]["if"] = unsupported["if"].clone();
+        schema["allOf"][0]["then"] = unsupported["then"].clone();
+        schema["allOf"].as_array_mut().unwrap().push(unsupported.clone());
+        schema["if"] = unsupported["if"].clone();
+        schema["then"] = unsupported["then"].clone();
+
+        for baseline in [Some(&shipped), None] {
+            let supported = supported_root_constraints(resource, &schema, baseline).unwrap().unwrap();
+            assert_eq!(
+                serde_json::to_value(compile_schema_with(resource, &supported, RefSiblings::Ignore)).unwrap(),
+                shipped
+            );
+        }
+
+        schema["allOf"].as_array_mut().unwrap().remove(0);
+        assert!(supported_root_constraints(resource, &schema, Some(&shipped)).unwrap().is_none());
+    }
+
+    #[test]
+    fn unsupported_predicates_inside_root_alternatives_cannot_be_simplified() {
+        let schema = json!({"oneOf": [
+            {"if":{"futureKeyword":true}, "then":{"required":["Other"]}},
+            {"required":["Mode"]}
+        ]});
+        assert!(supported_root_constraints("AWS::Test::Widget", &schema, None).unwrap().is_none());
+    }
+
+    #[test]
+    fn invalid_conditions_remain_errors_when_they_also_use_an_unknown_keyword() {
+        let schema = json!({"if":{"futureKeyword":true, "required":42}, "then":{"required":["Mode"]}});
+        let audit = audit_conditionals("AWS::Test::Widget", &schema, None);
+        assert!(audit.invalid);
+        assert!(audit.messages.iter().any(|message| message.contains("required must be an array")));
+    }
 
     #[test]
     fn target_tracking_bounds_use_an_inclusive_minimum() {

@@ -1,5 +1,5 @@
 {
-  "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.64.0+git.2e96cb03e33acdcfa592eb4503839841db3f8c8e.dirty",
-  "resource_schema_version": "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-12-29T00:15:50Z",
-  "aws_cli_version": "https://github.com/aws/aws-cli@2.44.8+git.2c1e118978d07f4fa9ac5306cad9f29c907df6f3"
+  "cfn_lint_version": "https://github.com/aws-cloudformation/cfn-lint@1.64.0",
+  "resource_schema_version": "https://github.com/aws-cloudformation/resource-provider-enhanced-schemas@2026-12-29T18:11:23Z",
+  "aws_cli_version": "https://github.com/aws/aws-cli@2.44.8"
 }
