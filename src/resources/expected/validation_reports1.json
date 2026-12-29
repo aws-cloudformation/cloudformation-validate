@@ -6517,7 +6517,7 @@
     "metadata": {
       "resourcesScanned": 6,
       "counts": {
-        "fatal": 0,
+        "fatal": 1,
         "errors": 6,
         "warnings": 0,
         "informational": 29,
@@ -6528,6 +6528,41 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "F3030",
+        "severity": "FATAL",
+        "message": "'TCP' is not one of ['HTTP', 'HTTPS']",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "TcpHealthCheckWithProtocolVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
+        },
+        "propertyPath": "Properties.HealthCheckProtocol",
+        "category": "Schema",
+        "startLine": 48,
+        "startColumn": 7,
+        "endLine": 48,
+        "endColumn": 26,
+        "ruleDescription": "Value does not match the required constant",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": "TCP",
+          "extra": {
+            "allowed_values": [
+              "GENEVE",
+              "HTTP",
+              "HTTPS",
+              "QUIC",
+              "TCP",
+              "TCP_QUIC",
+              "TCP_UDP",
+              "TLS",
+              "UDP"
+            ]
+          }
+        }
+      },
       {
         "ruleId": "E3681",
         "severity": "ERROR",
@@ -23812,27 +23847,19 @@
   },
   "bad/W9052_scenario_product_covering.yaml": {
     "filePath": "bad/W9052_scenario_product_covering.yaml",
-    "status": "ANALYSIS_INCOMPLETE",
+    "status": "OK",
     "metadata": {
       "resourcesScanned": 1,
       "counts": {
         "fatal": 0,
-        "errors": 1,
-        "warnings": 1,
+        "errors": 2,
+        "warnings": 0,
         "informational": 6,
         "debug": 0
       },
       "suppressed": 1,
       "strict": false,
-      "severityLevel": "DEBUG",
-      "budgetExhaustions": [
-        {
-          "kind": "scenarioProductCovering",
-          "description": "Resolving a container replaced its joint conditional scenarios with an alternative-covering set.",
-          "limit": 4096,
-          "analysisIncomplete": true
-        }
-      ]
+      "severityLevel": "DEBUG"
     },
     "diagnostics": [
       {
@@ -23860,25 +23887,24 @@
         "phase": "SCHEMA"
       },
       {
-        "ruleId": "W9052",
-        "severity": "WARN",
-        "message": "Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted",
-        "source": "ENGINE",
-        "category": "Structure",
-        "ruleDescription": "Deterministic validation budgets were exhausted; see report metadata for completeness impact",
-        "phase": "LINT",
-        "context": {
-          "extra": {
-            "budgetExhaustions": [
-              {
-                "kind": "scenarioProductCovering",
-                "description": "Resolving a container replaced its joint conditional scenarios with an alternative-covering set.",
-                "limit": 4096,
-                "analysisIncomplete": true
-              }
-            ]
-          }
-        }
+        "ruleId": "E3048",
+        "severity": "ERROR",
+        "message": "Fargate does not support log driver 'syslog'. Supported drivers: ['awslogs', 'splunk', 'awsfirelens']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Task",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+        "suggestedFix": "Use 'awslogs', 'splunk', or 'awsfirelens'",
+        "category": "Resource",
+        "startLine": 46,
+        "startColumn": 13,
+        "endLine": 46,
+        "endColumn": 22,
+        "ruleDescription": "Validate ECS Fargate tasks have required properties and values",
+        "phase": "LINT"
       },
       {
         "ruleId": "I9001",

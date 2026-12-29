@@ -58,6 +58,7 @@
     "AWS::APIPortal::Product": [
       "ProductArn",
       "ProductId",
+      "Status",
       "UpdatedAt"
     ],
     "AWS::APIPortal::ProductApiPage": [
@@ -2362,8 +2363,30 @@
       "LastModifiedRegion",
       "LastModifiedTime"
     ],
+    "AWS::Connect::AnalyticsDashboard": [
+      "CreatedTime",
+      "CreatedUser",
+      "DashboardArn",
+      "DashboardId",
+      "LastModifiedRegion",
+      "LastModifiedTime",
+      "LastModifiedUser"
+    ],
+    "AWS::Connect::AnalyticsWidget": [
+      "CreatedTime",
+      "CreatedUser",
+      "LastModifiedRegion",
+      "LastModifiedTime",
+      "LastModifiedUser",
+      "WidgetArn",
+      "WidgetId"
+    ],
     "AWS::Connect::ContactFlow": [
       "ContactFlowArn"
+    ],
+    "AWS::Connect::ContactFlowAlias": [
+      "AliasId",
+      "ContactFlowAliasArn"
     ],
     "AWS::Connect::ContactFlowModule": [
       "ContactFlowModuleArn",
@@ -3606,6 +3629,7 @@
       "GroupId",
       "GroupName",
       "Id",
+      "MaxRules",
       "SecurityGroupEgress",
       "SecurityGroupIngress",
       "Tags",
@@ -7681,6 +7705,7 @@
       "Id"
     ],
     "AWS::OpsWorks::Instance": [
+      "AvailabilityZone",
       "Id",
       "PrivateDnsName",
       "PrivateIp",
@@ -7694,7 +7719,8 @@
       "Id"
     ],
     "AWS::OpsWorks::UserProfile": [
-      "Id"
+      "Id",
+      "SshUsername"
     ],
     "AWS::OpsWorks::Volume": [
       "Id"
@@ -8636,7 +8662,8 @@
       "Namespace.NamespaceArn",
       "Namespace.NamespaceId",
       "Namespace.NamespaceName",
-      "Namespace.Status"
+      "Namespace.Status",
+      "SystemTableIntegration.S3TableNamespace"
     ],
     "AWS::RedshiftServerless::Snapshot": [
       "OwnerAccount",
@@ -11104,6 +11131,7 @@
       "DisplayName": "string",
       "ProductArn": "string",
       "ProductId": "string",
+      "Status": "string",
       "Tags": "array",
       "UpdatedAt": "string"
     },
@@ -16095,6 +16123,45 @@
       "Tags": "array",
       "Type": "string"
     },
+    "AWS::Connect::AnalyticsDashboard": {
+      "CreatedTime": "number",
+      "CreatedUser": "object",
+      "DashboardArn": "string",
+      "DashboardId": "string",
+      "DataSegments": "array",
+      "Description": "string",
+      "FilterOptions": "array",
+      "Filters": "object",
+      "InstanceArn": "string",
+      "LastModifiedRegion": "string",
+      "LastModifiedTime": "number",
+      "LastModifiedUser": "object",
+      "Name": "string",
+      "OwnerId": "string",
+      "Status": "string",
+      "Tags": "array",
+      "TemplateType": "string",
+      "TemplateVersion": "integer",
+      "Widgets": "array"
+    },
+    "AWS::Connect::AnalyticsWidget": {
+      "CreatedTime": "number",
+      "CreatedUser": "object",
+      "Description": "string",
+      "InstanceArn": "string",
+      "LastModifiedRegion": "string",
+      "LastModifiedTime": "number",
+      "LastModifiedUser": "object",
+      "MetricConfiguration": "object",
+      "Name": "string",
+      "Presentation": "string",
+      "Status": "string",
+      "Tags": "array",
+      "TemplateType": "string",
+      "TemplateVersion": "integer",
+      "WidgetArn": "string",
+      "WidgetId": "string"
+    },
     "AWS::Connect::ApprovedOrigin": {
       "InstanceId": "string",
       "Origin": "string"
@@ -16108,6 +16175,14 @@
       "State": "string",
       "Tags": "array",
       "Type": "string"
+    },
+    "AWS::Connect::ContactFlowAlias": {
+      "AliasId": "string",
+      "ContactFlowAliasArn": "string",
+      "ContactFlowId": "string",
+      "ContactFlowVersion": "integer",
+      "Description": "string",
+      "Name": "string"
     },
     "AWS::Connect::ContactFlowModule": {
       "ContactFlowModuleArn": "string",
@@ -16415,6 +16490,7 @@
       "LastModifiedTime": "number",
       "Name": "string",
       "Status": "string",
+      "SyntheticCustomerConfiguration": "object",
       "Tags": "array",
       "TestCaseArn": "string"
     },
@@ -18961,6 +19037,7 @@
       "GroupId": "string",
       "GroupName": "string",
       "Id": "string",
+      "MaxRules": "integer",
       "SecurityGroupEgress": "array",
       "SecurityGroupIngress": "array",
       "Tags": "array",
@@ -26032,6 +26109,7 @@
       "Description": "string",
       "FunctionId": "string",
       "FunctionType": "string",
+      "HlsTagProcessorConfiguration": "object",
       "HttpRequestConfiguration": "object",
       "SequentialExecutorConfiguration": "object",
       "Tags": "array",
@@ -29654,6 +29732,8 @@
       "NamespaceResourcePolicy": "object",
       "RedshiftIdcApplicationArn": "string",
       "SnapshotCopyConfigurations": "array",
+      "SystemTableIntegration": "object",
+      "SystemTableIntegration.S3TableNamespace": "string",
       "Tags": "array"
     },
     "AWS::RedshiftServerless::Snapshot": {
@@ -30833,6 +30913,7 @@
     },
     "AWS::SES::ConfigurationSet": {
       "ArchivingOptions": "object",
+      "ContactListOptions": "object",
       "DeliveryOptions": "object",
       "Name": "string",
       "ReputationOptions": "object",
@@ -30848,6 +30929,7 @@
       "Id": "string"
     },
     "AWS::SES::ContactList": {
+      "AttributesSchema": "object",
       "ContactListName": "string",
       "Description": "string",
       "Tags": "array",
@@ -33175,6 +33257,7 @@
       "DbInstanceType": "string",
       "DbParameterGroupIdentifier": "string",
       "DbStorageType": "string",
+      "DeploymentConfiguration": "object",
       "DeploymentType": "string",
       "EffectiveDbParameterGroupIdentifier": "string",
       "Endpoint": "string",

@@ -1270,6 +1270,8 @@ Resources:
 #[test]
 fn conditional_fargate_logdriver_checks_all_branches() {
     let template = r#"
+Parameters:
+  Image: {Type: String}
 Conditions:
   UseSyslog: !Equals [!Ref AWS::Region, us-east-1]
 Resources:
@@ -1282,7 +1284,7 @@ Resources:
       Memory: '512'
       ContainerDefinitions:
         - Name: app
-          Image: nginx
+          Image: !Ref Image
           Essential: true
           LogConfiguration:
             LogDriver: !If [UseSyslog, syslog, awslogs]
@@ -5463,7 +5465,7 @@ fn whole_properties_nested_unreachable_branches_keep_authored_paths_and_spans() 
 
 #[test]
 fn scenario_product_covering_is_reported_as_incomplete_analysis() {
-    let template = include_str!("../../resources/templates/bad/W9052_scenario_product_covering.yaml");
+    let template = include_str!("../../resources/templates/bad/F3032_whole_properties_item_cardinality.yaml");
     let validator = SchemaValidator::default();
     let (rego, cel) = engines();
     let rego_report = validate_bytes(&rego, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
@@ -5477,6 +5479,24 @@ fn scenario_product_covering_is_reported_as_incomplete_analysis() {
     assert_eq!(cel_warning, 1);
     let exhaustions = rego_report.metadata.budget_exhaustions.expect("covering metadata must be present");
     assert!(exhaustions.iter().any(|record| record.kind == "scenarioProductCovering" && record.analysis_incomplete));
+}
+
+#[test]
+fn fargate_log_driver_validation_ignores_unrelated_container_conditions() {
+    let template = include_str!("../../resources/templates/bad/W9052_scenario_product_covering.yaml");
+    let validator = SchemaValidator::default();
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        let report = validate_bytes(engine, &validator, template.as_bytes(), ValidateConfig::default()).unwrap();
+        assert_eq!(report.status, ReportStatus::Ok);
+        assert!(report.metadata.budget_exhaustions.is_none());
+        let finding = report.diagnostics.iter().find(|finding| finding.rule_id == "E3048").unwrap();
+        assert_eq!(
+            finding.property_path.as_deref(),
+            Some("Properties.ContainerDefinitions.0.LogConfiguration.LogDriver")
+        );
+        assert!(finding.message.contains("syslog"));
+    }
 }
 
 #[test]
@@ -6039,9 +6059,12 @@ fn bundled_extensions_report_their_registered_rule_in_every_engine() {
         ("W3702", "Function"),
         ("W3703", "Gateway"),
     ];
-    let findings = findings_from_all_engines(template, &cases.map(|(rule, _)| rule));
+    let mut selected_rules = cases.map(|(rule, _)| rule).to_vec();
+    selected_rules.push("E3671");
+    let findings = findings_from_all_engines(template, &selected_rules);
     assert_eq!(findings[0], findings[1]);
     assert_eq!(findings[1], findings[2]);
+    assert!(findings[0].iter().all(|finding| !finding.starts_with("E3671")), "{:?}", findings[0]);
     let missing: Vec<_> = cases
         .iter()
         .filter(|(id, resource)| {

@@ -240,6 +240,47 @@ impl<'a> IntoIterator for &'a SchemaDependencies {
     }
 }
 
+/// Both constraints describe member keys and occur on few nodes in the bundled schemas.
+/// Keep them out of line and retain their individual JSON fields for existing artifacts.
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(from = "MemberKeyFields")]
+pub(crate) struct MemberConstraints(Option<Box<MemberKeyFields>>);
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub(crate) struct MemberKeyFields {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) property_names: Option<Box<PropSchema>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) unique_keys: Option<Box<[String]>>,
+}
+
+impl From<MemberKeyFields> for MemberConstraints {
+    fn from(fields: MemberKeyFields) -> Self {
+        Self((fields.property_names.is_some() || fields.unique_keys.is_some()).then(|| Box::new(fields)))
+    }
+}
+
+impl std::ops::Deref for MemberConstraints {
+    type Target = MemberKeyFields;
+
+    fn deref(&self) -> &Self::Target {
+        const EMPTY: MemberKeyFields = MemberKeyFields { property_names: None, unique_keys: None };
+        self.0.as_deref().unwrap_or(&EMPTY)
+    }
+}
+
+impl MemberConstraints {
+    pub(crate) fn as_mut(&mut self) -> Option<&mut MemberKeyFields> {
+        self.0.as_deref_mut()
+    }
+    pub(crate) fn into_fields(self) -> Option<Box<MemberKeyFields>> {
+        self.0
+    }
+    pub(crate) fn make_mut(&mut self) -> &mut MemberKeyFields {
+        self.0.get_or_insert_with(Default::default)
+    }
+}
+
 /// `$ref` is stored as `ref_name` and resolved at validation time against the parent schema's `definitions`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PropSchema {
@@ -265,8 +306,8 @@ pub struct PropSchema {
     pub not_schema: Option<Box<PropSchema>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contains: Option<Box<PropSchema>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub property_names: Option<Box<PropSchema>>,
+    #[serde(flatten)]
+    pub(crate) member_constraints: MemberConstraints,
     #[serde(default, rename = "const", skip_serializing_if = "Option::is_none")]
     pub const_value: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -432,7 +473,12 @@ impl PropSchema {
 
     fn clear_required_replacement_flags(&mut self) {
         self.required_present = false;
-        for nested in self.not_schema.iter_mut().chain(&mut self.contains).chain(&mut self.property_names) {
+        for nested in self
+            .not_schema
+            .iter_mut()
+            .chain(&mut self.contains)
+            .chain(self.member_constraints.as_mut().and_then(|fields| fields.property_names.as_mut()))
+        {
             nested.clear_required_replacement_flags();
         }
         for property in self.properties.values_mut().chain(self.pattern_properties.values_mut()) {
@@ -477,7 +523,7 @@ impl PropSchema {
             not_enum,
             not_schema,
             contains,
-            property_names,
+            member_constraints,
             const_value,
             pattern,
             minimum,
@@ -517,7 +563,7 @@ impl PropSchema {
             || !not_enum.is_empty()
             || not_schema.is_some()
             || contains.is_some()
-            || property_names.is_some()
+            || member_constraints.property_names.is_some()
             || const_value.is_some()
             || pattern.is_some()
             || minimum.is_some()
@@ -530,6 +576,7 @@ impl PropSchema {
             || min_items.is_some()
             || max_items.is_some()
             || unique_items == &Some(true)
+            || member_constraints.unique_keys.as_deref().is_some_and(|keys| !keys.is_empty())
             || min_properties.is_some()
             || max_properties.is_some()
             || format.is_some()
@@ -560,7 +607,7 @@ impl PropSchema {
             not_enum,
             not_schema,
             contains,
-            property_names,
+            member_constraints,
             const_value,
             pattern,
             minimum,
@@ -599,7 +646,7 @@ impl PropSchema {
             || !not_enum.is_empty()
             || not_schema.is_some()
             || contains.is_some()
-            || property_names.is_some()
+            || member_constraints.property_names.is_some()
             || const_value.is_some()
             || pattern.is_some()
             || minimum.is_some()
@@ -612,6 +659,7 @@ impl PropSchema {
             || min_items.is_some()
             || max_items.is_some()
             || unique_items.is_some()
+            || member_constraints.unique_keys.is_some()
             || min_properties.is_some()
             || max_properties.is_some()
             || format.is_some()

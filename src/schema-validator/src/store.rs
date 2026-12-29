@@ -238,7 +238,7 @@ fn collect_prop_diagnostic_rules(schema: &PropSchema, rule_ids: &mut BTreeSet<St
     if let Some(rule) = &schema.diagnostic_rule {
         rule_ids.insert(rule.rule_id.clone());
     }
-    for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.property_names) {
+    for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.member_constraints.property_names) {
         collect_prop_diagnostic_rules(nested, rule_ids);
     }
     for property in
@@ -589,7 +589,8 @@ mod tests {
         mismatches: &mut Vec<String>,
     ) {
         let active_rule = schema.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()).or(inherited_rule);
-        for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.property_names) {
+        for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.member_constraints.property_names)
+        {
             audit_nested_owner(nested, active_rule, path, propagated_rules, mismatches);
         }
         for (name, nested) in

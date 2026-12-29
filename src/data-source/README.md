@@ -7,27 +7,27 @@ compile time. Everything compiles into the binary - no runtime fetching.
 
 ## Commands
 
-Run these commands from the `src/` Cargo workspace. For a local refresh, activate a Python environment and
-install the selected cfn-lint checkout so its dependencies are available to `python3`.
+Run these commands from the `src/` Cargo workspace. For a full local refresh, select the desired revisions in
+both tool checkouts and install them in the same active Python environment.
 
 ```bash
 cfn_lint_root=/path/to/cfn-lint
-python3 -m pip install "$cfn_lint_root"
+aws_cli_root=/path/to/aws-cli
+python3 -m pip install "$cfn_lint_root" "$aws_cli_root"
 cargo run --locked -p cloudformation-validate-data-source --features maintenance --example sync -- \
-  --cfn-lint-root "$cfn_lint_root"
+  --cfn-lint-root "$cfn_lint_root" --aws-cli-root "$aws_cli_root"
 
 # Generate schema and rule artifacts offline from the existing upstream data
 cargo run --locked -p cloudformation-validate-data-source --features maintenance --example generate
 ```
 
 `sync` downloads provider schemas from the verified release archive and the latest SAM schema from the SAM project's
-`develop` branch. It extracts data from the supplied tool revisions and builds a complete set of
+`develop` branch. Set `GH_TOKEN` to use GitHub's authenticated API quota for provider release downloads.
+It extracts data from the supplied tool revisions and builds a complete set of
 artifacts under repository-root `tmp/`. Once the schema and catalog checks succeed, it replaces `data-source/upstream/`
-and `data-source/generated/`, which are used by subsequent builds. By default, `sync` reuses the committed AWS CLI
-operation catalog after verifying its mappings against the refreshed schemas. Add `--aws-cli-root /path/to/aws-cli`
-and install that checkout with `python3 -m pip install /path/to/aws-cli` in the same environment to rebuild the
-catalog. Supply it for the first catalog, when changing the AWS CLI version or mapping rules, or when the existing
-mappings fail verification.
+and `data-source/generated/`, which are used by subsequent builds. The command above rebuilds the AWS CLI operation
+catalog. Omitting `--aws-cli-root` reuses the existing catalog after verifying its mappings against the refreshed
+schemas.
 
 ### Recover an interrupted local sync
 
@@ -66,13 +66,14 @@ workflows, local actions and build version configuration as `main`, the workflow
 Otherwise it runs the current generator on `main` with the published pins and reports changed files in the run
 summary. This read-only run ends there. A tagged run that becomes stale while queued routes back through `main`
 to select the current pins. Both paths fetch the exact tool tags, verify their provenance with
-`--pinned-source-releases`, and refresh provider schemas and the latest SAM schema. Each refresh also computes
-the Lambda runtime lifecycle bands for the sync date.
+`--pinned-source-releases`, and refresh provider schemas and the latest SAM schema. Lambda runtimes can also
+cross a lifecycle date recorded by the pinned cfn-lint release. The workflow includes those transitions in the patch.
 
-The workflow makes up to three download attempts for transient network errors, GitHub rate limits, or a provider
-release being replaced. It records the reason and defers the update after three such failures or when an upstream
-schema conditional requires compiler support. Invalid schema data, digest mismatches, provenance errors and local
-I/O errors fail the run. A local sync returns a nonzero exit status for a failed download.
+The workflow retries transient network failures while fetching the tool tags and installing Python dependencies.
+It makes up to three schema download attempts for network errors, GitHub rate limits, or a provider release being
+replaced. It records the reason and defers the update when those retries are exhausted or an upstream schema
+conditional requires compiler support. Invalid schema data, digest mismatches, provenance errors and local I/O
+errors fail the run. A local sync returns a nonzero exit status for a failed download.
 
 On the tagged path, a sync whose generated files match the checkout ends before the version bump. Any change to a
 permitted generated file, including source metadata or a pruning report, triggers snapshot generation. If the

@@ -1,6 +1,6 @@
 use crate::SyncStats;
 use log::{debug, error, info};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
 
@@ -40,7 +40,7 @@ pub fn sync_regions(providers_dir: &Path, data_output_dir: &Path) -> anyhow::Res
         let path = entry.path();
         let region = path.file_stem().unwrap().to_string_lossy().to_string();
 
-        let types = match parse_provider_map(&path) {
+        let types = match fs::read(&path).and_then(|content| parse_provider_map(&content)) {
             Ok(t) => t,
             Err(e) => {
                 error!("Failed to parse provider file {}: {}", region, e);
@@ -78,19 +78,22 @@ pub fn sync_regions(providers_dir: &Path, data_output_dir: &Path) -> anyhow::Res
     Ok(stats)
 }
 
-/// Parse a `{ resource_type: content_hash }` provider map, returning the sorted
-/// list of CloudFormation/Alexa resource type names it contains.
-fn parse_provider_map(path: &Path) -> anyhow::Result<Vec<String>> {
-    let content = fs::read_to_string(path)?;
-    let val: serde_json::Value = serde_json::from_str(&content)?;
-    let mut types = Vec::new();
-    if let Some(obj) = val.as_object() {
-        for key in obj.keys() {
-            if key.starts_with("AWS::") || key.starts_with("Alexa::") {
-                types.push(key.clone());
-            }
-        }
+/// Every key in a regional provider map is a registered type, regardless of publisher.
+fn parse_provider_map(content: &[u8]) -> std::io::Result<Vec<String>> {
+    let providers: BTreeMap<String, String> = serde_json::from_slice(content)?;
+    Ok(providers.into_keys().collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn regional_availability_includes_every_registered_namespace() {
+        let providers = br#"{"AWS::S3::Bucket":"one","AMZN::SDC::Deployment":"two","Alexa::ASK::Skill":"three"}"#;
+        assert_eq!(
+            parse_provider_map(providers).unwrap(),
+            ["AMZN::SDC::Deployment", "AWS::S3::Bucket", "Alexa::ASK::Skill"]
+        );
     }
-    types.sort();
-    Ok(types)
 }

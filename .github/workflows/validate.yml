@@ -193,7 +193,7 @@ jobs:
 
     - name: Test data source maintenance
       working-directory: ${{ env.WORKING_DIR }}
-      run: cargo test --locked --profile ci -p cloudformation-validate-data-source --features maintenance --lib --example sync
+      run: cargo test --locked --profile ci -p cloudformation-validate-data-source --features maintenance --lib
 
     - name: Test
       if: ${{ !matrix.coverage }}

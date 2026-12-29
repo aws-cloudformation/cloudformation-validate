@@ -1799,6 +1799,12 @@
             "min_length": 1,
             "max_length": 256
           },
+          "IdentityPoolId": {
+            "type": "string",
+            "pattern": "^[\\w-]+:[0-9a-f-]+$",
+            "min_length": 1,
+            "max_length": 64
+          },
           "UserPoolArn": {
             "type": "string",
             "min_length": 20,
@@ -1889,7 +1895,8 @@
           "PortalDomainHostedZoneId": {
             "type": "string",
             "min_length": 1,
-            "max_length": 64
+            "max_length": 64,
+            "format": "AWS::Route53::AliasTarget.HostedZoneId"
           }
         },
         "additional_properties": false
@@ -2075,6 +2082,14 @@
         "min_length": 10,
         "max_length": 30
       },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "ACTIVE",
+          "IN_PROGRESS",
+          "FAILED"
+        ]
+      },
       "Tags": {
         "type": "array",
         "items": {
@@ -2093,12 +2108,53 @@
           "ApiSelectionMode": {
             "type": "string",
             "enum": [
-              "CUSTOM"
+              "CUSTOM",
+              "RULE_BASED"
             ]
+          },
+          "RuleFilters": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 6,
+            "items": {
+              "ref_name": "RuleFilter"
+            }
           }
         },
         "required": [
           "ApiSelectionMode"
+        ],
+        "additional_properties": false
+      },
+      "RuleFilter": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "enum": [
+              "RESOURCE_ARN",
+              "HOST",
+              "METHOD",
+              "PATH",
+              "PORT",
+              "ACCOUNT"
+            ]
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "items": {
+              "type": "string",
+              "pattern": "^\\S+$",
+              "min_length": 1,
+              "max_length": 4096
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Values"
         ],
         "additional_properties": false
       },
@@ -2130,7 +2186,11 @@
     "read_only_properties": [
       "ProductArn",
       "ProductId",
+      "Status",
       "UpdatedAt"
+    ],
+    "create_only_properties": [
+      "ApiSelectionConfiguration.ApiSelectionMode"
     ],
     "primary_identifier": [
       "ProductArn"
@@ -41777,11 +41837,18 @@
       "ComputeEnvironmentOrder": {
         "type": "array",
         "max_items": 3,
+        "unique_keys": [
+          "ComputeEnvironment"
+        ],
         "items": {
           "ref_name": "ComputeEnvironmentOrder"
         },
         "all_of": [
-          {}
+          {
+            "unique_keys": [
+              "Order"
+            ]
+          }
         ]
       },
       "JobQueueArn": {
@@ -41805,6 +41872,10 @@
       },
       "JobStateTimeLimitActions": {
         "type": "array",
+        "unique_keys": [
+          "State",
+          "Reason"
+        ],
         "items": {
           "ref_name": "JobStateTimeLimitAction"
         }
@@ -42214,6 +42285,9 @@
           "ShareDistribution": {
             "type": "array",
             "max_items": 500,
+            "unique_keys": [
+              "ShareIdentifier"
+            ],
             "items": {
               "ref_name": "ShareAttributes"
             }
@@ -55830,6 +55904,13 @@
         ],
         "additional_properties": false
       },
+      "ListingFailureMode": {
+        "type": "string",
+        "enum": [
+          "FAIL_FAST",
+          "SKIP_FAILED"
+        ]
+      },
       "MCPGatewayConfiguration": {
         "type": "object",
         "properties": {
@@ -55840,6 +55921,9 @@
             "type": "string",
             "min_length": 1,
             "max_length": 2048
+          },
+          "ListingFailureMode": {
+            "ref_name": "ListingFailureMode"
           },
           "SearchType": {
             "ref_name": "SearchType"
@@ -83266,7 +83350,16 @@
       },
       "CloudWatchLogsRoleArn": {
         "type": "string",
-        "format": "AWS::IAM::Role.Arn"
+        "any_of": [
+          {
+            "format": "AWS::IAM::Role.Arn"
+          },
+          {
+            "enum": [
+              ""
+            ]
+          }
+        ]
       },
       "EnableLogFileValidation": {
         "type": "boolean"
@@ -87697,7 +87790,7 @@
       "PermissionsPolicyDocument": {
         "type": "object",
         "min_length": 2,
-        "max_length": 5120
+        "max_length": 7168
       },
       "Tags": {
         "type": "array",
@@ -87931,7 +88024,7 @@
       "PermissionsPolicyDocument": {
         "type": "object",
         "min_length": 2,
-        "max_length": 5120
+        "max_length": 7168
       },
       "RepositoryName": {
         "type": "string",
@@ -90918,6 +91011,9 @@
         "type": "array",
         "min_items": 2,
         "unique_items": true,
+        "unique_keys": [
+          "Name"
+        ],
         "items": {
           "ref_name": "StageDeclaration"
         }
@@ -91444,6 +91540,9 @@
             "type": "array",
             "min_items": 1,
             "unique_items": true,
+            "unique_keys": [
+              "Name"
+            ],
             "items": {
               "ref_name": "ActionDeclaration"
             }
@@ -92657,8 +92756,8 @@
       },
       "ClientId": {
         "type": "string",
-        "pattern": "^[\\w+]+$",
-        "min_length": 1,
+        "pattern": "^[\\w+-]*$",
+        "min_length": 0,
         "max_length": 128
       },
       "ManagedLoginBrandingId": {
@@ -92794,8 +92893,8 @@
     "properties": {
       "ClientId": {
         "type": "string",
-        "pattern": "^[\\w+]+$",
-        "min_length": 1,
+        "pattern": "^[\\w+-]*$",
+        "min_length": 0,
         "max_length": 128
       },
       "Enforcement": {
@@ -98130,6 +98229,1535 @@
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-connect"
   },
+  "AWS::Connect::AnalyticsDashboard": {
+    "type_name": "AWS::Connect::AnalyticsDashboard",
+    "properties": {
+      "CreatedTime": {
+        "type": "number"
+      },
+      "CreatedUser": {
+        "ref_name": "CreatedByInfo"
+      },
+      "DashboardArn": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/analytics-dashboard/[-a-zA-Z0-9_]*$"
+      },
+      "DashboardId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+        "min_length": 1,
+        "max_length": 150
+      },
+      "DataSegments": {
+        "type": "array",
+        "min_items": 1,
+        "max_items": 2,
+        "items": {
+          "ref_name": "DataSegment"
+        }
+      },
+      "Description": {
+        "type": "string",
+        "min_length": 0,
+        "max_length": 500
+      },
+      "FilterOptions": {
+        "type": "array",
+        "min_items": 0,
+        "max_items": 100,
+        "items": {
+          "ref_name": "FilterOption"
+        }
+      },
+      "Filters": {
+        "ref_name": "DashboardFilterCriteria"
+      },
+      "InstanceArn": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*$"
+      },
+      "LastModifiedRegion": {
+        "type": "string"
+      },
+      "LastModifiedTime": {
+        "type": "number"
+      },
+      "LastModifiedUser": {
+        "ref_name": "CreatedByInfo"
+      },
+      "Name": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 128
+      },
+      "OwnerId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+        "min_length": 1,
+        "max_length": 150
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "PUBLISHED",
+          "SAVED"
+        ]
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TemplateType": {
+        "type": "string",
+        "pattern": "^[A-Z_]+$",
+        "min_length": 1,
+        "max_length": 50
+      },
+      "TemplateVersion": {
+        "type": "integer",
+        "minimum": 1.0
+      },
+      "Widgets": {
+        "type": "array",
+        "min_items": 1,
+        "max_items": 11,
+        "items": {
+          "ref_name": "DashboardWidget"
+        }
+      }
+    },
+    "definitions": {
+      "BooleanCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "IS_TRUE",
+              "IS_FALSE"
+            ]
+          },
+          "Key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Key",
+          "Comparison"
+        ],
+        "additional_properties": false
+      },
+      "CreatedByInfo": {
+        "type": "object",
+        "one_of": [
+          {
+            "properties": {
+              "AWSIdentityArn": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "AWSIdentityArn"
+            ],
+            "additional_properties": false
+          },
+          {
+            "properties": {
+              "ConnectUserArn": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ConnectUserArn"
+            ],
+            "additional_properties": false
+          }
+        ]
+      },
+      "DashboardFilterCriteria": {
+        "type": "object",
+        "properties": {
+          "AndConditions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "DashboardFilterCriteria"
+            }
+          },
+          "BooleanCondition": {
+            "ref_name": "BooleanCondition"
+          },
+          "NumberCondition": {
+            "ref_name": "NumberCondition"
+          },
+          "OrConditions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "DashboardFilterCriteria"
+            }
+          },
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          }
+        },
+        "additional_properties": false
+      },
+      "DashboardWidget": {
+        "type": "object",
+        "properties": {
+          "Description": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 500
+          },
+          "FilterOptions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "FilterOption"
+            }
+          },
+          "Id": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 150
+          },
+          "MetricConfiguration": {
+            "ref_name": "MetricConfiguration"
+          },
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Overrides": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 10000
+          },
+          "Presentation": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 10000
+          },
+          "RefId": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-:/$]+$",
+            "min_length": 1,
+            "max_length": 150
+          },
+          "TemplateType": {
+            "type": "string",
+            "pattern": "^[A-Z_]+$",
+            "min_length": 1,
+            "max_length": 50
+          },
+          "TemplateVersion": {
+            "type": "integer",
+            "minimum": 1.0
+          }
+        },
+        "additional_properties": false,
+        "one_of": [
+          {
+            "required": [
+              "Id"
+            ]
+          },
+          {
+            "any_of": [
+              {
+                "required": [
+                  "Name"
+                ]
+              },
+              {
+                "required": [
+                  "Description"
+                ]
+              },
+              {
+                "required": [
+                  "Presentation"
+                ]
+              },
+              {
+                "required": [
+                  "FilterOptions"
+                ]
+              },
+              {
+                "required": [
+                  "TemplateType"
+                ]
+              },
+              {
+                "required": [
+                  "TemplateVersion"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "DataSegment": {
+        "type": "object",
+        "properties": {
+          "Filters": {
+            "ref_name": "DataSegmentFilterCriteria"
+          },
+          "Id": {
+            "type": "string",
+            "enum": [
+              "Initial",
+              "Benchmark"
+            ]
+          },
+          "TimeRange": {
+            "ref_name": "TimeRange"
+          }
+        },
+        "additional_properties": false
+      },
+      "DataSegmentFilterCriteria": {
+        "type": "object",
+        "properties": {
+          "AndConditions": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "ref_name": "StringFilterCriteria"
+            }
+          },
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          }
+        },
+        "additional_properties": false
+      },
+      "FilterCriteria": {
+        "type": "object",
+        "properties": {
+          "AndConditions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "FilterCriteria"
+            }
+          },
+          "BooleanCondition": {
+            "ref_name": "BooleanCondition"
+          },
+          "MetricCondition": {
+            "ref_name": "MetricCondition"
+          },
+          "NumberCondition": {
+            "ref_name": "NumberCondition"
+          },
+          "OrConditions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "FilterCriteria"
+            }
+          },
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          },
+          "TagCondition": {
+            "ref_name": "TagCondition"
+          }
+        },
+        "additional_properties": false
+      },
+      "FilterOption": {
+        "type": "object",
+        "properties": {
+          "Id": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "Grouping": {
+        "type": "object",
+        "properties": {
+          "DisplayProperties": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 10000
+          },
+          "Id": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "LESSER",
+              "LESSER_OR_EQUAL",
+              "GREATER",
+              "GREATER_OR_EQUAL",
+              "EQUAL",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "MetricAlias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "MetricAlias",
+          "Comparison"
+        ],
+        "additional_properties": false
+      },
+      "MetricConfiguration": {
+        "type": "object",
+        "properties": {
+          "DataSegments": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 2,
+            "items": {
+              "ref_name": "DataSegment"
+            }
+          },
+          "DefaultResourceType": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Filters": {
+            "ref_name": "FilterCriteria"
+          },
+          "Groupings": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 4,
+            "items": {
+              "ref_name": "Grouping"
+            }
+          },
+          "Metrics": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 40,
+            "items": {
+              "ref_name": "WidgetMetric"
+            }
+          },
+          "Overrides": {
+            "ref_name": "MetricConfigurationOverrides"
+          },
+          "SortOrder": {
+            "ref_name": "SortOrder"
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricConfigurationOverrides": {
+        "type": "object",
+        "properties": {
+          "Filters": {
+            "ref_name": "FilterCriteria"
+          },
+          "SortOrder": {
+            "ref_name": "SortOrder"
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricDefinition": {
+        "type": "object",
+        "properties": {
+          "Alias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "MetricExpression": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 1024
+          },
+          "MetricExpressionComponents": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 5,
+            "items": {
+              "ref_name": "MetricExpressionComponent"
+            }
+          },
+          "MetricFilters": {
+            "type": "array",
+            "max_items": 1,
+            "items": {
+              "ref_name": "MetricFilterV2"
+            }
+          },
+          "MetricId": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 150
+          },
+          "SegmentId": {
+            "type": "string",
+            "enum": [
+              "Initial",
+              "Benchmark"
+            ]
+          },
+          "Thresholds": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 1,
+            "items": {
+              "ref_name": "MetricThreshold"
+            }
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricExpressionComponent": {
+        "type": "object",
+        "properties": {
+          "Alias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "DropLastGrouping": {
+            "type": "boolean"
+          },
+          "MetricId": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 150
+          },
+          "SegmentId": {
+            "type": "string",
+            "enum": [
+              "Initial",
+              "Benchmark"
+            ]
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricFilterV2": {
+        "type": "object",
+        "properties": {
+          "MetricFilterKey": {
+            "type": "string"
+          },
+          "MetricFilterValues": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "items": {
+              "type": "string"
+            }
+          },
+          "Negate": {
+            "type": "boolean"
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricThreshold": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "LESSER",
+              "LESSER_OR_EQUAL",
+              "GREATER"
+            ]
+          },
+          "ThresholdValue": {
+            "type": "number"
+          },
+          "Unit": {
+            "type": "string",
+            "enum": [
+              "SECONDS",
+              "MINUTES",
+              "HOURS",
+              "DAYS"
+            ]
+          }
+        },
+        "required": [
+          "Comparison",
+          "ThresholdValue"
+        ],
+        "additional_properties": false
+      },
+      "NumberCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "LESSER",
+              "LESSER_OR_EQUAL",
+              "GREATER",
+              "GREATER_OR_EQUAL",
+              "BETWEEN",
+              "EQUAL"
+            ]
+          },
+          "FilterKeyType": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Unit": {
+            "type": "string",
+            "enum": [
+              "SECONDS",
+              "MINUTES",
+              "HOURS",
+              "DAYS"
+            ]
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Comparison",
+          "Values"
+        ],
+        "additional_properties": false
+      },
+      "SortOrder": {
+        "type": "object",
+        "properties": {
+          "Direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ]
+          },
+          "MetricAlias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "additional_properties": false
+      },
+      "StringCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "MATCHES_ANY",
+              "NOT_EXISTS"
+            ]
+          },
+          "FilterKeyType": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Comparison"
+        ],
+        "additional_properties": false
+      },
+      "StringFilterCriteria": {
+        "type": "object",
+        "properties": {
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          }
+        },
+        "required": [
+          "StringCondition"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^(?!aws:)[a-zA-Z+-=._:/]+$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TagCondition": {
+        "type": "object",
+        "properties": {
+          "ResourceType": {
+            "type": "string"
+          },
+          "Values": {
+            "type": "array",
+            "items": {
+              "ref_name": "TagFilterValue"
+            }
+          }
+        },
+        "required": [
+          "ResourceType"
+        ],
+        "additional_properties": false
+      },
+      "TagFilterValue": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string"
+          },
+          "Value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TimeRange": {
+        "type": "object",
+        "properties": {
+          "End": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Start": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Timezone": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 50
+          }
+        },
+        "required": [
+          "Start"
+        ],
+        "additional_properties": false
+      },
+      "WidgetMetric": {
+        "type": "object",
+        "properties": {
+          "DisplayProperties": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 10000
+          },
+          "MetricDefinition": {
+            "ref_name": "MetricDefinition"
+          },
+          "Overrides": {
+            "ref_name": "WidgetMetricOverrides"
+          },
+          "Visibility": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          }
+        },
+        "required": [
+          "MetricDefinition"
+        ],
+        "additional_properties": false
+      },
+      "WidgetMetricOverrides": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "InstanceArn",
+      "Name",
+      "Status",
+      "Widgets",
+      "DataSegments"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "DashboardArn",
+      "DashboardId",
+      "CreatedTime",
+      "CreatedUser",
+      "LastModifiedTime",
+      "LastModifiedRegion",
+      "LastModifiedUser"
+    ],
+    "create_only_properties": [
+      "InstanceArn",
+      "TemplateType",
+      "TemplateVersion"
+    ],
+    "primary_identifier": [
+      "DashboardArn"
+    ],
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git"
+  },
+  "AWS::Connect::AnalyticsWidget": {
+    "type_name": "AWS::Connect::AnalyticsWidget",
+    "properties": {
+      "CreatedTime": {
+        "type": "number"
+      },
+      "CreatedUser": {
+        "ref_name": "CreatedByInfo"
+      },
+      "Description": {
+        "type": "string",
+        "min_length": 0,
+        "max_length": 500
+      },
+      "InstanceArn": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*$"
+      },
+      "LastModifiedRegion": {
+        "type": "string"
+      },
+      "LastModifiedTime": {
+        "type": "number"
+      },
+      "LastModifiedUser": {
+        "ref_name": "CreatedByInfo"
+      },
+      "MetricConfiguration": {
+        "ref_name": "MetricConfiguration"
+      },
+      "Name": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 128
+      },
+      "Presentation": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 10000
+      },
+      "Status": {
+        "type": "string",
+        "enum": [
+          "PUBLISHED",
+          "SAVED"
+        ]
+      },
+      "Tags": {
+        "type": "array",
+        "max_items": 50,
+        "unique_items": true,
+        "items": {
+          "ref_name": "Tag"
+        }
+      },
+      "TemplateType": {
+        "type": "string",
+        "pattern": "^[A-Z_]+$",
+        "min_length": 1,
+        "max_length": 50
+      },
+      "TemplateVersion": {
+        "type": "integer",
+        "minimum": 1.0
+      },
+      "WidgetArn": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/analytics-widget/[-a-zA-Z0-9_]*$"
+      },
+      "WidgetId": {
+        "type": "string",
+        "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+        "min_length": 1,
+        "max_length": 150
+      }
+    },
+    "definitions": {
+      "BooleanCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "IS_TRUE",
+              "IS_FALSE"
+            ]
+          },
+          "Key": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Key",
+          "Comparison"
+        ],
+        "additional_properties": false
+      },
+      "CreatedByInfo": {
+        "type": "object",
+        "one_of": [
+          {
+            "properties": {
+              "AWSIdentityArn": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "AWSIdentityArn"
+            ],
+            "additional_properties": false
+          },
+          {
+            "properties": {
+              "ConnectUserArn": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ConnectUserArn"
+            ],
+            "additional_properties": false
+          }
+        ]
+      },
+      "DataSegment": {
+        "type": "object",
+        "properties": {
+          "Filters": {
+            "ref_name": "DataSegmentFilterCriteria"
+          },
+          "Id": {
+            "type": "string",
+            "enum": [
+              "Initial",
+              "Benchmark"
+            ]
+          },
+          "TimeRange": {
+            "ref_name": "TimeRange"
+          }
+        },
+        "additional_properties": false
+      },
+      "DataSegmentFilterCriteria": {
+        "type": "object",
+        "properties": {
+          "AndConditions": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "ref_name": "StringFilterCriteria"
+            }
+          },
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          }
+        },
+        "additional_properties": false
+      },
+      "FilterCriteria": {
+        "type": "object",
+        "properties": {
+          "AndConditions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "FilterCriteria"
+            }
+          },
+          "BooleanCondition": {
+            "ref_name": "BooleanCondition"
+          },
+          "MetricCondition": {
+            "ref_name": "MetricCondition"
+          },
+          "NumberCondition": {
+            "ref_name": "NumberCondition"
+          },
+          "OrConditions": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 100,
+            "items": {
+              "ref_name": "FilterCriteria"
+            }
+          },
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          },
+          "TagCondition": {
+            "ref_name": "TagCondition"
+          }
+        },
+        "additional_properties": false
+      },
+      "Grouping": {
+        "type": "object",
+        "properties": {
+          "DisplayProperties": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 10000
+          },
+          "Id": {
+            "type": "string"
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "LESSER",
+              "LESSER_OR_EQUAL",
+              "GREATER",
+              "GREATER_OR_EQUAL",
+              "EQUAL",
+              "NOT_APPLICABLE"
+            ]
+          },
+          "MetricAlias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "MetricAlias",
+          "Comparison"
+        ],
+        "additional_properties": false
+      },
+      "MetricConfiguration": {
+        "type": "object",
+        "properties": {
+          "DataSegments": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 2,
+            "items": {
+              "ref_name": "DataSegment"
+            }
+          },
+          "DefaultResourceType": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Filters": {
+            "ref_name": "FilterCriteria"
+          },
+          "Groupings": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 4,
+            "items": {
+              "ref_name": "Grouping"
+            }
+          },
+          "Metrics": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 40,
+            "items": {
+              "ref_name": "WidgetMetric"
+            }
+          },
+          "SortOrder": {
+            "ref_name": "SortOrder"
+          }
+        },
+        "required": [
+          "Metrics"
+        ],
+        "additional_properties": false
+      },
+      "MetricDefinition": {
+        "type": "object",
+        "properties": {
+          "Alias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "MetricExpression": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 1024
+          },
+          "MetricExpressionComponents": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 5,
+            "items": {
+              "ref_name": "MetricExpressionComponent"
+            }
+          },
+          "MetricFilters": {
+            "type": "array",
+            "max_items": 1,
+            "items": {
+              "ref_name": "MetricFilterV2"
+            }
+          },
+          "MetricId": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 150
+          },
+          "SegmentId": {
+            "type": "string",
+            "enum": [
+              "Initial",
+              "Benchmark"
+            ]
+          },
+          "Thresholds": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 1,
+            "items": {
+              "ref_name": "MetricThreshold"
+            }
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricExpressionComponent": {
+        "type": "object",
+        "properties": {
+          "Alias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "DropLastGrouping": {
+            "type": "boolean"
+          },
+          "MetricId": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 150
+          },
+          "SegmentId": {
+            "type": "string",
+            "enum": [
+              "Initial",
+              "Benchmark"
+            ]
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricFilterV2": {
+        "type": "object",
+        "properties": {
+          "MetricFilterKey": {
+            "type": "string"
+          },
+          "MetricFilterValues": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "items": {
+              "type": "string"
+            }
+          },
+          "Negate": {
+            "type": "boolean"
+          }
+        },
+        "additional_properties": false
+      },
+      "MetricThreshold": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "LESSER",
+              "LESSER_OR_EQUAL",
+              "GREATER"
+            ]
+          },
+          "ThresholdValue": {
+            "type": "number"
+          },
+          "Unit": {
+            "type": "string",
+            "enum": [
+              "SECONDS",
+              "MINUTES",
+              "HOURS",
+              "DAYS"
+            ]
+          }
+        },
+        "required": [
+          "Comparison",
+          "ThresholdValue"
+        ],
+        "additional_properties": false
+      },
+      "NumberCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "LESSER",
+              "LESSER_OR_EQUAL",
+              "GREATER",
+              "GREATER_OR_EQUAL",
+              "BETWEEN",
+              "EQUAL"
+            ]
+          },
+          "FilterKeyType": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Unit": {
+            "type": "string",
+            "enum": [
+              "SECONDS",
+              "MINUTES",
+              "HOURS",
+              "DAYS"
+            ]
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Comparison",
+          "Values"
+        ],
+        "additional_properties": false
+      },
+      "SortOrder": {
+        "type": "object",
+        "properties": {
+          "Direction": {
+            "type": "string",
+            "enum": [
+              "ASC",
+              "DESC"
+            ]
+          },
+          "MetricAlias": {
+            "type": "string",
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "additional_properties": false
+      },
+      "StringCondition": {
+        "type": "object",
+        "properties": {
+          "Comparison": {
+            "type": "string",
+            "enum": [
+              "MATCHES_ANY",
+              "NOT_EXISTS"
+            ]
+          },
+          "FilterKeyType": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Key": {
+            "type": "string"
+          },
+          "Values": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 100,
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "Key",
+          "Comparison"
+        ],
+        "additional_properties": false
+      },
+      "StringFilterCriteria": {
+        "type": "object",
+        "properties": {
+          "StringCondition": {
+            "ref_name": "StringCondition"
+          }
+        },
+        "required": [
+          "StringCondition"
+        ],
+        "additional_properties": false
+      },
+      "Tag": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string",
+            "pattern": "^(?!aws:)[a-zA-Z+-=._:/]+$",
+            "min_length": 1,
+            "max_length": 128
+          },
+          "Value": {
+            "type": "string",
+            "max_length": 256
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TagCondition": {
+        "type": "object",
+        "properties": {
+          "ResourceType": {
+            "type": "string"
+          },
+          "Values": {
+            "type": "array",
+            "items": {
+              "ref_name": "TagFilterValue"
+            }
+          }
+        },
+        "required": [
+          "ResourceType"
+        ],
+        "additional_properties": false
+      },
+      "TagFilterValue": {
+        "type": "object",
+        "properties": {
+          "Key": {
+            "type": "string"
+          },
+          "Value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "Key",
+          "Value"
+        ],
+        "additional_properties": false
+      },
+      "TimeRange": {
+        "type": "object",
+        "properties": {
+          "End": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Start": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 25
+          },
+          "Timezone": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 50
+          }
+        },
+        "required": [
+          "Start"
+        ],
+        "additional_properties": false
+      },
+      "WidgetMetric": {
+        "type": "object",
+        "properties": {
+          "DisplayProperties": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 10000
+          },
+          "MetricDefinition": {
+            "ref_name": "MetricDefinition"
+          },
+          "Overrides": {
+            "ref_name": "WidgetMetricOverrides"
+          },
+          "Visibility": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+            "min_length": 1,
+            "max_length": 25
+          }
+        },
+        "required": [
+          "MetricDefinition"
+        ],
+        "additional_properties": false
+      },
+      "WidgetMetricOverrides": {
+        "type": "object",
+        "properties": {
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128
+          }
+        },
+        "additional_properties": false
+      }
+    },
+    "required": [
+      "InstanceArn",
+      "Name",
+      "Status",
+      "Presentation",
+      "MetricConfiguration"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "WidgetArn",
+      "WidgetId",
+      "CreatedTime",
+      "CreatedUser",
+      "LastModifiedTime",
+      "LastModifiedRegion",
+      "LastModifiedUser"
+    ],
+    "create_only_properties": [
+      "InstanceArn",
+      "TemplateType",
+      "TemplateVersion"
+    ],
+    "primary_identifier": [
+      "WidgetArn"
+    ],
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git"
+  },
   "AWS::Connect::ApprovedOrigin": {
     "type_name": "AWS::Connect::ApprovedOrigin",
     "properties": {
@@ -98265,6 +99893,59 @@
     ],
     "primary_identifier": [
       "ContactFlowArn"
+    ],
+    "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-connect"
+  },
+  "AWS::Connect::ContactFlowAlias": {
+    "type_name": "AWS::Connect::ContactFlowAlias",
+    "properties": {
+      "AliasId": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 256
+      },
+      "ContactFlowAliasArn": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+:[-a-zA-Z0-9]+$",
+        "min_length": 1,
+        "max_length": 500
+      },
+      "ContactFlowId": {
+        "type": "string",
+        "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+$",
+        "min_length": 1,
+        "max_length": 500
+      },
+      "ContactFlowVersion": {
+        "type": "integer",
+        "minimum": 1.0
+      },
+      "Description": {
+        "type": "string",
+        "max_length": 500
+      },
+      "Name": {
+        "type": "string",
+        "min_length": 1,
+        "max_length": 127
+      }
+    },
+    "definitions": {},
+    "required": [
+      "ContactFlowId",
+      "Name",
+      "ContactFlowVersion"
+    ],
+    "additional_properties": false,
+    "read_only_properties": [
+      "ContactFlowAliasArn",
+      "AliasId"
+    ],
+    "create_only_properties": [
+      "ContactFlowId"
+    ],
+    "primary_identifier": [
+      "ContactFlowAliasArn"
     ],
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-connect"
   },
@@ -103857,6 +105538,9 @@
           "PUBLISHED"
         ]
       },
+      "SyntheticCustomerConfiguration": {
+        "ref_name": "SyntheticCustomerConfiguration"
+      },
       "Tags": {
         "type": "array",
         "max_items": 50,
@@ -103909,9 +105593,170 @@
               "SourcePhoneNumber": {
                 "type": "string",
                 "pattern": "^\\\\+[1-9]\\\\d{1,14}$"
+              },
+              "TranscriptionLanguageCodes": {
+                "type": "array",
+                "min_items": 0,
+                "max_items": 5,
+                "unique_items": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z]{2,3}-[A-Z]{2}$",
+                  "min_length": 1,
+                  "max_length": 20
+                }
               }
             },
             "additional_properties": false
+          }
+        },
+        "additional_properties": false
+      },
+      "ScenarioKnownInput": {
+        "type": "object",
+        "properties": {
+          "InputName": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 32
+          },
+          "InputValue": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          }
+        },
+        "required": [
+          "InputName",
+          "InputValue"
+        ],
+        "additional_properties": false
+      },
+      "ScenarioStopConditions": {
+        "type": "object",
+        "properties": {
+          "MaxTurns": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 50.0
+          }
+        },
+        "additional_properties": false
+      },
+      "SyntheticCustomerConfiguration": {
+        "type": "object",
+        "properties": {
+          "Enabled": {
+            "type": "boolean"
+          },
+          "Persona": {
+            "ref_name": "SyntheticCustomerPersona"
+          },
+          "Scenario": {
+            "ref_name": "SyntheticCustomerScenario"
+          }
+        },
+        "required": [
+          "Enabled"
+        ],
+        "additional_properties": false
+      },
+      "SyntheticCustomerPersona": {
+        "type": "object",
+        "properties": {
+          "CommunicationStyle": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "VERBOSE",
+              "CONCISE",
+              "TERSE"
+            ]
+          },
+          "Cooperativeness": {
+            "type": "string",
+            "enum": [
+              "NEUTRAL",
+              "COOPERATIVE",
+              "UNCOOPERATIVE",
+              "EVASIVE"
+            ]
+          },
+          "DomainKnowledge": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 1024
+          },
+          "EmotionalState": {
+            "type": "string",
+            "enum": [
+              "NEUTRAL",
+              "FRUSTRATED",
+              "ANGRY",
+              "ANXIOUS",
+              "HAPPY",
+              "CONFUSED"
+            ]
+          },
+          "Language": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 64
+          },
+          "Voice": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 256
+          },
+          "VoiceEngine": {
+            "type": "string",
+            "enum": [
+              "STANDARD",
+              "NEURAL",
+              "GENERATIVE"
+            ]
+          }
+        },
+        "additional_properties": false
+      },
+      "SyntheticCustomerScenario": {
+        "type": "object",
+        "properties": {
+          "ExpectedOutcome": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 512
+          },
+          "Goal": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 512
+          },
+          "InitialQuery": {
+            "type": "string",
+            "min_length": 0,
+            "max_length": 512
+          },
+          "KnownInputs": {
+            "type": "array",
+            "min_items": 0,
+            "max_items": 20,
+            "items": {
+              "ref_name": "ScenarioKnownInput"
+            }
+          },
+          "Name": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 256
+          },
+          "StopConditions": {
+            "ref_name": "ScenarioStopConditions"
           }
         },
         "additional_properties": false
@@ -133318,6 +135163,9 @@
         "type": "array",
         "min_items": 1,
         "unique_items": true,
+        "unique_keys": [
+          "AttributeName"
+        ],
         "items": {
           "ref_name": "AttributeDefinition"
         }
@@ -133518,6 +135366,9 @@
             "type": "array",
             "min_items": 1,
             "unique_items": true,
+            "unique_keys": [
+              "AttributeName"
+            ],
             "items": {
               "type": "object",
               "properties": {
@@ -133579,6 +135430,9 @@
       "KeySchema": {
         "type": "array",
         "unique_items": true,
+        "unique_keys": [
+          "AttributeName"
+        ],
         "properties": {
           "KeyType": {
             "enum": [
@@ -133778,11 +135632,7 @@
             }
           },
           "GlobalTableSettingsReplicationMode": {
-            "type": "string",
-            "enum": [
-              "ENABLED",
-              "DISABLED"
-            ]
+            "type": "string"
           },
           "KinesisStreamSpecification": {
             "ref_name": "KinesisStreamSpecification"
@@ -134151,6 +136001,9 @@
       "AttributeDefinitions": {
         "type": "array",
         "unique_items": true,
+        "unique_keys": [
+          "AttributeName"
+        ],
         "items": {
           "ref_name": "AttributeDefinition"
         }
@@ -134358,6 +136211,9 @@
             "type": "array",
             "min_items": 1,
             "unique_items": true,
+            "unique_keys": [
+              "AttributeName"
+            ],
             "items": {
               "type": "object",
               "properties": {
@@ -134429,6 +136285,9 @@
       "KeySchema": {
         "type": "array",
         "unique_items": true,
+        "unique_keys": [
+          "AttributeName"
+        ],
         "properties": {
           "AttributeName": {
             "min_length": 1,
@@ -145934,6 +147793,11 @@
           }
         ]
       },
+      "MaxRules": {
+        "type": "integer",
+        "minimum": 1.0,
+        "maximum": 1000.0
+      },
       "SecurityGroupEgress": {
         "type": "array",
         "items": {
@@ -151669,8 +153533,7 @@
         "type": "string"
       },
       "PeerRoleArn": {
-        "type": "string",
-        "format": "AWS::IAM::Role.Arn"
+        "type": "string"
       },
       "PeerVpcId": {
         "type": "string"
@@ -166684,7 +168547,8 @@
                     "8.1",
                     "8.2",
                     "9.0",
-                    "9.1"
+                    "9.1",
+                    "9.2"
                   ]
                 }
               }
@@ -169068,7 +170932,8 @@
         "type": "object",
         "properties": {
           "GroupName": {
-            "type": "string"
+            "type": "string",
+            "format": "AWS::EC2::SecurityGroup.Name"
           },
           "OwnerAlias": {
             "type": "string"
@@ -172744,6 +174609,9 @@
       "TargetGroupAttributes": {
         "type": "array",
         "unique_items": true,
+        "unique_keys": [
+          "Key"
+        ],
         "items": {
           "ref_name": "TargetGroupAttribute"
         }
@@ -249686,7 +251554,6 @@
       },
       "Prefix": {
         "type": "string",
-        "pattern": "^(^$)|([\\u0009\\u000A\\u000D\\u0020-\\u00FF]{1,1023}/$)$",
         "min_length": 0,
         "max_length": 1024
       },
@@ -270991,6 +272858,9 @@
       "FunctionType": {
         "ref_name": "FunctionType"
       },
+      "HlsTagProcessorConfiguration": {
+        "ref_name": "HlsTagProcessorConfiguration"
+      },
       "HttpRequestConfiguration": {
         "ref_name": "HttpRequestConfiguration"
       },
@@ -271153,8 +273023,38 @@
           "CUSTOM_OUTPUT",
           "CONCURRENT_EXECUTOR",
           "SEQUENTIAL_EXECUTOR",
-          "VAST_REQUEST"
+          "VAST_REQUEST",
+          "HLS_TAG_PROCESSOR"
         ]
+      },
+      "HlsTagProcessorConfiguration": {
+        "type": "object",
+        "properties": {
+          "Output": {
+            "ref_name": "StringMap"
+          },
+          "RunCondition": {
+            "type": "string"
+          },
+          "Runtime": {
+            "ref_name": "RuntimeType"
+          },
+          "TagFilter": {
+            "type": "array",
+            "min_items": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "EXT-X-DATERANGE"
+              ]
+            }
+          }
+        },
+        "required": [
+          "Runtime",
+          "TagFilter"
+        ],
+        "additional_properties": false
       },
       "HttpRequestCacheConfiguration": {
         "type": "object",
@@ -271845,7 +273745,57 @@
           "ExcludeEventTypes": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "GENERATED_MANIFEST",
+                "ORIGIN_MANIFEST",
+                "SESSION_INITIALIZED",
+                "TRACKING_RESPONSE",
+                "CONFIG_SYNTAX_ERROR",
+                "CONFIG_SECURITY_ERROR",
+                "UNKNOWN_HOST",
+                "TIMEOUT_ERROR",
+                "CONNECTION_ERROR",
+                "IO_ERROR",
+                "UNKNOWN_ERROR",
+                "HOST_DISALLOWED",
+                "PARSING_ERROR",
+                "MANIFEST_ERROR",
+                "NO_MASTER_OR_MEDIA_PLAYLIST",
+                "NO_MASTER_PLAYLIST",
+                "NO_MEDIA_PLAYLIST",
+                "INCOMPATIBLE_HLS_VERSION",
+                "SCTE35_PARSING_ERROR",
+                "INVALID_SINGLE_PERIOD_DASH_MANIFEST",
+                "UNSUPPORTED_SINGLE_PERIOD_DASH_MANIFEST",
+                "LAST_PERIOD_MISSING_AUDIO",
+                "LAST_PERIOD_MISSING_AUDIO_WARNING",
+                "ERROR_ORIGIN_PREFIX_INTERPOLATION",
+                "ERROR_ADS_INTERPOLATION",
+                "ERROR_LIVE_PRE_ROLL_ADS_INTERPOLATION",
+                "ERROR_CDN_AD_SEGMENT_INTERPOLATION",
+                "ERROR_CDN_CONTENT_SEGMENT_INTERPOLATION",
+                "ERROR_SLATE_AD_URL_INTERPOLATION",
+                "ERROR_PROFILE_NAME_INTERPOLATION",
+                "ERROR_BUMPER_START_INTERPOLATION",
+                "ERROR_BUMPER_END_INTERPOLATION",
+                "PRE_SESSION_INIT_HOOK_ERROR",
+                "PRE_SESSION_INIT_FUNCTION_ERROR",
+                "POST_ORIGIN_RESPONSE_HOOK_ERROR",
+                "POST_ORIGIN_RESPONSE_FUNCTION_ERROR"
+              ]
+            }
+          },
+          "PublishOptInEventTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "PRE_SESSION_INIT_HOOK_SUMMARY",
+                "PRE_SESSION_INIT_FUNCTION_COMPLETED",
+                "POST_ORIGIN_RESPONSE_HOOK_SUMMARY",
+                "POST_ORIGIN_RESPONSE_FUNCTION_COMPLETED"
+              ]
             }
           }
         },
@@ -300811,7 +302761,6 @@
       },
       "Tags": {
         "type": "array",
-        "max_items": 50,
         "unique_items": true,
         "items": {
           "ref_name": "Tag"
@@ -356157,6 +358106,12 @@
                     "8.0.mysql_aurora.3.03.1",
                     "8.0.mysql_aurora.3.03.2",
                     "8.0.mysql_aurora.3.03.3",
+                    "8.0.mysql_aurora.3.04.0",
+                    "8.0.mysql_aurora.3.04.1",
+                    "8.0.mysql_aurora.3.04.2",
+                    "8.0.mysql_aurora.3.04.3",
+                    "8.0.mysql_aurora.3.04.4",
+                    "8.0.mysql_aurora.3.04.6",
                     "8.0.mysql_aurora.3.05.0",
                     "8.0.mysql_aurora.3.05.0.1",
                     "8.0.mysql_aurora.3.05.1",
@@ -356165,6 +358120,10 @@
                     "8.0.mysql_aurora.3.06.1",
                     "8.0.mysql_aurora.3.07.0",
                     "8.0.mysql_aurora.3.07.1",
+                    "8.0.mysql_aurora.3.08.0",
+                    "8.0.mysql_aurora.3.08.1",
+                    "8.0.mysql_aurora.3.08.2",
+                    "8.0.mysql_aurora.3.09.0",
                     "8.0.mysql_aurora.3.11.0"
                   ]
                 }
@@ -358103,6 +360062,7 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
                     "16.00.4085.2.v1",
                     "16.00.4125.3.v1",
                     "16.00.4140.3.v1",
@@ -358123,7 +360083,8 @@
                     "16.00.4262.2.v1",
                     "16.00.4265.3.v1",
                     "16.00.4275.2.v1",
-                    "16.00.4305.5.v1"
+                    "16.00.4305.5.v1",
+                    "16.00.4315.2.v1"
                   ]
                 }
               }
@@ -358177,6 +360138,7 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
                     "16.00.4085.2.v1",
                     "16.00.4125.3.v1",
                     "16.00.4140.3.v1",
@@ -358197,7 +360159,8 @@
                     "16.00.4262.2.v1",
                     "16.00.4265.3.v1",
                     "16.00.4275.2.v1",
-                    "16.00.4305.5.v1"
+                    "16.00.4305.5.v1",
+                    "16.00.4315.2.v1"
                   ]
                 }
               }
@@ -358251,6 +360214,7 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
                     "16.00.4085.2.v1",
                     "16.00.4125.3.v1",
                     "16.00.4140.3.v1",
@@ -358271,7 +360235,8 @@
                     "16.00.4262.2.v1",
                     "16.00.4265.3.v1",
                     "16.00.4275.2.v1",
-                    "16.00.4305.5.v1"
+                    "16.00.4305.5.v1",
+                    "16.00.4315.2.v1"
                   ]
                 }
               }
@@ -358424,6 +360389,7 @@
                     "10.11.16",
                     "10.11.18",
                     "10.11.19",
+                    "10.11.20",
                     "10.11.4",
                     "10.11.5",
                     "10.11.6",
@@ -358502,6 +360468,7 @@
                     "11.4.10",
                     "11.4.12",
                     "11.4.13",
+                    "11.4.14",
                     "11.4.3",
                     "11.4.4",
                     "11.4.5",
@@ -358509,6 +360476,7 @@
                     "11.4.8",
                     "11.4.9",
                     "11.8",
+                    "11.8.10",
                     "11.8.3",
                     "11.8.4",
                     "11.8.5",
@@ -358517,7 +360485,8 @@
                     "11.8.9",
                     "12.3",
                     "12.3.2",
-                    "12.3.3"
+                    "12.3.3",
+                    "12.3.4"
                   ]
                 }
               }
@@ -359038,22 +361007,28 @@
               "properties": {
                 "EngineVersion": {
                   "enum": [
+                    "15.00",
                     "15.00.4455.2.v1",
                     "15.00.4470.1.v1",
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
+                    "16.00",
                     "16.00.4215.2.v1",
                     "16.00.4255.1.v1",
                     "16.00.4265.3.v1",
                     "16.00.4295.3.v1",
                     "16.00.4305.5.v1",
+                    "16.00.4325.4.v1",
+                    "17.00",
                     "17.00.4045.5.v1",
                     "17.00.4055.5.v1",
                     "17.00.4065.4.v1",
                     "17.00.4075.5.v1",
                     "17.00.5005.3.v1",
-                    "17.00.5035.5.v1"
+                    "17.00.5035.5.v1",
+                    "17.00.5065.9.v1"
                   ]
                 }
               }
@@ -359087,12 +361062,14 @@
               "properties": {
                 "EngineVersion": {
                   "enum": [
+                    "17.00",
                     "17.00.4045.5.v1",
                     "17.00.4055.5.v1",
                     "17.00.4065.4.v1",
                     "17.00.4075.5.v1",
                     "17.00.5005.3.v1",
-                    "17.00.5035.5.v1"
+                    "17.00.5035.5.v1",
+                    "17.00.5065.9.v1"
                   ]
                 }
               }
@@ -359126,12 +361103,14 @@
               "properties": {
                 "EngineVersion": {
                   "enum": [
+                    "11.00",
                     "11.00.2100.60.v1",
                     "11.00.5058.0.v1",
                     "11.00.6020.0.v1",
                     "11.00.6594.0.v1",
                     "11.00.7462.6.v1",
                     "11.00.7493.4.v1",
+                    "12.00",
                     "12.00.5000.0.v1",
                     "12.00.5546.0.v1",
                     "12.00.5571.0.v1",
@@ -359141,6 +361120,7 @@
                     "12.00.6439.10.v1",
                     "12.00.6444.4.v1",
                     "12.00.6449.1.v1",
+                    "13.00",
                     "13.00.2164.0.v1",
                     "13.00.4422.0.v1",
                     "13.00.4451.0.v1",
@@ -359170,6 +361150,7 @@
                     "13.00.6485.1.v1",
                     "13.00.6490.1.v1",
                     "13.00.6500.1.v1",
+                    "14.00",
                     "14.00.1000.169.v1",
                     "14.00.3015.40.v1",
                     "14.00.3035.2.v1",
@@ -359199,6 +361180,8 @@
                     "14.00.3540.1.v1",
                     "14.00.3550.4.v1",
                     "14.00.3560.2.v1",
+                    "14.00.3570.2.v1",
+                    "15.00",
                     "15.00.4043.16.v1",
                     "15.00.4073.23.v1",
                     "15.00.4153.1.v1",
@@ -359230,6 +361213,8 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
+                    "16.00",
                     "16.00.4085.2.v1",
                     "16.00.4095.4.v1",
                     "16.00.4105.2.v1",
@@ -359256,12 +361241,15 @@
                     "16.00.4265.3.v1",
                     "16.00.4295.3.v1",
                     "16.00.4305.5.v1",
+                    "16.00.4325.4.v1",
+                    "17.00",
                     "17.00.4045.5.v1",
                     "17.00.4055.5.v1",
                     "17.00.4065.4.v1",
                     "17.00.4075.5.v1",
                     "17.00.5005.3.v1",
-                    "17.00.5035.5.v1"
+                    "17.00.5035.5.v1",
+                    "17.00.5065.9.v1"
                   ]
                 }
               }
@@ -359295,12 +361283,14 @@
               "properties": {
                 "EngineVersion": {
                   "enum": [
+                    "11.00",
                     "11.00.2100.60.v1",
                     "11.00.5058.0.v1",
                     "11.00.6020.0.v1",
                     "11.00.6594.0.v1",
                     "11.00.7462.6.v1",
                     "11.00.7493.4.v1",
+                    "12.00",
                     "12.00.4422.0.v1",
                     "12.00.5000.0.v1",
                     "12.00.5546.0.v1",
@@ -359311,6 +361301,7 @@
                     "12.00.6439.10.v1",
                     "12.00.6444.4.v1",
                     "12.00.6449.1.v1",
+                    "13.00",
                     "13.00.2164.0.v1",
                     "13.00.4422.0.v1",
                     "13.00.4451.0.v1",
@@ -359340,6 +361331,7 @@
                     "13.00.6485.1.v1",
                     "13.00.6490.1.v1",
                     "13.00.6500.1.v1",
+                    "14.00",
                     "14.00.1000.169.v1",
                     "14.00.3015.40.v1",
                     "14.00.3035.2.v1",
@@ -359369,6 +361361,8 @@
                     "14.00.3540.1.v1",
                     "14.00.3550.4.v1",
                     "14.00.3560.2.v1",
+                    "14.00.3570.2.v1",
+                    "15.00",
                     "15.00.4043.16.v1",
                     "15.00.4073.23.v1",
                     "15.00.4153.1.v1",
@@ -359400,6 +361394,8 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
+                    "16.00",
                     "16.00.4085.2.v1",
                     "16.00.4095.4.v1",
                     "16.00.4105.2.v1",
@@ -359426,12 +361422,15 @@
                     "16.00.4265.3.v1",
                     "16.00.4295.3.v1",
                     "16.00.4305.5.v1",
+                    "16.00.4325.4.v1",
+                    "17.00",
                     "17.00.4045.5.v1",
                     "17.00.4055.5.v1",
                     "17.00.4065.4.v1",
                     "17.00.4075.5.v1",
                     "17.00.5005.3.v1",
-                    "17.00.5035.5.v1"
+                    "17.00.5035.5.v1",
+                    "17.00.5065.9.v1"
                   ]
                 }
               }
@@ -359465,12 +361464,14 @@
               "properties": {
                 "EngineVersion": {
                   "enum": [
+                    "11.00",
                     "11.00.2100.60.v1",
                     "11.00.5058.0.v1",
                     "11.00.6020.0.v1",
                     "11.00.6594.0.v1",
                     "11.00.7462.6.v1",
                     "11.00.7493.4.v1",
+                    "12.00",
                     "12.00.4422.0.v1",
                     "12.00.5000.0.v1",
                     "12.00.5546.0.v1",
@@ -359481,6 +361482,7 @@
                     "12.00.6439.10.v1",
                     "12.00.6444.4.v1",
                     "12.00.6449.1.v1",
+                    "13.00",
                     "13.00.2164.0.v1",
                     "13.00.4422.0.v1",
                     "13.00.4451.0.v1",
@@ -359510,6 +361512,7 @@
                     "13.00.6485.1.v1",
                     "13.00.6490.1.v1",
                     "13.00.6500.1.v1",
+                    "14.00",
                     "14.00.1000.169.v1",
                     "14.00.3015.40.v1",
                     "14.00.3035.2.v1",
@@ -359539,6 +361542,8 @@
                     "14.00.3540.1.v1",
                     "14.00.3550.4.v1",
                     "14.00.3560.2.v1",
+                    "14.00.3570.2.v1",
+                    "15.00",
                     "15.00.4043.16.v1",
                     "15.00.4073.23.v1",
                     "15.00.4153.1.v1",
@@ -359570,6 +361575,8 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
+                    "16.00",
                     "16.00.4085.2.v1",
                     "16.00.4095.4.v1",
                     "16.00.4105.2.v1",
@@ -359596,12 +361603,15 @@
                     "16.00.4265.3.v1",
                     "16.00.4295.3.v1",
                     "16.00.4305.5.v1",
+                    "16.00.4325.4.v1",
+                    "17.00",
                     "17.00.4045.5.v1",
                     "17.00.4055.5.v1",
                     "17.00.4065.4.v1",
                     "17.00.4075.5.v1",
                     "17.00.5005.3.v1",
-                    "17.00.5035.5.v1"
+                    "17.00.5035.5.v1",
+                    "17.00.5065.9.v1"
                   ]
                 }
               }
@@ -359635,12 +361645,14 @@
               "properties": {
                 "EngineVersion": {
                   "enum": [
+                    "11.00",
                     "11.00.2100.60.v1",
                     "11.00.5058.0.v1",
                     "11.00.6020.0.v1",
                     "11.00.6594.0.v1",
                     "11.00.7462.6.v1",
                     "11.00.7493.4.v1",
+                    "12.00",
                     "12.00.4422.0.v1",
                     "12.00.5000.0.v1",
                     "12.00.5546.0.v1",
@@ -359651,6 +361663,7 @@
                     "12.00.6439.10.v1",
                     "12.00.6444.4.v1",
                     "12.00.6449.1.v1",
+                    "13.00",
                     "13.00.2164.0.v1",
                     "13.00.4422.0.v1",
                     "13.00.4451.0.v1",
@@ -359680,6 +361693,7 @@
                     "13.00.6485.1.v1",
                     "13.00.6490.1.v1",
                     "13.00.6500.1.v1",
+                    "14.00",
                     "14.00.1000.169.v1",
                     "14.00.3015.40.v1",
                     "14.00.3035.2.v1",
@@ -359709,6 +361723,8 @@
                     "14.00.3540.1.v1",
                     "14.00.3550.4.v1",
                     "14.00.3560.2.v1",
+                    "14.00.3570.2.v1",
+                    "15.00",
                     "15.00.4043.16.v1",
                     "15.00.4073.23.v1",
                     "15.00.4153.1.v1",
@@ -359740,6 +361756,8 @@
                     "15.00.4480.2.v1",
                     "15.00.4490.9.v1",
                     "15.00.4500.2.v1",
+                    "15.00.4510.2.v1",
+                    "16.00",
                     "16.00.4085.2.v1",
                     "16.00.4095.4.v1",
                     "16.00.4105.2.v1",
@@ -359765,7 +361783,8 @@
                     "16.00.4255.1.v1",
                     "16.00.4265.3.v1",
                     "16.00.4295.3.v1",
-                    "16.00.4305.5.v1"
+                    "16.00.4305.5.v1",
+                    "16.00.4325.4.v1"
                   ]
                 }
               }
@@ -359907,6 +361926,12 @@
                     "8.0.mysql_aurora.3.03.1",
                     "8.0.mysql_aurora.3.03.2",
                     "8.0.mysql_aurora.3.03.3",
+                    "8.0.mysql_aurora.3.04.0",
+                    "8.0.mysql_aurora.3.04.1",
+                    "8.0.mysql_aurora.3.04.2",
+                    "8.0.mysql_aurora.3.04.3",
+                    "8.0.mysql_aurora.3.04.4",
+                    "8.0.mysql_aurora.3.04.6",
                     "8.0.mysql_aurora.3.05.0",
                     "8.0.mysql_aurora.3.05.0.1",
                     "8.0.mysql_aurora.3.05.1",
@@ -359915,6 +361940,10 @@
                     "8.0.mysql_aurora.3.06.1",
                     "8.0.mysql_aurora.3.07.0",
                     "8.0.mysql_aurora.3.07.1",
+                    "8.0.mysql_aurora.3.08.0",
+                    "8.0.mysql_aurora.3.08.1",
+                    "8.0.mysql_aurora.3.08.2",
+                    "8.0.mysql_aurora.3.09.0",
                     "8.0.mysql_aurora.3.11.0"
                   ]
                 }
@@ -364700,6 +366729,23 @@
         },
         "additional_properties": false
       },
+      "SystemTableIntegration": {
+        "properties": {
+          "KmsKeyId": {
+            "any_of": [
+              {
+                "format": "AWS::KMS::Key.Arn"
+              },
+              {
+                "format": "AWS::KMS::Key.Id"
+              },
+              {
+                "format": "AWS::KMS::Alias.AliasName"
+              }
+            ]
+          }
+        }
+      },
       "Tag": {
         "type": "object",
         "properties": {
@@ -366601,6 +368647,9 @@
           "ref_name": "SnapshotCopyConfiguration"
         }
       },
+      "SystemTableIntegration": {
+        "ref_name": "SystemTableIntegration"
+      },
       "Tags": {
         "type": "array",
         "min_items": 0,
@@ -366717,8 +368766,17 @@
         "additional_properties": false
       },
       "SystemTableIntegration": {
+        "type": "object",
         "properties": {
+          "Granularity": {
+            "type": "string",
+            "enum": [
+              "namespace",
+              "account"
+            ]
+          },
           "KmsKeyId": {
+            "type": "string",
             "any_of": [
               {
                 "format": "AWS::KMS::Key.Arn"
@@ -366730,8 +368788,24 @@
                 "format": "AWS::KMS::Alias.AliasName"
               }
             ]
+          },
+          "S3TableNamespace": {
+            "type": "string"
+          },
+          "SystemTables": {
+            "type": "array",
+            "min_items": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^([Aa][Ll][Ll]|[Ss][Yy][Ss]_[A-Za-z0-9_]+)$",
+              "min_length": 1
+            }
           }
-        }
+        },
+        "required": [
+          "SystemTables"
+        ],
+        "additional_properties": false
       },
       "Tag": {
         "type": "object",
@@ -366770,14 +368844,16 @@
       "Namespace.IamRoles",
       "Namespace.LogExports",
       "Namespace.Status",
-      "Namespace.CreationDate"
+      "Namespace.CreationDate",
+      "SystemTableIntegration.S3TableNamespace"
     ],
     "write_only_properties": [
       "AdminUserPassword",
       "FinalSnapshotName",
       "FinalSnapshotRetentionPeriod",
       "ManageAdminPassword",
-      "RedshiftIdcApplicationArn"
+      "RedshiftIdcApplicationArn",
+      "SystemTableIntegration.KmsKeyId"
     ],
     "create_only_properties": [
       "NamespaceName"
@@ -375825,7 +377901,8 @@
         "type": "boolean"
       },
       "HostVPCId": {
-        "type": "string"
+        "type": "string",
+        "format": "AWS::EC2::VPC.Id"
       },
       "IpAddressCount": {
         "type": "string"
@@ -383766,6 +385843,9 @@
       "ArchivingOptions": {
         "ref_name": "ArchivingOptions"
       },
+      "ContactListOptions": {
+        "ref_name": "ContactListOptions"
+      },
       "DeliveryOptions": {
         "ref_name": "DeliveryOptions"
       },
@@ -383805,6 +385885,18 @@
             "type": "string"
           }
         },
+        "additional_properties": false
+      },
+      "ContactListOptions": {
+        "type": "object",
+        "properties": {
+          "ListManagementOptions": {
+            "ref_name": "ListManagementOptions"
+          }
+        },
+        "required": [
+          "ListManagementOptions"
+        ],
         "additional_properties": false
       },
       "DashboardOptions": {
@@ -383848,6 +385940,23 @@
         },
         "required": [
           "OptimizedSharedDelivery"
+        ],
+        "additional_properties": false
+      },
+      "ListManagementOptions": {
+        "type": "object",
+        "properties": {
+          "ContactListName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          },
+          "TopicName": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_-]{1,64}$"
+          }
+        },
+        "required": [
+          "ContactListName"
         ],
         "additional_properties": false
       },
@@ -384177,6 +386286,23 @@
   "AWS::SES::ContactList": {
     "type_name": "AWS::SES::ContactList",
     "properties": {
+      "AttributesSchema": {
+        "type": "object",
+        "min_properties": 1,
+        "max_properties": 20,
+        "additional_properties": false,
+        "pattern_properties": {
+          "^[^\\p{C}\\p{Z}$]{1,64}$": {
+            "type": "string",
+            "enum": [
+              "STRING",
+              "NUMBER",
+              "BOOLEAN",
+              "DATE"
+            ]
+          }
+        }
+      },
       "ContactListName": {
         "type": "string",
         "pattern": "^[a-zA-Z0-9_-]{1,64}$"
@@ -384238,6 +386364,12 @@
             "type": "string",
             "min_length": 0,
             "max_length": 128
+          },
+          "SubscriptionManagement": {
+            "type": "string",
+            "enum": [
+              "DISABLED"
+            ]
           },
           "TopicName": {
             "type": "string",
@@ -394539,6 +396671,10 @@
                 "ml.t2.large",
                 "ml.t2.medium",
                 "ml.t2.xlarge",
+                "ml.t3.2xlarge",
+                "ml.t3.large",
+                "ml.t3.medium",
+                "ml.t3.xlarge",
                 "ml.trn1.2xlarge",
                 "ml.trn1.32xlarge",
                 "ml.trn1n.32xlarge",
@@ -394618,6 +396754,12 @@
                 "ml.g6e.4xlarge",
                 "ml.g6e.8xlarge",
                 "ml.g6e.xlarge",
+                "ml.g7.12xlarge",
+                "ml.g7.24xlarge",
+                "ml.g7.2xlarge",
+                "ml.g7.48xlarge",
+                "ml.g7.4xlarge",
+                "ml.g7.8xlarge",
                 "ml.inf2.24xlarge",
                 "ml.inf2.48xlarge",
                 "ml.inf2.8xlarge",
@@ -400575,6 +402717,10 @@
               "ml.t2.large",
               "ml.t2.medium",
               "ml.t2.xlarge",
+              "ml.t3.2xlarge",
+              "ml.t3.large",
+              "ml.t3.medium",
+              "ml.t3.xlarge",
               "ml.trn1.2xlarge",
               "ml.trn1.32xlarge",
               "ml.trn1n.32xlarge",
@@ -400984,6 +403130,10 @@
               "ml.t2.large",
               "ml.t2.medium",
               "ml.t2.xlarge",
+              "ml.t3.2xlarge",
+              "ml.t3.large",
+              "ml.t3.medium",
+              "ml.t3.xlarge",
               "ml.trn1.2xlarge",
               "ml.trn1.32xlarge",
               "ml.trn1n.32xlarge",
@@ -433865,6 +436015,9 @@
           "InfluxIOIncludedT3"
         ]
       },
+      "DeploymentConfiguration": {
+        "ref_name": "DeploymentConfiguration"
+      },
       "DeploymentType": {
         "type": "string",
         "enum": [
@@ -434054,6 +436207,48 @@
       }
     },
     "definitions": {
+      "DeploymentConfiguration": {
+        "type": "object",
+        "properties": {
+          "InfluxDBv3Enterprise": {
+            "ref_name": "InfluxDBv3EnterpriseDeploymentConfiguration"
+          }
+        },
+        "required": [
+          "InfluxDBv3Enterprise"
+        ],
+        "additional_properties": false
+      },
+      "InfluxDBv3EnterpriseDeploymentConfiguration": {
+        "type": "object",
+        "properties": {
+          "NodeGroups": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 10,
+            "unique_items": true,
+            "items": {
+              "ref_name": "NodeGroup"
+            }
+          }
+        },
+        "required": [
+          "NodeGroups"
+        ],
+        "additional_properties": false
+      },
+      "InstanceMode": {
+        "type": "string",
+        "enum": [
+          "PRIMARY",
+          "STANDBY",
+          "REPLICA",
+          "INGEST",
+          "QUERY",
+          "COMPACT",
+          "PROCESS"
+        ]
+      },
       "MaintenanceSchedule": {
         "type": "object",
         "properties": {
@@ -434084,20 +436279,50 @@
             "minimum": 1.0
           },
           "Mode": {
-            "type": "string",
-            "enum": [
-              "PRIMARY",
-              "STANDBY",
-              "REPLICA",
-              "INGEST",
-              "QUERY",
-              "COMPACT",
-              "PROCESS"
-            ]
+            "ref_name": "InstanceMode"
           }
         },
         "required": [
           "Mode",
+          "Count"
+        ],
+        "additional_properties": false
+      },
+      "NodeGroup": {
+        "type": "object",
+        "properties": {
+          "Count": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 13.0
+          },
+          "InstanceModes": {
+            "type": "array",
+            "min_items": 1,
+            "max_items": 4,
+            "unique_items": true,
+            "items": {
+              "ref_name": "InstanceMode"
+            }
+          },
+          "InstanceType": {
+            "type": "string",
+            "enum": [
+              "db.influx.medium",
+              "db.influx.large",
+              "db.influx.xlarge",
+              "db.influx.2xlarge",
+              "db.influx.4xlarge",
+              "db.influx.8xlarge",
+              "db.influx.12xlarge",
+              "db.influx.16xlarge",
+              "db.influx.24xlarge"
+            ]
+          }
+        },
+        "required": [
+          "InstanceModes",
+          "InstanceType",
           "Count"
         ],
         "additional_properties": false
@@ -440118,6 +442343,7 @@
               "GET",
               "HEAD",
               "OPTIONS",
+              "PATCH",
               "POST",
               "PUT",
               "TRACE"
@@ -452355,7 +454581,8 @@
         "type": "string",
         "pattern": "^(sg-([0-9a-f]{8}|[0-9a-f]{17}))$",
         "min_length": 11,
-        "max_length": 20
+        "max_length": 20,
+        "format": "AWS::EC2::SecurityGroup.Id"
       },
       "WorkspaceType": {
         "type": "string",

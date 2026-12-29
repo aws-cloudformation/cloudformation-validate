@@ -150,21 +150,6 @@ jobs:
             echo "aws-cli-source=$aws_cli_source"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Fetch pinned upstream release tags outside the project workspace
-        env:
-          AWS_CLI_REF: ${{ steps.source-versions.outputs.aws-cli-ref }}
-          CFN_LINT_REF: ${{ steps.source-versions.outputs.cfn-lint-ref }}
-        run: |
-          set -euo pipefail
-          fetch_release() {
-            local repository="$1" release_ref="$2" destination="$RUNNER_TEMP/${1##*/}"
-            git init --quiet "$destination"
-            git -C "$destination" fetch --depth=1 --no-tags "https://github.com/$repository.git" "$release_ref:$release_ref"
-            git -C "$destination" checkout --quiet --detach "$release_ref^{commit}"
-          }
-          fetch_release aws-cloudformation/cfn-lint "$CFN_LINT_REF"
-          fetch_release aws/aws-cli "$AWS_CLI_REF"
-
       - name: Load build configs
         id: configs
         uses: ./.github/actions/load-configs
@@ -179,15 +164,100 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Install data source dependencies
+      - name: Prepare pinned data sources
+        id: sources
+        env:
+          AWS_CLI_REF: ${{ steps.source-versions.outputs.aws-cli-ref }}
+          CFN_LINT_REF: ${{ steps.source-versions.outputs.cfn-lint-ref }}
+        shell: python
         run: |
-          set -euo pipefail
-          python -m pip install --disable-pip-version-check \
-            --no-cache-dir "$RUNNER_TEMP/cfn-lint" "$RUNNER_TEMP/aws-cli"
+          import os
+          import re
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+
+          # Git wraps both transport and repository errors in exit status 128.
+          GIT_TRANSPORT_ERROR = re.compile(
+              r"^fatal: unable to access '[^']+': (?:Could not resolve host:|Failed to connect to |"
+              r"Connection timed out|Recv failure: Connection reset by peer|"
+              r"The requested URL returned error: (?:408|429|500|502|503|504)$)|"
+              r"^error: RPC failed; (?:curl (?:6|7|18|28|52|92) |curl (?:55|56) (?:Recv|Send) failure: |"
+              r"HTTP (?:408|429|500|502|503|504)\b)",
+              re.MULTILINE,
+          )
+          PIP_TRANSPORT_ERROR = re.compile(
+              r"\b(?:ReadTimeoutError|ConnectTimeoutError|NameResolutionError|ConnectionResetError)\b|"
+              r"Failed to (?:establish a new connection|resolve )|Read timed out|Connection reset by peer|"
+              r"too many (?:408|429|500|502|503|504) error responses"
+          )
+
+          def defer(reason):
+              print(f"::warning::{reason}")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                  print(f"Schema update deferred. {reason}", file=summary)
+              sys.exit(0)
+
+          def fetch_release(repository, release_ref):
+              checkout = Path(os.environ["RUNNER_TEMP"]) / repository.split("/")[-1]
+              subprocess.run(["git", "init", "--quiet", checkout], check=True)
+              for attempt in range(1, 4):
+                  fetch = subprocess.run(
+                      [
+                          "git", "-C", checkout, "fetch", "--depth=1", "--no-tags",
+                          f"https://github.com/{repository}.git", f"{release_ref}:{release_ref}",
+                      ],
+                      stderr=subprocess.PIPE,
+                      text=True,
+                      env={**os.environ, "LC_ALL": "C"},
+                  )
+                  sys.stderr.write(fetch.stderr)
+                  if fetch.returncode == 0:
+                      break
+                  if not GIT_TRANSPORT_ERROR.search(fetch.stderr):
+                      fetch.check_returncode()
+                  if attempt == 3:
+                      defer(f"Could not fetch {repository} {release_ref} after {attempt} attempts.")
+                  time.sleep(attempt * 5)
+              subprocess.run(["git", "-C", checkout, "checkout", "--quiet", "--detach", f"{release_ref}^{{commit}}"], check=True)
+              return checkout
+
+          def pip_transport_failure(log):
+              # pip can report DistributionNotFound after skipping an unavailable package index.
+              # Only attribute this failure to the network for the specific unresolved package.
+              missing = re.findall(r" ERROR: No matching distribution found for ([a-zA-Z0-9_.-]+)", log)
+              if missing:
+                  project = re.sub(r"[-_.]+", "-", missing[-1]).lower()
+                  lookups = re.findall(rf"Could not fetch URL \S+/{re.escape(project)}/: (.+) - skipping$", log, re.MULTILINE)
+                  return bool(lookups) and all(PIP_TRANSPORT_ERROR.search(reason) for reason in lookups)
+              errors = re.findall(r"^\S+ +(ERROR: .+|pip\.\S+(?:Error|Exception): .+)$", log, re.MULTILINE)
+              network_exceptions = (
+                  "ERROR: Could not install packages due to an OSError:",
+                  "pip._vendor.urllib3.exceptions.", "pip._vendor.requests.exceptions.",
+              )
+              return bool(errors) and errors[-1].startswith(network_exceptions) and bool(PIP_TRANSPORT_ERROR.search(errors[-1]))
+
+          cfn_lint = fetch_release("aws-cloudformation/cfn-lint", os.environ["CFN_LINT_REF"])
+          aws_cli = fetch_release("aws/aws-cli", os.environ["AWS_CLI_REF"])
+          pip_log = Path(os.environ["RUNNER_TEMP"]) / "data-sync-pip.log"
+          pip_log.unlink(missing_ok=True)
+          install = subprocess.run([
+              sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
+              "--no-cache-dir", "--log", pip_log, cfn_lint, aws_cli,
+          ])
+          if install.returncode and pip_log.is_file() and pip_transport_failure(pip_log.read_text()):
+              defer("pip exhausted its network retries while installing pinned source dependencies.")
+          install.check_returncode()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
+              print("ready=true", file=outputs)
 
       - name: Synchronize and generate validation data
         id: sync
+        if: steps.sources.outputs.ready == 'true'
         working-directory: src
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cargo build --locked \

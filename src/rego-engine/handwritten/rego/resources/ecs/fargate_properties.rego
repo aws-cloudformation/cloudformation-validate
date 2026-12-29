@@ -83,19 +83,12 @@ violation contains make_diag_full("E3048", "ERROR", name,
     some driver_scenario in _fargate_invalid_log_drivers(name)
 }
 
-# Collect unique invalid log drivers across every concrete container-list
-# scenario compatible with a Fargate compatibility scenario. Resolving the
-# whole list covers both a conditional list and conditionals nested within it.
 _fargate_invalid_log_drivers(name) := {scenario |
-    some compatibility_scenario in _fargate_compatibility_scenarios(name)
-    some container_scenario in resolve_scenarios(name, "Properties.ContainerDefinitions")
-    is_array(container_scenario.value)
-    _scenario_conditions_compatible(name, compatibility_scenario.conditions, container_scenario.conditions)
-    some container_index, container in container_scenario.value
-    driver := container.LogConfiguration.LogDriver
-    is_string(driver)
+    some compatibility in _fargate_compatibility_scenarios(name)
+    some field in list_member_field_scenarios(name, "Properties.ContainerDefinitions", "LogConfiguration.LogDriver", compatibility.conditions)
+    ["concrete", driver] = field.identity
     not driver in data.fargate_supported_log_drivers
-    scenario := {"path_index": container_index, "value": driver}
+    scenario := {"path_index": field.index, "value": driver}
 }
 
 _fargate_placement_declared(name) if {

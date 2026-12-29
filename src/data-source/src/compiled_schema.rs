@@ -116,10 +116,11 @@ pub mod keywords {
     pub const REQUIRED: &str = "required";
     pub const REQUIRED_OR: &str = "requiredOr";
     pub const REQUIRED_XOR: &str = "requiredXor";
+    pub const UNIQUE_KEYS: &str = "uniqueKeys";
 
     /// Keywords whose value is a JSON array of property-name strings, validated
     /// as `Vec<String>`.
-    pub const STRING_ARRAY_CONSTRAINTS: &[&str] = &[REQUIRED, REQUIRED_OR, REQUIRED_XOR];
+    pub const STRING_ARRAY_CONSTRAINTS: &[&str] = &[REQUIRED, REQUIRED_OR, REQUIRED_XOR, UNIQUE_KEYS];
 
     // ─── Dependency map keywords ────────────────────────────────────────────
     //
@@ -280,6 +281,7 @@ pub mod keywords {
         MAX_PROPERTIES,
         ADDITIONAL_PROPERTIES,
         UNIQUE_ITEMS,
+        UNIQUE_KEYS,
         PATTERN_PROPERTIES,
         PROPERTY_NAMES,
         ITEMS,
@@ -445,6 +447,9 @@ pub struct PropSchema {
     /// the plain-boolean form this replaced.
     #[serde(default, skip_serializing_if = "skip_unless_true")]
     pub unique_items: Option<bool>,
+    /// Object fields whose combined values must be unique within this array.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unique_keys: Option<Box<[String]>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_properties: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -550,6 +555,15 @@ pub fn compile_schema_with(type_name: &str, raw: &serde_json::Value, ref_sibling
         for (k, v) in d {
             defs.insert(k.clone(), compile_prop_with(v, ref_siblings));
         }
+    }
+    // RegisterTaskDefinition accepts duplicate environment names (including on Fargate).
+    // The enhanced schema currently declares them unique; retain any other or future key tuple.
+    if type_name == "AWS::ECS::TaskDefinition"
+        && let Some(environment) =
+            defs.get_mut("ContainerDefinition").and_then(|container| container.properties.get_mut("Environment"))
+        && environment.unique_keys.as_deref().is_some_and(|keys| keys == ["Name"])
+    {
+        environment.unique_keys = None;
     }
     let mut props = BTreeMap::new();
     if let Some(p) = raw.get(keywords::PROPERTIES).and_then(|v| v.as_object()) {
@@ -887,6 +901,7 @@ const SUPPORTED_CONDITIONAL_BRANCH_KEYWORDS: &[&str] = &[
     keywords::MAX_PROPERTIES,
     keywords::ADDITIONAL_PROPERTIES,
     keywords::UNIQUE_ITEMS,
+    keywords::UNIQUE_KEYS,
     keywords::PATTERN,
     keywords::FORMAT,
     keywords::TYPE,
@@ -946,7 +961,7 @@ fn audit_prop_schema_members(
             {
                 findings.push(format!("{location}.{keyword} must contain only schema objects or booleans"));
             }
-            keywords::REQUIRED | keywords::REQUIRED_OR | keywords::REQUIRED_XOR
+            keywords::REQUIRED | keywords::REQUIRED_OR | keywords::REQUIRED_XOR | keywords::UNIQUE_KEYS
                 if value.as_array().is_none_or(|entries| {
                     entries.iter().any(|entry| !entry.is_string())
                         || entries.iter().enumerate().any(|(index, entry)| entries[..index].contains(entry))
@@ -1565,6 +1580,7 @@ fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Prop
         min_items: obj.get(keywords::MIN_ITEMS).and_then(|v| v.as_u64()),
         max_items: obj.get(keywords::MAX_ITEMS).and_then(|v| v.as_u64()),
         unique_items: obj.get(keywords::UNIQUE_ITEMS).and_then(|v| v.as_bool()),
+        unique_keys: obj.get(keywords::UNIQUE_KEYS).map(|keys| str_arr(Some(keys)).into_boxed_slice()),
         min_properties: obj.get(keywords::MIN_PROPERTIES).and_then(|v| v.as_u64()),
         max_properties: obj.get(keywords::MAX_PROPERTIES).and_then(|v| v.as_u64()),
         format: obj.get(keywords::FORMAT).and_then(|v| v.as_str()).map(String::from),
@@ -1691,6 +1707,25 @@ mod tests {
         assert_eq!(compiled.all_of[0].required, vec!["Plain".to_string()]);
         assert_eq!(compiled.if_then_else.len(), 1, "an if with neither then nor else is dropped");
         assert_eq!(compiled.if_then_else[0].then_schema.as_ref().expect("then branch").required, vec!["B".to_string()]);
+    }
+
+    #[test]
+    fn array_key_tuples_round_trip_without_rejecting_deployable_ecs_environments() {
+        let raw = json!({"properties": {"Orders": {
+            "uniqueKeys": ["Service", "Action"], "allOf": [{"uniqueKeys": ["Order"]}]
+        }}, "definitions": {"ContainerDefinition": {"properties": {"Environment": {"uniqueKeys": ["Name"]}}}}});
+        let compiled = compile_schema_with("AWS::ECS::TaskDefinition", &raw, RefSiblings::Ignore);
+        let encoded = serde_json::to_value(compiled).unwrap();
+        assert_eq!(encoded["properties"]["Orders"]["unique_keys"], json!(["Service", "Action"]));
+        assert_eq!(encoded["properties"]["Orders"]["all_of"][0]["unique_keys"], json!(["Order"]));
+        assert!(
+            encoded["definitions"]["ContainerDefinition"]["properties"]["Environment"].get("unique_keys").is_none()
+        );
+        let other = compile_schema("Acme::Service::Resource", &raw);
+        assert_eq!(
+            other.definitions["ContainerDefinition"].properties["Environment"].unique_keys.as_deref().unwrap(),
+            ["Name"]
+        );
     }
 
     #[test]

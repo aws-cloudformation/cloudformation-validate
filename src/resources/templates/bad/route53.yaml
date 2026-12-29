@@ -33,6 +33,13 @@ Resources:
         - '"a""bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"'  # 256 "b" characters in a second record - too long
         - "\"MS=ms123123\""
         - "test2" # No quotation
+        - '"hello \"world\""'
+        - '""'
+        - '"" "abc"'
+        - '"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\351"'
+        - '"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\351"'
+        - '"é"'
+        - '"bad\471"'
   MyARecordSet:
     Type: "AWS::Route53::RecordSet"
     Properties:
@@ -68,6 +75,7 @@ Resources:
       ResourceRecords:
         - "127.0.0.1" # No 3 items
         - "0 issue amazon.com; henk" # Missing quotes around the value
+        - '0 issue ""'
   MyCNAMERecordSet:
     Type: "AWS::Route53::RecordSet"
     Properties:
@@ -91,8 +99,8 @@ Resources:
         Fn::If:
         - isPrimaryRegion
         - - "cname1.example.com"
-          - "cname2.example.com"
-        - - "cname1.example.com"
+          - "No valid domain name"
+        - - 'No\040valid\040domain\040name'
   MyMXRecordSet:
     Type: "AWS::Route53::RecordSet"
     Properties:
@@ -125,6 +133,7 @@ Resources:
           TTL: "300"
           ResourceRecords:
             - "test4" # No quotation
+            - '"hello \"world\""'
         - Name: "www1.example.com"
           Type: "A"
           TTL: "300"
@@ -157,6 +166,7 @@ Resources:
             - "1 issue \"amazon.com; example.com\"" # Invalid flag
             - "A issue \"amazon.com; example.com\"" # Invalid flag
             - "0 special-value \"amazon.com\"" # Invalid tag (not numeric)
+            - '0 issue ""'
         - Name: "cname.example.com"
           Type: "CNAME"
           TTL: "300"

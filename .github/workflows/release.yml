@@ -72,6 +72,7 @@ jobs:
       release-kind: ${{ steps.validate-release.outputs.release-kind }}
       release-version: ${{ steps.validate-release.outputs.release-version }}
       cargo-version: ${{ steps.validate-release.outputs.cargo-version }}
+      node-version: ${{ steps.configs.outputs.node-version }}
       python-toolchain: ${{ steps.configs.outputs.python-version }}
       python-version: ${{ steps.validate-release.outputs.python-version }}
     env:
@@ -1448,23 +1449,14 @@ jobs:
           npm publish "${publish_options[@]}"
 
   verify-publish-npm:
-    needs: [ resolve-ref, version-and-tag, publish-npm ]
+    needs: [ version-and-tag, publish-npm ]
     runs-on: ubuntu-latest
     env:
       RELEASE_TAG: ${{ inputs.tag }}
     steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.resolve-ref.outputs.sha }}
-          sparse-checkout: .github
-
-      - name: Load build configs
-        id: configs
-        uses: ./.github/actions/load-configs
-
       - uses: actions/setup-node@v6
         with:
-          node-version: ${{ steps.configs.outputs.node-version }}
+          node-version: ${{ needs.version-and-tag.outputs.node-version }}
           registry-url: 'https://registry.npmjs.org'
           package-manager-cache: false
 

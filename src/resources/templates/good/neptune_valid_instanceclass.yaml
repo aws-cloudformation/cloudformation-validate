@@ -2,4 +2,4 @@ Resources:
   Instance:
     Type: AWS::Neptune::DBInstance
     Properties:
-      DBInstanceClass: db.x2gd.large
+      DBInstanceClass: db.x2g.large

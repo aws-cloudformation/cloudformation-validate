@@ -22,6 +22,50 @@ fn has_rule(diags: &[Diagnostic], rule_id: &str) -> bool {
     diags.iter().any(|d| d.rule_id == rule_id)
 }
 
+#[test]
+fn lambda_environment_and_variable_containers_require_objects() {
+    let template = br#"
+Parameters:
+  Label: {Type: String}
+Conditions:
+  Include: !Equals [!Ref Label, yes]
+Resources:
+  InvalidEnvironment:
+    Type: AWS::Lambda::Function
+    Properties: {Environment: []}
+  InvalidVariables:
+    Type: AWS::Lambda::Function
+    Properties: {Environment: {Variables: [one, two]}}
+  ConditionalVariables:
+    Type: AWS::Lambda::Function
+    Properties: {Environment: {Variables: !If [Include, [one], !Ref AWS::NoValue]}}
+  OptionalEnvironment:
+    Type: AWS::Lambda::Function
+    Properties:
+      Environment: !If [Include, {Variables: {LABEL: !Ref Label}}, !Ref AWS::NoValue]
+  OptionalVariables:
+    Type: AWS::Lambda::Function
+    Properties:
+      Environment: {Variables: !If [Include, {LABEL: !Sub '${Label}-suffix'}, !Ref AWS::NoValue]}
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(template).expect("template must parse"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+    let mut mismatches: Vec<_> = diags_for(&diagnostics, "F3012")
+        .into_iter()
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref(), d.condition_scenario.as_ref()))
+        .collect();
+    mismatches.sort_by_key(|(id, _, _)| *id);
+    let included = std::collections::HashMap::from([("Include".to_string(), true)]);
+    assert_eq!(
+        mismatches,
+        [
+            (Some("ConditionalVariables"), Some("Properties.Environment.Variables"), Some(&included)),
+            (Some("InvalidEnvironment"), Some("Properties.Environment"), None),
+            (Some("InvalidVariables"), Some("Properties.Environment.Variables"), None),
+        ]
+    );
+}
+
 fn diags_for<'a>(diags: &'a [Diagnostic], rule_id: &str) -> Vec<&'a Diagnostic> {
     diags.iter().filter(|d| d.rule_id == rule_id).collect()
 }

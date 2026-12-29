@@ -16170,7 +16170,7 @@
     "metadata": {
       "resourcesScanned": 2,
       "counts": {
-        "fatal": 0,
+        "fatal": 2,
         "errors": 0,
         "warnings": 4,
         "informational": 2,
@@ -16181,6 +16181,71 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "F3012",
+        "severity": "FATAL",
+        "message": "[{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "ExampleLambda",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.Environment.Variables",
+        "category": "Schema",
+        "startLine": 14,
+        "startColumn": 9,
+        "endLine": 14,
+        "endColumn": 18,
+        "ruleDescription": "Property type mismatch",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": [
+            {
+              "Key": "A",
+              "Value": "B"
+            },
+            {
+              "C": "d"
+            }
+          ],
+          "expectedConstraint": "object"
+        }
+      },
+      {
+        "ruleId": "F3012",
+        "severity": "FATAL",
+        "message": "[{'Key': 'A', 'Value': 'B'}, {'C': 'd'}] is not of type 'object'",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "ExampleLambda1",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Function"
+        },
+        "propertyPath": "Properties.Environment.Variables",
+        "category": "Schema",
+        "startLine": 34,
+        "startColumn": 13,
+        "endLine": 34,
+        "endColumn": 14,
+        "conditionScenario": {
+          "IsUsEast1": true
+        },
+        "ruleDescription": "Property type mismatch",
+        "phase": "SCHEMA",
+        "context": {
+          "actualValue": [
+            {
+              "Key": "A",
+              "Value": "B"
+            },
+            {
+              "C": "d"
+            }
+          ],
+          "expectedConstraint": "object"
+        }
+      },
       {
         "ruleId": "W2531",
         "severity": "WARN",
@@ -16675,7 +16740,7 @@
       {
         "ruleId": "E3025",
         "severity": "ERROR",
-        "message": "'db.x2e.xlarge' is not one of ['db.m3.2xlarge', 'db.m3.large', 'db.m3.medium', 'db.m3.xlarge', 'db.m4.2xlarge', 'db.m4.4xlarge', 'db.m4.large', 'db.m4.xlarge', 'db.m5.2xlarge', 'db.m5.4xlarge', 'db.m5.large', 'db.m5.xlarge', 'db.m5d.2xlarge', 'db.m5d.4xlarge', 'db.m5d.large', 'db.m5d.xlarge', 'db.m6i.2xlarge', 'db.m6i.32xlarge', 'db.m6i.4xlarge', 'db.m6i.large', 'db.m6i.metal', 'db.m6i.xlarge', 'db.m6id.2xlarge', 'db.m6id.4xlarge', 'db.m6id.large', 'db.m6id.metal', 'db.m6id.xlarge', 'db.m6in.2xlarge', 'db.m6in.4xlarge', 'db.m6in.large', 'db.m6in.xlarge', 'db.m7i.2xlarge', 'db.m7i.4xlarge', 'db.m7i.large', 'db.m7i.metal-24xl', 'db.m7i.metal-48xl', 'db.m7i.xlarge', 'db.m8i.12xlarge', 'db.m8i.16xlarge', 'db.m8i.24xlarge', 'db.m8i.2xlarge', 'db.m8i.32xlarge', 'db.m8i.48xlarge', 'db.m8i.4xlarge', 'db.m8i.8xlarge', 'db.m8i.large', 'db.m8i.metal-48xl', 'db.m8i.metal-96xl', 'db.m8i.xlarge', 'db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.2xlarge', 'db.r5.2xlarge.tpc1.mem2x', 'db.r5.2xlarge.tpc2.mem4x', 'db.r5.2xlarge.tpc2.mem8x', 'db.r5.4xlarge', 'db.r5.4xlarge.tpc2.mem2x', 'db.r5.4xlarge.tpc2.mem3x', 'db.r5.4xlarge.tpc2.mem4x', 'db.r5.large', 'db.r5.large.tpc1.mem2x', 'db.r5.xlarge', 'db.r5.xlarge.tpc2.mem2x', 'db.r5.xlarge.tpc2.mem4x', 'db.r5b.2xlarge', 'db.r5b.2xlarge.tpc1.mem2x', 'db.r5b.2xlarge.tpc2.mem4x', 'db.r5b.2xlarge.tpc2.mem8x', 'db.r5b.4xlarge', 'db.r5b.4xlarge.tpc2.mem2x', 'db.r5b.4xlarge.tpc2.mem3x', 'db.r5b.4xlarge.tpc2.mem4x', 'db.r5b.large', 'db.r5b.large.tpc1.mem2x', 'db.r5b.xlarge', 'db.r5b.xlarge.tpc2.mem2x', 'db.r5b.xlarge.tpc2.mem4x', 'db.r5d.2xlarge', 'db.r5d.4xlarge', 'db.r5d.large', 'db.r5d.xlarge', 'db.r6i.2xlarge', 'db.r6i.2xlarge.tpc1.mem2x', 'db.r6i.2xlarge.tpc2.mem4x', 'db.r6i.2xlarge.tpc2.mem8x', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.4xlarge.tpc2.mem2x', 'db.r6i.4xlarge.tpc2.mem3x', 'db.r6i.4xlarge.tpc2.mem4x', 'db.r6i.large', 'db.r6i.large.tpc1.mem2x', 'db.r6i.metal', 'db.r6i.xlarge', 'db.r6i.xlarge.tpc2.mem2x', 'db.r6i.xlarge.tpc2.mem4x', 'db.r6id.2xlarge', 'db.r6id.4xlarge', 'db.r6id.large', 'db.r6id.metal', 'db.r6id.xlarge', 'db.r6in.2xlarge', 'db.r6in.4xlarge', 'db.r6in.large', 'db.r6in.xlarge', 'db.r7i.2xlarge', 'db.r7i.2xlarge.tpc2.mem4x', 'db.r7i.2xlarge.tpc2.mem8x', 'db.r7i.3xlarge.tpc2.mem4x', 'db.r7i.4xlarge', 'db.r7i.4xlarge.tpc2.mem2x', 'db.r7i.4xlarge.tpc2.mem3x', 'db.r7i.4xlarge.tpc2.mem4x', 'db.r7i.large', 'db.r7i.metal-24xl', 'db.r7i.metal-48xl', 'db.r7i.xlarge', 'db.r7i.xlarge.tpc2.mem2x', 'db.r7i.xlarge.tpc2.mem4x', 'db.r8i.12xlarge', 'db.r8i.16xlarge', 'db.r8i.24xlarge', 'db.r8i.2xlarge', 'db.r8i.32xlarge', 'db.r8i.48xlarge', 'db.r8i.4xlarge', 'db.r8i.8xlarge', 'db.r8i.large', 'db.r8i.metal-48xl', 'db.r8i.metal-96xl', 'db.r8i.xlarge', 'db.t2.2xlarge', 'db.t2.large', 'db.t2.medium', 'db.t2.micro', 'db.t2.small', 'db.t2.xlarge', 'db.t3.2xlarge', 'db.t3.large', 'db.t3.medium', 'db.t3.small', 'db.t3.xlarge', 'db.x1e.2xlarge', 'db.x1e.4xlarge', 'db.x1e.xlarge', 'db.x2idn.metal', 'db.x2iedn.2xlarge', 'db.x2iedn.4xlarge', 'db.x2iedn.metal', 'db.x2iedn.xlarge', 'db.x2iezn.2xlarge', 'db.x2iezn.4xlarge', 'db.x2iezn.metal', 'db.z1d.2xlarge', 'db.z1d.3xlarge', 'db.z1d.large', 'db.z1d.xlarge'] when Engine is 'oracle-se2' and LicenseModel is 'bring-your-own-license' in any region",
+        "message": "'db.x2e.xlarge' is not one of ['db.m3.2xlarge', 'db.m3.large', 'db.m3.medium', 'db.m3.xlarge', 'db.m4.2xlarge', 'db.m4.4xlarge', 'db.m4.large', 'db.m4.xlarge', 'db.m5.12xlarge', 'db.m5.16xlarge', 'db.m5.2xlarge', 'db.m5.4xlarge', 'db.m5.8xlarge', 'db.m5.large', 'db.m5.xlarge', 'db.m5d.2xlarge', 'db.m5d.4xlarge', 'db.m5d.large', 'db.m5d.xlarge', 'db.m6i.2xlarge', 'db.m6i.32xlarge', 'db.m6i.4xlarge', 'db.m6i.large', 'db.m6i.metal', 'db.m6i.xlarge', 'db.m6id.2xlarge', 'db.m6id.4xlarge', 'db.m6id.large', 'db.m6id.metal', 'db.m6id.xlarge', 'db.m6in.2xlarge', 'db.m6in.4xlarge', 'db.m6in.large', 'db.m6in.xlarge', 'db.m7i.2xlarge', 'db.m7i.4xlarge', 'db.m7i.large', 'db.m7i.metal-24xl', 'db.m7i.metal-48xl', 'db.m7i.xlarge', 'db.m8i.2xlarge', 'db.m8i.4xlarge', 'db.m8i.large', 'db.m8i.metal-48xl', 'db.m8i.metal-96xl', 'db.m8i.xlarge', 'db.r3.2xlarge', 'db.r3.4xlarge', 'db.r3.large', 'db.r3.xlarge', 'db.r4.2xlarge', 'db.r4.4xlarge', 'db.r4.large', 'db.r4.xlarge', 'db.r5.2xlarge', 'db.r5.2xlarge.tpc1.mem2x', 'db.r5.2xlarge.tpc2.mem4x', 'db.r5.2xlarge.tpc2.mem8x', 'db.r5.4xlarge', 'db.r5.4xlarge.tpc2.mem2x', 'db.r5.4xlarge.tpc2.mem3x', 'db.r5.4xlarge.tpc2.mem4x', 'db.r5.8xlarge', 'db.r5.large', 'db.r5.large.tpc1.mem2x', 'db.r5.xlarge', 'db.r5.xlarge.tpc2.mem2x', 'db.r5.xlarge.tpc2.mem4x', 'db.r5b.2xlarge', 'db.r5b.2xlarge.tpc1.mem2x', 'db.r5b.2xlarge.tpc2.mem4x', 'db.r5b.2xlarge.tpc2.mem8x', 'db.r5b.4xlarge', 'db.r5b.4xlarge.tpc2.mem2x', 'db.r5b.4xlarge.tpc2.mem3x', 'db.r5b.4xlarge.tpc2.mem4x', 'db.r5b.large', 'db.r5b.large.tpc1.mem2x', 'db.r5b.xlarge', 'db.r5b.xlarge.tpc2.mem2x', 'db.r5b.xlarge.tpc2.mem4x', 'db.r5d.2xlarge', 'db.r5d.4xlarge', 'db.r5d.large', 'db.r5d.xlarge', 'db.r6i.2xlarge', 'db.r6i.2xlarge.tpc1.mem2x', 'db.r6i.2xlarge.tpc2.mem4x', 'db.r6i.2xlarge.tpc2.mem8x', 'db.r6i.32xlarge', 'db.r6i.4xlarge', 'db.r6i.4xlarge.tpc2.mem2x', 'db.r6i.4xlarge.tpc2.mem3x', 'db.r6i.4xlarge.tpc2.mem4x', 'db.r6i.large', 'db.r6i.large.tpc1.mem2x', 'db.r6i.metal', 'db.r6i.xlarge', 'db.r6i.xlarge.tpc2.mem2x', 'db.r6i.xlarge.tpc2.mem4x', 'db.r6id.2xlarge', 'db.r6id.4xlarge', 'db.r6id.large', 'db.r6id.metal', 'db.r6id.xlarge', 'db.r6in.2xlarge', 'db.r6in.4xlarge', 'db.r6in.large', 'db.r6in.xlarge', 'db.r7i.2xlarge', 'db.r7i.2xlarge.tpc2.mem4x', 'db.r7i.2xlarge.tpc2.mem8x', 'db.r7i.3xlarge.tpc2.mem4x', 'db.r7i.4xlarge', 'db.r7i.4xlarge.tpc2.mem2x', 'db.r7i.4xlarge.tpc2.mem3x', 'db.r7i.4xlarge.tpc2.mem4x', 'db.r7i.large', 'db.r7i.metal-24xl', 'db.r7i.metal-48xl', 'db.r7i.xlarge', 'db.r7i.xlarge.tpc2.mem2x', 'db.r7i.xlarge.tpc2.mem4x', 'db.r8i.2xlarge', 'db.r8i.4xlarge', 'db.r8i.large', 'db.r8i.metal-48xl', 'db.r8i.metal-96xl', 'db.r8i.xlarge', 'db.t2.2xlarge', 'db.t2.large', 'db.t2.medium', 'db.t2.micro', 'db.t2.small', 'db.t2.xlarge', 'db.t3.2xlarge', 'db.t3.large', 'db.t3.medium', 'db.t3.small', 'db.t3.xlarge', 'db.x1e.2xlarge', 'db.x1e.4xlarge', 'db.x1e.xlarge', 'db.x2idn.metal', 'db.x2iedn.2xlarge', 'db.x2iedn.4xlarge', 'db.x2iedn.metal', 'db.x2iedn.xlarge', 'db.x2iezn.2xlarge', 'db.x2iezn.4xlarge', 'db.x2iezn.metal', 'db.z1d.2xlarge', 'db.z1d.3xlarge', 'db.z1d.large', 'db.z1d.xlarge'] when Engine is 'oracle-se2' and LicenseModel is 'bring-your-own-license' in any region",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "DBInstance2",
@@ -21565,7 +21630,7 @@
       "resourcesScanned": 11,
       "counts": {
         "fatal": 0,
-        "errors": 30,
+        "errors": 35,
         "warnings": 1,
         "informational": 11,
         "debug": 0
@@ -21578,7 +21643,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "TXT record value '\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"' must be enclosed in double quotes",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyTXTRecordSet",
@@ -21597,7 +21662,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "TXT record value '\"a\"\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"' must be enclosed in double quotes",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyTXTRecordSet",
@@ -21616,7 +21681,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "TXT record value 'test2' must be enclosed in double quotes",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyTXTRecordSet",
@@ -21635,6 +21700,63 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyTXTRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.8",
+        "category": "Resource",
+        "startLine": 40,
+        "startColumn": 11,
+        "endLine": 40,
+        "endColumn": 12,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyTXTRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.9",
+        "category": "Resource",
+        "startLine": 41,
+        "startColumn": 11,
+        "endLine": 41,
+        "endColumn": 12,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyTXTRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.10",
+        "category": "Resource",
+        "startLine": 42,
+        "startColumn": 11,
+        "endLine": 42,
+        "endColumn": 13,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
         "message": "'127.0.0.1' is not a valid IPv6 address for record type 'AAAA'",
         "source": "CFN_LINT",
         "entity": {
@@ -21644,9 +21766,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 55,
+        "startLine": 62,
         "startColumn": 11,
-        "endLine": 55,
+        "endLine": 62,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21663,9 +21785,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 56,
+        "startLine": 63,
         "startColumn": 11,
-        "endLine": 56,
+        "endLine": 63,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21682,9 +21804,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.2",
         "category": "Resource",
-        "startLine": 57,
+        "startLine": 64,
         "startColumn": 11,
-        "endLine": 57,
+        "endLine": 64,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21701,9 +21823,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.3",
         "category": "Resource",
-        "startLine": 58,
+        "startLine": 65,
         "startColumn": 11,
-        "endLine": 58,
+        "endLine": 65,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21720,9 +21842,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.4",
         "category": "Resource",
-        "startLine": 59,
+        "startLine": 66,
         "startColumn": 11,
-        "endLine": 59,
+        "endLine": 66,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21739,9 +21861,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 69,
+        "startLine": 76,
         "startColumn": 11,
-        "endLine": 69,
+        "endLine": 76,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21758,9 +21880,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 70,
+        "startLine": 77,
         "startColumn": 11,
-        "endLine": 70,
+        "endLine": 77,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21777,9 +21899,9 @@
         },
         "propertyPath": "Properties.ResourceRecords",
         "category": "Resource",
-        "startLine": 79,
+        "startLine": 87,
         "startColumn": 7,
-        "endLine": 79,
+        "endLine": 87,
         "endColumn": 22,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21796,10 +21918,29 @@
         },
         "propertyPath": "Properties.ResourceRecords",
         "category": "Resource",
-        "startLine": 90,
+        "startLine": 98,
         "startColumn": 7,
-        "endLine": 90,
+        "endLine": 98,
         "endColumn": 22,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "CNAME records require one target. Encode spaces in the target as \\040.",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyCNAMERecordSetConditions",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.1",
+        "category": "Resource",
+        "startLine": 102,
+        "startColumn": 13,
+        "endLine": 102,
+        "endColumn": 14,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
       },
@@ -21815,9 +21956,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 104,
+        "startLine": 112,
         "startColumn": 11,
-        "endLine": 104,
+        "endLine": 112,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21834,9 +21975,9 @@
         },
         "propertyPath": "Properties.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 105,
+        "startLine": 113,
         "startColumn": 11,
-        "endLine": 105,
+        "endLine": 113,
         "endColumn": 12,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21844,7 +21985,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "TXT record value 'test4' must be enclosed in double quotes",
+        "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyRecordSetGroup",
@@ -21853,9 +21994,9 @@
         },
         "propertyPath": "Properties.RecordSets.0.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 127,
+        "startLine": 135,
         "startColumn": 15,
-        "endLine": 127,
+        "endLine": 135,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21872,9 +22013,9 @@
         },
         "propertyPath": "Properties.RecordSets.1.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 132,
+        "startLine": 141,
         "startColumn": 15,
-        "endLine": 132,
+        "endLine": 141,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21891,9 +22032,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 137,
+        "startLine": 146,
         "startColumn": 15,
-        "endLine": 137,
+        "endLine": 146,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21910,9 +22051,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 138,
+        "startLine": 147,
         "startColumn": 15,
-        "endLine": 138,
+        "endLine": 147,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21929,9 +22070,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.2",
         "category": "Resource",
-        "startLine": 139,
+        "startLine": 148,
         "startColumn": 15,
-        "endLine": 139,
+        "endLine": 148,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21948,9 +22089,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.3",
         "category": "Resource",
-        "startLine": 140,
+        "startLine": 149,
         "startColumn": 15,
-        "endLine": 140,
+        "endLine": 149,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21967,9 +22108,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.4",
         "category": "Resource",
-        "startLine": 141,
+        "startLine": 150,
         "startColumn": 15,
-        "endLine": 141,
+        "endLine": 150,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -21986,9 +22127,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.5",
         "category": "Resource",
-        "startLine": 142,
+        "startLine": 151,
         "startColumn": 15,
-        "endLine": 142,
+        "endLine": 151,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22005,9 +22146,9 @@
         },
         "propertyPath": "Properties.RecordSets.3.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 147,
+        "startLine": 156,
         "startColumn": 15,
-        "endLine": 147,
+        "endLine": 156,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22024,9 +22165,9 @@
         },
         "propertyPath": "Properties.RecordSets.4.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 152,
+        "startLine": 161,
         "startColumn": 15,
-        "endLine": 152,
+        "endLine": 161,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22043,9 +22184,9 @@
         },
         "propertyPath": "Properties.RecordSets.5.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 157,
+        "startLine": 166,
         "startColumn": 15,
-        "endLine": 157,
+        "endLine": 166,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22062,9 +22203,9 @@
         },
         "propertyPath": "Properties.RecordSets.5.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 158,
+        "startLine": 167,
         "startColumn": 15,
-        "endLine": 158,
+        "endLine": 167,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22081,9 +22222,28 @@
         },
         "propertyPath": "Properties.RecordSets.5.ResourceRecords.2",
         "category": "Resource",
-        "startLine": 159,
+        "startLine": 168,
         "startColumn": 15,
-        "endLine": 159,
+        "endLine": 168,
+        "endColumn": 16,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "CNAME records require one target. Encode spaces in the target as \\040.",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRecordSetGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.6.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 174,
+        "startColumn": 15,
+        "endLine": 174,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22100,9 +22260,9 @@
         },
         "propertyPath": "Properties.RecordSets.7.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 169,
+        "startLine": 179,
         "startColumn": 15,
-        "endLine": 169,
+        "endLine": 179,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22119,9 +22279,9 @@
         },
         "propertyPath": "Properties.RecordSets.7.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 170,
+        "startLine": 180,
         "startColumn": 15,
-        "endLine": 170,
+        "endLine": 180,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22138,9 +22298,9 @@
         },
         "propertyPath": "Properties.TTL",
         "category": "Resource",
-        "startLine": 113,
+        "startLine": 121,
         "startColumn": 7,
-        "endLine": 113,
+        "endLine": 121,
         "endColumn": 10,
         "ruleDescription": "Validate Route53 record set aliases",
         "phase": "LINT"
@@ -22224,9 +22384,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 40,
+        "startLine": 47,
         "startColumn": 7,
-        "endLine": 40,
+        "endLine": 47,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22248,9 +22408,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 50,
+        "startLine": 57,
         "startColumn": 7,
-        "endLine": 50,
+        "endLine": 57,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22272,9 +22432,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 64,
+        "startLine": 71,
         "startColumn": 7,
-        "endLine": 64,
+        "endLine": 71,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22296,9 +22456,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 75,
+        "startLine": 83,
         "startColumn": 7,
-        "endLine": 75,
+        "endLine": 83,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22320,9 +22480,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 86,
+        "startLine": 94,
         "startColumn": 7,
-        "endLine": 86,
+        "endLine": 94,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22344,9 +22504,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 99,
+        "startLine": 107,
         "startColumn": 7,
-        "endLine": 99,
+        "endLine": 107,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22368,9 +22528,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 110,
+        "startLine": 118,
         "startColumn": 7,
-        "endLine": 110,
+        "endLine": 118,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -22392,9 +22552,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 121,
+        "startLine": 129,
         "startColumn": 7,
-        "endLine": 121,
+        "endLine": 129,
         "endColumn": 19,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -22415,9 +22575,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 174,
+        "startLine": 184,
         "startColumn": 7,
-        "endLine": 174,
+        "endLine": 184,
         "endColumn": 19,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -26103,9 +26263,9 @@
       "resourcesScanned": 20,
       "counts": {
         "fatal": 0,
-        "errors": 17,
+        "errors": 16,
         "warnings": 10,
-        "informational": 57,
+        "informational": 58,
         "debug": 0
       },
       "suppressed": 0,
@@ -26158,6 +26318,26 @@
         "context": {
           "actualValue": "invalid-function"
         }
+      },
+      {
+        "ruleId": "E3048",
+        "severity": "ERROR",
+        "message": "Fargate does not support log driver 'json-file'. Supported drivers: ['awslogs', 'splunk', 'awsfirelens']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Task",
+          "entityType": "Resource",
+          "resourceType": "AWS::ECS::TaskDefinition"
+        },
+        "propertyPath": "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver",
+        "suggestedFix": "Use 'awslogs', 'splunk', or 'awsfirelens'",
+        "category": "Resource",
+        "startLine": 71,
+        "startColumn": 30,
+        "endLine": 71,
+        "endColumn": 39,
+        "ruleDescription": "Validate ECS Fargate tasks have required properties and values",
+        "phase": "LINT"
       },
       {
         "ruleId": "E3633",
@@ -26237,44 +26417,6 @@
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53.git",
         "ruleDescription": "CloudWatch Route53 health checks require AlarmIdentifier",
         "phase": "SCHEMA"
-      },
-      {
-        "ruleId": "E3671",
-        "severity": "ERROR",
-        "message": "'Iops' is a required property when 'VolumeType' has a value of 'io1'",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "LaunchTemplate",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::LaunchTemplate"
-        },
-        "propertyPath": "Properties.LaunchTemplateData.BlockDeviceMappings.0.Ebs.Iops",
-        "category": "Resource",
-        "startLine": 101,
-        "startColumn": 54,
-        "endLine": 101,
-        "endColumn": 57,
-        "ruleDescription": "Validate block device mapping configuration",
-        "phase": "LINT"
-      },
-      {
-        "ruleId": "E3671",
-        "severity": "ERROR",
-        "message": "200 is less than the minimum of 3000",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Instance",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::Instance"
-        },
-        "propertyPath": "Properties.BlockDeviceMappings.0.Ebs.Iops",
-        "category": "Resource",
-        "startLine": 105,
-        "startColumn": 75,
-        "endLine": 105,
-        "endColumn": 79,
-        "ruleDescription": "Validate block device mapping configuration",
-        "phase": "LINT"
       },
       {
         "ruleId": "E3674",
@@ -26484,9 +26626,9 @@
         },
         "propertyPath": "Properties.BlockDeviceMappings.0.Ebs.Iops",
         "category": "Best Practice",
-        "startLine": 105,
+        "startLine": 106,
         "startColumn": 75,
-        "endLine": 105,
+        "endLine": 106,
         "endColumn": 79,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Iops below the gp3 baseline is adjusted rather than rejected",
@@ -26524,9 +26666,9 @@
         },
         "propertyPath": "Properties.Layers.0",
         "category": "Best Practice",
-        "startLine": 113,
+        "startLine": 114,
         "startColumn": 16,
-        "endLine": 113,
+        "endLine": 114,
         "endColumn": 17,
         "ruleDescription": "AWS managed Lambda layer ARN may not be available",
         "phase": "SCHEMA"
@@ -26543,9 +26685,9 @@
         },
         "propertyPath": "Properties.Type",
         "category": "Best Practice",
-        "startLine": 116,
+        "startLine": 117,
         "startColumn": 18,
-        "endLine": 116,
+        "endLine": 117,
         "endColumn": 22,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "VPN gateway Type should be ipsec.1",
@@ -27433,6 +27575,30 @@
       {
         "ruleId": "I9001",
         "severity": "INFO",
+        "message": "Property 'ImageId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Instance",
+          "entityType": "Resource",
+          "resourceType": "AWS::EC2::Instance"
+        },
+        "propertyPath": "Properties.ImageId",
+        "category": "Best Practice",
+        "startLine": 105,
+        "startColumn": 7,
+        "endLine": 105,
+        "endColumn": 14,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "dynamic (dynamic reference: {{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}})"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
         "message": "Property 'BlockDeviceMappings' is conditionally create-only; updating it may cause resource replacement",
         "source": "ENGINE",
         "entity": {
@@ -27442,9 +27608,9 @@
         },
         "propertyPath": "Properties.BlockDeviceMappings",
         "category": "Best Practice",
-        "startLine": 105,
+        "startLine": 106,
         "startColumn": 7,
-        "endLine": 105,
+        "endLine": 106,
         "endColumn": 26,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -27465,9 +27631,9 @@
         },
         "propertyPath": "Properties.Type",
         "category": "Best Practice",
-        "startLine": 116,
+        "startLine": 117,
         "startColumn": 18,
-        "endLine": 116,
+        "endLine": 117,
         "endColumn": 22,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -27798,9 +27964,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 108,
+        "startLine": 109,
         "startColumn": 5,
-        "endLine": 108,
+        "endLine": 109,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -27818,9 +27984,9 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 116,
+        "startLine": 117,
         "startColumn": 5,
-        "endLine": 116,
+        "endLine": 117,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

@@ -2704,7 +2704,7 @@
      "target": "AppBlockArn",
      "unrepresentable": {
       "pattern": {
-       "api": "^(?:^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.\\\\-]{0,1023}$)$",
+       "api": "^(?:^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:app-block/[A-Za-z0-9][A-Za-z0-9_.-]{0,100})$",
        "cloudformation": "^arn:(?:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?|aws[a-z\\-]*):[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:app-block/[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$"
       }
      }
@@ -7811,6 +7811,10 @@
    ],
    "mappings": [
     {
+     "source": "customerId",
+     "target": "CustomerId"
+    },
+    {
      "source": "domainId",
      "target": "DomainId"
     },
@@ -7821,6 +7825,10 @@
     {
      "source": "templateId",
      "target": "TemplateId"
+    },
+    {
+     "source": "title",
+     "target": "Title"
     }
    ],
    "operation": "CreateCase",
@@ -8038,13 +8046,7 @@
     },
     {
      "source": "DomainName",
-     "target": "DomainName",
-     "unrepresentable": {
-      "pattern": {
-       "api": "^(?:([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)*[a-z0-9]([a-z0-9-]*[a-z0-9])?)$",
-       "cloudformation": "^((?!-)[a-z0-9-]{0,62}[a-z0-9]\\.)+(?!-)[a-z0-9-]{1,62}[a-z0-9]$"
-      }
-     }
+     "target": "DomainName"
     }
    ],
    "operation": "CreateAcmeDomainValidation",
@@ -10869,7 +10871,12 @@
        "BUILD_LAMBDA_1GB",
        "BUILD_LAMBDA_2GB",
        "BUILD_LAMBDA_4GB",
-       "BUILD_LAMBDA_8GB"
+       "BUILD_LAMBDA_8GB",
+       "BUILD_MICROVM_BASE_1GB",
+       "BUILD_MICROVM_BASE_2GB",
+       "BUILD_MICROVM_BASE_4GB",
+       "BUILD_MICROVM_BASE_512MB",
+       "BUILD_MICROVM_BASE_8GB"
       ]
      }
     },
@@ -10879,6 +10886,7 @@
      "unrepresentable": {
       "rejected_values": [
        "ARM_LAMBDA_CONTAINER",
+       "ARM_LAMBDA_MICROVM",
        "LINUX_LAMBDA_CONTAINER",
        "WINDOWS_CONTAINER"
       ]
@@ -12633,6 +12641,117 @@
    "service": "connect"
   },
   {
+   "cfn_type": "AWS::Connect::AnalyticsDashboard",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "OwnerId",
+     "target": "OwnerId",
+     "unrepresentable": {
+      "min_length": 1,
+      "pattern": {
+       "api": "^(?:^[a-zA-Z0-9\\_\\-]*$)$",
+       "cloudformation": "^[a-zA-Z0-9\\_\\-]+$"
+      }
+     }
+    },
+    {
+     "source": "Status",
+     "target": "Status"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    },
+    {
+     "source": "TemplateType",
+     "target": "TemplateType",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:^[a-zA-Z0-9_]+$)$",
+       "cloudformation": "^[A-Z_]+$"
+      }
+     }
+    },
+    {
+     "source": "TemplateVersion",
+     "target": "TemplateVersion"
+    }
+   ],
+   "operation": "CreateAnalyticsDashboard",
+   "phase": "create",
+   "service": "connect"
+  },
+  {
+   "cfn_type": "AWS::Connect::AnalyticsDashboard",
+   "mappings": [],
+   "operation": "DeleteAnalyticsDashboard",
+   "phase": "delete",
+   "service": "connect"
+  },
+  {
+   "cfn_type": "AWS::Connect::AnalyticsWidget",
+   "ignored_inputs": [
+    "ClientToken"
+   ],
+   "mappings": [
+    {
+     "source": "Description",
+     "target": "Description"
+    },
+    {
+     "source": "Name",
+     "target": "Name"
+    },
+    {
+     "source": "Presentation",
+     "target": "Presentation"
+    },
+    {
+     "source": "Status",
+     "target": "Status"
+    },
+    {
+     "source": "Tags",
+     "target": "Tags"
+    },
+    {
+     "source": "TemplateType",
+     "target": "TemplateType",
+     "unrepresentable": {
+      "pattern": {
+       "api": "^(?:^[a-zA-Z0-9_]+$)$",
+       "cloudformation": "^[A-Z_]+$"
+      }
+     }
+    },
+    {
+     "source": "TemplateVersion",
+     "target": "TemplateVersion"
+    }
+   ],
+   "operation": "CreateAnalyticsWidget",
+   "phase": "create",
+   "service": "connect"
+  },
+  {
+   "cfn_type": "AWS::Connect::AnalyticsWidget",
+   "mappings": [],
+   "operation": "DeleteAnalyticsWidget",
+   "phase": "delete",
+   "service": "connect"
+  },
+  {
    "cfn_type": "AWS::Connect::ApprovedOrigin",
    "ignored_inputs": [
     "ClientToken"
@@ -12713,6 +12832,55 @@
    "cfn_type": "AWS::Connect::ContactFlow",
    "mappings": [],
    "operation": "DeleteContactFlow",
+   "phase": "delete",
+   "service": "connect"
+  },
+  {
+   "cfn_type": "AWS::Connect::ContactFlowAlias",
+   "mappings": [
+    {
+     "source": "ContactFlowId",
+     "target": "ContactFlowId",
+     "unrepresentable": {
+      "max_length": 500,
+      "min_length": 1,
+      "pattern": {
+       "cloudformation": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+$"
+      }
+     }
+    },
+    {
+     "source": "ContactFlowVersion",
+     "target": "ContactFlowVersion"
+    },
+    {
+     "source": "Description",
+     "target": "Description",
+     "unrepresentable": {
+      "max_length": 500
+     }
+    }
+   ],
+   "operation": "CreateContactFlowAlias",
+   "phase": "create",
+   "service": "connect"
+  },
+  {
+   "cfn_type": "AWS::Connect::ContactFlowAlias",
+   "mappings": [
+    {
+     "source": "ContactFlowId",
+     "target": "ContactFlowId",
+     "unrepresentable": {
+      "max_length": 500,
+      "min_length": 1,
+      "pattern": {
+       "cloudformation": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+$"
+      }
+     }
+    }
+   ],
+   "operation": "DeleteContactFlowAlias",
    "phase": "delete",
    "service": "connect"
   },
@@ -22375,6 +22543,14 @@
     {
      "source": "GroupName",
      "target": "GroupName"
+    },
+    {
+     "source": "MaxRules",
+     "target": "MaxRules",
+     "unrepresentable": {
+      "maximum": 1000.0,
+      "minimum": 1.0
+     }
     },
     {
      "source": "VpcId",
@@ -33425,6 +33601,7 @@
      "unrepresentable": {
       "rejected_values": [
        "CUSTOM",
+       "JAGGAER",
        "ZIP"
       ]
      }
@@ -43300,7 +43477,7 @@
      "target": "FunctionType",
      "unrepresentable": {
       "rejected_values": [
-       "HLS_TAG_PROCESSOR"
+       "DASH_NODE_PROCESSOR"
       ]
      }
     },
@@ -61556,6 +61733,18 @@
    "service": "securityhub"
   },
   {
+   "cfn_type": "AWS::SecurityHub::HubV2",
+   "mappings": [
+    {
+     "source": "SecurityHubPlan",
+     "target": "SecurityHubPlan"
+    }
+   ],
+   "operation": "EnableSecurityHubV2",
+   "phase": "create",
+   "service": "securityhub"
+  },
+  {
    "cfn_type": "AWS::SecurityHub::Insight",
    "mappings": [
     {
@@ -67576,12 +67765,12 @@
  ],
  "format_version": 1,
  "source": {
-  "aws_cli_version": "2.44.0",
-  "botocore_service_count": 457,
+  "aws_cli_version": "2.44.8",
+  "botocore_service_count": 459,
   "botocore_version": "2.0.0dev155",
-  "compiled_schemas_sha256": "b891fe875d772689213bd13d5b78258b1ea5daefe4bef88ac89f256e2d4e0bce",
-  "compiled_type_count": 2003,
-  "provider_schemas_sha256": "c95331bde245e3aaa9862f539f4bad25f7c16dd6036c35c7930eb4730cf8c898",
-  "provider_type_count": 2001
+  "compiled_schemas_sha256": "03e2b7687bc8ed80ce230ea1f766b55ace727008fae96a04538f3fc06ca3a458",
+  "compiled_type_count": 2006,
+  "provider_schemas_sha256": "74efbf7dd956dcc1e1aadb9a6d3111ef50689d1f53cadd44a434064012a47d6b",
+  "provider_type_count": 2004
  }
 }

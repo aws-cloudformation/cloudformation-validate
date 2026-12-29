@@ -41,7 +41,9 @@ fn sync_extension_manifest(rule_source_dir: &Path, ext_output_dir: &Path) -> any
         .arg("--cfn-lint-root")
         .arg(rule_source_dir)
         .arg("--out")
-        .arg(&output_path)
+        .arg(output_path)
+        .arg("--data-document-suffixes")
+        .args(DATA_DOC_STEMS)
         .output()?;
     anyhow::ensure!(
         output.status.success(),
@@ -50,20 +52,6 @@ fn sync_extension_manifest(rule_source_dir: &Path, ext_output_dir: &Path) -> any
         String::from_utf8_lossy(&output.stderr)
     );
 
-    let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&output_path)?)?;
-    let entries = manifest
-        .get_mut("extensions")
-        .and_then(serde_json::Value::as_array_mut)
-        .ok_or_else(|| anyhow::anyhow!("extension manifest is missing its extensions array"))?;
-    entries.retain(|entry| {
-        entry
-            .get("filename")
-            .and_then(serde_json::Value::as_str)
-            .and_then(|filename| Path::new(filename).file_stem())
-            .and_then(|stem| stem.to_str())
-            .is_none_or(|stem| !is_data_document(stem))
-    });
-    fs::write(output_path, serde_json::to_vec_pretty(&manifest)?)?;
     Ok(())
 }
 
@@ -91,18 +79,21 @@ pub fn sync_extensions(
 
     fs::create_dir_all(ext_output_dir)?;
     fs::create_dir_all(data_output_dir)?;
-    fs::remove_file(ext_output_dir.join(EXTENSION_MANIFEST_FILE)).ok();
     sync_extension_manifest(rule_source_dir, ext_output_dir)?;
     let manifest: serde_json::Value = serde_json::from_slice(&fs::read(ext_output_dir.join(EXTENSION_MANIFEST_FILE))?)?;
-    let manifested_files: HashSet<(String, String)> = manifest
+    let entries = manifest
         .get("extensions")
         .and_then(serde_json::Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|entry| {
-            Some((entry.get("sourceDirectory")?.as_str()?.to_string(), entry.get("filename")?.as_str()?.to_string()))
-        })
-        .collect();
+        .ok_or_else(|| anyhow::anyhow!("extension manifest is missing its extensions array"))?;
+    let mut manifested_files = HashSet::new();
+    for entry in entries {
+        let directory = entry.get("sourceDirectory").and_then(serde_json::Value::as_str);
+        let filename = entry.get("filename").and_then(serde_json::Value::as_str);
+        let (Some(directory), Some(filename)) = (directory, filename) else {
+            anyhow::bail!("extension manifest entry is missing its source directory or filename");
+        };
+        manifested_files.insert((directory, filename));
+    }
 
     let mut removed = 0;
     if let Ok(entries) = fs::read_dir(ext_output_dir) {
@@ -152,7 +143,7 @@ pub fn sync_extensions(
                 }
             } else {
                 let filename = file_entry.file_name().to_string_lossy().to_string();
-                if !manifested_files.contains(&(dir_name.clone(), filename.clone())) {
+                if !manifested_files.contains(&(dir_name.as_str(), filename.as_str())) {
                     stats
                         .errors
                         .push(format!("{dir_name}:{filename}: no CfnLintJsonSchema rule declares this extension"));

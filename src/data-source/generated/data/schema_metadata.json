@@ -565,6 +565,7 @@
         "DisplayName",
         "ProductArn",
         "ProductId",
+        "Status",
         "Tags",
         "UpdatedAt"
       ],
@@ -577,10 +578,17 @@
         "DisplayName": "string",
         "ProductArn": "string",
         "ProductId": "string",
+        "Status": "string",
         "Tags": "array",
         "UpdatedAt": "string"
       },
-      "property_enums": {},
+      "property_enums": {
+        "Status": [
+          "ACTIVE",
+          "IN_PROGRESS",
+          "FAILED"
+        ]
+      },
       "property_constraints": {
         "Description": {
           "minLength": 0,
@@ -19633,9 +19641,6 @@
           "maxItems": 1,
           "uniqueItems": true
         },
-        "CloudWatchLogsRoleArn": {
-          "format": "AWS::IAM::Role.Arn"
-        },
         "EventSelectors": {
           "maxItems": 5,
           "uniqueItems": true
@@ -21313,7 +21318,7 @@
         },
         "PermissionsPolicyDocument": {
           "minLength": 2,
-          "maxLength": 5120
+          "maxLength": 7168
         },
         "Tags": {
           "maxItems": 200
@@ -21437,7 +21442,7 @@
         },
         "PermissionsPolicyDocument": {
           "minLength": 2,
-          "maxLength": 5120
+          "maxLength": 7168
         },
         "RepositoryName": {
           "pattern": "^([A-Za-z0-9][A-Za-z0-9._\\-]{1,99})$",
@@ -22836,8 +22841,8 @@
           "maxItems": 40
         },
         "ClientId": {
-          "pattern": "^[\\w+]+$",
-          "minLength": 1,
+          "pattern": "^[\\w+-]*$",
+          "minLength": 0,
           "maxLength": 128
         },
         "ManagedLoginBrandingId": {
@@ -22886,8 +22891,8 @@
       },
       "property_constraints": {
         "ClientId": {
-          "pattern": "^[\\w+]+$",
-          "minLength": 1,
+          "pattern": "^[\\w+-]*$",
+          "minLength": 0,
           "maxLength": 128
         },
         "TermsId": {
@@ -24533,6 +24538,201 @@
         }
       }
     },
+    "AWS::Connect::AnalyticsDashboard": {
+      "properties": [
+        "CreatedTime",
+        "CreatedUser",
+        "DashboardArn",
+        "DashboardId",
+        "DataSegments",
+        "Description",
+        "FilterOptions",
+        "Filters",
+        "InstanceArn",
+        "LastModifiedRegion",
+        "LastModifiedTime",
+        "LastModifiedUser",
+        "Name",
+        "OwnerId",
+        "Status",
+        "Tags",
+        "TemplateType",
+        "TemplateVersion",
+        "Widgets"
+      ],
+      "required": [
+        "InstanceArn",
+        "Name",
+        "Status",
+        "Widgets",
+        "DataSegments"
+      ],
+      "property_types": {
+        "CreatedTime": "number",
+        "CreatedUser": "object",
+        "DashboardArn": "string",
+        "DashboardId": "string",
+        "DataSegments": "array",
+        "Description": "string",
+        "FilterOptions": "array",
+        "Filters": "object",
+        "InstanceArn": "string",
+        "LastModifiedRegion": "string",
+        "LastModifiedTime": "number",
+        "LastModifiedUser": "object",
+        "Name": "string",
+        "OwnerId": "string",
+        "Status": "string",
+        "Tags": "array",
+        "TemplateType": "string",
+        "TemplateVersion": "integer",
+        "Widgets": "array"
+      },
+      "property_enums": {
+        "Status": [
+          "PUBLISHED",
+          "SAVED"
+        ]
+      },
+      "property_constraints": {
+        "DashboardArn": {
+          "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/analytics-dashboard/[-a-zA-Z0-9_]*$"
+        },
+        "DashboardId": {
+          "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "DataSegments": {
+          "minItems": 1,
+          "maxItems": 2
+        },
+        "Description": {
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "FilterOptions": {
+          "minItems": 0,
+          "maxItems": 100
+        },
+        "InstanceArn": {
+          "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*$"
+        },
+        "Name": {
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "OwnerId": {
+          "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "Tags": {
+          "maxItems": 50,
+          "uniqueItems": true
+        },
+        "TemplateType": {
+          "pattern": "^[A-Z_]+$",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "TemplateVersion": {
+          "minimum": 1
+        },
+        "Widgets": {
+          "minItems": 1,
+          "maxItems": 11
+        }
+      }
+    },
+    "AWS::Connect::AnalyticsWidget": {
+      "properties": [
+        "CreatedTime",
+        "CreatedUser",
+        "Description",
+        "InstanceArn",
+        "LastModifiedRegion",
+        "LastModifiedTime",
+        "LastModifiedUser",
+        "MetricConfiguration",
+        "Name",
+        "Presentation",
+        "Status",
+        "Tags",
+        "TemplateType",
+        "TemplateVersion",
+        "WidgetArn",
+        "WidgetId"
+      ],
+      "required": [
+        "InstanceArn",
+        "Name",
+        "Status",
+        "Presentation",
+        "MetricConfiguration"
+      ],
+      "property_types": {
+        "CreatedTime": "number",
+        "CreatedUser": "object",
+        "Description": "string",
+        "InstanceArn": "string",
+        "LastModifiedRegion": "string",
+        "LastModifiedTime": "number",
+        "LastModifiedUser": "object",
+        "MetricConfiguration": "object",
+        "Name": "string",
+        "Presentation": "string",
+        "Status": "string",
+        "Tags": "array",
+        "TemplateType": "string",
+        "TemplateVersion": "integer",
+        "WidgetArn": "string",
+        "WidgetId": "string"
+      },
+      "property_enums": {
+        "Status": [
+          "PUBLISHED",
+          "SAVED"
+        ]
+      },
+      "property_constraints": {
+        "Description": {
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "InstanceArn": {
+          "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*$"
+        },
+        "Name": {
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "Presentation": {
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "Tags": {
+          "maxItems": 50,
+          "uniqueItems": true
+        },
+        "TemplateType": {
+          "pattern": "^[A-Z_]+$",
+          "minLength": 1,
+          "maxLength": 50
+        },
+        "TemplateVersion": {
+          "minimum": 1
+        },
+        "WidgetArn": {
+          "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/analytics-widget/[-a-zA-Z0-9_]*$"
+        },
+        "WidgetId": {
+          "pattern": "^[a-zA-Z0-9\\_\\-]+$",
+          "minLength": 1,
+          "maxLength": 150
+        }
+      }
+    },
     "AWS::Connect::ApprovedOrigin": {
       "properties": [
         "InstanceId",
@@ -24628,6 +24828,56 @@
         "Tags": {
           "maxItems": 50,
           "uniqueItems": true
+        }
+      }
+    },
+    "AWS::Connect::ContactFlowAlias": {
+      "properties": [
+        "AliasId",
+        "ContactFlowAliasArn",
+        "ContactFlowId",
+        "ContactFlowVersion",
+        "Description",
+        "Name"
+      ],
+      "required": [
+        "ContactFlowId",
+        "Name",
+        "ContactFlowVersion"
+      ],
+      "property_types": {
+        "AliasId": "string",
+        "ContactFlowAliasArn": "string",
+        "ContactFlowId": "string",
+        "ContactFlowVersion": "integer",
+        "Description": "string",
+        "Name": "string"
+      },
+      "property_enums": {},
+      "property_constraints": {
+        "AliasId": {
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "ContactFlowAliasArn": {
+          "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+:[-a-zA-Z0-9]+$",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "ContactFlowId": {
+          "pattern": "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]+:[0-9]{12}:instance/[-a-zA-Z0-9]+/contact-flow/[-a-zA-Z0-9]+$",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "ContactFlowVersion": {
+          "minimum": 1
+        },
+        "Description": {
+          "maxLength": 500
+        },
+        "Name": {
+          "minLength": 1,
+          "maxLength": 127
         }
       }
     },
@@ -26250,6 +26500,7 @@
         "LastModifiedTime",
         "Name",
         "Status",
+        "SyntheticCustomerConfiguration",
         "Tags",
         "TestCaseArn"
       ],
@@ -26268,6 +26519,7 @@
         "LastModifiedTime": "number",
         "Name": "string",
         "Status": "string",
+        "SyntheticCustomerConfiguration": "object",
         "Tags": "array",
         "TestCaseArn": "string"
       },
@@ -37829,6 +38081,7 @@
         "GroupId",
         "GroupName",
         "Id",
+        "MaxRules",
         "SecurityGroupEgress",
         "SecurityGroupIngress",
         "Tags",
@@ -37842,6 +38095,7 @@
         "GroupId": "string",
         "GroupName": "string",
         "Id": "string",
+        "MaxRules": "integer",
         "SecurityGroupEgress": "array",
         "SecurityGroupIngress": "array",
         "Tags": "array",
@@ -37859,6 +38113,10 @@
         },
         "GroupName": {
           "format": "AWS::EC2::SecurityGroup.Name"
+        },
+        "MaxRules": {
+          "minimum": 1,
+          "maximum": 1000
         },
         "VpcId": {
           "format": "AWS::EC2::VPC.Id"
@@ -39646,9 +39904,6 @@
         ]
       },
       "property_constraints": {
-        "PeerRoleArn": {
-          "format": "AWS::IAM::Role.Arn"
-        },
         "VpcId": {
           "format": "AWS::EC2::VPC.Id"
         }
@@ -69983,6 +70238,7 @@
         "Description",
         "FunctionId",
         "FunctionType",
+        "HlsTagProcessorConfiguration",
         "HttpRequestConfiguration",
         "SequentialExecutorConfiguration",
         "Tags",
@@ -70000,6 +70256,7 @@
         "Description": "string",
         "FunctionId": "string",
         "FunctionType": "string",
+        "HlsTagProcessorConfiguration": "object",
         "HttpRequestConfiguration": "object",
         "SequentialExecutorConfiguration": "object",
         "Tags": "array",
@@ -70012,7 +70269,8 @@
           "CUSTOM_OUTPUT",
           "CONCURRENT_EXECUTOR",
           "SEQUENTIAL_EXECUTOR",
-          "VAST_REQUEST"
+          "VAST_REQUEST",
+          "HLS_TAG_PROCESSOR"
         ]
       },
       "property_constraints": {
@@ -80004,7 +80262,6 @@
           "format": "AWS::IAM::Role.Arn"
         },
         "Tags": {
-          "maxItems": 50,
           "uniqueItems": true
         }
       }
@@ -86421,6 +86678,7 @@
         "NamespaceResourcePolicy",
         "RedshiftIdcApplicationArn",
         "SnapshotCopyConfigurations",
+        "SystemTableIntegration",
         "Tags"
       ],
       "required": [
@@ -86443,6 +86701,7 @@
         "NamespaceResourcePolicy": "object",
         "RedshiftIdcApplicationArn": "string",
         "SnapshotCopyConfigurations": "array",
+        "SystemTableIntegration": "object",
         "Tags": "array"
       },
       "property_enums": {},
@@ -90380,6 +90639,9 @@
         ]
       },
       "property_constraints": {
+        "HostVPCId": {
+          "format": "AWS::EC2::VPC.Id"
+        },
         "IpAddresses": {
           "minItems": 2,
           "maxItems": 20
@@ -92288,6 +92550,7 @@
     "AWS::SES::ConfigurationSet": {
       "properties": [
         "ArchivingOptions",
+        "ContactListOptions",
         "DeliveryOptions",
         "Name",
         "ReputationOptions",
@@ -92300,6 +92563,7 @@
       "required": [],
       "property_types": {
         "ArchivingOptions": "object",
+        "ContactListOptions": "object",
         "DeliveryOptions": "object",
         "Name": "string",
         "ReputationOptions": "object",
@@ -92339,6 +92603,7 @@
     },
     "AWS::SES::ContactList": {
       "properties": [
+        "AttributesSchema",
         "ContactListName",
         "Description",
         "Tags",
@@ -92346,6 +92611,7 @@
       ],
       "required": [],
       "property_types": {
+        "AttributesSchema": "object",
         "ContactListName": "string",
         "Description": "string",
         "Tags": "array",
@@ -104045,6 +104311,7 @@
         "DbInstanceType",
         "DbParameterGroupIdentifier",
         "DbStorageType",
+        "DeploymentConfiguration",
         "DeploymentType",
         "EffectiveDbParameterGroupIdentifier",
         "Endpoint",
@@ -104079,6 +104346,7 @@
         "DbInstanceType": "string",
         "DbParameterGroupIdentifier": "string",
         "DbStorageType": "string",
+        "DeploymentConfiguration": "object",
         "DeploymentType": "string",
         "EffectiveDbParameterGroupIdentifier": "string",
         "Endpoint": "string",
@@ -109546,7 +109814,8 @@
         "WorkspaceSecurityGroupId": {
           "pattern": "^(sg-([0-9a-f]{8}|[0-9a-f]{17}))$",
           "minLength": 11,
-          "maxLength": 20
+          "maxLength": 20,
+          "format": "AWS::EC2::SecurityGroup.Id"
         }
       }
     },

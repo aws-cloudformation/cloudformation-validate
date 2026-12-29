@@ -24,7 +24,7 @@ pub const MX_RECORD_PATTERN: &str =
 /// Regex for a Route53 `CAA` record value: a flag `0` or `128`, a tag, and a quoted value, each
 /// separated by a single whitespace. The single `\s` (not `\s+`) matches the service's own
 /// single-separator requirement.
-pub const CAA_RECORD_PATTERN: &str = r#"^(0|128)\s([a-zA-Z0-9]+)\s(".+")$"#;
+pub const CAA_RECORD_PATTERN: &str = r#"^(0|128)\s([a-zA-Z0-9]+)\s(".*")$"#;
 
 /// Regex recognizing a hardcoded EC2 Availability Zone name (e.g. `us-east-1a`, `us-gov-west-1a`,
 /// `us-iso-east-1a`). The repeated `(-[a-z]+)+` segment matches partition-qualified zones

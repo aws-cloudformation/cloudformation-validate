@@ -8,8 +8,8 @@ fn main() -> anyhow::Result<()> {
     if env::args().any(|a| a == "-h" || a == "--help") {
         eprintln!(
             "Usage: cargo run -p cloudformation-validate-data-source --features maintenance --example generate\n\n\
-             Generates all outputs from existing upstream data.\n\
-             To refresh upstream data first, run `cargo run -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <DIR>`."
+             Generates schema and rule artifacts from existing upstream data.\n\
+             For a full refresh, run `cargo run --locked -p cloudformation-validate-data-source --features maintenance --example sync -- --cfn-lint-root <CFN_LINT_DIR> --aws-cli-root <AWS_CLI_DIR>`."
         );
         return Ok(());
     }

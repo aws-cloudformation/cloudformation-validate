@@ -2,6 +2,13 @@ package resources
 
 import rego.v1
 
+# TXT segment lengths count decoded bytes, including octal and backslash escapes.
+_route53_txt_pattern := `^ *(?:"(?:[\x20-\x21\x23-\x5b\x5d-\x7e]|\\[0-3][0-7]{2}|\\[\x20-\x2f\x38-\x7e]){0,255}" *)+$`
+_route53_txt_format_message := "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes."
+_route53_caa_pattern := `^(0|128)\s([a-zA-Z0-9]+)\s(".*")$`
+_route53_cname_field_pattern := `^[ \t\n\r\f]*\S+[ \t\n\r\f]*$`
+_route53_cname_format_message := "CNAME records require one target. Encode spaces in the target as \\040."
+
 _route53_scenario_reachable(name, conditions) if {
     resource_condition := object.get(input.resources[name], "condition", "")
     resource_condition == ""
@@ -219,11 +226,24 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
     some source_path in _route53_cname_multiple_record_source_paths(name)
 }
 
+# CNAME targets must occupy one field, including when supplied in quotes.
+violation contains make_diag_at_source("E3023", "ERROR", name,
+    property_path, source_path, _route53_cname_format_message) if {
+    cfn_rule_active("E3023")
+    some name in resources_of_type("AWS::Route53::RecordSet")
+    some scenario in _route53_typed_record_scenarios(name)
+    scenario.record_type == "CNAME"
+    is_string(scenario.record)
+    not regex.match(_route53_cname_field_pattern, scenario.record)
+    property_path := sprintf("Properties.ResourceRecords.%d", [scenario.record_index])
+    source_path := scenario_source_path(name, property_path, scenario.conditions)
+}
+
 # E3023: TXT record values must be double-quoted strings
 violation contains make_diag_at_source("E3023", "ERROR", name,
     property_path,
     source_path,
-    sprintf("TXT record value '%s' must be enclosed in double quotes", [rec])) if {
+    _route53_txt_format_message) if {
     cfn_rule_active("E3023")
     some name in resources_of_type("AWS::Route53::RecordSet")
     some scenario in _route53_typed_record_scenarios(name)
@@ -233,7 +253,7 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
     property_path := sprintf("Properties.ResourceRecords.%d", [i])
     source_path := scenario_source_path(name, property_path, scenario.conditions)
     is_string(rec)
-    not regex.match(`^("[^"]{1,255}" *)*"[^"]{1,255}"$`, rec)
+    not regex.match(_route53_txt_pattern, rec)
 }
 
 # E3023: CAA record format (flag tag "value")
@@ -250,7 +270,7 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
     property_path := sprintf("Properties.ResourceRecords.%d", [i])
     source_path := scenario_source_path(name, property_path, scenario.conditions)
     is_string(rec)
-    not regex.match(`^(0|128)\s([a-zA-Z0-9]+)\s(".+")$`, rec)
+    not regex.match(_route53_caa_pattern, rec)
 }
 
 # E3023: MX record format (priority domain)
@@ -311,7 +331,7 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
 violation contains make_diag_at_source("E3023", "ERROR", name,
     property_path,
     source_path,
-    sprintf("TXT record value '%s' must be enclosed in double quotes", [rec])) if {
+    _route53_txt_format_message) if {
     cfn_rule_active("E3023")
     some name in resources_of_type("AWS::Route53::RecordSetGroup")
     some scenario in _route53_group_typed_record_scenarios(name)
@@ -322,7 +342,7 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
     property_path := sprintf("Properties.RecordSets.%d.ResourceRecords.%d", [si, ri])
     source_path := scenario_source_path(name, property_path, scenario.conditions)
     is_string(rec)
-    not regex.match(`^("[^"]{1,255}" *)*"[^"]{1,255}"$`, rec)
+    not regex.match(_route53_txt_pattern, rec)
 }
 
 # CAA record in RecordSetGroup
@@ -340,7 +360,7 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
     property_path := sprintf("Properties.RecordSets.%d.ResourceRecords.%d", [si, ri])
     source_path := scenario_source_path(name, property_path, scenario.conditions)
     is_string(rec)
-    not regex.match(`^(0|128)\s([a-zA-Z0-9]+)\s(".+")$`, rec)
+    not regex.match(_route53_caa_pattern, rec)
 }
 
 # MX record in RecordSetGroup
@@ -359,6 +379,19 @@ violation contains make_diag_at_source("E3023", "ERROR", name,
     source_path := scenario_source_path(name, property_path, scenario.conditions)
     is_string(rec)
     not regex.match(`^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\s\S+$`, rec)
+}
+
+# CNAME target in RecordSetGroup
+violation contains make_diag_at_source("E3023", "ERROR", name,
+    property_path, source_path, _route53_cname_format_message) if {
+    cfn_rule_active("E3023")
+    some name in resources_of_type("AWS::Route53::RecordSetGroup")
+    some scenario in _route53_group_typed_record_scenarios(name)
+    scenario.record_type == "CNAME"
+    is_string(scenario.record)
+    not regex.match(_route53_cname_field_pattern, scenario.record)
+    property_path := sprintf("Properties.RecordSets.%d.ResourceRecords.%d", [scenario.record_set_index, scenario.record_index])
+    source_path := scenario_source_path(name, property_path, scenario.conditions)
 }
 
 # CNAME maxItems in RecordSetGroup

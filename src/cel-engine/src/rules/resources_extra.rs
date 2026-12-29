@@ -39,8 +39,11 @@ static W1030_VPC_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"^vpc-(([0-9A-Fa-f]{8})|([0-9A-Fa-f]{17}))$").expect("Invalid W1030_VPC_RE pattern")
 });
 
-static TXT_RECORD_RE: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r#"^("[^"]{1,255}" *)*"[^"]{1,255}"$"#).expect("Invalid TXT_RECORD_RE pattern"));
+// Each alternative consumes one printable byte, one octal byte, or one escaped printable character.
+static TXT_RECORD_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r#"^ *(?:"(?:[\x20-\x21\x23-\x5b\x5d-\x7e]|\\[0-3][0-7]{2}|\\[\x20-\x2f\x38-\x7e]){0,255}" *)+$"#)
+        .expect("Invalid TXT_RECORD_RE pattern")
+});
 
 static CAA_RECORD_RE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(CAA_RECORD_PATTERN).expect("Invalid CAA_RECORD_RE pattern"));
@@ -185,21 +188,32 @@ fn artifact_count_scenarios(value: Option<&serde_json::Value>) -> Vec<usize> {
     counts.into_iter().collect()
 }
 
-/// Collects `(block_device_mapping_path, ebs_object)` pairs for a resource,
-/// following the `<prefix>` array and, for SpotFleet, the nested
-/// `SpotFleetRequestConfigData.LaunchSpecifications[*].BlockDeviceMappings`. The
-/// returned path is relative to the resource so a diagnostic can anchor at the
-/// specific mapping's `Ebs.Iops`.
-fn ebs_block_device_mappings(m: &SemanticModel, rid: &str, prefix: &str) -> Vec<(String, serde_json::Value)> {
-    let mut out = Vec::new();
-    if let Some(serde_json::Value::Array(mappings)) = resolve_concrete(m, rid, prefix) {
-        for (idx, mapping) in mappings.iter().enumerate() {
-            if let Some(ebs) = mapping.get("Ebs") {
-                out.push((format!("{}.{}", prefix, idx), ebs.clone()));
-            }
-        }
+const BLOCK_DEVICE_MAPPINGS: &str = "Properties.BlockDeviceMappings";
+
+fn ebs_iops_violation(resource_type: &str, ebs: &serde_json::Value, check_bounds: bool) -> Option<String> {
+    let volume_type = ebs.get("VolumeType")?.as_str()?;
+    let (required, minimum, maximum) = match volume_type {
+        "io1" => (true, 100, 64000),
+        "io2" => (true, 100, 256000),
+        "gp3" if resource_type == "AWS::EC2::Instance" => (false, 100, 80000),
+        "gp3" => (false, 3000, 16000),
+        _ => return None,
+    };
+    let Some(iops) = ebs.get("Iops").filter(|value| !value.is_null()) else {
+        return required
+            .then(|| format!("'Iops' is a required property when 'VolumeType' has a value of '{volume_type}'"));
+    };
+    if !check_bounds {
+        return None;
     }
-    out
+    let iops = coerce_to_integer(iops)?;
+    if iops < minimum {
+        Some(format!("{iops} is less than the minimum of {minimum}"))
+    } else if iops > maximum {
+        Some(format!("{iops} is greater than the maximum of {maximum}"))
+    } else {
+        None
+    }
 }
 
 /// Whether a Lambda runtime supports SnapStart, based on rule-tables data.
@@ -686,10 +700,15 @@ fn route53_record_value_message(record_type: &str, record: &str) -> Option<Strin
             Some(format!("'{}' is not a valid IPv6 address for record type 'AAAA'", record))
         }
         "TXT" if !TXT_RECORD_RE.is_match(record) => {
-            Some(format!("TXT record value '{}' must be enclosed in double quotes", record))
+            Some("TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.".to_string())
         }
         "CAA" if !CAA_RECORD_RE.is_match(record) => {
             Some(format!("CAA record value '{}' must match format: flag tag 'value'", record))
+        }
+        "CNAME" => {
+            let target = record.trim_ascii();
+            (target.is_empty() || target.contains(char::is_whitespace))
+                .then(|| "CNAME records require one target. Encode spaces in the target as \\040.".to_string())
         }
         "MX" if !MX_RECORD_RE.is_match(record) => {
             Some(format!("MX record value '{}' must match format: priority domain", record))
@@ -4164,125 +4183,17 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    // E3671: an EBS block device mapping's Iops must satisfy the per-VolumeType
-    // rules. io1/io2 require Iops and bound it (io1 100..=64000, io2
-    // 100..=256000); gp3 does not require Iops but bounds it (3000..=16000).
-    // This applies to the `BlockDeviceMappings[*].Ebs` blocks of launch
-    // configurations, instances, launch templates, spot fleets, and OpsWorks
-    // instances - NOT to a standalone AWS::EC2::Volume (whose Iops rules are
-    // enforced by the resource schema directly).
-    let emit_ebs_iops = |name: &str, bdm_path: &str, ebs: &serde_json::Value, out: &mut Vec<Diagnostic>| {
-        let Some(vtype) = ebs.get("VolumeType").and_then(|v| v.as_str()) else {
-            return;
-        };
-        // (required, min, max) per volume type; None => no Iops constraints.
-        let bounds = match vtype {
-            "io1" => Some((true, 100i64, 64000i64)),
-            "io2" => Some((true, 100, 256000)),
-            "gp3" => Some((false, 3000, 16000)),
-            _ => None,
-        };
-        let Some((required, min, max)) = bounds else {
-            return;
-        };
-        let iops_path = format!("{}.Ebs.Iops", bdm_path);
-        // The numeric bounds only apply to a literal Iops. An Iops supplied via a
-        // parameter Ref (whose default happens to be out of range) or another
-        // intrinsic is not flagged - the parameter default is not folded into the
-        // bound check. The required-when-absent check still holds regardless,
-        // since absence is unambiguous.
-        let iops_is_literal = !m.is_from_parameter(name, &iops_path) && !m.is_from_intrinsic(name, &iops_path);
-        match ebs.get("Iops").and_then(coerce_to_integer) {
-            None => {
-                if required {
-                    out.push(make_resource_diagnostic(
-                        "E3671",
-                        &format!("'Iops' is a required property when 'VolumeType' has a value of '{}'", vtype),
-                        m,
-                        name,
-                        &iops_path,
-                        None,
-                    ));
-                }
-            }
-            Some(iops) if iops_is_literal && iops < min => {
-                out.push(make_resource_diagnostic(
-                    "E3671",
-                    &format!("{} is less than the minimum of {}", iops, min),
-                    m,
-                    name,
-                    &iops_path,
-                    None,
-                ));
-            }
-            Some(iops) if iops_is_literal && iops > max => {
-                out.push(make_resource_diagnostic(
-                    "E3671",
-                    &format!("{} is greater than the maximum of {}", iops, max),
-                    m,
-                    name,
-                    &iops_path,
-                    None,
-                ));
-            }
-            Some(_) => {}
-        }
-    };
-    for rpp in &ctx.cached_data.rule_tables.ebs_iops_property_paths {
-        let wc_count = wildcard_count(rpp);
-        if wc_count == 1 {
-            // Single-wildcard: iterate over the array at the prefix path
-            let prefix = property_path_prefix(rpp);
-            for name in m.resources_of_type(&rpp.resource_type) {
-                for (bdm_path, ebs) in ebs_block_device_mappings(m, name, &prefix) {
-                    emit_ebs_iops(name, &bdm_path, &ebs, &mut out);
-                }
-            }
-        } else if wc_count == 2 {
-            // Double-wildcard (SpotFleet pattern): outer array then inner
-            // BlockDeviceMappings. The prefix is the path up to the FIRST
-            // wildcard; the middle segments are between the two wildcards.
-            let Some(first_wc) = rpp.segments.iter().position(|s| matches!(s, PathSegment::Wildcard)) else {
+    for resource_type in ["AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"] {
+        for name in m.resources_of_type(resource_type) {
+            let Some(serde_json::Value::Array(mappings)) = resolve_concrete(m, name, BLOCK_DEVICE_MAPPINGS) else {
                 continue;
             };
-            let outer_prefix: String = rpp.segments[..first_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            // Middle segments between first and second wildcard
-            let Some(second_wc) = rpp.segments.iter().rposition(|s| matches!(s, PathSegment::Wildcard)) else {
-                continue;
-            };
-            let middle_segments: String = rpp.segments[first_wc + 1..second_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            for name in m.resources_of_type(&rpp.resource_type) {
-                if let Some(serde_json::Value::Array(specs)) = resolve_concrete(m, name, &outer_prefix) {
-                    for (spec_idx, spec) in specs.iter().enumerate() {
-                        let inner_val = if middle_segments.is_empty() {
-                            Some(spec)
-                        } else {
-                            navigate_json_path(spec, &middle_segments)
-                        };
-                        let Some(serde_json::Value::Array(mappings)) = inner_val else {
-                            continue;
-                        };
-                        for (idx, mapping) in mappings.iter().enumerate() {
-                            if let Some(ebs) = mapping.get("Ebs") {
-                                let path = format!("{}.{}.{}.{}", outer_prefix, spec_idx, middle_segments, idx);
-                                emit_ebs_iops(name, &path, ebs, &mut out);
-                            }
-                        }
-                    }
+            for (index, mapping) in mappings.iter().enumerate() {
+                let Some(ebs) = mapping.get("Ebs") else { continue };
+                let path = format!("{BLOCK_DEVICE_MAPPINGS}.{index}.Ebs.Iops");
+                let check_bounds = !m.is_from_parameter(name, &path) && !m.is_from_intrinsic(name, &path);
+                if let Some(message) = ebs_iops_violation(resource_type, ebs, check_bounds) {
+                    out.push(make_resource_diagnostic("E3671", &message, m, name, &path, None));
                 }
             }
         }
@@ -5399,34 +5310,22 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 ));
             }
 
-            // Expanding the whole list preserves both condition branches even
-            // when `ContainerDefinitions` itself is wrapped in `Fn::If`; every
-            // returned scenario is concrete enough to inspect by index.
-            let mut reported_drivers: HashSet<(usize, String)> = HashSet::new();
-            for (container_value, container_conditions) in
-                m.resolve_scenarios_json(name, "Properties.ContainerDefinitions")
-            {
-                if !scenario_overlaps_any(m, name, &container_conditions, &fargate_scenarios) {
-                    continue;
-                }
-                let Some(container_definitions) = container_value.as_array() else {
-                    continue;
-                };
-                for (container_index, container_definition) in container_definitions.iter().enumerate() {
-                    let Some(driver) = container_definition
-                        .get("LogConfiguration")
-                        .and_then(|configuration| configuration.get("LogDriver"))
-                        .and_then(serde_json::Value::as_str)
-                    else {
+            let mut reported_drivers = HashSet::new();
+            for conditions in &fargate_scenarios {
+                for scenario in m.resolve_list_member_field_scenarios(
+                    name,
+                    "Properties.ContainerDefinitions",
+                    "LogConfiguration.LogDriver",
+                    conditions,
+                ) {
+                    let ScenarioStringIdentity::Concrete(driver) = scenario.identity else {
                         continue;
                     };
-                    if supported_log_drivers.iter().any(|supported| supported == driver)
-                        || !reported_drivers.insert((container_index, driver.to_string()))
+                    if supported_log_drivers.contains(&driver)
+                        || !reported_drivers.insert((scenario.index, driver.clone()))
                     {
                         continue;
                     }
-                    let driver_path =
-                        format!("Properties.ContainerDefinitions.{container_index}.LogConfiguration.LogDriver");
                     out.push(make_resource_diagnostic(
                         "E3048",
                         &format!(
@@ -5435,7 +5334,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                         ),
                         m,
                         name,
-                        &driver_path,
+                        &scenario.effective_path,
                         Some(supported_log_driver_fix),
                     ));
                 }

@@ -23,7 +23,7 @@
 //! | Keyed collections - `properties`, `definitions`, `patternProperties`, schema-form `dependencies` | deep-merged by key: new keys are added, shared keys recurse |
 //! | `required` | replaced when the overlay states the keyword (even as `[]` - that is how a requirement is cleared, and a removal is logged); unioned into the base when the keyword is omitted |
 //! | Independent-fact collections - the `/properties/...` lifecycle metadata lists, and each key of `dependentRequired`/`dependentExcluded` | unioned, order-preserving, deduplicated |
-//! | Single-valued constraints - `type`, `pattern`, `const`, numeric bounds, lengths, item and property counts, `uniqueItems`, `format`, `additionalProperties`, `not.enum` | replaced when the overlay supplies them, inherited otherwise |
+//! | Single-valued constraints - `type`, `pattern`, `const`, numeric bounds, lengths, item and property counts, `uniqueItems`, `uniqueKeys`, `format`, `additionalProperties`, `not.enum` | replaced when the overlay supplies them, inherited otherwise |
 //! | Schema-valued constraints - general `not`, `contains`, `propertyNames` | replaced as one constraint when supplied; deep-merging would invent semantics neither schema states |
 //! | Logical groups - `requiredOr`, `requiredXor`, `primaryIdentifier` | replaced as a whole when supplied. Each is *one* group ("at least one of", "exactly one of", "these properties identify the resource"), so unioning two groups would fabricate a third constraint that neither schema states |
 //! | Composition - `allOf`/`anyOf`/`oneOf`/`if`-`then`-`else` | replaced when supplied, because a complete overlay restates the whole composition and appending would duplicate branches. `allOf` splits into plain and conditional entries during compilation, so an overlay supplying `allOf` replaces both halves together |
@@ -156,6 +156,7 @@ const COMPOSITION_ALLOWED_FIELDS: &[&str] = &[
     keywords::MIN_ITEMS,
     keywords::MAX_ITEMS,
     keywords::UNIQUE_ITEMS,
+    keywords::UNIQUE_KEYS,
     keywords::MIN_PROPERTIES,
     keywords::MAX_PROPERTIES,
     keywords::REQUIRED,
@@ -427,7 +428,12 @@ fn mark_prop_conditionals(prop: &mut PropSchema) {
             mark_prop_conditionals(child);
         }
     }
-    for child in prop.not_schema.iter_mut().chain(&mut prop.contains).chain(&mut prop.property_names) {
+    for child in prop
+        .not_schema
+        .iter_mut()
+        .chain(&mut prop.contains)
+        .chain(prop.member_constraints.as_mut().and_then(|fields| fields.property_names.as_mut()))
+    {
         mark_prop_conditionals(child);
     }
     if let Some(items) = prop.items.as_mut() {
@@ -1455,7 +1461,7 @@ fn walk_prop_schema(path: &str, schema: &PropSchema, visitor: &mut impl FnMut(&s
     for (keyword, nested) in [
         ("not", schema.not_schema.as_deref()),
         ("contains", schema.contains.as_deref()),
-        ("propertyNames", schema.property_names.as_deref()),
+        ("propertyNames", schema.member_constraints.property_names.as_deref()),
     ] {
         if let Some(nested) = nested {
             walk_prop_schema(&format!("{path}.{keyword}"), nested, visitor);
@@ -1618,7 +1624,11 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     replace_if_present(&mut base.not_enum, overlay.not_enum);
     replace_optional_prop(&mut base.not_schema, overlay.not_schema);
     replace_optional_prop(&mut base.contains, overlay.contains);
-    replace_optional_prop(&mut base.property_names, overlay.property_names);
+    if let Some(fields) = overlay.member_constraints.into_fields() {
+        let target = base.member_constraints.make_mut();
+        replace_optional_prop(&mut target.property_names, fields.property_names);
+        replace_if_some(&mut target.unique_keys, fields.unique_keys);
+    }
     replace_if_some(&mut base.const_value, overlay.const_value);
     replace_if_some(&mut base.pattern, overlay.pattern);
     replace_if_some(&mut base.minimum, overlay.minimum);
@@ -1739,7 +1749,7 @@ fn is_no_op(prop: &PropSchema) -> bool {
         not_enum,
         not_schema,
         contains,
-        property_names,
+        member_constraints,
         const_value,
         pattern,
         minimum,
@@ -1779,7 +1789,7 @@ fn is_no_op(prop: &PropSchema) -> bool {
         && not_enum.is_empty()
         && not_schema.is_none()
         && contains.is_none()
-        && property_names.is_none()
+        && member_constraints.property_names.is_none()
         && const_value.is_none()
         && pattern.is_none()
         && minimum.is_none()
@@ -1792,6 +1802,7 @@ fn is_no_op(prop: &PropSchema) -> bool {
         && min_items.is_none()
         && max_items.is_none()
         && unique_items.is_none()
+        && member_constraints.unique_keys.is_none()
         && min_properties.is_none()
         && max_properties.is_none()
         && format.is_none()

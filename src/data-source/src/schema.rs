@@ -6,7 +6,7 @@ use log::{debug, info};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -24,6 +24,8 @@ const PROVIDER_ASSET_PREFIX: &str =
 const ARCHIVE_NAME: &str = "schemas-cfn-lint.zip";
 const VERSION_NAME: &str = "version.json";
 const SAM_SCHEMA_URL: &str = "https://raw.githubusercontent.com/aws/serverless-application-model/refs/heads/develop/samtranslator/schema/schema.json";
+// The uncompressed SAM schema exceeds ureq's default 10 MiB body limit.
+const MAX_SCHEMA_DOWNLOAD_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Deserialize)]
 struct ProviderRelease {
@@ -160,15 +162,25 @@ fn schema_download_error(url: &str, error: ureq::Error) -> anyhow::Error {
 }
 
 fn download_schema_bytes(url: &str, accept: &str) -> anyhow::Result<Vec<u8>> {
+    let mut request = ureq::get(url).header("Accept", accept);
+    if (url == PROVIDER_RELEASE_URL || url.starts_with(PROVIDER_ASSET_PREFIX))
+        && let Ok(token) = std::env::var("GH_TOKEN")
+        && !token.is_empty()
+    {
+        request = request.header("Authorization", format!("Bearer {token}"));
+    }
     // Bound each attempt, including redirects and body reads, so a stalled upstream can be retried.
-    let mut response = ureq::get(url)
-        .header("Accept", accept)
+    let response = request
         .config()
         .http_status_as_error(false)
         .timeout_global(Some(Duration::from_secs(120)))
         .build()
         .call()
         .map_err(|error| schema_download_error(url, error))?;
+    read_schema_response(url, response)
+}
+
+fn read_schema_response(url: &str, mut response: ureq::http::Response<ureq::Body>) -> anyhow::Result<Vec<u8>> {
     if !response.status().is_success() {
         let status = response.status().as_u16();
         if (url == PROVIDER_RELEASE_URL || url.starts_with(PROVIDER_ASSET_PREFIX)) && github_rate_limited(&mut response)
@@ -180,7 +192,12 @@ fn download_schema_bytes(url: &str, accept: &str) -> anyhow::Result<Vec<u8>> {
         }
         return Err(schema_download_error(url, ureq::Error::StatusCode(status)));
     }
-    response.into_body().read_to_vec().map_err(|error| schema_download_error(url, error))
+    response
+        .into_body()
+        .into_with_config()
+        .limit(MAX_SCHEMA_DOWNLOAD_BYTES)
+        .read_to_vec()
+        .map_err(|error| schema_download_error(url, error))
 }
 
 // GitHub uses 403 for both permission errors and API rate limits. Only a rate limit
@@ -292,96 +309,116 @@ fn download_sam_schemas(output_dir: &Path) -> anyhow::Result<usize> {
     let body = download_schema_bytes(SAM_SCHEMA_URL, "application/json")?;
     let schema: Value = serde_json::from_slice(&body)
         .with_context(|| format!("SAM schema response from {SAM_SCHEMA_URL} is not valid JSON"))?;
-    let defs = schema
-        .get("definitions")
-        .and_then(|d| d.as_object())
-        .ok_or_else(|| anyhow::anyhow!("SAM schema response from {SAM_SCHEMA_URL} is missing 'definitions'"))?;
+    let resources =
+        sam_resource_schemas(&schema).with_context(|| format!("invalid SAM schema from {SAM_SCHEMA_URL}"))?;
+    for (type_name, resource) in &resources {
+        let filename = type_name.replace("::", "-").to_lowercase();
+        fs::write(output_dir.join(format!("{filename}.json")), serde_json::to_string_pretty(resource)?)?;
+        debug!("SAM: {type_name} -> {filename}.json");
+    }
+    Ok(resources.len())
+}
 
-    let mut count = 0;
-    for (def_name, def_val) in defs {
-        if !def_name.ends_with("__Resource") {
+fn sam_definition<'a>(reference: &Value, definitions: &'a Map<String, Value>) -> anyhow::Result<(&'a str, &'a Value)> {
+    let name = reference
+        .as_str()
+        .and_then(|s| s.strip_prefix("#/definitions/"))
+        .with_context(|| format!("unsupported SAM definition reference {reference}"))?;
+    definitions
+        .get_key_value(name)
+        .map(|(key, definition)| (key.as_str(), definition))
+        .with_context(|| format!("missing SAM definition {name}"))
+}
+
+fn sam_resource_schemas(schema: &Value) -> anyhow::Result<BTreeMap<&str, Value>> {
+    let defs = schema.get("definitions").and_then(Value::as_object).context("missing SAM schema definitions")?;
+    // Resources lists the actual resource definitions; their Python-generated names may change.
+    let variants = schema
+        .pointer("/properties/Resources/additionalProperties/anyOf")
+        .and_then(Value::as_array)
+        .context("missing SAM Resources alternatives")?;
+    let mut resources = BTreeMap::new();
+    for variant in variants {
+        let reference = variant.get("$ref").context("SAM Resources alternative is missing its definition reference")?;
+        let (name, definition) = sam_definition(reference, defs)?;
+        let resource_type =
+            definition.pointer("/properties/Type").with_context(|| format!("{name} is missing Type"))?;
+        // Custom resource type names are open-ended, so this alternative has no exact type.
+        if resource_type.get("pattern").and_then(Value::as_str).is_some_and(|p| p.starts_with("^Custom::")) {
             continue;
         }
-        let Some(props) = def_val.get("properties") else {
-            continue;
-        };
-        let type_name = props.get("Type").and_then(|t| {
-            t.get("enum")
-                .and_then(|e| e.as_array())
-                .and_then(|a| a.first())
-                .and_then(|v| v.as_str())
-                .or_else(|| t.get("const").and_then(|c| c.as_str()))
-        });
-        let Some(type_name) = type_name else { continue };
+        let type_name = resource_type
+            .get("const")
+            .or_else(|| match resource_type.get("enum")?.as_array()?.as_slice() {
+                [only_type] => Some(only_type),
+                _ => None,
+            })
+            .and_then(Value::as_str)
+            .with_context(|| format!("{name} is missing its resource type name"))?;
         if !type_name.starts_with("AWS::Serverless::") {
             continue;
         }
-
-        let props_schema = props
-            .get("Properties")
-            .and_then(|p| p.get("$ref"))
-            .and_then(|r| r.as_str())
-            .and_then(|r| r.strip_prefix("#/definitions/"))
-            .and_then(|name| defs.get(name));
-        let Some(props_schema) = props_schema else {
-            continue;
+        let properties = definition
+            .pointer("/properties/Properties")
+            .with_context(|| format!("{type_name} is missing Properties"))?;
+        let props_schema = match properties.get("$ref") {
+            Some(reference) => sam_definition(reference, defs).with_context(|| format!("{type_name} Properties"))?.1,
+            None => properties,
         };
-
-        let mut local_defs = Map::new();
-        let resolved_props = props_schema.get("properties").cloned().unwrap_or(Value::Object(Map::new()));
-        collect_referenced_defs(&resolved_props, defs, &mut local_defs, &mut HashSet::new());
-
+        let properties_object = props_schema
+            .as_object()
+            .filter(|schema| schema.get("properties").is_some_and(Value::is_object))
+            .with_context(|| format!("{type_name} Properties is missing its property definitions"))?;
         let mut cfn_schema = serde_json::json!({
             "typeName": type_name,
-            "properties": resolved_props,
-            "additionalProperties": props_schema.get("additionalProperties").cloned()
-                .unwrap_or(Value::Bool(true)),
+            "properties": properties_object["properties"],
+            "additionalProperties": props_schema.get("additionalProperties").cloned().unwrap_or(Value::Bool(true)),
         });
-        if let Some(req) = props_schema.get("required") {
-            cfn_schema["required"] = req.clone();
+        // Also carry constraints on the Properties object itself so their references
+        // and conditionals reach the same compiler as resource provider constraints.
+        for (key, keyword) in properties_object {
+            if !matches!(key.as_str(), "properties" | "additionalProperties" | "description" | "title" | "type") {
+                cfn_schema[key] = keyword.clone();
+            }
         }
+        let mut local_defs = Map::new();
+        collect_referenced_defs(&cfn_schema, defs, &mut local_defs)
+            .with_context(|| format!("{type_name} Properties"))?;
         if !local_defs.is_empty() {
             cfn_schema["definitions"] = Value::Object(local_defs);
         }
-
-        let filename = type_name.replace("::", "-").to_lowercase();
-        let out_path = output_dir.join(format!("{}.json", filename));
-        fs::write(&out_path, serde_json::to_string_pretty(&cfn_schema)?)?;
-        debug!("SAM: {} -> {}", type_name, out_path.file_name().unwrap().to_string_lossy());
-        count += 1;
+        anyhow::ensure!(resources.insert(type_name, cfn_schema).is_none(), "duplicate SAM resource type {type_name}");
     }
-    Ok(count)
+    anyhow::ensure!(!resources.is_empty(), "SAM schema contains no AWS::Serverless resource types");
+    Ok(resources)
 }
 
 fn collect_referenced_defs(
-    val: &Value,
+    schema: &Value,
     all_defs: &Map<String, Value>,
     local_defs: &mut Map<String, Value>,
-    visited: &mut HashSet<String>,
-) {
-    match val {
+) -> anyhow::Result<()> {
+    match schema {
         Value::Object(map) => {
-            if let Some(ref_str) = map.get("$ref").and_then(|r| r.as_str())
-                && let Some(name) = ref_str.strip_prefix("#/definitions/")
-                && !visited.contains(name)
-            {
-                visited.insert(name.to_string());
-                if let Some(def) = all_defs.get(name) {
-                    local_defs.insert(name.to_string(), def.clone());
-                    collect_referenced_defs(def, all_defs, local_defs, visited);
+            if let Some(reference) = map.get("$ref") {
+                let (name, definition) = sam_definition(reference, all_defs)?;
+                if !local_defs.contains_key(name) {
+                    local_defs.insert(name.to_string(), definition.clone());
+                    collect_referenced_defs(definition, all_defs, local_defs)?;
                 }
             }
-            for (_, v) in map {
-                collect_referenced_defs(v, all_defs, local_defs, visited);
+            for member in map.values() {
+                collect_referenced_defs(member, all_defs, local_defs)?;
             }
         }
-        Value::Array(arr) => {
-            for v in arr {
-                collect_referenced_defs(v, all_defs, local_defs, visited);
+        Value::Array(items) => {
+            for item in items {
+                collect_referenced_defs(item, all_defs, local_defs)?;
             }
         }
         _ => {}
     }
+    Ok(())
 }
 
 /// Schema directory path within the upstream output.
@@ -397,6 +434,68 @@ pub(crate) fn providers_dir(upstream_dir: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sam_schema(properties: Value) -> Value {
+        serde_json::json!({
+            "properties": {"Resources": {"additionalProperties": {"anyOf": [{"$ref":"#/definitions/Function"}]}}},
+            "definitions": {
+                "Function": {
+                    "properties": {
+                        "Type": {"enum": ["AWS::Serverless::Function"]},
+                        "Properties": properties
+                    }
+                },
+                "FunctionProperties": {
+                    "properties": {"Handler": {"$ref": "#/definitions/Handler"}},
+                    "required": ["Handler"],
+                    "additionalProperties": false
+                },
+                "Handler": {"type": "string"}
+            }
+        })
+    }
+
+    #[test]
+    fn sam_resource_alternatives_preserve_properties_and_referenced_definitions() {
+        let mut schema = sam_schema(serde_json::json!({"$ref": "#/definitions/FunctionProperties"}));
+        schema["definitions"]["FunctionProperties"]["allOf"] =
+            serde_json::json!([{"$ref":"#/definitions/DeploymentOptions"}]);
+        schema["definitions"]["DeploymentOptions"] = serde_json::json!({"required":["Handler"]});
+        let resources = sam_resource_schemas(&schema).unwrap();
+        assert_eq!(
+            resources["AWS::Serverless::Function"],
+            serde_json::json!({
+                "typeName": "AWS::Serverless::Function",
+                "properties": {"Handler": {"$ref": "#/definitions/Handler"}},
+                "required": ["Handler"],
+                "additionalProperties": false,
+                "allOf": [{"$ref":"#/definitions/DeploymentOptions"}],
+                "definitions": {"Handler": {"type":"string"}, "DeploymentOptions": {"required":["Handler"]}}
+            })
+        );
+    }
+
+    #[test]
+    fn sam_resources_with_broken_property_references_fail_extraction() {
+        for properties in [
+            serde_json::json!({"$ref":"#/definitions/Missing"}),
+            serde_json::json!({"properties":{"Handler":{"$ref":"#/definitions/Missing"}}}),
+        ] {
+            let schema = sam_schema(properties);
+            let message = format!("{:#}", sam_resource_schemas(&schema).unwrap_err());
+            assert!(
+                message.contains("AWS::Serverless::Function") && message.contains("missing SAM definition Missing"),
+                "{message}"
+            );
+        }
+    }
+
+    #[test]
+    fn sam_document_without_serverless_resources_fails_extraction() {
+        let mut schema = sam_schema(serde_json::json!({}));
+        schema["definitions"]["Function"]["properties"]["Type"]["enum"][0] = Value::from("AWS::Lambda::Function");
+        assert!(sam_resource_schemas(&schema).unwrap_err().to_string().contains("no AWS::Serverless resource types"));
+    }
 
     fn release_asset(name: &str, second: u8) -> ReleaseAsset {
         ReleaseAsset {
@@ -472,6 +571,14 @@ mod tests {
                 .unwrap();
             assert_eq!(github_rate_limited(&mut response), limited);
         }
+    }
+
+    #[test]
+    fn uncompressed_sam_schema_can_exceed_the_http_clients_default_body_limit() {
+        let schema_size = 18 * 1024 * 1024;
+        let response = ureq::http::Response::new(ureq::Body::builder().data(vec![b' '; schema_size]));
+
+        assert_eq!(read_schema_response(SAM_SCHEMA_URL, response).unwrap().len(), schema_size);
     }
 
     #[test]

@@ -102,6 +102,7 @@ Resources:
   Instance:
     Type: AWS::EC2::Instance
     Properties:
+      ImageId: '{{resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64}}'
       BlockDeviceMappings: [{DeviceName: /dev/sdb, Ebs: {VolumeType: gp3, Iops: 200}}]
   Function:
     Type: AWS::Lambda::Function

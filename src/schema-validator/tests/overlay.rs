@@ -114,6 +114,70 @@ fn mentions(diags: &[Diagnostic], rule_id: &str, needle: &str) -> bool {
     })
 }
 
+#[test]
+fn batch_array_keys_compare_complete_tuples_in_reachable_worlds() {
+    let schema = serde_json::json!({
+        "typeName": "AWS::Batch::JobQueue", "properties": {
+            "ComputeEnvironmentOrder": {"uniqueKeys": ["ComputeEnvironment"], "allOf": [{"uniqueKeys": ["Order"]}]},
+            "JobStateTimeLimitActions": {"uniqueKeys": ["State", "Reason"]}
+        }
+    });
+    let validator = validator(vec![("AWS::Batch::JobQueue", schema)]);
+    let template = r#"
+Parameters:
+  Env: {Type: String}
+  OtherEnv: {Type: String}
+  Toggle: {Type: String}
+Conditions:
+  Enabled: !Equals [!Ref Toggle, yes]
+Resources:
+  Duplicate:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - {Order: 1, ComputeEnvironment: !Ref Env}
+        - {Order: !If [Enabled, 1, 2], ComputeEnvironment: different}
+      JobStateTimeLimitActions:
+        - {State: RUNNABLE, Reason: CAPACITY, Action: CANCEL}
+        - {State: RUNNABLE, Reason: CAPACITY, Action: TERMINATE}
+  RepeatedRef:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - {Order: 1, ComputeEnvironment: !Ref Env}
+        - {Order: 2, ComputeEnvironment: !Ref Env}
+  Control:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - {Order: !If [Enabled, 1, 2], ComputeEnvironment: !Ref Env}
+        - {Order: !If [Enabled, 2, 1], ComputeEnvironment: !Ref OtherEnv}
+        - {Order: !Ref Env, ComputeEnvironment: c}
+      JobStateTimeLimitActions:
+        - {State: RUNNABLE, Reason: CAPACITY}
+        - {State: RUNNABLE, Reason: DIFFERENT}
+        - {State: RUNNABLE}
+"#;
+    let all = validate(&validator, template);
+    let key_findings: Vec<_> = all.iter().filter(|d| d.message.contains("not unique for keys")).collect();
+    assert_eq!(key_findings.len(), 3, "{key_findings:?}");
+    assert!(key_findings.iter().all(|d| d.rule_id == "F3002" && d.resource_logical_id() != Some("Control")));
+    assert!(
+        key_findings
+            .iter()
+            .any(|d| d.resource_logical_id() == Some("RepeatedRef") && d.message.contains("['ComputeEnvironment']"))
+    );
+    let order = key_findings.iter().find(|d| d.message.contains("['Order']")).unwrap();
+    assert_eq!(order.property_path.as_deref(), Some("Properties.ComputeEnvironmentOrder"));
+    assert_eq!(order.condition_scenario.as_ref().and_then(|world| world.get("Enabled")), Some(&true));
+    assert!(key_findings.iter().any(|d| d.property_path.as_deref() == Some("Properties.JobStateTimeLimitActions")
+        && d.message.contains("['State', 'Reason']")));
+    assert!(!all.iter().any(|d| d.rule_id == "F3017" && d.message.contains("allOf")));
+}
+
 // --------------------------------------------------------------- happy paths
 
 #[test]

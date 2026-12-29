@@ -80,7 +80,6 @@ def add_entries(
     schema_path = schemas_root / source_directory / filename
     if not schema_path.is_file():
         raise FileNotFoundError(f"{source}: extension schema does not exist: {schema_path}")
-    schema = json.loads(schema_path.read_text(encoding="utf-8"))
     for keyword in keywords:
         parts = keyword.split("/")
         if len(parts) < 2 or parts[0] != "Resources":
@@ -98,12 +97,11 @@ def add_entries(
                 "source": str(source.relative_to(resources_root)),
                 "sourceDirectory": source_directory,
                 "filename": filename,
-                "schema": schema,
             }
         )
 
 
-def extract(root: Path) -> list[dict[str, Any]]:
+def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[dict[str, Any]]:
     resources_root = root / "src" / "cfnlint" / "rules" / "resources"
     schemas_root = root / "src" / "cfnlint" / "data" / "schemas" / "extensions"
     if not resources_root.is_dir() or not schemas_root.is_dir():
@@ -176,10 +174,15 @@ def extract(root: Path) -> list[dict[str, Any]]:
 
     unique: dict[tuple[str, tuple[str, ...], str, str], dict[str, Any]] = {}
     for entry in entries:
+        if Path(entry["filename"]).stem.endswith(data_document_suffixes):
+            continue
         key = (entry["resourceType"], tuple(entry["targetPath"]), entry["ruleId"], entry["filename"])
         unique[key] = entry
     result = list(unique.values())
     result.sort(key=lambda entry: (entry["resourceType"], entry["targetPath"], entry["ruleId"], entry["filename"]))
+    for entry in result:
+        schema_path = schemas_root / entry["sourceDirectory"] / entry["filename"]
+        entry["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
     return result
 
 
@@ -187,8 +190,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--cfn-lint-root", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument(
+        "--data-document-suffixes", nargs="+", default=(),
+        help="File stem suffixes extracted separately as data tables",
+    )
     args = parser.parse_args()
-    entries = extract(args.cfn_lint_root)
+    entries = extract(args.cfn_lint_root, tuple(args.data_document_suffixes))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"extensions": entries}, indent=2) + "\n", encoding="utf-8")
 

@@ -106,6 +106,7 @@ impl From<build::PropSchema> for PropSchema {
             min_items,
             max_items,
             unique_items,
+            unique_keys,
             min_properties,
             max_properties,
             format,
@@ -134,7 +135,11 @@ impl From<build::PropSchema> for PropSchema {
             not_enum,
             not_schema: not_schema.map(|schema| Box::new((*schema).into())),
             contains: contains.map(|schema| Box::new((*schema).into())),
-            property_names: property_names.map(|schema| Box::new((*schema).into())),
+            member_constraints: crate::compiled::MemberKeyFields {
+                property_names: property_names.map(|schema| Box::new((*schema).into())),
+                unique_keys,
+            }
+            .into(),
             const_value,
             pattern,
             minimum,
