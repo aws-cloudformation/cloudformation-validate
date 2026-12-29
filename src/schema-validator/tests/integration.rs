@@ -23,6 +23,40 @@ fn has_rule(diags: &[Diagnostic], rule_id: &str) -> bool {
 }
 
 #[test]
+fn opensearch_application_arn_references_require_strings() {
+    let template = br#"
+Resources:
+  Invalid:
+    Type: AWS::OpenSearchService::Application
+    Properties:
+      Name: invalid
+      DataSources: [{DataSourceArn: {Value: wrong}}]
+      IamIdentityCenterOptions: {IamIdentityCenterInstanceArn: {Value: wrong}}
+  Valid:
+    Type: AWS::OpenSearchService::Application
+    Properties:
+      Name: valid
+      DataSources: [{DataSourceArn: "arn:aws:es:us-east-1:123456789012:domain/example"}]
+      IamIdentityCenterOptions: {IamIdentityCenterInstanceArn: "arn:aws:sso:::instance/ssoins-1111111111111111"}
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(template).expect("valid template"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+    let mut findings: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3012")
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref()))
+        .collect();
+    findings.sort_unstable();
+    assert_eq!(
+        findings,
+        [
+            (Some("Invalid"), Some("Properties.DataSources.0.DataSourceArn")),
+            (Some("Invalid"), Some("Properties.IamIdentityCenterOptions.IamIdentityCenterInstanceArn")),
+        ]
+    );
+}
+
+#[test]
 fn lambda_environment_and_variable_containers_require_objects() {
     let template = br#"
 Parameters:

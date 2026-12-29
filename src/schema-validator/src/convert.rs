@@ -69,6 +69,7 @@ impl From<build::IfThenElse> for IfThenElse {
     fn from(source: build::IfThenElse) -> Self {
         let build::IfThenElse { condition, then_schema, else_schema, diagnostic_rule } = source;
         IfThenElse {
+            source: None,
             condition: condition.into(),
             then_schema: then_schema.map(Into::into),
             else_schema: else_schema.map(Into::into),
@@ -158,6 +159,8 @@ impl From<build::PropSchema> for PropSchema {
             properties: props(properties),
             required,
             required_present: false,
+            all_of_present: false,
+            direct_condition_present: false,
             additional_properties,
             pattern_properties: props(pattern_properties),
             items: items.map(|boxed| Box::new((*boxed).into())),

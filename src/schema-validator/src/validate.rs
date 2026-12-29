@@ -880,19 +880,19 @@ fn validate_conditional_branches(
                     );
                 } else {
                     let required_exclusions = multiaz_restore_required_exclusions(is_multiaz_restore, &effective_keys);
+                    let resolved_branch = branch.resolve(definitions);
                     validate_bundled_conditional_constraints(
                         out,
                         model,
                         resource_id,
                         resource_type,
                         &effective_keys,
-                        branch,
+                        &resolved_branch,
                         definitions,
                         base_path,
                         conditional.diagnostic_rule.as_ref(),
                         required_exclusions,
                     );
-                    let resolved_branch = branch.resolve(definitions);
                     if !resolved_branch.if_then_else.is_empty() {
                         let nested_key_scenarios = [(effective_keys.clone(), world.clone())];
                         validate_conditional_branches(
@@ -1639,11 +1639,11 @@ fn property_present_under(
     })
 }
 
-fn assign_diagnostic_rule(diagnostic: &mut Diagnostic, rule: &DiagnosticRule) {
-    let Some(definition) = lookup_rule(&rule.rule_id) else {
+fn assign_diagnostic_rule(diagnostic: &mut Diagnostic, rule_id: &str) {
+    let Some(definition) = lookup_rule(rule_id) else {
         return;
     };
-    diagnostic.rule_id.clone_from(&rule.rule_id);
+    rule_id.clone_into(&mut diagnostic.rule_id);
     diagnostic.severity = definition.severity();
     diagnostic.category = Some(definition.category.as_str().to_string());
     diagnostic.rule_description = Some(definition.description.to_string());
@@ -1652,7 +1652,7 @@ fn assign_diagnostic_rule(diagnostic: &mut Diagnostic, rule: &DiagnosticRule) {
 
 fn remap_schema_diagnostic(diagnostic: &mut Diagnostic, rule: &DiagnosticRule) {
     if diagnostic.source == RuleOrigin::Schema {
-        assign_diagnostic_rule(diagnostic, rule);
+        assign_diagnostic_rule(diagnostic, &rule.rule_id);
     }
 }
 
@@ -1681,7 +1681,7 @@ fn apply_diagnostic_rule(out: &mut Vec<Diagnostic>, first_index: usize, rule: Op
         })
         .min_by(|left, right| diagnostic_relevance(left).cmp(&diagnostic_relevance(right)));
     if let Some(mut diagnostic) = selected {
-        assign_diagnostic_rule(&mut diagnostic, rule);
+        assign_diagnostic_rule(&mut diagnostic, &rule.rule_id);
         out.push(diagnostic);
     }
 }
@@ -1833,7 +1833,7 @@ fn validate_object_keys_inner(
         for assignment in &group_assignments {
             let evaluations =
                 evaluate_object_composition_branches(m, rid, rtype, actual_keys, any_of, defs, base_path, assignment);
-            if evaluations.iter().all(|evaluation| !evaluation.matched) {
+            if evaluations.iter().all(|evaluation| evaluation.state == ConditionMatchState::ProvenFalse) {
                 out.push(build_composition_diagnostic(
                     "F3017",
                     CompositionKind::AnyOf,
@@ -1853,8 +1853,9 @@ fn validate_object_keys_inner(
         for assignment in &group_assignments {
             let evaluations =
                 evaluate_object_composition_branches(m, rid, rtype, actual_keys, one_of, defs, base_path, assignment);
-            let match_count = evaluations.iter().filter(|evaluation| evaluation.matched).count();
-            if match_count != 1 {
+            if ConditionMatchState::exactly_one(evaluations.iter().map(|evaluation| evaluation.state))
+                == ConditionMatchState::ProvenFalse
+            {
                 out.push(build_composition_diagnostic(
                     "F3018",
                     CompositionKind::OneOf,
@@ -2082,13 +2083,13 @@ fn validate_sub(
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
     depth: usize,
-) {
+) -> ConditionMatchState {
     // A conditional branch may itself be (or reference) a schema with further
     // conditionals, so recursion is bounded the same way value matching is: a
     // crafted definition graph must never exhaust the stack.
     if depth > MAX_MATCH_DEPTH {
         m.record_budget_exhaustion(BudgetKind::SchemaMatchDepth);
-        return;
+        return ConditionMatchState::Unknown;
     }
     // Resolve $ref in the branch - a branch that references a definition uses
     // the definition's constraints. A dangling ref (definition not found) makes
@@ -2109,7 +2110,7 @@ fn validate_sub(
                 base_path,
                 None,
             ));
-            return;
+            return ConditionMatchState::ProvenFalse;
         }
         &*resolved
     } else {
@@ -2127,7 +2128,7 @@ fn validate_sub(
                 None,
             ));
         }
-        return;
+        return if boolean_schema { ConditionMatchState::ProvenTrue } else { ConditionMatchState::ProvenFalse };
     }
 
     for req in &effective_sub.required {
@@ -2185,7 +2186,7 @@ fn validate_sub(
     // Value-level matching: check each property constraint in the branch against
     // the concrete resolved values at base_path. This allows anyOf/oneOf branches
     // to discriminate by type, enum, const, numeric bounds, pattern, etc.
-    validate_sub_value_constraints(
+    let value_state = validate_sub_value_constraints(
         out,
         m,
         rid,
@@ -2213,6 +2214,7 @@ fn validate_sub(
             depth + 1,
         );
     }
+    value_state
 }
 
 /// Maximum depth for recursive `schema_value_matches` calls through nested
@@ -2240,123 +2242,22 @@ fn schema_value_match_state(
     definitions: &HashMap<String, PropSchema>,
     depth: usize,
 ) -> ConditionMatchState {
-    if depth > MAX_MATCH_DEPTH || value.is_null() {
-        if depth > MAX_MATCH_DEPTH {
-            record_schema_budget_exhaustion(BudgetKind::SchemaMatchDepth);
-            return ConditionMatchState::Unknown;
-        }
-        return ConditionMatchState::ProvenTrue;
-    }
+    evaluate_schema_value(value, schema, definitions, depth, "").state
+}
 
-    let resolved;
-    let effective = if schema.ref_name.is_some() {
-        resolved = schema.resolve(definitions);
-        if resolved.ref_name.is_some() {
-            return ConditionMatchState::Unknown;
-        }
-        &*resolved
-    } else {
-        schema
-    };
-    if effective.boolean_schema == Some(false) {
-        return ConditionMatchState::ProvenFalse;
-    }
-    if is_unresolved_intrinsic(value) || is_unresolved_value_marker(value) {
-        return if effective.constrains_value() {
-            ConditionMatchState::Unknown
-        } else {
-            ConditionMatchState::ProvenTrue
-        };
-    }
-    if !schema_value_failure_reasons(value, effective, definitions, depth, "").is_empty() {
-        return ConditionMatchState::ProvenFalse;
-    }
+/// Keeps proof and explanation together so each nested schema is evaluated once.
+struct SchemaValueEvaluation {
+    state: ConditionMatchState,
+    reasons: Vec<CompositionFailureReason>,
+}
 
-    let mut states = Vec::new();
-    if (value.is_array() || value.is_object()) && compares_composite_value(effective) && json_contains_markers(value) {
-        states.push(ConditionMatchState::Unknown);
-    }
-    if let Some(negated_schema) = &effective.not_schema {
-        states.push(schema_value_match_state(value, negated_schema, definitions, depth + 1).negate());
-    }
-    if let Some(items) = value.as_array() {
-        if effective.unique_items == Some(true) && items.iter().any(json_contains_markers)
-            || effective.member_constraints.unique_keys.as_deref().is_some_and(|keys| {
-                !keys.is_empty()
-                    && items.iter().any(|item| {
-                        is_unresolved_value_marker(item)
-                            || is_unresolved_intrinsic(item)
-                            || keys.iter().any(|key| item.get(key).is_some_and(json_contains_markers))
-                    })
-            })
-        {
-            states.push(ConditionMatchState::Unknown);
+impl SchemaValueEvaluation {
+    fn require(&mut self, child: Self) {
+        if child.state == ConditionMatchState::Unknown {
+            self.state = ConditionMatchState::Unknown;
         }
-        if let Some(contains_schema) = &effective.contains {
-            states.push(ConditionMatchState::any(
-                items
-                    .iter()
-                    .filter(|item| !item.is_null())
-                    .map(|item| schema_value_match_state(item, contains_schema, definitions, depth + 1)),
-            ));
-        }
-        if let Some(item_schema) = &effective.items {
-            states.extend(
-                items
-                    .iter()
-                    .filter(|item| !item.is_null())
-                    .map(|item| schema_value_match_state(item, item_schema, definitions, depth + 1)),
-            );
-        }
+        self.reasons.extend(child.reasons);
     }
-    if let Some(object) = value.as_object() {
-        let property_present = |property: &str| object.get(property).is_some_and(|candidate| !candidate.is_null());
-        for (trigger, dependency_schema) in &effective.schema_dependencies {
-            if property_present(trigger) {
-                states.push(schema_value_match_state(value, dependency_schema, definitions, depth + 1));
-            }
-        }
-        for (property, property_schema) in &effective.properties {
-            if let Some(property_value) = object.get(property) {
-                states.push(schema_value_match_state(property_value, property_schema, definitions, depth + 1));
-            }
-        }
-        for (pattern, property_schema) in &effective.pattern_properties {
-            let Some(compiled) = compile_pattern(pattern) else {
-                continue;
-            };
-            states.extend(object.iter().filter(|(property, _)| compiled.is_match(property)).map(
-                |(_, property_value)| schema_value_match_state(property_value, property_schema, definitions, depth + 1),
-            ));
-        }
-    }
-    states
-        .extend(effective.all_of.iter().map(|branch| schema_value_match_state(value, branch, definitions, depth + 1)));
-    if !effective.any_of.is_empty() {
-        states.push(ConditionMatchState::any(
-            effective.any_of.iter().map(|branch| schema_value_match_state(value, branch, definitions, depth + 1)),
-        ));
-    }
-    if !effective.one_of.is_empty() {
-        states.push(ConditionMatchState::exactly_one(
-            effective.one_of.iter().map(|branch| schema_value_match_state(value, branch, definitions, depth + 1)),
-        ));
-    }
-    for conditional in effective.if_then_else.iter().filter(|conditional| conditional.enforce_full_branch) {
-        let branch = match condition_schema_value_match_state(&conditional.condition, value, definitions, depth + 1) {
-            ConditionMatchState::ProvenTrue => &conditional.then_schema,
-            ConditionMatchState::ProvenFalse => &conditional.else_schema,
-            ConditionMatchState::Unknown => {
-                states.push(ConditionMatchState::Unknown);
-                continue;
-            }
-        };
-        if let Some(branch_schema) = branch {
-            states.push(schema_value_match_state(value, branch_schema, definitions, depth + 1));
-        }
-    }
-
-    ConditionMatchState::all(states)
 }
 
 fn evaluate_value_composition_branches(
@@ -2369,13 +2270,12 @@ fn evaluate_value_composition_branches(
         .iter()
         .enumerate()
         .map(|(index, branch)| {
-            let failure_reasons = schema_value_failure_reasons(value, branch, defs, 0, property_path);
-            let matched = failure_reasons.is_empty();
+            let evaluation = evaluate_schema_value(value, branch, defs, 0, property_path);
             CompositionBranchEvaluation::new(
                 index + 1,
-                matched,
+                evaluation.state,
                 required_property_combinations(branch, defs, None),
-                failure_reasons,
+                evaluation.reasons,
             )
         })
         .collect()
@@ -2395,45 +2295,74 @@ fn schema_value_failure_reasons(
     depth: usize,
     property_path: &str,
 ) -> Vec<CompositionFailureReason> {
-    if depth > MAX_MATCH_DEPTH || value.is_null() {
-        if depth > MAX_MATCH_DEPTH {
-            record_schema_budget_exhaustion(BudgetKind::SchemaMatchDepth);
-        }
-        return Vec::new();
+    evaluate_schema_value(value, schema, defs, depth, property_path).reasons
+}
+
+#[cfg(test)]
+thread_local! {
+    static SCHEMA_VALUE_VISITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn evaluate_schema_value(
+    value: &serde_json::Value,
+    schema: &PropSchema,
+    defs: &HashMap<String, PropSchema>,
+    depth: usize,
+    property_path: &str,
+) -> SchemaValueEvaluation {
+    #[cfg(test)]
+    SCHEMA_VALUE_VISITS.with(|visits| visits.set(visits.get() + 1));
+
+    let mut evaluation = SchemaValueEvaluation { state: ConditionMatchState::ProvenTrue, reasons: Vec::new() };
+    if depth > MAX_MATCH_DEPTH {
+        record_schema_budget_exhaustion(BudgetKind::SchemaMatchDepth);
+        evaluation.state = ConditionMatchState::Unknown;
+        return evaluation;
+    }
+    if value.is_null() {
+        return evaluation;
     }
 
     let resolved;
     let effective = if schema.ref_name.is_some() {
         resolved = schema.resolve(defs);
         if resolved.ref_name.is_some() {
-            return vec![CompositionFailureReason::new(
+            evaluation.state = ConditionMatchState::Unknown;
+            evaluation.reasons.push(CompositionFailureReason::new(
                 format!(
                     "Composition branch references undefined definition '{}'",
                     schema.ref_name.as_deref().unwrap_or("")
                 ),
                 property_path,
-            )];
+            ));
+            return evaluation;
         }
         &*resolved
     } else {
         schema
     };
 
-    let mut reasons = Vec::new();
     if let Some(boolean_schema) = effective.boolean_schema {
         if !boolean_schema {
-            reasons.push(CompositionFailureReason::new("Value is rejected by a false schema", property_path));
+            evaluation.state = ConditionMatchState::ProvenFalse;
+            evaluation
+                .reasons
+                .push(CompositionFailureReason::new("Value is rejected by a false schema", property_path));
         }
-        return reasons;
+        return evaluation;
     }
     if is_unresolved_intrinsic(value) || is_unresolved_value_marker(value) {
-        return reasons;
+        if effective.constrains_value() {
+            evaluation.state = ConditionMatchState::Unknown;
+        }
+        return evaluation;
     }
     if let Some(ref expected_type) = effective.prop_type
         && !type_matches(value, expected_type)
         && coercible_allowed_type(value, expected_type).is_none()
     {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.state = ConditionMatchState::ProvenFalse;
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!(
                 "{} has type '{}', expected type '{}'",
                 format_value(value),
@@ -2442,13 +2371,16 @@ fn schema_value_failure_reasons(
             ),
             property_path,
         ));
-        return reasons;
+        return evaluation;
     }
 
     let comparison_is_unknown =
         (value.is_array() || value.is_object()) && compares_composite_value(effective) && json_contains_markers(value);
+    if comparison_is_unknown {
+        evaluation.state = ConditionMatchState::Unknown;
+    }
     if !comparison_is_unknown && !effective.enum_values.is_empty() && !enum_matches(value, &effective.enum_values) {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!("{} is not one of {}", format_value(value), format_allowed_values(&effective.enum_values)),
             property_path,
         ));
@@ -2457,7 +2389,7 @@ fn schema_value_failure_reasons(
         && !effective.enum_case_insensitive.is_empty()
         && !enum_matches_case_insensitive(value, &effective.enum_case_insensitive)
     {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!(
                 "{} is not one of {} (case-insensitive)",
                 format_value(value),
@@ -2467,21 +2399,25 @@ fn schema_value_failure_reasons(
         ));
     }
     if !comparison_is_unknown && !effective.not_enum.is_empty() && enum_matches(value, &effective.not_enum) {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!("{} must not be one of {}", format_value(value), format_allowed_values(&effective.not_enum)),
             property_path,
         ));
     }
-    if let Some(negated_schema) = &effective.not_schema
-        && schema_value_match_state(value, negated_schema, defs, depth + 1) == ConditionMatchState::ProvenTrue
-    {
-        reasons.push(CompositionFailureReason::new("Value must not satisfy the negated schema", property_path));
+    if let Some(negated_schema) = &effective.not_schema {
+        match schema_value_match_state(value, negated_schema, defs, depth + 1) {
+            ConditionMatchState::ProvenTrue => evaluation
+                .reasons
+                .push(CompositionFailureReason::new("Value must not satisfy the negated schema", property_path)),
+            ConditionMatchState::Unknown => evaluation.state = ConditionMatchState::Unknown,
+            ConditionMatchState::ProvenFalse => {}
+        }
     }
     if let Some(ref expected) = effective.const_value
         && !comparison_is_unknown
         && !scalar_eq(value, expected)
     {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!("{} must equal {}", format_value(value), format_value(expected)),
             property_path,
         ));
@@ -2491,7 +2427,7 @@ fn schema_value_failure_reasons(
         && let Some(actual) = coerce_to_string(value)
         && !compiled.is_match(&actual)
     {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!("{} does not match pattern '{pattern}'", format_value(value)),
             property_path,
         ));
@@ -2500,7 +2436,7 @@ fn schema_value_failure_reasons(
         && let Some(actual) = coerce_to_string(value)
         && !format_value_matches(&actual, format)
     {
-        reasons.push(CompositionFailureReason::new(
+        evaluation.reasons.push(CompositionFailureReason::new(
             format!("{} does not match format '{format}'", format_value(value)),
             property_path,
         ));
@@ -2510,22 +2446,29 @@ fn schema_value_failure_reasons(
         if let Some(maximum) = effective.maximum
             && number > maximum
         {
-            reasons.push(CompositionFailureReason::new(format!("{number} exceeds maximum {maximum}"), property_path));
+            evaluation
+                .reasons
+                .push(CompositionFailureReason::new(format!("{number} exceeds maximum {maximum}"), property_path));
         }
         if let Some(minimum) = effective.minimum
             && number < minimum
         {
-            reasons.push(CompositionFailureReason::new(format!("{number} is below minimum {minimum}"), property_path));
+            evaluation
+                .reasons
+                .push(CompositionFailureReason::new(format!("{number} is below minimum {minimum}"), property_path));
         }
         if let Some(maximum) = effective.exclusive_maximum
             && number >= maximum
         {
-            reasons.push(CompositionFailureReason::new(format!("{number} must be less than {maximum}"), property_path));
+            evaluation
+                .reasons
+                .push(CompositionFailureReason::new(format!("{number} must be less than {maximum}"), property_path));
         }
         if let Some(minimum) = effective.exclusive_minimum
             && number <= minimum
         {
-            reasons
+            evaluation
+                .reasons
                 .push(CompositionFailureReason::new(format!("{number} must be greater than {minimum}"), property_path));
         }
         if let Some(multiple) = effective.multiple_of
@@ -2534,7 +2477,7 @@ fn schema_value_failure_reasons(
             let remainder = (number / multiple).round() * multiple - number;
             let epsilon = multiple * 1e-9;
             if remainder.abs() > epsilon && (multiple - remainder.abs()).abs() > epsilon {
-                reasons.push(CompositionFailureReason::new(
+                evaluation.reasons.push(CompositionFailureReason::new(
                     format!("{number} is not a multiple of {multiple}"),
                     property_path,
                 ));
@@ -2549,7 +2492,7 @@ fn schema_value_failure_reasons(
         if let Some(maximum) = effective.max_length
             && length > maximum
         {
-            reasons.push(CompositionFailureReason::new(
+            evaluation.reasons.push(CompositionFailureReason::new(
                 format!("String length {length} exceeds maximum {maximum}"),
                 property_path,
             ));
@@ -2557,7 +2500,7 @@ fn schema_value_failure_reasons(
         if let Some(minimum) = effective.min_length
             && length < minimum
         {
-            reasons.push(CompositionFailureReason::new(
+            evaluation.reasons.push(CompositionFailureReason::new(
                 format!("String length {length} is below minimum {minimum}"),
                 property_path,
             ));
@@ -2569,7 +2512,7 @@ fn schema_value_failure_reasons(
         if let Some(maximum) = effective.max_items
             && length > maximum
         {
-            reasons.push(CompositionFailureReason::new(
+            evaluation.reasons.push(CompositionFailureReason::new(
                 format!("Array length {length} exceeds maximum {maximum}"),
                 property_path,
             ));
@@ -2577,7 +2520,7 @@ fn schema_value_failure_reasons(
         if let Some(minimum) = effective.min_items
             && length < minimum
         {
-            reasons.push(CompositionFailureReason::new(
+            evaluation.reasons.push(CompositionFailureReason::new(
                 format!("Array length {length} is below minimum {minimum}"),
                 property_path,
             ));
@@ -2585,7 +2528,19 @@ fn schema_value_failure_reasons(
         if let Some(keys) = unique_keys(effective, effective.items.as_deref(), defs)
             && duplicate_key_values(items, &keys)
         {
-            reasons.push(CompositionFailureReason::new(unique_keys_message(&keys), property_path));
+            evaluation.reasons.push(CompositionFailureReason::new(unique_keys_message(&keys), property_path));
+        }
+        if effective.unique_items == Some(true) && items.iter().any(json_contains_markers)
+            || effective.member_constraints.unique_keys.as_deref().is_some_and(|keys| {
+                !keys.is_empty()
+                    && items.iter().any(|item| {
+                        is_unresolved_value_marker(item)
+                            || is_unresolved_intrinsic(item)
+                            || keys.iter().any(|key| item.get(key).is_some_and(json_contains_markers))
+                    })
+            })
+        {
+            evaluation.state = ConditionMatchState::Unknown;
         }
         if effective.unique_items == Some(true) {
             let mut duplicate_found = false;
@@ -2602,43 +2557,35 @@ fn schema_value_failure_reasons(
                 }
             }
             if duplicate_found {
-                reasons.push(CompositionFailureReason::new("Array items must be unique", property_path));
+                evaluation.reasons.push(CompositionFailureReason::new("Array items must be unique", property_path));
             }
         }
         if let Some(contains_schema) = &effective.contains {
-            let mut has_unknown = false;
-            let mut has_match = false;
-            for item in items.iter().filter(|item| !item.is_null()) {
-                match schema_value_match_state(item, contains_schema, defs, depth + 1) {
-                    ConditionMatchState::ProvenTrue => {
-                        has_match = true;
-                        break;
-                    }
-                    ConditionMatchState::Unknown => has_unknown = true,
-                    ConditionMatchState::ProvenFalse => {}
-                }
-            }
-            if !has_match && !has_unknown {
-                reasons.push(CompositionFailureReason::new(
+            match ConditionMatchState::any(
+                items
+                    .iter()
+                    .filter(|item| !item.is_null())
+                    .map(|item| schema_value_match_state(item, contains_schema, defs, depth + 1)),
+            ) {
+                ConditionMatchState::ProvenFalse => evaluation.reasons.push(CompositionFailureReason::new(
                     "Array does not contain an item satisfying the required schema",
                     property_path,
-                ));
+                )),
+                ConditionMatchState::Unknown => evaluation.state = ConditionMatchState::Unknown,
+                ConditionMatchState::ProvenTrue => {}
             }
         }
         if let Some(ref item_schema) = effective.items {
             for (index, item) in items.iter().enumerate() {
                 let item_path = append_property_path(property_path, &index.to_string());
-                let item_reasons = schema_value_failure_reasons(item, item_schema, defs, depth + 1, &item_path);
-                if !item_reasons.is_empty() {
-                    reasons.extend(item_reasons);
-                }
+                evaluation.require(evaluate_schema_value(item, item_schema, defs, depth + 1, &item_path));
             }
         }
     }
 
     if let Some(object) = value.as_object() {
         let property_present = |property: &str| object.get(property).is_some_and(|candidate| !candidate.is_null());
-        reasons.extend(object_key_failures(
+        evaluation.require(evaluate_object_keys(
             object.iter().filter(|(_, value)| !value.is_null()).map(|(name, _)| name),
             effective,
             defs,
@@ -2648,17 +2595,19 @@ fn schema_value_failure_reasons(
         for (trigger, dependency_schema) in &effective.schema_dependencies {
             if property_present(trigger) {
                 match schema_value_match_state(value, dependency_schema, defs, depth + 1) {
-                    ConditionMatchState::ProvenFalse => reasons.push(CompositionFailureReason::new(
+                    ConditionMatchState::ProvenFalse => evaluation.reasons.push(CompositionFailureReason::new(
                         format!("Object does not satisfy the schema dependency triggered by '{trigger}'"),
                         property_path,
                     )),
-                    ConditionMatchState::ProvenTrue | ConditionMatchState::Unknown => {}
+                    ConditionMatchState::Unknown => evaluation.state = ConditionMatchState::Unknown,
+                    ConditionMatchState::ProvenTrue => {}
                 }
             }
         }
         for required in &effective.required {
             if !property_present(required) {
-                reasons
+                evaluation
+                    .reasons
                     .push(CompositionFailureReason::new(format!("'{required}' is a required property"), property_path));
             }
         }
@@ -2666,7 +2615,7 @@ fn schema_value_failure_reasons(
             if property_present(trigger) {
                 for dependency in dependencies {
                     if !property_present(dependency) {
-                        reasons.push(CompositionFailureReason::new(
+                        evaluation.reasons.push(CompositionFailureReason::new(
                             format!("'{dependency}' is a dependency of '{trigger}'"),
                             property_path,
                         ));
@@ -2678,7 +2627,7 @@ fn schema_value_failure_reasons(
             if property_present(trigger) {
                 for property in excluded {
                     if property_present(property) {
-                        reasons.push(CompositionFailureReason::new(
+                        evaluation.reasons.push(CompositionFailureReason::new(
                             format!("'{property}' should not be included with '{trigger}'"),
                             append_property_path(property_path, property),
                         ));
@@ -2688,7 +2637,7 @@ fn schema_value_failure_reasons(
         }
         if !effective.required_or.is_empty() && !effective.required_or.iter().any(|property| property_present(property))
         {
-            reasons.push(CompositionFailureReason::new(
+            evaluation.reasons.push(CompositionFailureReason::new(
                 format!(
                     "At least one of {} is required",
                     effective.required_or.iter().map(|property| format!("'{property}'")).collect::<Vec<_>>().join(", ")
@@ -2699,7 +2648,7 @@ fn schema_value_failure_reasons(
         if !effective.required_xor.is_empty() {
             let present = effective.required_xor.iter().filter(|property| property_present(property)).count();
             if present != 1 {
-                reasons.push(CompositionFailureReason::new(
+                evaluation.reasons.push(CompositionFailureReason::new(
                     format!(
                         "Exactly one of {} is required, but {present} are present",
                         effective
@@ -2724,7 +2673,7 @@ fn schema_value_failure_reasons(
                     .iter()
                     .any(|matcher| matcher.as_ref().is_none_or(|compiled| compiled.is_match(property)));
                 if !allowed {
-                    reasons.push(CompositionFailureReason::new(
+                    evaluation.reasons.push(CompositionFailureReason::new(
                         format!("Additional property '{property}' is not allowed"),
                         append_property_path(property_path, property),
                     ));
@@ -2734,11 +2683,13 @@ fn schema_value_failure_reasons(
         for (property, property_schema) in &effective.properties {
             if let Some(property_value) = object.get(property) {
                 let child_path = append_property_path(property_path, property);
-                let property_reasons =
-                    schema_value_failure_reasons(property_value, property_schema, defs, depth + 1, &child_path);
-                if !property_reasons.is_empty() {
-                    reasons.extend(property_reasons);
-                }
+                evaluation.require(evaluate_schema_value(
+                    property_value,
+                    property_schema,
+                    defs,
+                    depth + 1,
+                    &child_path,
+                ));
             }
         }
         for (pattern, property_schema) in &effective.pattern_properties {
@@ -2748,81 +2699,78 @@ fn schema_value_failure_reasons(
             for (property, property_value) in object {
                 if compiled.is_match(property) {
                     let child_path = append_property_path(property_path, property);
-                    let property_reasons =
-                        schema_value_failure_reasons(property_value, property_schema, defs, depth + 1, &child_path);
-                    if !property_reasons.is_empty() {
-                        reasons.extend(property_reasons);
-                    }
+                    evaluation.require(evaluate_schema_value(
+                        property_value,
+                        property_schema,
+                        defs,
+                        depth + 1,
+                        &child_path,
+                    ));
                 }
             }
         }
     }
 
     for branch in &effective.all_of {
-        let branch_reasons = schema_value_failure_reasons(value, branch, defs, depth + 1, property_path);
-        if !branch_reasons.is_empty() {
-            reasons.extend(branch_reasons);
-        }
+        evaluation.require(evaluate_schema_value(value, branch, defs, depth + 1, property_path));
     }
-    if !effective.any_of.is_empty() {
-        let branch_results: Vec<_> = effective
-            .any_of
-            .iter()
-            .map(|branch| {
-                (
-                    schema_value_match_state(value, branch, defs, depth + 1),
-                    schema_value_failure_reasons(value, branch, defs, depth + 1, property_path),
-                )
-            })
-            .collect();
-        if branch_results.iter().all(|(state, _)| *state == ConditionMatchState::ProvenFalse) {
-            reasons.extend(branch_results.into_iter().flat_map(|(_, failures)| failures));
+    for (branches, kind) in [(&effective.any_of, CompositionKind::AnyOf), (&effective.one_of, CompositionKind::OneOf)] {
+        if branches.is_empty() {
+            continue;
         }
-    }
-    if !effective.one_of.is_empty() {
-        let branch_results: Vec<_> = effective
-            .one_of
+        let alternatives: Vec<_> = branches
             .iter()
-            .map(|branch| {
-                (
-                    schema_value_match_state(value, branch, defs, depth + 1),
-                    schema_value_failure_reasons(value, branch, defs, depth + 1, property_path),
-                )
-            })
+            .map(|branch| evaluate_schema_value(value, branch, defs, depth + 1, property_path))
             .collect();
-        let matching: Vec<usize> = branch_results
-            .iter()
-            .enumerate()
-            .filter_map(|(index, (state, _))| (*state == ConditionMatchState::ProvenTrue).then_some(index + 1))
-            .collect();
-        let has_unknown = branch_results.iter().any(|(state, _)| *state == ConditionMatchState::Unknown);
-        if matching.is_empty() && !has_unknown {
-            reasons.extend(branch_results.into_iter().flat_map(|(_, failures)| failures));
-        } else if matching.len() > 1 {
-            reasons.push(CompositionFailureReason::new(
-                format!(
-                    "Value matches nested oneOf branches {}; exactly one must match",
-                    render_branch_numbers(&matching)
-                ),
-                property_path,
-            ));
+        let states = alternatives.iter().map(|branch| branch.state);
+        let state = match kind {
+            CompositionKind::OneOf => ConditionMatchState::exactly_one(states),
+            CompositionKind::AnyOf => ConditionMatchState::any(states),
+        };
+        match state {
+            ConditionMatchState::ProvenTrue => {}
+            ConditionMatchState::Unknown => evaluation.state = ConditionMatchState::Unknown,
+            ConditionMatchState::ProvenFalse => {
+                let matching: Vec<_> = alternatives
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(index, branch)| {
+                        (branch.state == ConditionMatchState::ProvenTrue).then_some(index + 1)
+                    })
+                    .collect();
+                if matching.is_empty() {
+                    evaluation.reasons.extend(alternatives.into_iter().flat_map(|branch| branch.reasons));
+                } else {
+                    evaluation.reasons.push(CompositionFailureReason::new(
+                        format!(
+                            "Value matches nested oneOf branches {}; exactly one must match",
+                            render_branch_numbers(&matching)
+                        ),
+                        property_path,
+                    ));
+                }
+            }
         }
     }
     for conditional in effective.if_then_else.iter().filter(|conditional| conditional.enforce_full_branch) {
         let branch = match condition_schema_value_match_state(&conditional.condition, value, defs, depth + 1) {
             ConditionMatchState::ProvenTrue => &conditional.then_schema,
             ConditionMatchState::ProvenFalse => &conditional.else_schema,
-            ConditionMatchState::Unknown => continue,
+            ConditionMatchState::Unknown => {
+                evaluation.state = ConditionMatchState::Unknown;
+                continue;
+            }
         };
         if let Some(branch_schema) = branch {
-            let branch_reasons = schema_value_failure_reasons(value, branch_schema, defs, depth + 1, property_path);
-            if !branch_reasons.is_empty() {
-                reasons.extend(branch_reasons);
-            }
+            evaluation.require(evaluate_schema_value(value, branch_schema, defs, depth + 1, property_path));
         }
     }
 
-    deduplicate_composition_reasons(reasons)
+    if !evaluation.reasons.is_empty() {
+        evaluation.state = ConditionMatchState::ProvenFalse;
+        evaluation.reasons = deduplicate_composition_reasons(evaluation.reasons);
+    }
+    evaluation
 }
 
 fn append_property_path(base: &str, segment: &str) -> String {
@@ -2956,6 +2904,8 @@ fn condition_property_requires_concrete_value(schema: &PropSchema) -> bool {
         properties,
         required: _,
         required_present: _,
+        all_of_present: _,
+        direct_condition_present: _,
         additional_properties,
         pattern_properties,
         items,
@@ -3119,109 +3069,151 @@ fn validate_sub_property_constraint(
     property_schema: &PropSchema,
     definitions: &HashMap<String, PropSchema>,
     all_matches: bool,
-) {
+) -> ConditionMatchState {
     let resolved = property_schema.resolve(definitions);
+    if !resolved.constrains_value() {
+        return ConditionMatchState::ProvenTrue;
+    }
     let shared_scenarios = schema_value_scenarios_json_shared(model, resource_id, property_path);
     let scenarios: Vec<_> =
         shared_scenarios.iter().filter(|(_, conditions)| scenario_consistent_with_filter(model, conditions)).collect();
     if scenarios.is_empty() {
-        return;
+        return ConditionMatchState::Unknown;
     }
 
     let has_active_scenario_filter = SCENARIO_FILTER.with(|filter| filter.borrow().is_some());
     if !has_active_scenario_filter {
+        let mut states = Vec::new();
         for (value, conditions) in &scenarios {
-            if !is_satisfiable(model, conditions)
-                || value.is_null()
-                || defer_value_constraints(model, resource_id, property_path, value, conditions)
-            {
+            if !is_satisfiable(model, conditions) {
                 continue;
             }
-            let reasons = schema_value_failure_reasons(value, &resolved, definitions, 0, property_path);
-            if reasons.is_empty() {
+            if value.is_null() {
+                states.push(ConditionMatchState::ProvenTrue);
                 continue;
             }
-            if all_matches {
-                for reason in reasons {
-                    out.push(build_diagnostic_conditional(
-                        "F3017",
-                        &reason.message,
-                        model,
-                        resource_id,
-                        &reason.property_path,
-                        None,
-                        condition_map(conditions),
-                    ));
-                }
+            if defer_value_constraints(model, resource_id, property_path, value, conditions) {
+                states.push(ConditionMatchState::Unknown);
                 continue;
             }
-            let failure_detail = render_composition_reasons(&reasons, property_path);
-            out.push(build_diagnostic_conditional(
-                "F3017",
-                &format!(
-                    "{} at '{property_name}' does not satisfy the composition branch constraint ({}): {failure_detail}",
-                    format_value(value),
-                    describe_prop_constraints(&resolved)
-                ),
-                model,
-                resource_id,
-                property_path,
-                None,
-                condition_map(conditions),
-            ));
-        }
-        return;
-    }
-
-    let has_matching_scenario = scenarios.iter().any(|(value, conditions)| {
-        if !is_satisfiable(model, conditions)
-            || value.is_null()
-            || defer_value_constraints(model, resource_id, property_path, value, conditions)
-        {
-            return true;
-        }
-        schema_value_matches(value, &resolved, definitions, 0)
-    });
-    if has_matching_scenario {
-        return;
-    }
-
-    if all_matches {
-        if let Some((value, _)) = scenarios.iter().find(|(value, conditions)| {
-            is_satisfiable(model, conditions)
-                && !value.is_null()
-                && !defer_value_constraints(model, resource_id, property_path, value, conditions)
-        }) {
-            for reason in schema_value_failure_reasons(value, &resolved, definitions, 0, property_path) {
-                out.push(build_diagnostic("F3017", &reason.message, model, resource_id, &reason.property_path, None));
+            let evaluation = evaluate_schema_value(value, &resolved, definitions, 0, property_path);
+            states.push(evaluation.state);
+            if !evaluation.reasons.is_empty() {
+                report_branch_value_failure(
+                    out,
+                    model,
+                    resource_id,
+                    property_path,
+                    &resolved,
+                    Some(property_name),
+                    all_matches,
+                    value,
+                    evaluation.reasons,
+                    condition_map(conditions),
+                );
             }
         }
-        return;
+        return ConditionMatchState::alternatives(states);
     }
 
-    let (offending_value, failure_detail) = scenarios
-        .iter()
-        .find(|(value, conditions)| {
-            is_satisfiable(model, conditions)
-                && !value.is_null()
-                && !defer_value_constraints(model, resource_id, property_path, value, conditions)
-        })
-        .map(|(value, _)| {
-            let reasons = schema_value_failure_reasons(value, &resolved, definitions, 0, property_path);
-            (format_value(value), render_composition_reasons(&reasons, property_path))
-        })
-        .unwrap_or_else(|| ("Value".to_string(), describe_prop_constraints(&resolved)));
-    out.push(build_diagnostic(
-        "F3017",
-        &format!(
-            "{offending_value} at '{property_name}' does not satisfy the composition branch constraint ({}): {failure_detail}",
-            describe_prop_constraints(&resolved)
-        ),
+    validate_branch_value_scenarios(
+        out,
         model,
         resource_id,
         property_path,
-        None,
-    ));
+        &resolved,
+        definitions,
+        Some(property_name),
+        all_matches,
+        &scenarios,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn validate_branch_value_scenarios(
+    out: &mut Vec<Diagnostic>,
+    model: &Arc<SemanticModel>,
+    resource_id: &str,
+    property_path: &str,
+    schema: &PropSchema,
+    definitions: &HashMap<String, PropSchema>,
+    property_name: Option<&str>,
+    all_matches: bool,
+    scenarios: &[&(serde_json::Value, HashMap<String, bool>)],
+) -> ConditionMatchState {
+    let mut states = Vec::new();
+    let mut first_failure = None;
+    for (value, conditions) in scenarios.iter().copied() {
+        if !is_satisfiable(model, conditions) {
+            continue;
+        }
+        if value.is_null() {
+            states.push(ConditionMatchState::ProvenTrue);
+        } else if defer_value_constraints(model, resource_id, property_path, value, conditions) {
+            states.push(ConditionMatchState::Unknown);
+        } else {
+            let evaluation = evaluate_schema_value(value, schema, definitions, 0, property_path);
+            states.push(evaluation.state);
+            if evaluation.state == ConditionMatchState::ProvenFalse && first_failure.is_none() {
+                first_failure = Some((value, evaluation.reasons));
+            }
+        }
+    }
+    let state = ConditionMatchState::alternatives(states);
+    if state == ConditionMatchState::ProvenFalse
+        && let Some((value, reasons)) = first_failure
+    {
+        report_branch_value_failure(
+            out,
+            model,
+            resource_id,
+            property_path,
+            schema,
+            property_name,
+            all_matches,
+            value,
+            reasons,
+            None,
+        );
+    }
+    state
+}
+
+#[allow(clippy::too_many_arguments)]
+fn report_branch_value_failure(
+    out: &mut Vec<Diagnostic>,
+    model: &Arc<SemanticModel>,
+    resource_id: &str,
+    property_path: &str,
+    schema: &PropSchema,
+    property_name: Option<&str>,
+    all_matches: bool,
+    value: &serde_json::Value,
+    reasons: Vec<CompositionFailureReason>,
+    conditions: Option<HashMap<String, bool>>,
+) {
+    if all_matches {
+        for reason in reasons {
+            out.push(build_diagnostic_conditional(
+                "F3017",
+                &reason.message,
+                model,
+                resource_id,
+                &reason.property_path,
+                None,
+                conditions.clone(),
+            ));
+        }
+    } else {
+        let location = property_name.map_or_else(String::new, |name| format!(" at '{name}'"));
+        let message = format!(
+            "{}{location} does not satisfy the composition branch constraint ({}): {}",
+            format_value(value),
+            describe_prop_constraints(schema),
+            render_composition_reasons(&reasons, property_path)
+        );
+        out.push(build_diagnostic_conditional("F3017", &message, model, resource_id, property_path, None, conditions));
+    }
 }
 
 fn validate_sub_value_constraints(
@@ -3233,17 +3225,21 @@ fn validate_sub_value_constraints(
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
     all_matches: bool,
-) {
+) -> ConditionMatchState {
     let has_value_constraints = sub.properties.values().any(|schema| schema.resolve(defs).constrains_value())
         || sub.pattern_properties.values().any(|schema| schema.resolve(defs).constrains_value())
         || sub_self_constrains_value(sub);
     if !has_value_constraints {
-        return;
+        return ConditionMatchState::ProvenTrue;
     }
 
+    let mut states = Vec::new();
     for (property_name, property_schema) in &sub.properties {
+        if !actual_keys.contains(property_name) {
+            continue;
+        }
         let property_path = format!("{base_path}.{property_name}");
-        validate_sub_property_constraint(
+        states.push(validate_sub_property_constraint(
             out,
             m,
             rid,
@@ -3252,7 +3248,7 @@ fn validate_sub_value_constraints(
             property_schema,
             defs,
             all_matches,
-        );
+        ));
     }
     for (pattern, property_schema) in &sub.pattern_properties {
         let Some(compiled_pattern) = compile_pattern(pattern) else {
@@ -3260,7 +3256,7 @@ fn validate_sub_value_constraints(
         };
         for property_name in actual_keys.iter().filter(|name| compiled_pattern.is_match(name)) {
             let property_path = format!("{base_path}.{property_name}");
-            validate_sub_property_constraint(
+            states.push(validate_sub_property_constraint(
                 out,
                 m,
                 rid,
@@ -3269,7 +3265,7 @@ fn validate_sub_value_constraints(
                 property_schema,
                 defs,
                 all_matches,
-            );
+            ));
         }
     }
 
@@ -3281,48 +3277,19 @@ fn validate_sub_value_constraints(
         let shared_scenarios = schema_value_scenarios_json_shared(m, rid, base_path);
         let scenarios: Vec<_> =
             shared_scenarios.iter().filter(|(_, conds)| scenario_consistent_with_filter(m, conds)).collect();
-        if !scenarios.is_empty() {
-            let any_scenario_matches = scenarios.iter().any(|(val, conds)| {
-                if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, base_path, val, conds)
-                {
-                    return true;
-                }
-                schema_value_matches(val, &self_schema, defs, 0)
-            });
-            if !any_scenario_matches {
-                let failing_value = scenarios.iter().find(|(value, conditions)| {
-                    is_satisfiable(m, conditions)
-                        && !value.is_null()
-                        && !defer_value_constraints(m, rid, base_path, value, conditions)
-                });
-                if all_matches {
-                    if let Some((value, _)) = failing_value {
-                        for reason in schema_value_failure_reasons(value, &self_schema, defs, 0, base_path) {
-                            out.push(build_diagnostic("F3017", &reason.message, m, rid, &reason.property_path, None));
-                        }
-                    }
-                } else {
-                    let (offending, failure_detail) = failing_value
-                        .map(|(value, _)| {
-                            let reasons = schema_value_failure_reasons(value, &self_schema, defs, 0, base_path);
-                            (format_value(value), render_composition_reasons(&reasons, base_path))
-                        })
-                        .unwrap_or_else(|| ("Value".to_string(), describe_prop_constraints(&self_schema)));
-                    out.push(build_diagnostic(
-                        "F3017",
-                        &format!(
-                            "{offending} does not satisfy the composition branch constraint ({}): {failure_detail}",
-                            describe_prop_constraints(&self_schema)
-                        ),
-                        m,
-                        rid,
-                        base_path,
-                        None,
-                    ));
-                }
-            }
-        }
+        states.push(validate_branch_value_scenarios(
+            out,
+            m,
+            rid,
+            base_path,
+            &self_schema,
+            defs,
+            None,
+            all_matches,
+            &scenarios,
+        ));
     }
+    ConditionMatchState::all(states)
 }
 
 /// The distinct template-condition assignments under which an `anyOf`/`oneOf`
@@ -3415,7 +3382,7 @@ impl CompositionFailureReason {
 #[derive(Clone, Debug)]
 struct CompositionBranchEvaluation {
     branch: usize,
-    matched: bool,
+    state: ConditionMatchState,
     required_property_combinations: Vec<Vec<String>>,
     required_property_combinations_curtailed: bool,
     failure_reasons: Vec<CompositionFailureReason>,
@@ -3424,7 +3391,7 @@ struct CompositionBranchEvaluation {
 impl CompositionBranchEvaluation {
     fn new(
         branch: usize,
-        matched: bool,
+        state: ConditionMatchState,
         required_property_combinations: (Vec<Vec<String>>, bool),
         failure_reasons: Vec<CompositionFailureReason>,
     ) -> Self {
@@ -3439,7 +3406,7 @@ impl CompositionBranchEvaluation {
         required_property_combinations.dedup();
         Self {
             branch,
-            matched,
+            state,
             required_property_combinations,
             required_property_combinations_curtailed,
             failure_reasons: deduplicate_composition_reasons(failure_reasons),
@@ -3469,7 +3436,7 @@ fn evaluate_object_composition_branches(
         .enumerate()
         .map(|(index, branch)| {
             let mut branch_diagnostics = Vec::new();
-            validate_sub_under_assignment(
+            let value_state = validate_sub_under_assignment(
                 &mut branch_diagnostics,
                 m,
                 rid,
@@ -3480,8 +3447,8 @@ fn evaluate_object_composition_branches(
                 base_path,
                 assignment,
             );
-            let matched = branch_diagnostics.is_empty();
-            let mut failure_reasons: Vec<CompositionFailureReason> = branch_diagnostics
+            let state = if branch_diagnostics.is_empty() { value_state } else { ConditionMatchState::ProvenFalse };
+            let failure_reasons = branch_diagnostics
                 .into_iter()
                 .map(|diagnostic| {
                     CompositionFailureReason::new(
@@ -3490,12 +3457,9 @@ fn evaluate_object_composition_branches(
                     )
                 })
                 .collect();
-            if !matched && failure_reasons.is_empty() {
-                failure_reasons.push(CompositionFailureReason::new("The branch schema was not satisfied", base_path));
-            }
             CompositionBranchEvaluation::new(
                 index + 1,
-                matched,
+                state,
                 required_property_combinations(branch, defs, Some(rtype)),
                 failure_reasons,
             )
@@ -3605,8 +3569,11 @@ fn build_composition_diagnostic(
     actual_value: Option<&serde_json::Value>,
     condition_scenario: Option<HashMap<String, bool>>,
 ) -> Diagnostic {
-    let matching_branches: Vec<usize> =
-        evaluations.iter().filter(|evaluation| evaluation.matched).map(|evaluation| evaluation.branch).collect();
+    let matching_branches: Vec<usize> = evaluations
+        .iter()
+        .filter(|evaluation| evaluation.state == ConditionMatchState::ProvenTrue)
+        .map(|evaluation| evaluation.branch)
+        .collect();
     let match_count = matching_branches.len();
     let branch_count = evaluations.len();
     let match_outcome = if match_count == 0 { "zeroMatches" } else { "multipleMatches" };
@@ -3667,7 +3634,7 @@ fn build_composition_diagnostic(
     if match_count == 0 {
         let failure_summaries: Vec<String> = evaluations
             .iter()
-            .filter(|evaluation| !evaluation.matched)
+            .filter(|evaluation| evaluation.state != ConditionMatchState::ProvenTrue)
             .map(|evaluation| {
                 let reasons = render_composition_reasons(&evaluation.failure_reasons, property_path);
                 format!("branch {}: {reasons}", evaluation.branch)
@@ -3700,7 +3667,7 @@ fn build_composition_diagnostic(
     }
     let branch_failures: Vec<serde_json::Value> = evaluations
         .iter()
-        .filter(|evaluation| !evaluation.matched)
+        .filter(|evaluation| evaluation.state != ConditionMatchState::ProvenTrue)
         .map(|evaluation| {
             let reasons: Vec<serde_json::Value> = evaluation
                 .failure_reasons
@@ -3771,14 +3738,14 @@ fn validate_sub_under_assignment(
     defs: &HashMap<String, PropSchema>,
     base_path: &str,
     assignment: &HashMap<String, bool>,
-) {
+) -> ConditionMatchState {
     let Some(merged) = merged_scenario_filter(assignment) else {
-        return;
+        return ConditionMatchState::Unknown;
     };
     let _scenario_filter_scope = ScenarioFilterScope::enter(merged.clone());
     let effective_keys: Vec<String> =
         actual_keys.iter().filter(|key| property_present_under(m, rid, base_path, key, &merged)).cloned().collect();
-    validate_sub(out, m, rid, rtype, &effective_keys, sub, defs, base_path, 0);
+    validate_sub(out, m, rid, rtype, &effective_keys, sub, defs, base_path, 0)
 }
 
 struct ScenarioFilterScope {
@@ -3916,6 +3883,8 @@ fn sub_self_constrains_value(sub: &PropSchema) -> bool {
         properties: _,
         required: _,
         required_present: _,
+        all_of_present: _,
+        direct_condition_present: _,
         additional_properties: _,
         pattern_properties: _,
         items,
@@ -4498,6 +4467,8 @@ fn collect_direct_conditional_constraint_atoms(
         properties: _,
         required,
         required_present: _,
+        all_of_present: _,
+        direct_condition_present: _,
         additional_properties,
         pattern_properties: _,
         items: _,
@@ -4576,9 +4547,7 @@ fn collect_conditional_constraint_atoms(
     {
         collect_conditional_constraint_atoms(nested, definitions, depth + 1, model, atoms);
     }
-    for nested in
-        resolved.not_schema.iter().chain(&resolved.contains).chain(&resolved.member_constraints.property_names)
-    {
+    for nested in resolved.contains.iter().chain(&resolved.member_constraints.property_names) {
         collect_conditional_constraint_atoms(nested, definitions, depth + 1, model, atoms);
     }
     if let Some(items) = &resolved.items {
@@ -4656,7 +4625,6 @@ fn project_conditional_constraint(
     };
 
     for (keyword, nested_schema) in [
-        ("not", resolved.not_schema.as_deref()),
         ("contains", resolved.contains.as_deref()),
         ("propertyNames", resolved.member_constraints.property_names.as_deref()),
     ] {
@@ -4675,7 +4643,6 @@ fn project_conditional_constraint(
             continue;
         };
         match keyword {
-            "not" => projected.not_schema = Some(Box::new(nested_projection)),
             "contains" => projected.contains = Some(Box::new(nested_projection)),
             "propertyNames" => {
                 projected.member_constraints.make_mut().property_names = Some(Box::new(nested_projection))
@@ -4748,6 +4715,7 @@ fn project_conditional_constraint(
                 then_schema,
                 else_schema,
                 diagnostic_rule: conditional.diagnostic_rule.clone(),
+                source: conditional.source,
                 enforce_full_branch: true,
             });
         }
@@ -4812,6 +4780,7 @@ fn validate_direct_bundled_conditional_constraints(
                 | StandardConditionalConstraint::UniqueItems
                 | StandardConditionalConstraint::UniqueKeys
         ) {
+            let first_diagnostic = out.len();
             validate_item_cardinality(
                 out,
                 model,
@@ -4821,6 +4790,15 @@ fn validate_direct_bundled_conditional_constraints(
                 resolved.items.as_deref(),
                 definitions,
             );
+            if let Some(owner) = owner {
+                for diagnostic in &mut out[first_diagnostic..] {
+                    assign_diagnostic_rule(diagnostic, owner.value_rule_id);
+                    if let Some(context) = owner.context {
+                        diagnostic.message.push(' ');
+                        diagnostic.message.push_str(context);
+                    }
+                }
+            }
             continue;
         }
         let shared_scenarios =
@@ -5625,44 +5603,49 @@ fn validation_scenarios(
     scenarios
 }
 
-fn property_name_failure(
+fn property_name_failure(name: &str, property_path: &str) -> CompositionFailureReason {
+    CompositionFailureReason::new(
+        format!("Property name '{name}' does not satisfy the property-name schema"),
+        append_property_path(property_path, name),
+    )
+}
+
+fn property_name_match_state(
     name: &str,
     name_schema: &PropSchema,
     definitions: &HashMap<String, PropSchema>,
     depth: usize,
-    property_path: &str,
-) -> Option<CompositionFailureReason> {
-    let value = serde_json::Value::String(name.to_owned());
-    (schema_value_match_state(&value, name_schema, definitions, depth + 1) == ConditionMatchState::ProvenFalse).then(
-        || {
-            CompositionFailureReason::new(
-                format!("Property name '{name}' does not satisfy the property-name schema"),
-                append_property_path(property_path, name),
-            )
-        },
-    )
+) -> ConditionMatchState {
+    schema_value_match_state(&serde_json::Value::String(name.to_owned()), name_schema, definitions, depth + 1)
 }
 
-fn object_key_failures<'a>(
+fn evaluate_object_keys<'a>(
     keys: impl Iterator<Item = &'a String> + Clone,
     schema: &PropSchema,
     definitions: &HashMap<String, PropSchema>,
     depth: usize,
     property_path: &str,
-) -> Vec<CompositionFailureReason> {
-    let mut failures = Vec::new();
+) -> SchemaValueEvaluation {
+    let mut evaluation = SchemaValueEvaluation { state: ConditionMatchState::ProvenTrue, reasons: Vec::new() };
     if schema.min_properties.is_some() || schema.max_properties.is_some() {
         let count = keys.clone().count() as u64;
         for bound in ItemCountBound::for_properties(schema).filter(|bound| bound.is_violated_by(count)) {
-            failures.push(CompositionFailureReason::new(bound.property_count_message(count), property_path));
+            evaluation.reasons.push(CompositionFailureReason::new(bound.property_count_message(count), property_path));
         }
     }
     if let Some(name_schema) = &schema.member_constraints.property_names {
-        failures.extend(
-            keys.filter_map(|name| property_name_failure(name, name_schema, definitions, depth, property_path)),
-        );
+        for name in keys {
+            match property_name_match_state(name, name_schema, definitions, depth) {
+                ConditionMatchState::ProvenTrue => {}
+                ConditionMatchState::Unknown => evaluation.state = ConditionMatchState::Unknown,
+                ConditionMatchState::ProvenFalse => evaluation.reasons.push(property_name_failure(name, property_path)),
+            }
+        }
     }
-    failures
+    if !evaluation.reasons.is_empty() {
+        evaluation.state = ConditionMatchState::ProvenFalse;
+    }
+    evaluation
 }
 
 fn validate_object_key_constraints(
@@ -5683,11 +5666,12 @@ fn validate_object_key_constraints(
             ResolvedValue::Map { entries } if !(entries.len() == 1 && is_intrinsic_key(&entries[0].key)) => {
                 if let Some(name_schema) = &schema.member_constraints.property_names {
                     for entry in entries {
-                        let Some(failure) =
-                            property_name_failure(&entry.key, name_schema, definitions, 0, property_path)
-                        else {
+                        if property_name_match_state(&entry.key, name_schema, definitions, 0)
+                            != ConditionMatchState::ProvenFalse
+                        {
                             continue;
-                        };
+                        }
+                        let failure = property_name_failure(&entry.key, property_path);
                         // Only the conditions wrapping this member can remove its name.
                         let mut alternatives = Vec::new();
                         collect_outer_resolved_scenarios(&entry.value, &world, &mut alternatives);
@@ -5716,7 +5700,7 @@ fn validate_object_key_constraints(
             {
                 if let Some(properties) = value.as_object() {
                     let keys = properties.iter().filter(|(_, value)| !value.is_null()).map(|(name, _)| name);
-                    for failure in object_key_failures(keys, schema, definitions, 0, property_path) {
+                    for failure in evaluate_object_keys(keys, schema, definitions, 0, property_path).reasons {
                         failure_worlds.entry(failure).or_default().push(world.clone());
                     }
                 }
@@ -7761,7 +7745,7 @@ fn validate_prop_composition<'a>(
                 continue;
             }
             let evaluations = evaluate_value_composition_branches(val, &schema.any_of, defs, prop_path);
-            if evaluations.iter().all(|evaluation| !evaluation.matched) {
+            if evaluations.iter().all(|evaluation| evaluation.state == ConditionMatchState::ProvenFalse) {
                 out.push(build_composition_diagnostic(
                     "F3017",
                     CompositionKind::AnyOf,
@@ -7784,19 +7768,10 @@ fn validate_prop_composition<'a>(
             if !is_satisfiable(m, conds) || val.is_null() || defer_value_constraints(m, rid, prop_path, val, conds) {
                 continue;
             }
-            let mut evaluations = evaluate_value_composition_branches(val, &schema.one_of, defs, prop_path);
-            if val.is_array() && json_contains_markers(val) {
-                let states: Vec<_> =
-                    schema.one_of.iter().map(|branch| schema_value_match_state(val, branch, defs, 0)).collect();
-                if ConditionMatchState::exactly_one(states.iter().copied()) != ConditionMatchState::ProvenFalse {
-                    continue;
-                }
-                for (evaluation, state) in evaluations.iter_mut().zip(states) {
-                    evaluation.matched = state == ConditionMatchState::ProvenTrue;
-                }
-            }
-            let match_count = evaluations.iter().filter(|evaluation| evaluation.matched).count();
-            if match_count != 1 {
+            let evaluations = evaluate_value_composition_branches(val, &schema.one_of, defs, prop_path);
+            if ConditionMatchState::exactly_one(evaluations.iter().map(|evaluation| evaluation.state))
+                == ConditionMatchState::ProvenFalse
+            {
                 out.push(build_composition_diagnostic(
                     "F3018",
                     CompositionKind::OneOf,
@@ -10875,6 +10850,89 @@ Resources: {}
     }
 
     #[test]
+    fn selected_branch_keeps_negated_conjunction_atomic() {
+        let type_name = "AWS::Test::ConditionalExclusion";
+        let schema = atom_owned_conditional_schema(
+            type_name,
+            "Name",
+            json!({
+                "not": { "type": "string", "const": "reserved" }
+            }),
+        );
+        let resource = |name| json!({ "Type": type_name, "Properties": { "Mode": "strict", "Name": name } });
+        let template = json!({ "Resources": { "Allowed": resource("ordinary"), "Excluded": resource("reserved") } });
+
+        let diagnostics = diagnostics_for_template(&store_with_bundled_schema(type_name, schema), template);
+        let violations: Vec<_> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (diagnostic.resource_logical_id(), diagnostic.rule_id.as_str(), diagnostic.property_path.as_deref())
+            })
+            .collect();
+        assert_eq!(violations, [(Some("Excluded"), "F3002", Some("Properties.Name"))]);
+    }
+
+    #[test]
+    fn referenced_conditional_branch_enforces_the_selected_definition() {
+        let type_name = "AWS::Test::ConditionalReference";
+        let schema = json!({
+            "typeName": type_name,
+            "properties": { "Mode": {}, "Name": {}, "Count": {} },
+            "definitions": { "Strict": { "required": ["Name"], "properties": { "Count": { "minimum": 1 } } } },
+            "if": { "properties": { "Mode": { "const": "strict" } }, "required": ["Mode"] },
+            "then": { "$ref": "#/definitions/Strict" }
+        });
+        let resource = |mode, count| json!({ "Type": type_name, "Properties": { "Mode": mode, "Count": count } });
+        let template = json!({ "Resources": {
+            "Strict": resource("strict", 0), "Relaxed": resource("relaxed", 0),
+            "Valid": { "Type": type_name, "Properties": { "Mode": "strict", "Name": "sample", "Count": 1 } }
+        } });
+
+        let diagnostics = diagnostics_for_template(&store_with_bundled_schema(type_name, schema), template);
+        let violations: BTreeSet<_> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (diagnostic.resource_logical_id(), diagnostic.rule_id.as_str(), diagnostic.property_path.as_deref())
+            })
+            .collect();
+        assert_eq!(
+            violations,
+            BTreeSet::from([
+                (Some("Strict"), "F3003", Some("Properties")),
+                (Some("Strict"), "F3034", Some("Properties.Count"))
+            ])
+        );
+    }
+
+    #[test]
+    fn direct_conditional_cardinality_preserves_the_dynamodb_owner() {
+        let type_name = "AWS::DynamoDB::Table";
+        let schema = json!({
+            "typeName": type_name,
+            "properties": { "KeySchema": { "type": "array", "if": { "type": "array" }, "then": { "minItems": 2 } } }
+        });
+        let resource = |keys| json!({ "Type": type_name, "Properties": { "KeySchema": keys } });
+        let template = json!({ "Resources": {
+            "TooFew": resource(json!(["Partition"])), "Valid": resource(json!(["Partition", "Sort"]))
+        } });
+
+        let diagnostics = diagnostics_for_template(&store_with_bundled_schema(type_name, schema), template);
+        let violations: Vec<_> = diagnostics
+            .iter()
+            .map(|diagnostic| {
+                (
+                    diagnostic.resource_logical_id(),
+                    diagnostic.rule_id.as_str(),
+                    diagnostic.severity,
+                    diagnostic.property_path.as_deref(),
+                )
+            })
+            .collect();
+        assert_eq!(violations, [(Some("TooFew"), "E3032", rules::Severity::Error, Some("Properties.KeySchema"))]);
+        assert!(diagnostics[0].message.ends_with("for a table with local secondary indexes"));
+    }
+
+    #[test]
     fn conditional_atom_collection_classifies_every_projectable_constraint() {
         let schema = PropSchema {
             boolean_schema: Some(false),
@@ -11031,6 +11089,7 @@ Resources: {}
                 }),
                 else_schema: None,
                 diagnostic_rule: None,
+                source: None,
                 enforce_full_branch: false,
             }],
             ..Default::default()
@@ -11352,6 +11411,7 @@ Resources: {}
                 then_schema: Some(crate::compiled::SubSchema { properties: then_props, ..Default::default() }),
                 else_schema: None,
                 diagnostic_rule: None,
+                source: None,
                 enforce_full_branch: false,
             }],
             ..Default::default()
@@ -11842,6 +11902,38 @@ Resources: {}
         let (combinations, curtailed) = required_property_combinations(&branch, &HashMap::new(), None);
         assert_eq!(combinations.len(), MAX_REQUIRED_PROPERTY_COMBINATIONS);
         assert!(curtailed, "17 × 16 combinations must visibly hit the explanation limit");
+    }
+
+    #[test]
+    fn nested_schema_alternatives_evaluate_each_constraint_once() {
+        let schema = json!({ "oneOf": [
+            { "anyOf": [{ "const": "ready" }, { "const": "deferred" }] },
+            { "const": "complete" }
+        ] });
+        let compiled: PropSchema = compile_prop_schema(&schema, BuildRefSiblings::Ignore).into();
+
+        for (value, expected) in
+            [("ready", ConditionMatchState::ProvenTrue), ("missing", ConditionMatchState::ProvenFalse)]
+        {
+            SCHEMA_VALUE_VISITS.with(|visits| visits.set(0));
+            let evaluation = evaluate_schema_value(&json!(value), &compiled, &HashMap::new(), 0, "Status");
+            assert_eq!(evaluation.state, expected);
+            assert_eq!(evaluation.reasons.is_empty(), expected == ConditionMatchState::ProvenTrue);
+            assert_eq!(SCHEMA_VALUE_VISITS.with(std::cell::Cell::get), 5);
+        }
+    }
+
+    #[test]
+    fn negated_property_names_require_a_proven_match() {
+        let schema = json!({ "not": { "propertyNames": { "const": "Label" } } });
+        let compiled: PropSchema = compile_prop_schema(&schema, BuildRefSiblings::Ignore).into();
+        let value = json!({ "Label": "sample" });
+        let definitions = HashMap::new();
+
+        assert_eq!(schema_value_match_state(&value, &compiled, &definitions, 0), ConditionMatchState::ProvenFalse);
+        let evaluation = evaluate_schema_value(&value, &compiled, &definitions, MAX_MATCH_DEPTH - 1, "Config");
+        assert_eq!(evaluation.state, ConditionMatchState::Unknown);
+        assert!(evaluation.reasons.is_empty());
     }
 
     #[test]

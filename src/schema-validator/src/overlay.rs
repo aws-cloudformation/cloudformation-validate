@@ -23,8 +23,8 @@
 //! | Keyed collections - `properties`, `definitions`, `patternProperties`, schema-form `dependencies` | deep-merged by key: new keys are added, shared keys recurse |
 //! | `required` | replaced when the overlay states the keyword (even as `[]` - that is how a requirement is cleared, and a removal is logged); unioned into the base when the keyword is omitted |
 //! | Independent-fact collections - the `/properties/...` lifecycle metadata lists, and each key of `dependentRequired`/`dependentExcluded` | unioned, order-preserving, deduplicated |
-//! | Single-valued constraints - `type`, `pattern`, `const`, numeric bounds, lengths, item and property counts, `uniqueItems`, `uniqueKeys`, `format`, `additionalProperties`, `not.enum` | replaced when the overlay supplies them, inherited otherwise |
-//! | Schema-valued constraints - general `not`, `contains`, `propertyNames` | replaced as one constraint when supplied; deep-merging would invent semantics neither schema states |
+//! | Single-valued constraints - `type`, `pattern`, `const`, numeric bounds, lengths, item and property counts, `uniqueItems`, `uniqueKeys`, `format`, `additionalProperties` | replaced when the overlay supplies them, inherited otherwise |
+//! | Schema-valued constraints - `not`, `contains`, `propertyNames` | replaced as one constraint when supplied; deep-merging would invent semantics neither schema states |
 //! | Logical groups - `requiredOr`, `requiredXor`, `primaryIdentifier` | replaced as a whole when supplied. Each is *one* group ("at least one of", "exactly one of", "these properties identify the resource"), so unioning two groups would fabricate a third constraint that neither schema states |
 //! | Composition - `allOf`/`anyOf`/`oneOf`/`if`-`then`-`else` | replaced when supplied, because a complete overlay restates the whole composition and appending would duplicate branches. `allOf` splits into plain and conditional entries during compilation, so an overlay supplying `allOf` replaces both halves together |
 //! | Singleton subschemas - `items` (the schema every array element must satisfy) | deep-merged, like one keyed entry: an overlay stating only `pattern` narrows the element schema without discarding the rest of it |
@@ -61,7 +61,8 @@
 //! - Composition entries (`allOf`/`anyOf`/`oneOf` branches) are full property
 //!   schemas: branch `required`, `additionalProperties`, dependency maps, value
 //!   constraints, and nested conditionals are all evaluated when the branch is
-//!   matched or (for a selected `then`/`else` branch) enforced.
+//!   matched or (for a selected `then`/`else` branch) enforced. An empty `allOf`
+//!   clears the prior provider group. An empty `anyOf` or `oneOf` is rejected.
 //! - Constructs the compiled model does not represent - a `$ref` outside
 //!   `#/definitions/`, tuple-form `items`, an unknown property type, malformed
 //!   keyword values, or invalid regular expressions - are rejected.
@@ -107,9 +108,13 @@
 //! the merged store around. The overlay catalog exposes overlay-aware metadata
 //! (type names, GetAtt/Ref types, primary identifiers) without re-merging.
 
-use crate::compiled::{CompiledSchema, ConditionSchema, MAX_REF_CHAIN, PropSchema, SchemaDependencies};
-use data_source::compiled_schema::compile_schema;
-use data_source::compiled_schema::keywords;
+use crate::compiled::{
+    CompiledSchema, ConditionSchema, ConditionalSource, IfThenElse, MAX_REF_CHAIN, PropSchema, SchemaDependencies,
+};
+use data_source::compiled_schema::{
+    compile_schema, is_supported_property_type, is_supported_resource_root_type,
+    is_unrepresented_resource_root_keyword, keywords,
+};
 use log::warn;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -200,10 +205,6 @@ fn condition_field_is_supported(field: &str) -> bool {
 
 /// Fields the conditional matcher evaluates for a property named by an `if` schema.
 const CONDITION_PROPERTY_ALLOWED_FIELDS: &[&str] = COMPOSITION_ALLOWED_FIELDS;
-
-/// JSON/property type names enforced by `schema-validator`.
-const SUPPORTED_PROPERTY_TYPES: [&str; 9] =
-    ["string", "integer", "number", "double", "float", "boolean", "array", "object", "null"];
 
 /// Fields allowed inside `then`/`else` of conditional `allOf` entries. Since
 /// branches are full `PropSchema`s now, the same set as composition branches
@@ -360,9 +361,7 @@ pub(crate) fn compile(type_name: &str, raw: &Value) -> Result<CompiledSchema, Sc
     // Track whether the overlay explicitly stated `required` (even as `[]`), so
     // merging knows whether to replace the base's required list authoritatively.
     compiled.required_present = raw.get(keywords::REQUIRED).is_some();
-    // Propagate required_present into property-level and definition-level schemas
-    // where `required` was explicitly stated in their source objects.
-    propagate_required_present(raw, &mut compiled);
+    mark_merge_keywords(raw, &mut compiled);
     // Conditionals an overlay author states are enforced in full - no dedicated
     // rule covers them, unlike bundled conditionals (see
     // `IfThenElse::enforce_full_branch`).
@@ -458,8 +457,8 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
         properties,
         definitions,
         required,
-        all_of_present: _,
-        direct_condition_present: _,
+        all_of_present,
+        direct_condition_present,
         required_present,
         additional_properties,
         read_only_properties,
@@ -485,6 +484,8 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
         && definitions.is_empty()
         && required.is_empty()
         && !required_present
+        && !all_of_present
+        && !direct_condition_present
         && additional_properties.is_none()
         && read_only_properties.is_empty()
         && write_only_properties.is_empty()
@@ -503,36 +504,50 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
         && required_xor.is_empty()
 }
 
-/// Sets `required_present` on each compiled property/definition whose raw source
-/// explicitly contained a `required` keyword. Walks the schema maps in lockstep
-/// with the raw JSON so presence can be determined per sub-schema.
-fn propagate_required_present(raw: &Value, compiled: &mut CompiledSchema) {
-    fn mark_prop_map(raw_map: Option<&Value>, compiled_map: &mut HashMap<String, PropSchema>) {
-        let Some(raw_obj) = raw_map.and_then(Value::as_object) else {
-            return;
-        };
-        for (name, raw_prop) in raw_obj {
-            if let Some(compiled_prop) = compiled_map.get_mut(name) {
-                mark_prop(raw_prop, compiled_prop);
+/// Mark the positions that merge by key or item. Composition branches and
+/// other schema-valued constraints replace whole groups; their children never
+/// merge with their predecessors.
+fn mark_merge_keywords(raw: &Value, compiled: &mut CompiledSchema) {
+    fn mark_condition_sources(raw: &Value, conditions: &mut [IfThenElse]) {
+        // The compiler emits a direct conditional first, followed by every
+        // conditional lowered from allOf (including provider exclusions).
+        let has_direct =
+            raw.get(keywords::IF).is_some() && (raw.get(keywords::THEN).is_some() || raw.get(keywords::ELSE).is_some());
+        for (index, conditional) in conditions.iter_mut().enumerate() {
+            conditional.source =
+                Some(if index == 0 && has_direct { ConditionalSource::Direct } else { ConditionalSource::AllOf });
+        }
+    }
+
+    fn mark_map(raw: Option<&Value>, compiled: &mut HashMap<String, PropSchema>) {
+        if let Some(entries) = raw.and_then(Value::as_object) {
+            for (name, schema) in compiled {
+                if let Some(original) = entries.get(name) {
+                    mark_property(original, schema);
+                }
             }
         }
     }
 
-    fn mark_prop(raw: &Value, compiled: &mut PropSchema) {
-        if raw.get(keywords::REQUIRED).is_some() {
-            compiled.required_present = true;
+    fn mark_property(raw: &Value, compiled: &mut PropSchema) {
+        compiled.required_present = raw.get(keywords::REQUIRED).is_some();
+        compiled.all_of_present = raw.get(keywords::ALL_OF).is_some();
+        compiled.direct_condition_present = raw.get(keywords::IF).is_some();
+        mark_condition_sources(raw, &mut compiled.if_then_else);
+        mark_map(raw.get(keywords::PROPERTIES), &mut compiled.properties);
+        mark_map(raw.get(keywords::PATTERN_PROPERTIES), &mut compiled.pattern_properties);
+        if let Some(dependencies) = compiled.schema_dependencies.as_mut() {
+            mark_map(raw.get(keywords::DEPENDENCIES), dependencies);
         }
-        mark_prop_map(raw.get(keywords::PROPERTIES), &mut compiled.properties);
-        mark_prop_map(raw.get(keywords::PATTERN_PROPERTIES), &mut compiled.pattern_properties);
-        if let Some(raw_items) = raw.get(keywords::ITEMS)
-            && let Some(compiled_items) = compiled.items.as_mut()
-        {
-            mark_prop(raw_items, compiled_items);
+        if let (Some(raw_items), Some(items)) = (raw.get(keywords::ITEMS), compiled.items.as_mut()) {
+            mark_property(raw_items, items);
         }
     }
 
-    mark_prop_map(raw.get(keywords::PROPERTIES), &mut compiled.properties);
-    mark_prop_map(raw.get(keywords::DEFINITIONS), &mut compiled.definitions);
+    mark_condition_sources(raw, &mut compiled.if_then_else);
+    mark_map(raw.get(keywords::PROPERTIES), &mut compiled.properties);
+    mark_map(raw.get(keywords::DEFINITIONS), &mut compiled.definitions);
+    mark_map(raw.get(keywords::DEPENDENCIES), &mut compiled.schema_dependencies);
 }
 
 /// Rejects overlay JSON that nests deeper than [`MAX_OVERLAY_DEPTH`].
@@ -583,6 +598,12 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
     if let Some(root_obj) = raw.as_object() {
         validate_keyword_types(type_name, "", root_obj)?;
         reject_unrepresented_keywords(type_name, "", root_obj)?;
+        if root_obj.get(keywords::TYPE).is_some_and(|schema_type| !is_supported_resource_root_type(schema_type)) {
+            return Err(reject("", "resource schema 'type' must allow an object"));
+        }
+        if let Some(keyword) = root_obj.keys().find(|name| is_unrepresented_resource_root_keyword(name)) {
+            return Err(reject("", &format!("'{keyword}' has no representation at the resource schema root")));
+        }
     }
 
     while let Some((path, value, context)) = stack.pop() {
@@ -595,11 +616,6 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
             }
             continue;
         };
-        if context == OverlaySchemaContext::Condition {
-            validate_condition_node(type_name, &path, members)?;
-            push_schema_children(path, value, context, &mut stack);
-            continue;
-        }
         if let Some(reference) = members.get(keywords::REF) {
             match reference.as_str() {
                 Some(target) if target.starts_with(keywords::DEFINITIONS_REF_PREFIX) => {}
@@ -608,7 +624,19 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
                 }
                 None => return Err(reject(&path, "'$ref' must be a string")),
             }
-            // compile_prop now preserves represented constraint siblings beside
+        }
+        if let Some(prop_type) = members.get(keywords::TYPE)
+            && !is_supported_property_type(prop_type)
+        {
+            return Err(reject(&path, &format!("unsupported property type {prop_type}")));
+        }
+        if context == OverlaySchemaContext::Condition {
+            validate_condition_node(type_name, &path, members)?;
+            push_schema_children(path, value, context, &mut stack);
+            continue;
+        }
+        if members.contains_key(keywords::REF) {
+            // compile_prop preserves represented constraint siblings beside
             // a $ref - they are merged at validation time via PropSchema::resolve.
             // Only reject siblings that are genuinely unrepresented (keywords with
             // no compiled field), so the overlay author is warned rather than
@@ -642,22 +670,6 @@ fn check_supported(type_name: &str, raw: &Value) -> Result<(), SchemaOverlayErro
             ));
         }
         reject_unrepresented_keywords(type_name, &path, members)?;
-        if let Some(prop_type) = members.get(keywords::TYPE) {
-            let type_names: Vec<&str> = match prop_type {
-                Value::String(name) => vec![name.as_str()],
-                Value::Array(names) if !names.is_empty() => names
-                    .iter()
-                    .map(|name| name.as_str())
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| reject(&path, "'type' must be a string or an array of strings"))?,
-                _ => return Err(reject(&path, "'type' must be a string or a non-empty array of strings")),
-            };
-            if let Some(unsupported) = type_names.into_iter().find(|name| {
-                !(SUPPORTED_PROPERTY_TYPES.contains(name) || (path.is_empty() && ["RESOURCE", "object"].contains(name)))
-            }) {
-                return Err(reject(&path, &format!("unsupported property type '{unsupported}'")));
-            }
-        }
         // Validate keyword types for every schema position (not only root).
         validate_keyword_types(type_name, &path, members)?;
         push_schema_children(path, value, context, &mut stack);
@@ -696,15 +708,6 @@ fn validate_condition_node(
         let entries = required.as_array().ok_or_else(|| reject("'required' must be an array"))?;
         if entries.iter().any(|entry| !entry.is_string()) {
             return Err(reject("'required' must be an array of strings"));
-        }
-    }
-    if let Some(property_type) = members.get(keywords::TYPE) {
-        let valid = property_type.is_string()
-            || property_type
-                .as_array()
-                .is_some_and(|entries| !entries.is_empty() && entries.iter().all(Value::is_string));
-        if !valid {
-            return Err(reject("'type' must be a string or a non-empty array of strings"));
         }
     }
     if let Some(properties) = members.get(keywords::PROPERTIES)
@@ -933,6 +936,9 @@ fn validate_keyword_types(
     for keyword in keywords::COMPOSITION {
         if let Some(val) = members.get(*keyword) {
             if let Some(arr) = val.as_array() {
+                if arr.is_empty() && *keyword != keywords::ALL_OF {
+                    return Err(reject(&format!("'{keyword}' must contain at least one schema")));
+                }
                 for (i, entry) in arr.iter().enumerate() {
                     if !entry.is_object() && !entry.is_boolean() {
                         return Err(reject(&format!("'{keyword}[{i}]' must be a JSON object or boolean")));
@@ -1236,9 +1242,23 @@ fn collect_same_instance_ref_targets(schema: &PropSchema, targets: &mut Vec<Stri
         collect_same_instance_ref_targets(branch, targets);
     }
     for conditional in &schema.if_then_else {
+        collect_condition_ref_targets(&conditional.condition, targets);
         for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
             collect_same_instance_ref_targets(branch, targets);
         }
+    }
+}
+
+fn collect_condition_ref_targets(condition: &ConditionSchema, targets: &mut Vec<String>) {
+    if let Some(value_schema) = &condition.value_schema {
+        collect_same_instance_ref_targets(value_schema, targets);
+    }
+    // Condition properties descend into child values. Only the logical
+    // predicates and the value schema continue evaluating this same instance.
+    for nested in
+        condition.all_of.iter().chain(&condition.any_of).chain(&condition.one_of).chain(condition.not.as_deref())
+    {
+        collect_condition_ref_targets(nested, targets);
     }
 }
 
@@ -1346,6 +1366,12 @@ pub(crate) fn removed_required(base: &CompiledSchema, merged: &CompiledSchema) -
     let mut stack: Vec<(String, &PropSchema, &PropSchema)> = Vec::new();
     push_shared_children(String::new(), &base.properties, &merged.properties, &mut stack);
     push_shared_children("definitions".to_string(), &base.definitions, &merged.definitions, &mut stack);
+    push_shared_children(
+        "dependencies".to_string(),
+        &base.schema_dependencies,
+        &merged.schema_dependencies,
+        &mut stack,
+    );
     while let Some((path, before, after)) = stack.pop() {
         collect_removed(path.clone(), &before.required, &after.required, &mut removals);
         push_shared_children(path.clone(), &before.properties, &after.properties, &mut stack);
@@ -1355,6 +1381,14 @@ pub(crate) fn removed_required(base: &CompiledSchema, merged: &CompiledSchema) -
             &after.pattern_properties,
             &mut stack,
         );
+        if !before.schema_dependencies.is_empty() {
+            push_shared_children(
+                format!("{path}<dependencies>"),
+                before.schema_dependencies.as_map(),
+                after.schema_dependencies.as_map(),
+                &mut stack,
+            );
+        }
         if let (Some(before_items), Some(after_items)) = (&before.items, &after.items) {
             stack.push((format!("{path}[]"), before_items, after_items));
         }
@@ -1547,20 +1581,15 @@ pub(crate) fn merge_into(base: &mut CompiledSchema, overlay: CompiledSchema) {
     // facts, so a supplied one replaces the bundled tuple.
     replace_if_present(&mut base.primary_identifier, overlay.primary_identifier);
 
-    // Compilation splits an authored `allOf` into plain and conditional halves,
-    // so that keyword replaces both provider-owned halves together. Targeted
-    // extension branches carry diagnostic ownership and remain additive: an
-    // additional schema must not disable built-in validation rules.
-    if overlay.all_of_present {
-        replace_preserving_owned(&mut base.all_of, overlay.all_of, |branch| branch.diagnostic_rule.is_some());
-        replace_preserving_owned(&mut base.if_then_else, overlay.if_then_else, |conditional| {
-            conditional.diagnostic_rule.is_some()
-        });
-    } else if overlay.direct_condition_present {
-        replace_preserving_owned(&mut base.if_then_else, overlay.if_then_else, |conditional| {
-            conditional.diagnostic_rule.is_some()
-        });
+    if overlay.all_of_present || !overlay.all_of.is_empty() {
+        replace_preserving(&mut base.all_of, overlay.all_of, |branch| branch.diagnostic_rule.is_some());
     }
+    merge_conditionals(
+        &mut base.if_then_else,
+        overlay.if_then_else,
+        overlay.all_of_present,
+        overlay.direct_condition_present,
+    );
     replace_if_present(&mut base.any_of, overlay.any_of);
     replace_if_present(&mut base.one_of, overlay.one_of);
 
@@ -1621,8 +1650,10 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     // reaches every property that points at it.
     replace_if_some(&mut base.prop_type, overlay.prop_type);
     merge_enums(base, overlay.enum_values, overlay.enum_case_insensitive);
-    replace_if_present(&mut base.not_enum, overlay.not_enum);
-    replace_optional_prop(&mut base.not_schema, overlay.not_schema);
+    if !overlay.not_enum.is_empty() || overlay.not_schema.is_some() {
+        base.not_enum = overlay.not_enum;
+        base.not_schema = overlay.not_schema;
+    }
     replace_optional_prop(&mut base.contains, overlay.contains);
     if let Some(fields) = overlay.member_constraints.into_fields() {
         let target = base.member_constraints.make_mut();
@@ -1655,12 +1686,19 @@ pub(crate) fn merge_prop(base: &mut PropSchema, overlay: PropSchema) {
     }
 
     merge_optional_prop(&mut base.items, overlay.items);
-    replace_if_present_preserving_owned(&mut base.all_of, overlay.all_of, |branch| branch.diagnostic_rule.is_some());
+    base.all_of_present |= overlay.all_of_present;
+    base.direct_condition_present |= overlay.direct_condition_present;
+    if overlay.all_of_present || !overlay.all_of.is_empty() {
+        replace_preserving(&mut base.all_of, overlay.all_of, |branch| branch.diagnostic_rule.is_some());
+    }
+    merge_conditionals(
+        &mut base.if_then_else,
+        overlay.if_then_else,
+        overlay.all_of_present,
+        overlay.direct_condition_present,
+    );
     replace_if_present(&mut base.any_of, overlay.any_of);
     replace_if_present(&mut base.one_of, overlay.one_of);
-    replace_if_present_preserving_owned(&mut base.if_then_else, overlay.if_then_else, |conditional| {
-        conditional.diagnostic_rule.is_some()
-    });
     merge_dependency_map(&mut base.dependent_required, overlay.dependent_required);
     merge_dependency_map(&mut base.dependent_excluded, overlay.dependent_excluded);
     merge_schema_dependencies(&mut base.schema_dependencies, overlay.schema_dependencies);
@@ -1768,6 +1806,8 @@ fn is_no_op(prop: &PropSchema) -> bool {
         properties,
         required,
         required_present,
+        all_of_present,
+        direct_condition_present,
         additional_properties,
         pattern_properties,
         items,
@@ -1809,6 +1849,8 @@ fn is_no_op(prop: &PropSchema) -> bool {
         && properties.is_empty()
         && required.is_empty()
         && !required_present
+        && !all_of_present
+        && !direct_condition_present
         && additional_properties.is_none()
         && pattern_properties.is_empty()
         && items.is_none()
@@ -1832,19 +1874,30 @@ fn union_extend(base: &mut Vec<String>, extra: Vec<String>) {
     }
 }
 
-/// Replace provider-owned entries while retaining generated branches that own a
-/// diagnostic. Overlay input cannot set diagnostic ownership, so every retained
-/// entry came from the bundled validation data.
-fn replace_preserving_owned<T>(base: &mut Vec<T>, overlay: Vec<T>, is_owned: impl Fn(&T) -> bool) {
-    let retained: Vec<T> = std::mem::take(base).into_iter().filter(is_owned).collect();
+/// Retain the branches whose constraints the overlay cannot replace.
+fn replace_preserving<T>(base: &mut Vec<T>, mut overlay: Vec<T>, keep: impl Fn(&T) -> bool) {
+    overlay.extend(base.drain(..).filter(keep));
     *base = overlay;
-    base.extend(retained);
 }
 
-/// Apply [`replace_preserving_owned`] only when the overlay supplies entries.
-fn replace_if_present_preserving_owned<T>(base: &mut Vec<T>, overlay: Vec<T>, is_owned: impl Fn(&T) -> bool) {
-    if !overlay.is_empty() {
-        replace_preserving_owned(base, overlay, is_owned);
+/// A direct conditional and one extracted from `allOf` are independent. Older
+/// bundled data combines them without recording their source. Keep diagnostic-owned
+/// entries in either case, and preserve the other keyword when its source is known.
+fn merge_conditionals(
+    base: &mut Vec<IfThenElse>,
+    overlay: Vec<IfThenElse>,
+    all_of_present: bool,
+    direct_condition_present: bool,
+) {
+    if all_of_present || direct_condition_present || !overlay.is_empty() {
+        replace_preserving(base, overlay, |conditional| {
+            conditional.diagnostic_rule.is_some()
+                || match conditional.source {
+                    Some(ConditionalSource::Direct) => !direct_condition_present,
+                    Some(ConditionalSource::AllOf) => !all_of_present,
+                    None => false,
+                }
+        });
     }
 }
 
@@ -1906,6 +1959,26 @@ mod tests {
     }
 
     #[test]
+    fn conditional_reference_graph_follows_only_predicates_on_the_same_value() {
+        let schema = compiled(json!({
+            "definitions": {
+                "Selector": {
+                    "if": {
+                        "properties": { "Child": { "$ref": "#/definitions/Selector" } },
+                        "allOf": [{ "anyOf": [{ "oneOf": [{ "not": { "$ref": "#/definitions/Flag" } }] }] }]
+                    },
+                    "then": { "type": "object" }
+                },
+                "Flag": { "type": "boolean" }
+            }
+        }));
+        let mut targets = Vec::new();
+        collect_same_instance_ref_targets(&schema.definitions["Selector"], &mut targets);
+        assert_eq!(targets, ["Flag"]);
+        validate_schema(&schema).expect("recursion through a child property is valid");
+    }
+
+    #[test]
     fn validation_traverses_branch_root_and_condition_references() {
         let missing_branch = PropSchema { ref_name: Some("MissingBranch".to_string()), ..Default::default() };
         let missing_condition = PropSchema { ref_name: Some("MissingCondition".to_string()), ..Default::default() };
@@ -1923,6 +1996,7 @@ mod tests {
                 then_schema: None,
                 else_schema: None,
                 diagnostic_rule: None,
+                source: None,
                 enforce_full_branch: true,
             }],
             ..Default::default()
@@ -1963,6 +2037,7 @@ mod tests {
                 then_schema: None,
                 else_schema: None,
                 diagnostic_rule: None,
+                source: None,
                 enforce_full_branch: true,
             }],
             ..Default::default()
@@ -3313,10 +3388,12 @@ mod tests {
         let base = compiled(json!({
             "properties": {
                 "Cfg": { "type": "object", "required": ["Inner", "Kept"] },
+                "Policy": { "dependencies": { "Mode": { "required": ["Endpoint"] } } },
                 "List": { "type": "array", "items": { "type": "object", "required": ["Elem"] } },
                 "Map": { "type": "object", "patternProperties": { "^k$": { "required": ["P"] } } }
             },
-            "required": ["Cfg", "List"]
+            "required": ["Cfg", "List"],
+            "dependencies": { "Cfg": { "required": ["Policy"] } }
         }));
         let mut merged = base.clone();
         merge_into(
@@ -3324,10 +3401,12 @@ mod tests {
             compiled(json!({
                 "properties": {
                     "Cfg": { "required": ["Kept"] },
+                    "Policy": { "dependencies": { "Mode": { "required": [] } } },
                     "List": { "items": { "required": [] } },
                     "Map": { "patternProperties": { "^k$": { "required": [] } } }
                 },
-                "required": ["Cfg"]
+                "required": ["Cfg"],
+                "dependencies": { "Cfg": { "required": [] } }
             })),
         );
         let removals = removed_required(&base, &merged);
@@ -3338,6 +3417,8 @@ mod tests {
                 ("Cfg".to_string(), vec!["Inner".to_string()]),
                 ("List[]".to_string(), vec!["Elem".to_string()]),
                 ("Map<patternProperties>.^k$".to_string(), vec!["P".to_string()]),
+                ("Policy<dependencies>.Mode".to_string(), vec!["Endpoint".to_string()]),
+                ("dependencies.Cfg".to_string(), vec!["Policy".to_string()]),
             ],
             "every removal must be reported with its schema position, in sorted order"
         );

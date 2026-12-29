@@ -74,6 +74,16 @@ jobs = YAML.load_file(ARGV[0]).fetch("jobs")
   abort("#{name} must check out the workflow event commit") unless checkout.fetch("with", {}).fetch("ref", event_sha) == event_sha
 end
 steps = jobs.values.flat_map { |job| job.fetch("steps", []) }
+patch = steps.find { |step| step.dig("with", "name") == "data-sync-patch" && step["uses"].to_s.start_with?("actions/upload-artifact@") }
+abort("failed candidate jobs need the prepared patch throughout the rerun window") unless patch.dig("with", "retention-days") >= 30
+build = YAML.load_file(File.join(File.dirname(ARGV[0]), "build-artifacts.yml"))
+retention = build.fetch("env").fetch("ARTIFACT_RETENTION_DAYS")
+abort("pinned builds need the 30-day rerun window") unless retention == "${{ inputs.source-ref != '' && 30 || 1 }}"
+build.fetch("jobs").each_value do |job|
+  job.fetch("steps", []).select { |step| step["uses"].to_s.start_with?("actions/upload-artifact@") }.each do |step|
+    abort("expired build output: #{step.fetch("name")}") unless step.dig("with", "retention-days") == '${{ env.ARTIFACT_RETENTION_DAYS }}'
+  end
+end
 %w[production generated package verify-data].each do |id|
   step = steps.find { |entry| entry["id"] == id } || abort("Missing Data Sync step #{id}")
   File.binwrite(File.join(ARGV[1], "#{id}.sh"), step.fetch("run"))

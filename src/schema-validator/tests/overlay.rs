@@ -226,6 +226,165 @@ fn overlay_enum_override_suppresses_allowed_value_finding() {
 }
 
 #[test]
+fn replacing_not_enforces_only_the_last_negation() {
+    let resource_type = "Test::Overlay::Policy";
+    let scalar = json!({"properties": {"Mode": {"not": {"const": "legacy"}}}});
+    let general = json!({"properties": {"Mode": {"not": {"type": "string", "pattern": "^blocked"}}}});
+    let template = r#"
+Resources:
+  Legacy:
+    Type: Test::Overlay::Policy
+    Properties: {Mode: legacy}
+  Blocked:
+    Type: Test::Overlay::Policy
+    Properties: {Mode: blocked}
+  Allowed:
+    Type: Test::Overlay::Policy
+    Properties: {Mode: permitted}
+"#;
+    for (first, second, expected) in
+        [(&scalar, &general, ("Blocked", "F3002")), (&general, &scalar, ("Legacy", "F3030"))]
+    {
+        let sv = validator(vec![(resource_type, first.clone()), (resource_type, second.clone())]);
+        let diagnostics = validate(&sv, template);
+        let findings: Vec<_> = diagnostics
+            .iter()
+            .map(|d| (d.resource_logical_id(), d.rule_id.as_str(), d.property_path.as_deref()))
+            .collect();
+        assert_eq!(findings, [(Some(expected.0), expected.1, Some("Properties.Mode"))]);
+    }
+}
+
+#[test]
+fn malformed_type_and_ref_in_logical_predicates_fail_construction() {
+    for (predicate, detail) in [
+        (json!({"type": ["number", "strng"]}), "strng"),
+        (json!({"type": ["object", "object"]}), "unsupported property type"),
+        (json!({"$ref": 42}), "'$ref' must be a string"),
+        (json!({"$ref": "#/properties/Mode"}), "#/definitions/<name>"),
+    ] {
+        let schema = json!({"if": {"not": predicate}, "then": {"required": ["Mode"]}});
+        let error = rejection(vec![("Test::Overlay::Policy", schema)]);
+        assert!(
+            matches!(error, SchemaOverlayError::Unsupported { ref path, detail: ref message, .. }
+            if path == "if.not" && message.contains(detail)),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn unrepresented_resource_root_constraints_fail_even_beside_a_valid_property() {
+    for (keyword, value) in [
+        ("not", json!({"required": ["Mode"]})),
+        ("$ref", json!("#/definitions/Common")),
+        ("const", json!({"Mode": "legacy"})),
+        ("enum", json!([{"Mode": "legacy"}])),
+        ("minProperties", json!(2)),
+        ("maxProperties", json!(0)),
+        ("propertyNames", json!({"pattern": "^Other"})),
+        ("patternProperties", json!({"^M": false})),
+        ("type", json!("array")),
+    ] {
+        let schema = json!({"properties": {"Mode": {"type": "string"}}, keyword: value});
+        let error = rejection(vec![("Test::Overlay::Policy", schema)]);
+        assert!(
+            matches!(error, SchemaOverlayError::Unsupported { ref path, ref detail, .. }
+            if path.is_empty() && detail.contains(keyword)),
+            "{error}"
+        );
+    }
+    for root_type in [json!("object"), json!(["object", "null"]), json!("RESOURCE")] {
+        validator(vec![("Test::Overlay::Policy", json!({"type": root_type, "properties": {"Mode": true}}))]);
+    }
+}
+
+#[test]
+fn nested_all_of_replaces_both_halves_and_preserves_the_independent_if() {
+    let resource_type = "AWS::Test::Policy";
+    let mut store = schema_validator::CompiledSchemaStore::new();
+    let mut apply = |schema: Value, expected_plain: &[&str], expected_conditional: &[&str]| {
+        store.apply_overlay(resource_type, &json!({"properties": {"Policy": schema}})).expect("overlay must apply");
+        let policy = &store.get(resource_type).expect("registered schema").properties["Policy"];
+        let plain: Vec<_> = policy.all_of.iter().flat_map(|branch| &branch.required).map(String::as_str).collect();
+        let mut conditional: Vec<_> = policy
+            .if_then_else
+            .iter()
+            .filter_map(|condition| condition.then_schema.as_ref())
+            .flat_map(|branch| &branch.required)
+            .map(String::as_str)
+            .collect();
+        conditional.sort_unstable();
+        assert_eq!(plain, expected_plain);
+        assert_eq!(conditional, expected_conditional);
+    };
+
+    apply(
+        json!({
+            "if": {"required": ["Direct"]}, "then": {"required": ["Name"]},
+            "allOf": [{"required": ["Enabled"]}]
+        }),
+        &["Enabled"],
+        &["Name"],
+    );
+    apply(json!({"allOf": [{"if": {"required": ["Mode"]}, "then": {"required": ["Port"]}}]}), &[], &["Name", "Port"]);
+    apply(json!({"if": {"required": ["Direct"]}, "then": {"required": ["Label"]}}), &[], &["Label", "Port"]);
+    apply(json!({"allOf": [{"required": ["Zone"]}]}), &["Zone"], &["Label"]);
+    apply(json!({"allOf": []}), &[], &["Label"]);
+}
+
+#[test]
+fn schema_dependency_overlays_replace_or_clear_required_at_each_level() {
+    let resource_type = "AWS::Test::Policy";
+    let baseline = json!({
+        "dependencies": {"Mode": {"required": ["RootBefore"]}},
+        "properties": {
+            "Policy": {"type": "object", "dependencies": {"Mode": {"required": ["NestedBefore"]}}}
+        }
+    });
+    let sv = validator(vec![
+        (resource_type, baseline),
+        (
+            resource_type,
+            json!({
+                "dependencies": {"Mode": {"required": ["RootAfter"]}},
+                "properties": {"Policy": {"dependencies": {"Mode": {"required": []}}}}
+            }),
+        ),
+    ]);
+    let template = r#"
+Resources:
+  Policy:
+    Type: AWS::Test::Policy
+    Properties:
+      Mode: active
+      Policy:
+        Mode: active
+"#;
+    let diagnostics = validate(&sv, template);
+    assert!(mentions(&diagnostics, "F3003", "RootAfter"), "{diagnostics:?}");
+    assert!(!mentions(&diagnostics, "F3003", "RootBefore"), "{diagnostics:?}");
+    assert!(!mentions(&diagnostics, "F3003", "NestedBefore"), "{diagnostics:?}");
+}
+
+#[test]
+fn empty_alternative_groups_are_rejected_at_their_schema_position() {
+    for keyword in ["anyOf", "oneOf"] {
+        for (schema, expected_path) in [
+            (json!({"properties": {"Mode": {"type": "string"}}, keyword: []}), ""),
+            (json!({"properties": {"Mode": {"type": "string", keyword: []}}}), "properties.Mode"),
+        ] {
+            let error = rejection(vec![("AWS::Test::Policy", schema)]);
+            assert!(
+                matches!(error, SchemaOverlayError::Unsupported { ref path, ref detail, .. }
+                if path == expected_path && detail.contains(keyword) && detail.contains("at least one")),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn overlay_registers_a_brand_new_resource_type_and_validates_against_it() {
     let new_type = overlay(
         r#"{

@@ -344,6 +344,25 @@ fn overlay_resource_type_is_known_to_both_engines() {
 }
 
 #[test]
+fn vacuous_object_conditions_enforce_the_then_branch() {
+    let schema = r#"{
+        "typeName": "AWS::Test::OverlayOnly",
+        "properties": {"Name": {}, "First": {}, "Second": {}, "Unused": {}},
+        "allOf": [
+            {"if": {"required": []}, "then": {"required": ["First"]}},
+            {"if": {"properties": {}}, "then": {"required": ["Second"]}},
+            {"if": {"properties": {}, "required": ["Absent"]}, "then": {"required": ["Unused"]}}
+        ]
+    }"#;
+    let (rego, cel) = validate_on_both_engines(config_with(schema), OVERLAY_ONLY_TEMPLATE);
+    assert_engine_parity(&rego, &cel);
+    let mut missing: Vec<_> =
+        cel.iter().filter(|finding| finding.rule_id == "F3003").map(|finding| finding.message.as_str()).collect();
+    missing.sort_unstable();
+    assert_eq!(missing, ["'First' is a required property", "'Second' is a required property"]);
+}
+
+#[test]
 fn a_malformed_overlay_fails_construction_on_both_engines() {
     let config = config_with(r#"{"typeName":"AWS::Test::T","properties":{"P":{"type":}}}"#);
     let schema_config = config.schema_validator_config.clone().unwrap_or_default();

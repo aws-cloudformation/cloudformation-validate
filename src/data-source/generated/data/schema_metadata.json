@@ -25799,6 +25799,10 @@
           "minLength": 1,
           "maxLength": 128
         },
+        "PrimaryEventSource": {
+          "minLength": 1,
+          "maxLength": 100
+        },
         "RefreshRate": {
           "minimum": 0,
           "maximum": 2147483647

@@ -51,6 +51,12 @@ pub use cfnlint_tables::verify_cfn_lint_checkout;
 pub use checkout::{SourceCheckoutMode, SourceCheckoutProvenance};
 
 #[cfg(feature = "maintenance")]
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[cfg(feature = "maintenance")]
 use log::{error, info};
 #[cfg(feature = "maintenance")]
 use std::fs;
@@ -222,7 +228,7 @@ pub fn generate_all_with_baseline(
     codegen_cel::generate(generated_dir, handwritten_dir)?;
 
     info!("Step 3: Generating compiled schemas for schema-validator");
-    codegen_schema_validator::generate(generated_dir, upstream_dir)?;
+    codegen_schema_validator::generate_with_handwritten(generated_dir, upstream_dir, handwritten_dir)?;
 
     info!("Step 4: Verifying all expected output files");
     verify_outputs(upstream_dir, generated_dir, handwritten_dir)?;
@@ -292,9 +298,9 @@ const REQUIRED_CEL_RULE_FILES: &[&str] = &["generated_rules"];
 
 #[cfg(feature = "maintenance")]
 const REQUIRED_HANDWRITTEN_FILES: &[&str] = &[
+    "dedicated_extension_digests",
     "deprecated_resource_types",
     "getatt_return_type_overrides",
-    "schema_dependent_excluded_overrides",
     "secretsmanager_arn_fields",
     "sensitive_ports",
 ];

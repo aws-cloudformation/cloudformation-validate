@@ -265,7 +265,7 @@ jobs:
             fi
             if [ "$sync_status" -eq 78 ]; then
               echo "::warning::Skipping this update because an upstream conditional requires compiler support."
-              echo "Schema update deferred. See the sync log for unsupported conditionals." >> "$GITHUB_STEP_SUMMARY"
+              echo "Schema update deferred. See the sync log for unsupported schema constraints." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             if [ "$sync_status" -ne 75 ]; then
@@ -346,7 +346,8 @@ jobs:
           name: data-sync-patch
           path: ${{ runner.temp }}/data-sync.patch
           if-no-files-found: error
-          retention-days: 1
+          # Failed candidate jobs can reuse a successful preparation for 30 days.
+          retention-days: 30
 
   create-candidate:
     needs: [ prepare ]

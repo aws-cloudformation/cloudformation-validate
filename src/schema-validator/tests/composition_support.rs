@@ -1439,6 +1439,35 @@ Resources:
 }
 
 #[test]
+fn object_alternatives_require_proven_matches_for_a_deployment_time_property() {
+    let branches = json!([
+        { "required": ["Mode"], "properties": { "Mode": { "enum": ["standard", "shared"] } } },
+        { "required": ["Mode"], "properties": { "Mode": { "enum": ["extended", "shared"] } } }
+    ]);
+    let template = r#"
+Parameters:
+  Choice: {Type: String}
+Resources:
+  Pending: {Type: 'AWS::Test::Choice', Properties: {Mode: !Ref Choice}}
+  Single: {Type: 'AWS::Test::Choice', Properties: {Mode: standard}}
+  Neither: {Type: 'AWS::Test::Choice', Properties: {Mode: unavailable}}
+  Both: {Type: 'AWS::Test::Choice', Properties: {Mode: shared}}
+"#;
+    for (keyword, rule, expected) in [("oneOf", "F3018", vec!["Both", "Neither"]), ("anyOf", "F3017", vec!["Neither"])]
+    {
+        let sv = validator(vec![("AWS::Test::Choice", json!({ "properties": { "Mode": {} }, (keyword): branches }))]);
+        let findings = validate(&sv, template);
+        let mut resources: Vec<_> = findings
+            .iter()
+            .filter(|d| d.rule_id == rule)
+            .filter_map(diagnostics::Diagnostic::resource_logical_id)
+            .collect();
+        resources.sort_unstable();
+        assert_eq!(resources, expected, "{keyword}: {findings:?}");
+    }
+}
+
+#[test]
 fn unknown_member_keeps_matching_array_alternatives_undecided() {
     let sv = validator(vec![(
         "AWS::SQS::Queue",

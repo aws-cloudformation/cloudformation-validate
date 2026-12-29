@@ -73,8 +73,17 @@ pub struct DiagnosticRule {
     pub all_matches: bool,
 }
 
+/// Overlay input retains its authored conditional keyword for subsequent merges.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum ConditionalSource {
+    Direct,
+    AllOf,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct IfThenElse {
+    #[serde(skip)]
+    pub(crate) source: Option<ConditionalSource>,
     pub condition: ConditionSchema,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub then_schema: Option<SubSchema>,
@@ -352,6 +361,10 @@ pub struct PropSchema {
     /// deserialize unchanged.
     #[serde(default, skip_serializing, skip_deserializing)]
     pub required_present: bool,
+    #[serde(skip)]
+    pub(crate) all_of_present: bool,
+    #[serde(skip)]
+    pub(crate) direct_condition_present: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub additional_properties: Option<bool>,
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -542,6 +555,8 @@ impl PropSchema {
             properties,
             required,
             required_present: _,
+            all_of_present: _,
+            direct_condition_present: _,
             additional_properties,
             pattern_properties,
             items,
@@ -626,6 +641,8 @@ impl PropSchema {
             properties,
             required,
             required_present: _,
+            all_of_present,
+            direct_condition_present,
             additional_properties,
             pattern_properties,
             items,
@@ -639,7 +656,9 @@ impl PropSchema {
             required_or,
             required_xor,
         } = self;
-        boolean_schema.is_some()
+        *all_of_present
+            || *direct_condition_present
+            || boolean_schema.is_some()
             || prop_type.is_some()
             || !enum_values.is_empty()
             || !enum_case_insensitive.is_empty()
@@ -939,6 +958,7 @@ mod tests {
     #[test]
     fn if_then_else_roundtrip() {
         let ite = IfThenElse {
+            source: None,
             enforce_full_branch: false,
             condition: ConditionSchema {
                 properties: {

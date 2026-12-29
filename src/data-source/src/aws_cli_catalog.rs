@@ -14,12 +14,12 @@ use crate::checkout::{
     PYTHON_ENVIRONMENT_GUIDANCE, SourceCheckoutMode, SourceCheckoutProvenance, SourceCheckoutRequest,
     read_python_version_assignment, resolve_source_checkout,
 };
+use crate::sha256_hex;
 use crate::source_versions::{AWS_CLI_SOURCE, SOURCE_VERSIONS_FILE, SourceVersions};
 use crate::write_source_versions;
 use log::{info, warn};
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -378,10 +378,6 @@ fn validate_catalog(catalog_bytes: &[u8]) -> anyhow::Result<AwsCliOperationCatal
         "AWS CLI operation catalog does not record the AWS CLI version"
     );
     Ok(catalog)
-}
-
-fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// A mapping's API domain depends on the target property and every compiled

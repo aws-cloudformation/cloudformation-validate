@@ -33,6 +33,9 @@ Key semantics:
   standard-rule atoms, including format-specific rule IDs. Unsupported conditional predicate or branch keywords are
   rejected recursively at every schema position. Positive enum constraints retain the validator's existing open-world
   handling instead of becoming new conditional-schema errors.
+- **Resource root:** Preflight rejects value constraints the root model cannot enforce, including a direct `not`,
+  `$ref`, `const`, `enum`, property counts, `propertyNames`, and `patternProperties`. The error identifies the keyword
+  even when other properties in the same overlay compile successfully.
 - **`$ref` siblings:** Constraint siblings beside a `$ref` are accepted when they have a compiled representation.
   They are merged at validation time via `PropSchema::resolve`, keeping the reference live.
 - **Authoritative `required` replacement:** An overlay that explicitly states `required` (even as `[]`) replaces the

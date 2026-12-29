@@ -74,7 +74,7 @@ those bands for the sync date.
 The workflow retries transient network failures while fetching the tool tags and installing Python dependencies.
 It makes up to three schema download attempts for network errors, GitHub rate limits, or a provider release being
 replaced. It records the reason and defers the update when those retries are exhausted or an unsupported
-conditional cannot be isolated from a previously shipped resource definition. Invalid schema data, digest
+schema constraint cannot be isolated from a previously shipped resource definition. Invalid schema data, digest
 mismatches, provenance errors and local I/O errors fail the run. A local sync returns a nonzero exit status
 for a failed download.
 
@@ -106,6 +106,10 @@ constraints retain their owner and diagnostic cardinality. Cross-resource `cfnGa
 implementation remain in a separate generated artifact because they require template reference context rather than one
 resource value.
 
+The maintenance generator checks each dedicated rule against `handwritten/dedicated_extension_digests.json`.
+Each SHA-256 covers the compact JSON array of that rule's complete entries, with object keys recursively sorted and
+entries sorted by their compact JSON. When a rule changes, compare its targets, cardinality and constraints with
+the dedicated implementation and its tests before updating the digest. Adding or removing an entry also requires review.
 
 ### GetAtt provenance
 
@@ -118,16 +122,18 @@ against the SHA-256 digests in that response. It never reads cfn-lint's bundled,
 
 ### Stale mapping pruning
 
-When a refreshed archive removes a resource type or property that a cfn-lint extension, GetAtt source table, provider
-`propertyTransform`, or schema-dependent override still names, generation skips only that stale mapping and writes
+When a refreshed archive removes a resource type or property that a cfn-lint extension, GetAtt source table, or provider
+`propertyTransform` still names, generation skips only that stale mapping and writes
 `source`, `resource_type`, `mapping`, and `reason` to `generated/data/sync_pruning_report.json`. Each prune is also
 logged. Invalid JSON, malformed references, unregistered rules, invalid transform values, and structurally invalid
 targets still fail the sync.
 
-The compiler records unsupported conditionals in the same report. It can omit a whole independent root
-conditional or `allOf` member when the resource is new or the remaining schema preserves every shipped
+The compiler records unrepresented resource-root assertions, conditionals and references in the same report.
+The built-in custom resource retains its exact upstream catch-all for dynamic properties. Changes to this
+catch-all require review. The compiler can omit a whole independent root conditional or `allOf` member
+when the resource is new or the remaining schema preserves every shipped
 constraint. New properties and named definitions can ship alongside that omission. A new resource with an
-inseparable conditional remains a known type, with its schema and derived metadata deferred together.
+inseparable constraint remains a known type, with its schema and derived metadata deferred together.
 An existing resource with an inseparable change defers the whole refresh.
 
 ### AWS CLI operation catalog

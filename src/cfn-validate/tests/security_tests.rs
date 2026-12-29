@@ -180,6 +180,10 @@ fn every_security_template_is_exercised_by_all_engines() {
 #[test]
 fn schema_scenario_assignment_boundary_is_explicit_and_bounded() {
     const CURTAILED_ANALYSIS_ADVISORY: &str = "W9052";
+    let exact_worlds: Vec<_> = (0u8..=u8::MAX).filter(|world| world.count_ones() != 1).collect();
+    // NoteTaking is always present. Its locale does not change which oneOf branches match.
+    let projected_worlds: Vec<_> = (1..128).collect();
+    let condition_names: Vec<_> = (0..8).map(|index| format!("Use{index:02}")).collect();
     let mut engine_reports = Vec::new();
     for engine_name in ["rego", "cel", "composite"] {
         let report = validate_report_within(
@@ -194,28 +198,28 @@ fn schema_scenario_assignment_boundary_is_explicit_and_bounded() {
         let curtailed_count =
             report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == CURTAILED_ANALYSIS_ADVISORY).count();
         assert_eq!(curtailed_count, 1, "{engine_name}: budget exhaustion must produce one aggregate warning");
-        let exact_boundary_findings = report
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| {
-                diagnostic.rule_id == "F3018" && diagnostic.resource_logical_id() == Some("ExactBoundaryAgent")
-            })
-            .count();
-        assert_eq!(
-            exact_boundary_findings, 248,
-            "{engine_name}: all 256 exact-boundary worlds except the eight one-hot valid worlds must be reported"
-        );
-        let projected_boundary_findings = report
-            .diagnostics
-            .iter()
-            .filter(|diagnostic| {
-                diagnostic.rule_id == "F3018" && diagnostic.resource_logical_id() == Some("ProjectedBoundaryAgent")
-            })
-            .count();
-        assert_eq!(
-            projected_boundary_findings, 127,
-            "{engine_name}: a strict projection of the value worlds must not trigger merge exhaustion"
-        );
+        for (resource_id, expected) in
+            [("ExactBoundaryAgent", &exact_worlds), ("ProjectedBoundaryAgent", &projected_worlds)]
+        {
+            let mut actual = Vec::new();
+            for finding in report
+                .diagnostics
+                .iter()
+                .filter(|finding| finding.rule_id == "F3018" && finding.resource_logical_id() == Some(resource_id))
+            {
+                let scenario = finding.condition_scenario.as_ref().expect("a boundary finding must identify its world");
+                assert_eq!(scenario.len(), condition_names.len(), "{engine_name}: {resource_id} {scenario:?}");
+                let mut world = 0u8;
+                for (index, name) in condition_names.iter().enumerate() {
+                    if scenario[name] {
+                        world |= 1 << index;
+                    }
+                }
+                actual.push(world);
+            }
+            actual.sort_unstable();
+            assert_eq!(&actual, expected, "{engine_name}: invalid worlds for {resource_id}");
+        }
         assert_eq!(
             report.status,
             ReportStatus::AnalysisIncomplete,

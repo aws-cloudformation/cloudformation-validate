@@ -1,11 +1,62 @@
-use crate::{SyncStats, rule_source_dir_to_name};
+use crate::{SyncStats, rule_source_dir_to_name, sha256_hex};
+use anyhow::Context;
 use log::{debug, error, info};
-use std::collections::{HashMap, HashSet};
+use serde_json::Value;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 use std::process::Command;
 
 pub const EXTENSION_MANIFEST_FILE: &str = "extension_manifest.json";
+pub(crate) const DEDICATED_EXTENSION_DIGESTS: &str = "dedicated_extension_digests.json";
+
+/// Only remove upstream entries whose complete rule contract has been reviewed
+/// against the dedicated implementation. Missing entries also require review:
+/// an obsolete dedicated check could otherwise reject a deployable template.
+pub(crate) fn read_schema_extensions(manifest_path: &Path, handwritten_dir: &Path) -> anyhow::Result<Vec<Value>> {
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        extensions: Vec<Value>,
+    }
+    let manifest: Manifest = serde_json::from_slice(
+        &fs::read(manifest_path).with_context(|| format!("failed to read {}", manifest_path.display()))?,
+    )
+    .with_context(|| format!("invalid extension manifest {}", manifest_path.display()))?;
+    let digest_path = handwritten_dir.join(DEDICATED_EXTENSION_DIGESTS);
+    let mut reviewed: BTreeMap<String, String> = serde_json::from_slice(
+        &fs::read(&digest_path).with_context(|| format!("failed to read {}", digest_path.display()))?,
+    )
+    .with_context(|| format!("invalid extension digests in {}", digest_path.display()))?;
+    let mut dedicated: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut remaining = Vec::new();
+    for mut entry in manifest.extensions {
+        let rule = entry.get("ruleId").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("missing ruleId"))?;
+        anyhow::ensure!(rules::lookup_rule(rule).is_some(), "extension rule '{rule}' is not registered");
+        if reviewed.contains_key(rule) {
+            let group = dedicated.entry(rule.to_owned()).or_default();
+            entry.sort_all_objects();
+            group.push(serde_json::to_string(&entry)?);
+        } else {
+            anyhow::ensure!(
+                entry.get("resourceType").and_then(Value::as_str) != Some("*"),
+                "{rule}: wildcard resource extension is unsupported"
+            );
+            remaining.push(entry);
+        }
+    }
+    for (rule, mut entries) in dedicated {
+        entries.sort_unstable();
+        let canonical = format!("[{}]", entries.join(","));
+        let digest = sha256_hex(canonical.as_bytes());
+        anyhow::ensure!(
+            reviewed.remove(&rule).as_deref() == Some(digest.as_str()),
+            "{rule}: upstream extension entries changed; review the dedicated implementation against {}",
+            manifest_path.display()
+        );
+    }
+    anyhow::ensure!(reviewed.is_empty(), "missing upstream entries for dedicated rules: {:?}", reviewed.keys());
+    Ok(remaining)
+}
 
 /// Extension files that must be extracted as data documents for engine rules
 /// (CEL/Rego) to query at runtime. These contain per-region enum data or
@@ -298,5 +349,54 @@ fn collect_enum_values(val: &serde_json::Value, out: &mut Vec<String>) {
             }
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn dedicated_extension_exclusions_require_the_exact_reviewed_entries() {
+        let directory = std::env::temp_dir().join(format!("dedicated-extension-review-{}", std::process::id()));
+        fs::create_dir_all(&directory).unwrap();
+        let digests: Value =
+            serde_json::from_str(include_str!("../handwritten/dedicated_extension_digests.json")).unwrap();
+        fs::write(directory.join(DEDICATED_EXTENSION_DIGESTS), json!({"E3717": digests["E3717"]}).to_string()).unwrap();
+        let file = directory.join(EXTENSION_MANIFEST_FILE);
+        let read_entries = |entries: &[Value]| {
+            fs::write(&file, json!({"extensions": entries}).to_string()).unwrap();
+            read_schema_extensions(&file, &directory)
+        };
+        let lambda = json!({
+            "source": "lmbd/FunctionCapacityProviderTimeout.py", "filename": "capacity_provider_timeout.json",
+            "sourceDirectory": "aws_lambda_function", "allMatches": false, "ruleId": "E3717",
+            "resourceType": "AWS::Lambda::Function", "targetPath": [],
+            "schema": {"then":{"properties":{"Timeout":{"maximum":1800}}},"if":{"not":{"required":["CapacityProviderConfig"]}}}
+        });
+        let mut sam = lambda.clone();
+        sam["resourceType"] = json!("AWS::Serverless::Function");
+        let ordinary = json!({"ruleId":"E3615", "resourceType":"AWS::CloudWatch::Alarm", "targetPath":[],
+            "allMatches":false, "schema":{"type":"object"}});
+        assert_eq!(read_entries(&[sam.clone(), ordinary.clone(), lambda.clone()]).unwrap(), [ordinary]);
+
+        for (field, change) in [
+            ("resourceType", json!("AWS::Test::Different")),
+            ("targetPath", json!(["Timeout"])),
+            ("allMatches", json!(true)),
+            ("schema", json!({"cfnGather":{}})),
+            ("source", json!("different.py")),
+        ] {
+            let mut changed = lambda.clone();
+            changed[field] = change;
+            let error = read_entries(&[sam.clone(), changed]).unwrap_err();
+            assert!(error.to_string().contains("E3717"), "{field}: {error}");
+        }
+        for drift in [vec![], vec![lambda.clone()], vec![sam.clone(), lambda.clone(), lambda]] {
+            let error = read_entries(&drift).unwrap_err();
+            assert!(error.to_string().contains("E3717"), "{error}");
+        }
+        fs::remove_dir_all(&directory).unwrap();
     }
 }

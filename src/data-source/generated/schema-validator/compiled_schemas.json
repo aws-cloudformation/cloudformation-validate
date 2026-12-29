@@ -102889,7 +102889,9 @@
         ]
       },
       "PrimaryEventSource": {
-        "type": "string"
+        "type": "string",
+        "min_length": 1,
+        "max_length": 100
       },
       "PrimaryEventSourceEffectiveTimestampType": {
         "type": "string"
@@ -291509,7 +291511,9 @@
           "Enabled": {
             "type": "boolean"
           },
-          "IamIdentityCenterInstanceArn": {},
+          "IamIdentityCenterInstanceArn": {
+            "ref_name": "__property_Arn"
+          },
           "IamRoleForIdentityCenterApplicationArn": {
             "type": "string"
           }
@@ -291571,7 +291575,9 @@
       "DataSource": {
         "type": "object",
         "properties": {
-          "DataSourceArn": {},
+          "DataSourceArn": {
+            "ref_name": "__property_Arn"
+          },
           "DataSourceDescription": {
             "type": "string"
           }
@@ -291600,6 +291606,9 @@
           "Value"
         ],
         "additional_properties": false
+      },
+      "__property_Arn": {
+        "type": "string"
       }
     },
     "required": [

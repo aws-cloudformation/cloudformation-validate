@@ -1,8 +1,8 @@
 use crate::compiled_schema::{
-    CompiledSchema, RefSiblings, audit_conditionals, compile_schema_with, keywords, unsupported_root_conditionals,
+    CompiledSchema, RefSiblings, audit_conditionals, audit_resource_schema, compile_schema_with, keywords,
+    unsupported_root_conditionals,
 };
-use crate::extensions::EXTENSION_MANIFEST_FILE;
-use crate::process::extension_rule_has_dedicated_implementation;
+use crate::extensions::{EXTENSION_MANIFEST_FILE, read_schema_extensions};
 use anyhow::Context;
 use log::info;
 use serde_json::Value;
@@ -16,7 +16,7 @@ pub struct UnsupportedConditionals(Vec<String>);
 
 impl std::fmt::Display for UnsupportedConditionals {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(formatter, "conditional schemas the compiler cannot represent:\n  {}", self.0.join("\n  "))
+        write!(formatter, "schema constraints the compiler cannot represent:\n  {}", self.0.join("\n  "))
     }
 }
 
@@ -24,6 +24,14 @@ impl std::error::Error for UnsupportedConditionals {}
 
 /// Generate compiled schemas from data-source/generated/ into generated/schema-validator/.
 pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()> {
+    generate_with_handwritten(generated_dir, upstream_dir, &Path::new(env!("CARGO_MANIFEST_DIR")).join("handwritten"))
+}
+
+pub(crate) fn generate_with_handwritten(
+    generated_dir: &Path,
+    upstream_dir: &Path,
+    handwritten_dir: &Path,
+) -> anyhow::Result<()> {
     let schema_dir = generated_dir.join("patched_schemas");
     let output_dir = generated_dir.join("schema-validator");
 
@@ -67,7 +75,7 @@ pub fn generate(generated_dir: &Path, upstream_dir: &Path) -> anyhow::Result<()>
     generate_ref_types(&raw, &output_dir)?;
     generate_region_enums(generated_dir, &output_dir)?;
     generate_extension_data(upstream_dir, &output_dir)?;
-    generate_gather_extension_data(upstream_dir, &output_dir)?;
+    generate_gather_extension_data(upstream_dir, &output_dir, handwritten_dir)?;
 
     Ok(())
 }
@@ -81,12 +89,11 @@ pub(crate) fn retain_supported_schemas(
     let mut omitted = Vec::new();
     let mut inseparable = Vec::new();
     for (tn, schema) in schemas.iter_mut() {
-        let definitions = schema.get(keywords::DEFINITIONS).and_then(Value::as_object);
-        let audit = audit_conditionals(tn, schema, definitions);
+        let audit = audit_resource_schema(tn, schema);
         if audit.messages.is_empty() {
             continue;
         }
-        anyhow::ensure!(!audit.invalid, "invalid conditional schema:\n  {}", audit.messages.join("\n  "));
+        anyhow::ensure!(!audit.invalid, "invalid resource schema:\n  {}", audit.messages.join("\n  "));
         if previous_schemas.is_none() {
             if !baseline.try_exists()? {
                 inseparable.extend(audit.messages);
@@ -128,20 +135,19 @@ pub(crate) fn retain_supported_schemas(
 }
 
 fn supported_root_constraints(type_name: &str, raw: &Value, previous: Option<&Value>) -> anyhow::Result<Option<Value>> {
-    let definitions = raw.get(keywords::DEFINITIONS).and_then(Value::as_object);
     let mut supported = raw.clone();
     let members = supported.as_object_mut().context("expected a resource schema object")?;
-    omit_unsupported_conditional(type_name, members, definitions);
+    omit_unsupported_conditional(type_name, members, raw);
     // A whole root conjunct can be omitted independently. Changing a branch of a disjunction,
     // negation or predicate can reverse which templates the enclosing expression accepts.
     if let Some(conjuncts) = members.get_mut(keywords::ALL_OF).and_then(Value::as_array_mut) {
         conjuncts.retain_mut(|conjunct| {
-            if audit_conditionals(type_name, conjunct, definitions).messages.is_empty() {
+            if audit_conditionals(type_name, conjunct, raw).messages.is_empty() {
                 return true;
             }
             let Some(members) = conjunct.as_object_mut() else { return false };
-            omit_unsupported_conditional(type_name, members, definitions);
-            !members.is_empty() && audit_conditionals(type_name, conjunct, definitions).messages.is_empty()
+            omit_unsupported_conditional(type_name, members, raw);
+            !members.is_empty() && audit_conditionals(type_name, conjunct, raw).messages.is_empty()
         });
         if conjuncts.is_empty() {
             members.remove(keywords::ALL_OF);
@@ -169,7 +175,7 @@ fn supported_root_constraints(type_name: &str, raw: &Value, previous: Option<&Va
 fn omit_unsupported_conditional(
     type_name: &str,
     members: &mut serde_json::Map<String, Value>,
-    definitions: Option<&serde_json::Map<String, Value>>,
+    resource_schema: &Value,
 ) {
     if !members.contains_key(keywords::IF) {
         return;
@@ -177,7 +183,7 @@ fn omit_unsupported_conditional(
     let keys = [keywords::IF, keywords::THEN, keywords::ELSE];
     let conditional =
         keys.into_iter().filter_map(|key| members.get(key).map(|value| (key.to_string(), value.clone()))).collect();
-    if !audit_conditionals(type_name, &Value::Object(conditional), definitions).messages.is_empty() {
+    if !audit_conditionals(type_name, &Value::Object(conditional), resource_schema).messages.is_empty() {
         for key in keys {
             members.remove(key);
         }
@@ -384,16 +390,13 @@ fn apply_gather_semantic_corrections(rule_id: &str, schema: &mut serde_json::Val
 /// Preserve non-standard gather schemas with their exact rule ownership. These
 /// schemas depend on cross-resource context and cannot be represented by the
 /// compiled JSON Schema model used for ordinary targeted extensions.
-fn generate_gather_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Result<()> {
+fn generate_gather_extension_data(
+    upstream_dir: &Path,
+    output_dir: &Path,
+    handwritten_dir: &Path,
+) -> anyhow::Result<()> {
     let manifest_path = upstream_dir.join("extensions").join(EXTENSION_MANIFEST_FILE);
-    let manifest: serde_json::Value = serde_json::from_slice(
-        &fs::read(&manifest_path)
-            .map_err(|source| anyhow::anyhow!("failed to read {}: {source}", manifest_path.display()))?,
-    )?;
-    let entries = manifest
-        .get("extensions")
-        .and_then(serde_json::Value::as_array)
-        .ok_or_else(|| anyhow::anyhow!("{} is missing its extensions array", manifest_path.display()))?;
+    let entries = read_schema_extensions(&manifest_path, handwritten_dir)?;
     let mut gather_extensions: BTreeMap<String, Vec<serde_json::Value>> = BTreeMap::new();
     for entry in entries {
         let Some(raw_schema) = entry.get("schema").filter(|schema| schema.get("cfnGather").is_some()) else {
@@ -412,9 +415,6 @@ fn generate_gather_extension_data(upstream_dir: &Path, output_dir: &Path) -> any
             .get("ruleId")
             .and_then(serde_json::Value::as_str)
             .ok_or_else(|| anyhow::anyhow!("{resource_type}: gather extension is missing ruleId"))?;
-        if extension_rule_has_dedicated_implementation(rule_id) {
-            continue;
-        }
         let mut schema = raw_schema.clone();
         apply_gather_semantic_corrections(rule_id, &mut schema)?;
         let all_matches = entry
@@ -632,9 +632,59 @@ mod tests {
     }
 
     #[test]
+    fn unrepresentable_assertions_preserve_ordinary_resources_and_previously_shipped_constraints() {
+        use std::collections::HashMap;
+        let good = "AWS::Test::Good";
+        let future = "AWS::Test::Future";
+        let supported = json!({"properties":{"Mode":{"type":"string"}}});
+        let shipped = compile_schema_with(future, &supported, RefSiblings::Ignore);
+        let baseline =
+            std::env::temp_dir().join(format!("data-source-assertion-admission-{}.json", std::process::id()));
+        for (incoming, finding) in [
+            (
+                json!({"properties":{"Items":{"type":"array","items":{"$ref":"external.json#/Mode"}}}}),
+                "properties.Items.items uses unsupported reference",
+            ),
+            (
+                json!({"properties":{"Mode":{"type":"string"}}, "not":{"required":["Forbidden"]}}),
+                ".not has no representation",
+            ),
+            (
+                json!({"properties":{"Mode":{"type":"string"}}, "minProperties":2}),
+                ".minProperties has no representation",
+            ),
+        ] {
+            let mut resources =
+                HashMap::from([(good.to_string(), supported.clone()), (future.to_string(), incoming.clone())]);
+            std::fs::write(&baseline, b"{}").unwrap();
+            let omitted = super::retain_supported_schemas(&mut resources, &baseline).unwrap();
+            assert_eq!(resources, HashMap::from([(good.to_string(), supported.clone())]));
+            assert!(omitted[future][0].contains(finding));
+
+            std::fs::write(&baseline, serde_json::to_vec(&json!({(future):shipped})).unwrap()).unwrap();
+            resources.insert(future.to_string(), incoming);
+            let error = super::retain_supported_schemas(&mut resources, &baseline).unwrap_err();
+            assert!(error.is::<super::UnsupportedConditionals>());
+        }
+        for (invalid, finding) in [
+            (
+                json!({"properties":{"Items":{"items":{"$ref":"#/definitions/Missing"}}}}),
+                "missing definition 'Missing'",
+            ),
+            (json!({"type":["typo", "object"]}), ".type must allow an object"),
+        ] {
+            let mut resources = HashMap::from([(future.to_string(), invalid)]);
+            let error = super::retain_supported_schemas(&mut resources, &baseline).unwrap_err();
+            assert!(!error.is::<super::UnsupportedConditionals>());
+            assert!(error.to_string().contains(finding));
+        }
+        std::fs::remove_file(baseline).unwrap();
+    }
+
+    #[test]
     fn invalid_conditions_remain_errors_when_they_also_use_an_unknown_keyword() {
         let schema = json!({"if":{"futureKeyword":true, "required":42}, "then":{"required":["Mode"]}});
-        let audit = audit_conditionals("AWS::Test::Widget", &schema, None);
+        let audit = audit_conditionals("AWS::Test::Widget", &schema, &schema);
         assert!(audit.invalid);
         assert!(audit.messages.iter().any(|message| message.contains("required must be an array")));
     }

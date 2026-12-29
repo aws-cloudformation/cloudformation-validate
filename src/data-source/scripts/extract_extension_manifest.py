@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 from pathlib import Path
 from typing import Any
@@ -126,7 +127,7 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
                 try:
                     filename = literal_value(filename_node, constants)
                     keywords = literal_value(keywords_node, constants)
-                    all_matches = bool(literal_value(keyword_map.get("all_matches"), constants, False))
+                    all_matches = literal_value(keyword_map.get("all_matches"), constants, False)
                 except (TypeError, ValueError, SyntaxError) as error:
                     raise ValueError(f"{source}:{class_node.name}: extension arguments must be literals") from error
                 module_name = dotted_name(module_node)
@@ -136,6 +137,8 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
                     raise ValueError(f"{source}:{class_node.name}: extension module, filename, or keywords have invalid types")
                 if not all(isinstance(keyword, str) for keyword in keywords):
                     raise ValueError(f"{source}:{class_node.name}: extension keywords must be strings")
+                if not isinstance(all_matches, bool):
+                    raise ValueError(f"{source}:{class_node.name}: all_matches must be a boolean")
                 add_entries(
                     entries,
                     schemas_root,
@@ -149,6 +152,27 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
                 )
 
     ebs_source = resources_root / "ectwo" / "Ebs.py"
+    # E3671 selects its schema in validate(), outside the declarative extension API.
+    # Recheck that dispatch before reusing the two targets below with a new checkout.
+    source_text = ebs_source.read_text(encoding="utf-8")
+    ebs = ast.parse(source_text)
+    ebs_class = next(
+        (node for node in ebs.body if isinstance(node, ast.ClassDef) and class_rule_id(node) == "E3671"),
+        None,
+    )
+    if ebs_class is None:
+        raise ValueError(f"{ebs_source}: E3671 declaration is missing")
+    dispatch = {
+        method.name: [ast.get_source_segment(source_text, statement) for statement in method.body]
+        for method in ebs_class.body
+        if isinstance(method, ast.FunctionDef) and method.name in {"__init__", "validate"}
+    }
+    digest = hashlib.sha256(json.dumps(dispatch, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    launch_target = "Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*/Ebs"
+    instance_target = "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs"
+    reviewed_dispatch = "065b6d5c6e3df52dc8d7f7e8c03d53170c475a9c56eb232b91c2ff13eeb3ccf4"
+    if module_constants(ebs).get("_launch_configuration") != launch_target or digest != reviewed_dispatch:
+        raise ValueError(f"{ebs_source}: review E3671 target and schema selection before updating its extractor")
     add_entries(
         entries,
         schemas_root,
@@ -157,7 +181,7 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
         "E3671",
         "aws_autoscaling_launchconfiguration",
         "blockdevicemappings.json",
-        ["Resources/AWS::AutoScaling::LaunchConfiguration/Properties/BlockDeviceMappings/*/Ebs"],
+        [launch_target],
         False,
     )
     add_entries(
@@ -168,16 +192,24 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
         "E3671",
         "aws_ec2_instance",
         "blockdevicemappings.json",
-        ["Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs"],
+        [instance_target],
         False,
     )
 
-    unique: dict[tuple[str, tuple[str, ...], str, str], dict[str, Any]] = {}
+    unique = {}
+    duplicates = []
     for entry in entries:
         if Path(entry["filename"]).stem.endswith(data_document_suffixes):
             continue
         key = (entry["resourceType"], tuple(entry["targetPath"]), entry["ruleId"], entry["filename"])
+        if key in unique:
+            if entry != unique[key]:
+                raise ValueError(f"conflicting extension declarations for {key}")
+            duplicates.append(key)
         unique[key] = entry
+    # I3013 lists this identical keyword twice in one registration in v1.64.0.
+    if duplicates != [("AWS::RDS::DBInstance", (), "I3013", "backupretentionperiod.json")]:
+        raise ValueError(f"changed duplicate extension declarations: {duplicates}")
     result = list(unique.values())
     result.sort(key=lambda entry: (entry["resourceType"], entry["targetPath"], entry["ruleId"], entry["filename"]))
     for entry in result:

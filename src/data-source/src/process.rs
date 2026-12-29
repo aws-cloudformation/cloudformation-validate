@@ -2,10 +2,9 @@ use crate::SyncStats;
 use crate::cfnlint_tables::GETATT_ADDITIONS_NAME;
 use crate::codegen_schema_validator::retain_supported_schemas;
 use crate::compiled_schema::keywords;
-use crate::extensions::EXTENSION_MANIFEST_FILE;
+use crate::extensions::{EXTENSION_MANIFEST_FILE, read_schema_extensions};
 use crate::types::PRIMARY_IDENTIFIER_OVERRIDES;
 use log::{info, warn};
-use rules::lookup_rule;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -14,7 +13,6 @@ use std::path::Path;
 pub(crate) const SYNC_PRUNING_REPORT_FILE: &str = "sync_pruning_report";
 const EXTENSION_MANIFEST_SOURCE: &str = "extension_manifest";
 const PROPERTY_TRANSFORM_SOURCE: &str = "property_transform";
-const DEPENDENT_EXCLUDED_OVERRIDE_SOURCE: &str = "dependent_excluded_override";
 const ABSENT_RESOURCE_TYPE_REASON: &str = "resource type is absent from downloaded schemas";
 const ABSENT_EXTENSION_TARGET_REASON: &str = "extension target is absent from downloaded schema";
 const ABSENT_PROPERTY_PATH_REASON: &str = "property path is absent from downloaded schema";
@@ -64,55 +62,6 @@ struct ExtensionManifestEntry {
     rule_id: String,
     all_matches: bool,
     schema: serde_json::Value,
-}
-
-pub(crate) fn extension_rule_has_dedicated_implementation(rule_id: &str) -> bool {
-    matches!(
-        rule_id,
-        "E3023"
-            | "E3029"
-            | "E3042"
-            | "E3044"
-            | "E3045"
-            | "E3047"
-            | "E3048"
-            | "E3052"
-            | "E3054"
-            | "E3501"
-            | "E3502"
-            | "E3505"
-            | "E3636"
-            | "E3639"
-            | "E3660"
-            | "E3663"
-            | "E3671"
-            | "E3676"
-            | "E3677"
-            | "E3679"
-            | "E3680"
-            | "E3685"
-            | "E3687"
-            | "E3689"
-            | "E3696"
-            | "E3698"
-            | "E3699"
-            | "E3704"
-            | "E3705"
-            | "E3706"
-            | "E3707"
-            | "E3708"
-            | "E3715"
-            | "E3717"
-            | "E3723"
-            | "I3013"
-            | "W3663"
-            | "W3664"
-            | "W3687"
-            | "W3688"
-            | "W3689"
-            | "W3693"
-            | "W3694"
-    )
 }
 
 #[derive(Deserialize, Default)]
@@ -482,11 +431,7 @@ fn apply_targeted_extensions(
 ) -> anyhow::Result<usize> {
     let mut applied_extensions = 0;
     for entry in &mut manifest.extensions {
-        anyhow::ensure!(lookup_rule(&entry.rule_id).is_some(), "extension rule '{}' is not registered", entry.rule_id);
-        if entry.resource_type == "*"
-            || entry.schema.get("cfnGather").is_some()
-            || extension_rule_has_dedicated_implementation(&entry.rule_id)
-        {
+        if entry.schema.get("cfnGather").is_some() {
             continue;
         }
         let Some(resource_schema) = raw_schemas.get_mut(&entry.resource_type) else {
@@ -570,10 +515,12 @@ pub(crate) fn process_with_baseline(
     let extensions_dir = upstream_dir.join("extensions");
     anyhow::ensure!(extensions_dir.is_dir(), "Required extensions directory not found: {}", extensions_dir.display());
     let manifest_path = extensions_dir.join(EXTENSION_MANIFEST_FILE);
-    let mut manifest: ExtensionManifest = serde_json::from_slice(
-        &fs::read(&manifest_path)
-            .map_err(|source| anyhow::anyhow!("failed to read {}: {source}", manifest_path.display()))?,
-    )?;
+    let mut manifest = ExtensionManifest {
+        extensions: read_schema_extensions(&manifest_path, handwritten_dir)?
+            .into_iter()
+            .map(serde_json::from_value)
+            .collect::<Result<_, _>>()?,
+    };
     let mut pruning_report = SyncPruningReport::default();
     let applied_extensions = apply_targeted_extensions(&mut raw_schemas, &mut manifest, &mut pruning_report)?;
     anyhow::ensure!(applied_extensions > 0, "extension manifest applied no schemas");
@@ -582,12 +529,8 @@ pub(crate) fn process_with_baseline(
     let case_insensitive_enums = promote_uppercase_transformed_enums(&mut raw_schemas, &mut pruning_report)?;
     info!("Promoted {} transformed enums to case-insensitive matching", case_insensitive_enums);
 
-    // Run after the extension merge: some dependentExcluded constraints arrive as
-    // extension fragments (the same fragments that back a dedicated engine rule),
-    // so stripping them earlier would miss them and leave a duplicate finding.
-    let stripped = strip_superseded_dependent_excluded(&mut raw_schemas, handwritten_dir, &mut pruning_report)?;
-    if stripped > 0 {
-        info!("Stripped {} dependentExcluded entries superseded by dedicated engine rules", stripped);
+    for (type_name, schema) in &mut raw_schemas {
+        normalize_property_references(schema).map_err(|error| anyhow::anyhow!("{type_name}: {error}"))?;
     }
 
     let mut known_types: BTreeSet<String> = raw_schemas.keys().cloned().collect();
@@ -597,7 +540,7 @@ pub(crate) fn process_with_baseline(
             pruning_report.record(PrunedMapping {
                 source: "schema_compiler".into(),
                 resource_type: resource_type.clone(),
-                mapping: "conditional schema".into(),
+                mapping: "schema constraint".into(),
                 reason,
             });
         }
@@ -907,6 +850,80 @@ fn follow_local_schema_refs(schema: &serde_json::Value, pointer: &str) -> anyhow
     }
 }
 
+/// The compiled model resolves references by definition name. Give referenced root
+/// properties a definition after extensions and transforms have been applied.
+fn normalize_property_references(schema: &mut serde_json::Value) -> anyhow::Result<()> {
+    let mut aliases = BTreeMap::new();
+    let mut pending = vec![&mut *schema];
+    while let Some(node) = pending.pop() {
+        let Some(object) = node.as_object_mut() else { continue };
+        if let Some(reference) = object.get_mut(keywords::REF) {
+            // Admission checks unsupported references in their original schema context.
+            if let Some(name) = reference.as_str()
+                && let Some(property) = name.strip_prefix("#/properties/")
+                && !property.is_empty()
+                && property.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            {
+                let definition =
+                    aliases.entry(name[1..].to_owned()).or_insert_with(|| format!("__property_{property}"));
+                *reference = serde_json::Value::String(format!("{}{definition}", keywords::DEFINITIONS_REF_PREFIX));
+            }
+            continue;
+        }
+        for (keyword, child) in object {
+            match keyword.as_str() {
+                keywords::PROPERTIES
+                | keywords::PATTERN_PROPERTIES
+                | keywords::DEFINITIONS
+                | keywords::DEPENDENCIES => {
+                    if let Some(children) = child.as_object_mut() {
+                        pending.extend(children.values_mut());
+                    }
+                }
+                keywords::ALL_OF | keywords::ANY_OF | keywords::ONE_OF | keywords::ITEMS if child.is_array() => {
+                    if let Some(children) = child.as_array_mut() {
+                        pending.extend(children);
+                    }
+                }
+                keywords::IF
+                | keywords::THEN
+                | keywords::ELSE
+                | keywords::NOT
+                | keywords::ITEMS
+                | keywords::CONTAINS
+                | keywords::ADDITIONAL_PROPERTIES
+                | keywords::PROPERTY_NAMES => pending.push(child),
+                _ => {}
+            }
+        }
+    }
+    if aliases.is_empty() {
+        return Ok(());
+    }
+    let object = schema.as_object_mut().ok_or_else(|| anyhow::anyhow!("expected resource schema object"))?;
+    object.entry(keywords::DEFINITIONS).or_insert_with(|| serde_json::json!({}));
+    for (pointer, name) in &aliases {
+        let target = schema
+            .pointer(pointer)
+            .filter(|target| target.is_object() || target.is_boolean())
+            .ok_or_else(|| anyhow::anyhow!("property reference '#{pointer}' must identify a schema"))?
+            .clone();
+        let definitions = schema[keywords::DEFINITIONS]
+            .as_object_mut()
+            .ok_or_else(|| anyhow::anyhow!("definitions must be an object"))?;
+        anyhow::ensure!(
+            !definitions.contains_key(name),
+            "property reference '#{pointer}' conflicts with definition '{name}'"
+        );
+        definitions.insert(name.clone(), target);
+    }
+    for pointer in aliases.keys() {
+        // Follow only the direct reference chain. Recursive object properties stay symbolic.
+        follow_local_schema_refs(schema, pointer)?;
+    }
+    Ok(())
+}
+
 fn transformed_property_schema_pointer(
     schema: &serde_json::Value,
     transformed_path: &str,
@@ -1031,82 +1048,6 @@ fn promote_uppercase_transformed_enums(
     Ok(promoted)
 }
 
-/// Removes `dependentExcluded` trigger properties that a dedicated engine rule
-/// already enforces, so the schema validator's generic mutually-exclusive check
-/// does not duplicate the rule's finding. Returns the number of trigger entries
-/// removed. An already-absent trigger is a valid no-op because the owning
-/// extension may be excluded from compiled schemas entirely.
-fn strip_superseded_dependent_excluded(
-    raw_schemas: &mut HashMap<String, serde_json::Value>,
-    handwritten_dir: &Path,
-    pruning_report: &mut SyncPruningReport,
-) -> anyhow::Result<usize> {
-    #[derive(Deserialize)]
-    struct Overrides {
-        remove_dependent_excluded: BTreeMap<String, Vec<String>>,
-    }
-    let path = handwritten_dir.join("schema_dependent_excluded_overrides.json");
-    let contents =
-        fs::read_to_string(&path).map_err(|source| anyhow::anyhow!("failed to read {}: {}", path.display(), source))?;
-    let parsed: Overrides = serde_json::from_str(&contents)
-        .map_err(|source| anyhow::anyhow!("failed to parse {}: {}", path.display(), source))?;
-    anyhow::ensure!(
-        !parsed.remove_dependent_excluded.is_empty(),
-        "{}: remove_dependent_excluded must not be empty",
-        path.display()
-    );
-
-    let mut removed = 0;
-    for (type_name, triggers) in &parsed.remove_dependent_excluded {
-        anyhow::ensure!(
-            !triggers.is_empty() && triggers.iter().all(|trigger| !trigger.trim().is_empty()),
-            "{}: dependentExcluded override for '{}' must contain nonblank triggers",
-            path.display(),
-            type_name
-        );
-        let Some(schema) = raw_schemas.get_mut(type_name) else {
-            for trigger in triggers {
-                pruning_report.record(PrunedMapping {
-                    source: DEPENDENT_EXCLUDED_OVERRIDE_SOURCE.to_string(),
-                    resource_type: type_name.clone(),
-                    mapping: trigger.clone(),
-                    reason: ABSENT_RESOURCE_TYPE_REASON.to_string(),
-                });
-            }
-            continue;
-        };
-        for trigger in triggers {
-            removed += remove_dependent_excluded_trigger(schema, trigger);
-        }
-    }
-    Ok(removed)
-}
-
-/// Recursively removes `dependentExcluded.<trigger>` wherever it appears in a
-/// schema value, returning the count removed.
-fn remove_dependent_excluded_trigger(value: &mut serde_json::Value, trigger: &str) -> usize {
-    let mut removed = 0;
-    match value {
-        serde_json::Value::Object(map) => {
-            if let Some(de) = map.get_mut("dependentExcluded").and_then(|v| v.as_object_mut())
-                && de.remove(trigger).is_some()
-            {
-                removed += 1;
-            }
-            for v in map.values_mut() {
-                removed += remove_dependent_excluded_trigger(v, trigger);
-            }
-        }
-        serde_json::Value::Array(arr) => {
-            for v in arr.iter_mut() {
-                removed += remove_dependent_excluded_trigger(v, trigger);
-            }
-        }
-        _ => {}
-    }
-    removed
-}
-
 /// Reads the raw GetAtt additions synced into `upstream_dir`. These extend the
 /// schema-derived readOnly attributes with the full set CloudFormation exposes
 /// for Fn::GetAtt on each resource type.
@@ -1214,6 +1155,34 @@ mod tests {
     use super::*;
     use crate::compiled_schema::{RefSiblings, compile_schema_with};
     use serde_json::json;
+
+    #[test]
+    fn root_property_references_keep_target_constraints_and_ignore_literal_lookalikes() {
+        let mut schema = json!({
+            "properties":{
+                "Arn":{"type":"string","minLength":5},
+                "Source":{"$ref":"#/properties/Arn","maxLength":1},
+                "Literal":{"const":{"$ref":"#/properties/DoesNotExist"}}
+            },
+            "definitions":{"Nested":{"properties":{"Ref":{"$ref":"#/properties/Arn"}}}},
+            "handlers":{"list":{"handlerSchema":{"$ref":"resource-schema.json#/properties/Arn"}}}
+        });
+        normalize_property_references(&mut schema).unwrap();
+        assert_eq!(schema["properties"]["Literal"]["const"], json!({"$ref":"#/properties/DoesNotExist"}));
+        let compiled = compile_schema_with("AWS::Test::Reference", &schema, RefSiblings::Ignore);
+        let target = compiled.properties["Source"].ref_name.as_ref().unwrap();
+        assert_eq!(compiled.definitions["Nested"].properties["Ref"].ref_name.as_ref(), Some(target));
+        assert_eq!(compiled.definitions[target].min_length, Some(5));
+        assert!(compiled.properties["Source"].max_length.is_none());
+
+        for mut invalid in [
+            json!({"properties":{"Ref":{"$ref":"#/properties/Gone"}}}),
+            json!({"properties":{"Ref":{"$ref":"#/properties/Ref"}}}),
+            json!({"properties":{"Ref":{"$ref":"#/properties/Arn"},"Arn":{"type":"string"}},"definitions":{"__property_Arn":false}}),
+        ] {
+            assert!(normalize_property_references(&mut invalid).is_err(), "{invalid}");
+        }
+    }
 
     #[test]
     fn extension_definitions_are_hoisted_and_conflicts_fail_closed() {
@@ -2031,38 +2000,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn dependent_exclusion_overrides_are_idempotent_and_prune_removed_resource_types() {
-        let directory = unique_tempdir("dependent_exclusion_overrides");
-        fs::write(
-            directory.join("schema_dependent_excluded_overrides.json"),
-            r#"{"remove_dependent_excluded":{"AWS::Test::Resource":["Mode"]}}"#,
-        )
-        .unwrap();
-        let schema = json!({"dependentExcluded":{"Mode":["Other"]}});
-        let mut schemas = HashMap::from([("AWS::Test::Resource".to_string(), schema)]);
-        let mut pruning_report = SyncPruningReport::default();
-
-        assert_eq!(strip_superseded_dependent_excluded(&mut schemas, &directory, &mut pruning_report).unwrap(), 1);
-        assert!(schemas["AWS::Test::Resource"]["dependentExcluded"].get("Mode").is_none());
-        assert!(pruning_report.pruned_mappings.is_empty());
-
-        assert_eq!(strip_superseded_dependent_excluded(&mut schemas, &directory, &mut pruning_report).unwrap(), 0);
-        assert!(pruning_report.pruned_mappings.is_empty());
-
-        fs::write(
-            directory.join("schema_dependent_excluded_overrides.json"),
-            r#"{"remove_dependent_excluded":{"AWS::Test::Missing":["Mode"]}}"#,
-        )
-        .unwrap();
-        assert_eq!(strip_superseded_dependent_excluded(&mut schemas, &directory, &mut pruning_report).unwrap(), 0);
-        assert_eq!(pruning_report.pruned_mappings.len(), 1);
-        assert_eq!(pruning_report.pruned_mappings[0].source, "dependent_excluded_override");
-        assert_eq!(pruning_report.pruned_mappings[0].resource_type, "AWS::Test::Missing");
-        assert_eq!(pruning_report.pruned_mappings[0].mapping, "Mode");
-        assert_eq!(pruning_report.pruned_mappings[0].reason, "resource type is absent from downloaded schemas");
-    }
-
     /// End-to-end process fixture containing every required upstream input.
     /// The fixture is built in the test rather than depending on the developer's
     /// ignored `upstream/` cache, so clean and partially-synced workspaces exercise
@@ -2092,12 +2029,14 @@ mod tests {
         )
         .unwrap();
         let lambda = "AWS::Lambda::Function";
-        let mut updated = json!({"typeName":lambda, "properties":{"PackageType":{"type":"string"}}});
+        let mut updated = json!({
+            "typeName":lambda, "properties":{"PackageType":{"type":"string"}},
+            "dependentExcluded":{"PackageType":["IndependentFeature"]}
+        });
         let previous = compile_schema_with(lambda, &updated, RefSiblings::Ignore);
         let baseline = upstream_dir.join("previous_compiled.json");
         fs::write(&baseline, serde_json::to_vec(&json!({(lambda):previous})).unwrap()).unwrap();
-        updated["properties"]["Runtime"] = json!({"$ref":"#/definitions/Runtime"});
-        updated["definitions"] = json!({"Runtime":{"type":"string"}});
+        updated["properties"]["Runtime"] = json!({"$ref":"#/properties/PackageType"});
         updated["allOf"] = json!([{"if":{"futurePredicate":true}, "then":{"required":["Runtime"]}}]);
         fs::write(schemas_dir.join("aws-lambda-function.json"), serde_json::to_vec(&updated).unwrap()).unwrap();
         let new_type = "AWS::Test::Future";
@@ -2149,7 +2088,12 @@ mod tests {
         )
         .unwrap();
 
-        let stats = process_with_baseline(&upstream_dir, &output_dir, &manifest.join("handwritten"), &baseline)
+        let handwritten = upstream_dir.join("handwritten");
+        fs::create_dir(&handwritten).unwrap();
+        let overrides = "getatt_return_type_overrides.json";
+        fs::copy(manifest.join("handwritten").join(overrides), handwritten.join(overrides)).unwrap();
+        fs::write(handwritten.join(crate::extensions::DEDICATED_EXTENSION_DIGESTS), "{}").unwrap();
+        let stats = process_with_baseline(&upstream_dir, &output_dir, &handwritten, &baseline)
             .expect("complete process fixture should succeed");
         assert!(stats.files_written > 0);
         for output in [
@@ -2181,6 +2125,9 @@ mod tests {
         let lambda_schema: serde_json::Value =
             serde_json::from_slice(&fs::read(patched_dir.join("aws-lambda-function.json")).unwrap()).unwrap();
         assert!(lambda_schema.get("allOf").is_none());
+        assert_eq!(lambda_schema["dependentExcluded"]["PackageType"], json!(["IndependentFeature"]));
+        assert_eq!(lambda_schema["properties"]["Runtime"]["$ref"], "#/definitions/__property_PackageType");
+        assert_eq!(lambda_schema["definitions"]["__property_PackageType"]["type"], "string");
         let names: serde_json::Value =
             serde_json::from_slice(&fs::read(data_dir.join("known_resource_types.json")).unwrap()).unwrap();
         assert!(names["known_resource_types"].as_array().unwrap().contains(&json!(new_type)));

@@ -1,11 +1,11 @@
 use crate::SyncStats;
+use crate::sha256_hex;
 use crate::source_versions::RESOURCE_SCHEMA_SOURCE;
 use anyhow::Context;
 use chrono::DateTime;
 use log::{debug, info};
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Cursor, ErrorKind};
@@ -96,7 +96,7 @@ impl ReleaseAsset {
             expected.len() == 64 && expected.bytes().all(|b| b.is_ascii_hexdigit()),
             "invalid release asset SHA-256 digest"
         );
-        let actual = Sha256::digest(body).iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let actual = sha256_hex(body);
         anyhow::ensure!(
             actual.eq_ignore_ascii_case(expected),
             "release asset SHA-256 mismatch: expected {expected}, received {actual}"
