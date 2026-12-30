@@ -17,8 +17,8 @@ violation contains make_diag_full("F1010", "FATAL", name, "",
     some edge in res.outgoingRefs
     edge.kind == "Ref"
     target := edge.target
-    not target in object.keys(input.resources)
-    not target in object.keys(input.parameters)
+    not input.resources[target]
+    not input.parameters[target]
     not target in pseudo_params
     not target in object.get(input, "samImplicitResources", [])
 }
@@ -68,7 +68,6 @@ violation contains make_diag_full("E1041", "ERROR", name, edge.sourcePath,
     some edge in res.outgoingRefs
     edge.kind == "Ref"
     target := edge.target
-    target in object.keys(input.resources)
     target_type := input.resources[target].resourceType
     dest_fmt := _ref_format_for_prop(edge.sourcePath)
     dest_fmt != ""
@@ -87,7 +86,6 @@ violation contains make_diag_full("E1041", "ERROR", name, edge.sourcePath,
     some edge in res.outgoingRefs
     edge.kind == "Ref"
     target := edge.target
-    target in object.keys(input.resources)
     input.resources[target].resourceType == "AWS::EC2::SecurityGroup"
     endswith(edge.sourcePath, "SecurityGroupId")
     not has_property(target, "VpcId")

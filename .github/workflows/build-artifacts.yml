@@ -51,6 +51,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # Data Sync retries reuse successful matrix jobs throughout the Actions rerun window.
+  ARTIFACT_RETENTION_DAYS: ${{ inputs.source-ref != '' && 30 || 1 }}
+
 jobs:
   prepare:
     runs-on: ubuntu-latest
@@ -161,7 +165,7 @@ jobs:
           ${{ env.WORKING_DIR }}/bindings-python/THIRD-PARTY-LICENSES.txt
           ${{ env.WORKING_DIR }}/bindings-go/go/THIRD-PARTY-LICENSES.txt
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   build-jvm:
     needs: [ prepare ]
@@ -235,7 +239,7 @@ jobs:
         name: jvm-${{ matrix.platform }}-${{ matrix.arch }}
         path: ${{ env.WORKING_DIR }}/bindings-jvm/generated/cloudformation-validate.jar
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   build-wasm:
     needs: [ prepare ]
@@ -292,7 +296,7 @@ jobs:
         name: wasm-dist
         path: ${{ env.WORKING_DIR }}/bindings-wasm/dist
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   build-cli:
     needs: [ prepare ]
@@ -338,7 +342,7 @@ jobs:
         name: cfn-validate-${{ matrix.platform }}-${{ matrix.arch }}
         path: release-bin/cfn-validate-${{ matrix.platform }}-${{ matrix.arch }}*
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   build-cli-amazon-linux:
     needs: [ prepare ]
@@ -391,7 +395,7 @@ jobs:
         name: cfn-validate-amazonlinux-${{ matrix.arch }}
         path: release-bin/cfn-validate-amazonlinux-${{ matrix.arch }}
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   build-python:
     needs: [ prepare ]
@@ -447,7 +451,7 @@ jobs:
         name: python-${{ matrix.platform }}-${{ matrix.arch }}
         path: ${{ env.WORKING_DIR }}/bindings-python/generated/dist/*.whl
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   build-go:
     needs: [ prepare ]
@@ -509,7 +513,7 @@ jobs:
         name: go-${{ matrix.platform }}-${{ matrix.arch }}
         path: ${{ env.WORKING_DIR }}/bindings-go/go
         if-no-files-found: error
-        retention-days: 1
+        retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
 
   pull-request:
     needs: [ prepare, build-jvm, build-wasm, build-cli, build-cli-amazon-linux, build-python, build-go ]

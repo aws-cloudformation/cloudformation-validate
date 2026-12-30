@@ -1,0 +1,43 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Parameters:
+  StorageEncrypted:
+    Type: String
+    AllowedValues: ['true', 'false']
+  UnknownStorageEncrypted:
+    Type: String
+    AllowedPattern: '^(true|false)$'
+Resources:
+  Cluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true
+      StorageEncrypted: !Ref StorageEncrypted
+  Member:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-mysql
+      DBClusterIdentifier: !Ref Cluster
+      DBInstanceClass: db.t4g.medium
+      StorageEncrypted: !Ref StorageEncrypted
+
+  UnknownCluster:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      MasterUsername: dbadmin
+      ManageMasterUserPassword: true
+      StorageEncrypted: !Ref UnknownStorageEncrypted
+  LiteralMember:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-mysql
+      DBClusterIdentifier: !Ref UnknownCluster
+      DBInstanceClass: db.t4g.medium
+  MixedCaseMember:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: Aurora-MySQL
+      DBClusterIdentifier: existing-cluster
+      DBInstanceClass: db.r6g.large

@@ -20,7 +20,8 @@ Resources:
     Properties:
       Code: ./
       Environment:
-        Variables: !GetAtt "LambdaExecutionRole.Arn"
+        Variables:
+          EXECUTION_ROLE_ARN: !GetAtt "LambdaExecutionRole.Arn"
       Handler: index.handler
       Role: !GetAtt "LambdaExecutionRole.Arn"
       Runtime: nodejs18.x

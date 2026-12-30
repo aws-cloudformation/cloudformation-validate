@@ -1,5 +1,5 @@
 //! Explicit conversion from the build-time compiled-schema types in
-//! [`data_source::compiled_schema`] to this crate's runtime types.
+//! [`data_source::schema_compiler`] to this crate's runtime types.
 //!
 //! Both families describe the same model but differ in map type: the build types
 //! use `BTreeMap` so `compiled_schemas.json` is deterministic, the runtime types
@@ -9,8 +9,10 @@
 //! replaces an earlier serialize/deserialize round trip that both hid drift and
 //! required panicking on a `pub` path.
 
-use crate::compiled::{CompiledSchema, ConditionSchema, IfThenElse, PropSchema, PropType};
-use data_source::compiled_schema as build;
+use crate::compiled::{
+    CompiledSchema, ConditionSchema, ConditionalSource, DiagnosticRule, IfThenElse, PropSchema, PropType,
+};
+use data_source::schema_compiler as build;
 use std::collections::HashMap;
 
 fn props(source: std::collections::BTreeMap<String, build::PropSchema>) -> HashMap<String, PropSchema> {
@@ -30,10 +32,29 @@ impl From<build::PropType> for PropType {
     }
 }
 
+impl From<build::DiagnosticRule> for DiagnosticRule {
+    fn from(source: build::DiagnosticRule) -> Self {
+        Self { rule_id: source.rule_id, all_matches: source.all_matches }
+    }
+}
+
 impl From<build::ConditionSchema> for ConditionSchema {
     fn from(source: build::ConditionSchema) -> Self {
-        let build::ConditionSchema { properties, required, absent, prop_type, all_of, any_of, one_of, not } = source;
+        let build::ConditionSchema {
+            constant,
+            value_schema,
+            properties,
+            required,
+            absent,
+            prop_type,
+            all_of,
+            any_of,
+            one_of,
+            not,
+        } = source;
         ConditionSchema {
+            constant,
+            value_schema: value_schema.map(|schema| Box::new((*schema).into())),
             properties: props(properties),
             required,
             absent,
@@ -48,14 +69,19 @@ impl From<build::ConditionSchema> for ConditionSchema {
 
 impl From<build::IfThenElse> for IfThenElse {
     fn from(source: build::IfThenElse) -> Self {
-        let build::IfThenElse { condition, then_schema, else_schema } = source;
+        let build::IfThenElse { source, condition, then_schema, else_schema, diagnostic_rule } = source;
         IfThenElse {
+            source: source.map(|source| match source {
+                build::ConditionalSource::Direct => ConditionalSource::Direct,
+                build::ConditionalSource::AllOf => ConditionalSource::AllOf,
+            }),
             condition: condition.into(),
             then_schema: then_schema.map(Into::into),
             else_schema: else_schema.map(Into::into),
+            diagnostic_rule: diagnostic_rule.map(Into::into),
             // The overlay layer marks its conditionals for full branch
-            // enforcement after conversion; anything else stays
-            // dependencies-only (see `IfThenElse::enforce_full_branch`).
+            // enforcement after conversion; bundled conditionals use the
+            // standard-rule projection path.
             enforce_full_branch: false,
         }
     }
@@ -64,11 +90,16 @@ impl From<build::IfThenElse> for IfThenElse {
 impl From<build::PropSchema> for PropSchema {
     fn from(source: build::PropSchema) -> Self {
         let build::PropSchema {
+            diagnostic_rule,
+            boolean_schema,
             ref_name,
             prop_type,
             enum_values,
             enum_case_insensitive,
             not_enum,
+            not_schema,
+            contains,
+            property_names,
             const_value,
             pattern,
             minimum,
@@ -81,6 +112,7 @@ impl From<build::PropSchema> for PropSchema {
             min_items,
             max_items,
             unique_items,
+            unique_keys,
             min_properties,
             max_properties,
             format,
@@ -95,15 +127,25 @@ impl From<build::PropSchema> for PropSchema {
             if_then_else,
             dependent_required,
             dependent_excluded,
+            schema_dependencies,
             required_or,
             required_xor,
         } = source;
         PropSchema {
+            diagnostic_rule: diagnostic_rule.map(|rule| Box::new((*rule).into())),
+            boolean_schema,
             ref_name,
             prop_type: prop_type.map(Into::into),
             enum_values,
             enum_case_insensitive,
             not_enum,
+            not_schema: not_schema.map(|schema| Box::new((*schema).into())),
+            contains: contains.map(|schema| Box::new((*schema).into())),
+            member_constraints: crate::compiled::MemberKeyFields {
+                property_names: property_names.map(|schema| Box::new((*schema).into())),
+                unique_keys,
+            }
+            .into(),
             const_value,
             pattern,
             minimum,
@@ -122,6 +164,8 @@ impl From<build::PropSchema> for PropSchema {
             properties: props(properties),
             required,
             required_present: false,
+            all_of_present: false,
+            direct_condition_present: false,
             additional_properties,
             pattern_properties: props(pattern_properties),
             items: items.map(|boxed| Box::new((*boxed).into())),
@@ -131,6 +175,7 @@ impl From<build::PropSchema> for PropSchema {
             if_then_else: if_then_else.into_iter().map(Into::into).collect(),
             dependent_required: map(dependent_required),
             dependent_excluded: map(dependent_excluded),
+            schema_dependencies: props(schema_dependencies).into(),
             required_or,
             required_xor,
         }
@@ -160,6 +205,7 @@ impl From<build::CompiledSchema> for CompiledSchema {
             if_then_else,
             dependent_required,
             dependent_excluded,
+            schema_dependencies,
             required_or,
             required_xor,
         } = source;
@@ -168,6 +214,8 @@ impl From<build::CompiledSchema> for CompiledSchema {
             properties: props(properties),
             definitions: props(definitions),
             required,
+            all_of_present: false,
+            direct_condition_present: false,
             required_present: false,
             additional_properties,
             read_only_properties,
@@ -185,6 +233,7 @@ impl From<build::CompiledSchema> for CompiledSchema {
             if_then_else: if_then_else.into_iter().map(Into::into).collect(),
             dependent_required: map(dependent_required),
             dependent_excluded: map(dependent_excluded),
+            schema_dependencies: props(schema_dependencies),
             required_or,
             required_xor,
         }
@@ -211,6 +260,7 @@ mod tests {
                 },
                 "Items": { "type": "array", "uniqueItems": true, "items": { "type": "string" } },
                 "Relaxed": { "type": "array", "uniqueItems": false },
+                "Disabled": false,
                 "Cfg": { "$ref": "#/definitions/Config" }
             },
             "definitions": {
@@ -249,6 +299,7 @@ mod tests {
         assert_eq!(compiled.one_of[0].required_or, vec!["First".to_string(), "Second".to_string()]);
         assert_eq!(compiled.one_of[0].required_xor, vec!["Left".to_string(), "Right".to_string()]);
         assert_eq!(compiled.if_then_else.len(), 1);
+        assert!(matches!(compiled.if_then_else[0].source, Some(ConditionalSource::AllOf)));
         assert_eq!(compiled.definitions["Config"].required, vec!["Inner".to_string()]);
         assert_eq!(
             compiled.definitions["Config"].required_or,
@@ -260,6 +311,7 @@ mod tests {
             vec!["Left".to_string(), "Right".to_string()],
             "nested definition requiredXor must survive conversion"
         );
+        assert_eq!(compiled.properties["Disabled"].boolean_schema, Some(false));
         assert_eq!(compiled.properties["Cfg"].ref_name.as_deref(), Some("Config"));
 
         let name = &compiled.properties["Name"];

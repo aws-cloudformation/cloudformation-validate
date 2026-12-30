@@ -1,5 +1,5 @@
 //! Focused integration tests for full composition branch enforcement,
-//! multipleOf, dependencies array-form, and ref siblings.
+//! multipleOf, both draft-07 dependency forms, and ref siblings.
 
 use schema_validator::{CompiledSchemaStore, SchemaOverlayError, SchemaValidator};
 use serde_json::{Value, json};
@@ -107,18 +107,386 @@ fn dependencies_array_form_is_compiled_as_dependent_required() {
 }
 
 #[test]
-fn dependencies_schema_form_is_rejected() {
-    let result = SchemaValidator::try_with_additional_schemas(vec![(
+fn root_and_nested_key_dependencies_require_a_reachable_pair_of_members() {
+    let schema = json!({
+        "properties": { "Source": {}, "Required": {}, "Excluded": {} },
+        "dependencies": { "Source": ["Required"] },
+        "dependentExcluded": { "Source": ["Excluded"] }
+    });
+    let sv = validator(vec![
+        ("AWS::Test::RootPair", schema.clone()),
+        ("AWS::Test::NestedPair", json!({ "properties": { "Config": schema } })),
+    ]);
+    let when = |name: &str, present: bool| {
+        let (yes, no) = if present {
+            (json!("set"), json!({"Ref":"AWS::NoValue"}))
+        } else {
+            (json!({"Ref":"AWS::NoValue"}), json!("set"))
+        };
+        json!({"Fn::If": [name, yes, no]})
+    };
+    for (resource_type, path) in [("AWS::Test::RootPair", "Properties"), ("AWS::Test::NestedPair", "Properties.Config")]
+    {
+        let resource = |members: Value| {
+            let properties =
+                if resource_type == "AWS::Test::RootPair" { members } else { json!({ "Config": members }) };
+            json!({ "Type": resource_type, "Properties": properties })
+        };
+        let template = json!({
+            "Parameters": { "A": {"Type": "String"}, "B": {"Type": "String"} },
+            "Conditions": {
+                "Active": { "Fn::Equals": [{"Ref": "A"}, "on"] },
+                "Include": { "Fn::Equals": [{"Ref": "B"}, "on"] }
+            },
+            "Resources": {
+                "Aligned": resource(json!({
+                    "Source": when("Active", true),
+                    "Required": when("Active", true),
+                    "Excluded": when("Active", false)
+                })),
+                "Independent": resource(json!({
+                    "Source": when("Active", true),
+                    "Required": when("Include", true),
+                    "Excluded": when("Include", true)
+                })),
+                "Missing": resource(json!({ "Source": when("Active", true) })),
+                "Literal": resource(json!({ "Source": "on", "Excluded": "set" }))
+            }
+        });
+        let findings = validate(&sv, &template.to_string());
+        let excluded_path = format!("{path}.Excluded");
+        let mut violations: Vec<_> = findings
+            .iter()
+            .filter(|d| matches!(d.rule_id.as_str(), "F3020" | "F3021"))
+            .map(|d| {
+                (d.resource_logical_id(), d.rule_id.as_str(), d.property_path.as_deref(), d.condition_scenario.clone())
+            })
+            .collect();
+        violations.sort_by_key(|(rid, rule, _, _)| (*rid, *rule));
+        let active = HashMap::from([("Active".to_owned(), true)]);
+        let pair = |included| Some(HashMap::from([("Active".to_owned(), true), ("Include".to_owned(), included)]));
+        assert_eq!(
+            violations,
+            [
+                (Some("Independent"), "F3020", Some(excluded_path.as_str()), pair(true)),
+                (Some("Independent"), "F3021", Some(path), pair(false)),
+                (Some("Literal"), "F3020", Some(excluded_path.as_str()), None),
+                (Some("Literal"), "F3021", Some(path), None),
+                (Some("Missing"), "F3021", Some(path), Some(active))
+            ]
+        );
+    }
+}
+
+#[test]
+fn dependencies_schema_form_is_compiled_and_enforced() {
+    let sv = validator(vec![(
         "AWS::Test::SchemaDeps",
         json!({
             "properties": { "A": { "type": "string" }, "B": { "type": "string" } },
             "dependencies": { "A": { "properties": { "B": { "type": "string" } }, "required": ["B"] } }
         }),
     )]);
-    match result {
-        Err(error) => assert!(matches!(error, SchemaOverlayError::Unsupported { .. }), "got {error:?}"),
-        Ok(_) => panic!("schema-form dependencies should be rejected"),
+
+    let invalid = "Resources:\n  R:\n    Type: AWS::Test::SchemaDeps\n    Properties:\n      A: value\n";
+    let invalid_diagnostics = validate(&sv, invalid);
+    assert!(mentions(&invalid_diagnostics, "F3003", "B"), "{invalid_diagnostics:?}");
+
+    let valid =
+        "Resources:\n  R:\n    Type: AWS::Test::SchemaDeps\n    Properties:\n      A: value\n      B: present\n";
+    let valid_diagnostics = validate(&sv, valid);
+    assert!(!mentions(&valid_diagnostics, "F3003", "B"), "{valid_diagnostics:?}");
+}
+
+#[test]
+fn subscriber_target_dependency_applies_only_while_its_parameters_are_present() {
+    let target = json!({ "Fn::If": [
+        "UseLambda",
+        "arn:aws:lambda:us-east-1:123456789012:function:Example",
+        "arn:aws:sqs:us-east-1:123456789012:example"
+    ] });
+    let lambda_parameters = json!({ "InvocationType": "Event" });
+    let subscriber = |parameters| {
+        json!({
+            "Type": "AWS::EventsV2::Subscriber",
+            "Properties": {
+                "Name": "example",
+                "EventBusArn": "arn:aws:events:us-east-1:123456789012:event-busv2/example/abcdefghijklmnopqrstuvwxy",
+                "InvokeConfiguration": {
+                    "RoleArn": "arn:aws:iam::123456789012:role/Subscriber",
+                    "TargetArn": target,
+                    "LambdaParameters": parameters
+                }
+            }
+        })
+    };
+    let mut only_lambda = subscriber(lambda_parameters.clone());
+    only_lambda["Condition"] = json!("UseLambda");
+    let mut equivalent_lambda = only_lambda.clone();
+    equivalent_lambda["Condition"] = json!("EquivalentLambda");
+    let mut only_sqs = subscriber(lambda_parameters.clone());
+    only_sqs["Condition"] = json!("UseSqs");
+    let template = json!({
+        "Parameters": { "Kind": { "Type": "String", "AllowedValues": ["lambda", "sqs"] } },
+        "Conditions": {
+            "UseLambda": { "Fn::Equals": [{"Ref":"Kind"}, "lambda"] },
+            "EquivalentLambda": { "Condition": "UseLambda" },
+            "UseSqs": { "Fn::Not": [{ "Condition": "UseLambda" }] }
+        },
+        "Resources": {
+            "Conditional": subscriber(json!({ "Fn::If": ["UseLambda", lambda_parameters, {"Ref":"AWS::NoValue"}] })),
+            "Always": subscriber(lambda_parameters),
+            "OnlyLambda": only_lambda,
+            "EquivalentLambda": equivalent_lambda,
+            "OnlySqs": only_sqs
+        }
+    });
+
+    let diagnostics = validate(&validator(Vec::new()), &template.to_string());
+    let mut failures: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3017")
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref(), d.condition_scenario.clone()))
+        .collect();
+    failures.sort_by_key(|(resource, _, _)| *resource);
+    assert_eq!(
+        failures,
+        [
+            (
+                Some("Always"),
+                Some("Properties.InvokeConfiguration.TargetArn"),
+                Some(HashMap::from([("UseLambda".to_string(), false)]))
+            ),
+            (
+                Some("OnlySqs"),
+                Some("Properties.InvokeConfiguration.TargetArn"),
+                Some(HashMap::from([("UseLambda".to_owned(), false), ("UseSqs".to_owned(), true)]))
+            )
+        ]
+    );
+}
+
+#[test]
+fn schema_dependency_keeps_independent_trigger_and_required_member_conditions() {
+    let sv = validator(vec![(
+        "AWS::Test::Dependency",
+        json!({
+            "properties": { "Config": { "type": "object", "properties": { "Source": {}, "Target": {} },
+                "dependencies": { "Source": { "required": ["Target"] } } } }
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Kind: {Type: String}
+  Name: {Type: String}
+Conditions:
+  UseSource: !Equals [!Ref Kind, enabled]
+  UseTarget: !Equals [!Ref Name, enabled]
+Resources:
+  Permanent:
+    Type: AWS::Test::Dependency
+    Properties: {Config: {Source: fixed, Target: !If [UseTarget, valid, !Ref AWS::NoValue]}}
+  Optional:
+    Type: AWS::Test::Dependency
+    Properties: {Config: {Source: !If [UseSource, fixed, !Ref AWS::NoValue], Target: !If [UseTarget, valid, !Ref AWS::NoValue]}}
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let mut failures: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3003")
+        .map(|d| (d.resource_logical_id(), d.condition_scenario.clone()))
+        .collect();
+    failures.sort_by_key(|(resource, _)| *resource);
+    assert_eq!(
+        failures,
+        [
+            (Some("Optional"), Some(HashMap::from([("UseSource".to_owned(), true), ("UseTarget".to_owned(), false)]))),
+            (Some("Permanent"), Some(HashMap::from([("UseTarget".to_owned(), false)]))),
+        ]
+    );
+}
+
+#[test]
+fn one_of_schema_dependencies_are_decided_per_condition_scenario() {
+    let validator = validator(vec![(
+        "AWS::Test::DependencyComposition",
+        json!({
+            "properties": {
+                "Trigger": {},
+                "A": {},
+                "B": {}
+            },
+            "oneOf": [
+                {"dependencies": {"Trigger": {"required": ["A"]}}},
+                {"dependencies": {"Trigger": {"required": ["B"]}}}
+            ],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Mode: {Type: String}
+Conditions:
+  UseA: !Equals [!Ref Mode, a]
+Resources:
+  Valid:
+    Type: AWS::Test::DependencyComposition
+    Properties:
+      Trigger: present
+      A: !If [UseA, a, !Ref AWS::NoValue]
+      B: !If [UseA, !Ref AWS::NoValue, b]
+  Invalid:
+    Type: AWS::Test::DependencyComposition
+    Properties:
+      Trigger: present
+      A: !If [UseA, a, !Ref AWS::NoValue]
+      B: !If [UseA, b, !Ref AWS::NoValue]
+"#;
+
+    let diagnostics = validate(&validator, template);
+    let findings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3018").collect();
+
+    assert!(
+        findings.iter().all(|diagnostic| diagnostic.resource_logical_id() == Some("Invalid")),
+        "the valid resource satisfies exactly one dependency branch in each world: {diagnostics:?}"
+    );
+    assert_eq!(findings.len(), 2, "both invalid condition worlds must be identified: {diagnostics:?}");
+    let scenarios: Vec<_> = findings.iter().filter_map(|diagnostic| diagnostic.condition_scenario.as_ref()).collect();
+    assert!(scenarios.iter().any(|scenario| scenario.get("UseA") == Some(&true)), "missing UseA=true: {findings:?}");
+    assert!(scenarios.iter().any(|scenario| scenario.get("UseA") == Some(&false)), "missing UseA=false: {findings:?}");
+}
+
+#[test]
+fn one_of_schema_dependency_values_and_trigger_presence_follow_condition_scenarios() {
+    let validator = validator(vec![(
+        "AWS::Test::DependencyValues",
+        json!({
+            "properties": {
+                "Trigger": {},
+                "Choice": {"type": "string"}
+            },
+            "oneOf": [
+                {"dependencies": {"Trigger": {"properties": {"Choice": {"const": "A"}}}}},
+                {"dependencies": {"Trigger": {"properties": {"Choice": {"const": "B"}}}}}
+            ],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Mode: {Type: String}
+Conditions:
+  UseA: !Equals [!Ref Mode, a]
+Resources:
+  ValidValue:
+    Type: AWS::Test::DependencyValues
+    Properties:
+      Trigger: present
+      Choice: !If [UseA, A, B]
+  InvalidValue:
+    Type: AWS::Test::DependencyValues
+    Properties:
+      Trigger: present
+      Choice: !If [UseA, A, C]
+  ConditionalTrigger:
+    Type: AWS::Test::DependencyValues
+    Properties:
+      Trigger: !If [UseA, present, !Ref AWS::NoValue]
+      Choice: A
+"#;
+
+    let diagnostics = validate(&validator, template);
+    let findings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3018").collect();
+
+    assert_eq!(findings.len(), 2, "each invalid dependency scenario must be reported: {diagnostics:?}");
+    for resource in ["ConditionalTrigger", "InvalidValue"] {
+        let finding = findings
+            .iter()
+            .find(|diagnostic| diagnostic.resource_logical_id() == Some(resource))
+            .unwrap_or_else(|| panic!("missing {resource}: {findings:?}"));
+        assert_eq!(finding.condition_scenario, Some(HashMap::from([("UseA".to_string(), false)])));
     }
+    assert!(findings.iter().all(|diagnostic| diagnostic.resource_logical_id() != Some("ValidValue")));
+}
+
+#[test]
+fn min_properties_condition_counts_parameter_valued_members_and_omits_no_value() {
+    let sv = validator(vec![(
+        "AWS::S3::Bucket",
+        json!({
+            "allOf": [{ "if": { "required": ["VersioningConfiguration"],
+                "properties": { "VersioningConfiguration": { "minProperties": 1 } } },
+                "then": { "required": ["BucketName"] } }]
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Status: {Type: String}
+  Config: {Type: String}
+  Mode: {Type: String, AllowedValues: [on, off]}
+Conditions:
+  Include: !Equals [!Ref Mode, on]
+Resources:
+  Missing:
+    Type: AWS::S3::Bucket
+    Properties: {VersioningConfiguration: {Status: !Ref Status}}
+  UnknownShape:
+    Type: AWS::S3::Bucket
+    Properties: {VersioningConfiguration: !Ref Config}
+  Named:
+    Type: AWS::S3::Bucket
+    Properties: {BucketName: example, VersioningConfiguration: {Status: !Ref Status}}
+  Empty:
+    Type: AWS::S3::Bucket
+    Properties: {VersioningConfiguration: {}}
+  Conditional:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration: {Status: !If [Include, !Ref Status, !Ref AWS::NoValue]}
+"#;
+    let diagnostics = validate(&sv, template);
+    let mut failures: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3003" && d.message.contains("BucketName"))
+        .map(|d| (d.resource_logical_id(), d.condition_scenario.clone()))
+        .collect();
+    failures.sort_by_key(|(resource, _)| *resource);
+    assert_eq!(
+        failures,
+        [(Some("Conditional"), Some(HashMap::from([("Include".to_string(), true)]))), (Some("Missing"), None)]
+    );
+}
+
+#[test]
+fn root_dependency_enforces_caller_conditional_on_a_bundled_type() {
+    let sv = validator(vec![(
+        "AWS::Lambda::Function",
+        json!({"dependencies": {"FunctionName": {"if": true, "then": {"required": ["Runtime"]}}}}),
+    )]);
+    let template = r#"
+Resources:
+  Named:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      FunctionName: named-function
+      Code: {ImageUri: '123456789012.dkr.ecr.us-east-1.amazonaws.com/example:latest'}
+      Role: arn:aws:iam::123456789012:role/example
+  Unnamed:
+    Type: AWS::Lambda::Function
+    Properties:
+      PackageType: Image
+      Code: {ImageUri: '123456789012.dkr.ecr.us-east-1.amazonaws.com/example:latest'}
+      Role: arn:aws:iam::123456789012:role/example
+"#;
+    let diagnostics = validate(&sv, template);
+    let missing_runtime: Vec<_> = diagnostics
+        .iter()
+        .filter(|finding| finding.rule_id == "F3003" && finding.message == "'Runtime' is a required property")
+        .map(|finding| (finding.resource_logical_id(), finding.property_path.as_deref()))
+        .collect();
+    assert_eq!(missing_runtime, [(Some("Named"), Some("Properties"))]);
 }
 
 // ─── anyOf/oneOf with scalar type/enum ──────────────────────────────────────
@@ -682,11 +1050,11 @@ fn any_of_with_conditional_allof_constraint() {
     );
 }
 
-// ─── dangling ref non-match ─────────────────────────────────────────────────
+// ─── dangling ref rejection ─────────────────────────────────────────────────
 
 #[test]
-fn any_of_dangling_ref_marks_branch_non_matching() {
-    let sv = validator(vec![(
+fn any_of_dangling_ref_is_rejected_before_validation() {
+    let error = SchemaValidator::try_with_additional_schemas(vec![(
         "AWS::Test::DanglingRef",
         json!({
             "properties": {
@@ -699,22 +1067,16 @@ fn any_of_dangling_ref_marks_branch_non_matching() {
             ],
             "additionalProperties": false
         }),
-    )]);
-    // Name is "valid" - second branch matches despite first being dangling
-    let template = "Resources:\n  R:\n    Type: AWS::Test::DanglingRef\n    Properties:\n      Name: valid\n";
-    let diags = validate(&sv, template);
-    // The dangling-reference branch emits its own finding, so the second branch
-    // being valid means anyOf passes overall.
-    assert!(
-        !mentions(&diags, "F3017", ""),
-        "expected no F3017 when at least one non-dangling branch matches: {:?}",
-        diags.iter().map(|d| (&d.rule_id, &d.message)).collect::<Vec<_>>()
-    );
+    )])
+    .err()
+    .expect("a dangling composition reference must be rejected");
+
+    assert!(matches!(error, SchemaOverlayError::DanglingRef { target, .. } if target == "NonExistent"));
 }
 
 #[test]
-fn any_of_all_branches_dangling_ref_fails() {
-    let sv = validator(vec![(
+fn all_dangling_any_of_branches_are_rejected_before_validation() {
+    let error = SchemaValidator::try_with_additional_schemas(vec![(
         "AWS::Test::AllDangling",
         json!({
             "properties": {
@@ -727,14 +1089,11 @@ fn any_of_all_branches_dangling_ref_fails() {
             ],
             "additionalProperties": false
         }),
-    )]);
-    let template = "Resources:\n  R:\n    Type: AWS::Test::AllDangling\n    Properties:\n      Name: anything\n";
-    let diags = validate(&sv, template);
-    assert!(
-        mentions(&diags, "F3017", "not valid under any"),
-        "expected F3017 when all branches have dangling refs: {:?}",
-        diags.iter().map(|d| (&d.rule_id, &d.message)).collect::<Vec<_>>()
-    );
+    )])
+    .err()
+    .expect("dangling composition references must be rejected");
+
+    assert!(matches!(error, SchemaOverlayError::DanglingRef { .. }));
 }
 
 // ─── overlay acceptance gate ────────────────────────────────────────────────
@@ -977,6 +1336,513 @@ fn prop_numeric_bounds_and_multiple_of_in_any_of() {
         "expected no F3017 when value is a multiple of 64: {:?}",
         diags2.iter().map(|d| (&d.rule_id, &d.message)).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn all_of_validates_every_reachable_property_scenario() {
+    let sv = validator(vec![(
+        "AWS::Test::AllOfScenarios",
+        json!({
+            "properties": { "Mode": { "type": "string" } },
+            "allOf": [{ "properties": { "Mode": { "const": "valid" } } }],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Parameters:\n  Toggle:\n    Type: String\nConditions:\n  UseValid: !Equals [!Ref Toggle, valid]\nResources:\n  R:\n    Type: AWS::Test::AllOfScenarios\n    Properties:\n      Mode: !If [UseValid, valid, invalid]\n";
+
+    let diagnostics = validate(&sv, template);
+    let violation = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.rule_id == "F3017")
+        .unwrap_or_else(|| panic!("missing invalid allOf world: {diagnostics:?}"));
+
+    assert_eq!(violation.condition_scenario, Some(HashMap::from([("UseValid".to_string(), false)])));
+}
+
+#[test]
+fn all_of_additional_properties_false_rejects_every_declared_key() {
+    let sv = validator(vec![(
+        "AWS::Test::ClosedBranch",
+        json!({
+            "properties": { "Name": { "type": "string" } },
+            "allOf": [{ "additionalProperties": false }],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Resources:\n  R:\n    Type: AWS::Test::ClosedBranch\n    Properties:\n      Name: value\n";
+
+    let diagnostics = validate(&sv, template);
+
+    assert!(mentions(&diagnostics, "F3002", "Name"), "closed branch accepted a property: {diagnostics:?}");
+}
+
+#[test]
+fn all_of_pattern_properties_validate_matching_values() {
+    let sv = validator(vec![(
+        "AWS::Test::PatternBranch",
+        json!({
+            "properties": { "XName": {} },
+            "allOf": [{ "patternProperties": { "^X": { "type": "integer" } } }],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Parameters:\n  Toggle:\n    Type: String\nConditions:\n  UseInteger: !Equals [!Ref Toggle, integer]\nResources:\n  R:\n    Type: AWS::Test::PatternBranch\n    Properties:\n      XName: !If [UseInteger, 1, not-an-integer]\n";
+
+    let diagnostics = validate(&sv, template);
+    let violation = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.rule_id == "F3017")
+        .unwrap_or_else(|| panic!("pattern value constraint was skipped: {diagnostics:?}"));
+
+    assert_eq!(violation.condition_scenario, Some(HashMap::from([("UseInteger".to_string(), false)])));
+}
+
+#[test]
+fn any_of_pattern_properties_are_decided_per_scenario() {
+    let sv = validator(vec![(
+        "AWS::Test::PatternAnyOf",
+        json!({
+            "properties": { "XName": {} },
+            "anyOf": [
+                { "patternProperties": { "^X": { "type": "integer" } } },
+                { "properties": { "XName": { "const": "fallback" } } }
+            ],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Parameters:\n  Toggle:\n    Type: String\nConditions:\n  UseInteger: !Equals [!Ref Toggle, integer]\nResources:\n  R:\n    Type: AWS::Test::PatternAnyOf\n    Properties:\n      XName: !If [UseInteger, 1, invalid]\n";
+
+    let diagnostics = validate(&sv, template);
+    let violation = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.rule_id == "F3017")
+        .unwrap_or_else(|| panic!("pattern anyOf did not reject the invalid world: {diagnostics:?}"));
+
+    assert_eq!(violation.condition_scenario, Some(HashMap::from([("UseInteger".to_string(), false)])));
+}
+
+#[test]
+fn one_of_closed_branch_tracks_conditional_key_presence() {
+    let sv = validator(vec![(
+        "AWS::Test::ClosedOneOf",
+        json!({
+            "properties": { "Extra": {} },
+            "oneOf": [{ "additionalProperties": false }, true],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Parameters:\n  Toggle:\n    Type: String\nConditions:\n  IncludeExtra: !Equals [!Ref Toggle, include]\nResources:\n  R:\n    Type: AWS::Test::ClosedOneOf\n    Properties:\n      Extra: !If [IncludeExtra, value, !Ref AWS::NoValue]\n";
+
+    let diagnostics = validate(&sv, template);
+    let violation = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.rule_id == "F3018")
+        .unwrap_or_else(|| panic!("closed branch did not track conditional presence: {diagnostics:?}"));
+
+    assert_eq!(violation.condition_scenario, Some(HashMap::from([("IncludeExtra".to_string(), false)])));
+}
+
+#[test]
+fn boolean_composition_schemas_preserve_false_semantics() {
+    let scalar_validator = validator(vec![(
+        "AWS::Test::BooleanComposition",
+        json!({
+            "properties": {
+                "Mode": { "type": "string", "anyOf": [false, { "const": "expected" }] },
+                "Forbidden": false
+            },
+            "additionalProperties": false
+        }),
+    )]);
+    let valid = "Resources:\n  R:\n    Type: AWS::Test::BooleanComposition\n    Properties:\n      Mode: expected\n";
+    let invalid = "Resources:\n  R:\n    Type: AWS::Test::BooleanComposition\n    Properties:\n      Mode: wrong\n      Forbidden: present\n";
+
+    let valid_diagnostics = validate(&scalar_validator, valid);
+    assert!(!mentions(&valid_diagnostics, "F3017", ""), "true branch did not match: {valid_diagnostics:?}");
+
+    let invalid_diagnostics = validate(&scalar_validator, invalid);
+    for property in ["Mode", "Forbidden"] {
+        let property_path = format!("Properties.{property}");
+        assert!(
+            invalid_diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3017" && diagnostic.property_path.as_deref() == Some(property_path.as_str())
+            }),
+            "false schema did not reject {property}: {invalid_diagnostics:?}"
+        );
+    }
+
+    let object_validator = validator(vec![(
+        "AWS::Test::FalseAllOf",
+        json!({
+            "properties": { "Name": { "type": "string" } },
+            "allOf": [false],
+            "additionalProperties": false
+        }),
+    )]);
+    let object = "Resources:\n  R:\n    Type: AWS::Test::FalseAllOf\n    Properties:\n      Name: value\n";
+    let object_diagnostics = validate(&object_validator, object);
+    assert!(mentions(&object_diagnostics, "F3017", "false composition"), "{object_diagnostics:?}");
+}
+
+#[test]
+fn general_schema_keywords_are_compiled_and_enforced() {
+    let sv = validator(vec![(
+        "AWS::Test::GeneralSchemas",
+        json!({
+            "properties": {
+                "ForbiddenRange": { "type": "integer", "not": { "minimum": 1, "maximum": 10 } },
+                "Values": { "type": "array", "contains": { "const": "required" } },
+                "Labels": { "type": "object", "propertyNames": { "pattern": "^[a-z]+$" } },
+                "Mode": { "type": "string" },
+                "Detail": { "type": "string" },
+                "Nested": {
+                    "type": "object",
+                    "properties": {
+                        "Mode": { "type": "string" },
+                        "Detail": { "type": "string" }
+                    },
+                    "dependencies": { "Mode": { "required": ["Detail"] } }
+                },
+                "Bounded": { "type": "object", "minProperties": 2, "maxProperties": 3 }
+            },
+            "dependencies": { "Mode": { "required": ["Detail"] } },
+            "additionalProperties": false
+        }),
+    )]);
+    let invalid = "Resources:\n  R:\n    Type: AWS::Test::GeneralSchemas\n    Properties:\n      ForbiddenRange: 5\n      Values: [other]\n      Labels:\n        Invalid-Key: value\n      Mode: enabled\n      Nested:\n        Mode: enabled\n      Bounded:\n        only: one\n";
+
+    let diagnostics = validate(&sv, invalid);
+
+    for message in ["negated schema", "does not contain", "Property name 'Invalid-Key'"] {
+        assert!(mentions(&diagnostics, "F3002", message), "missing '{message}': {diagnostics:?}");
+    }
+    assert!(mentions(&diagnostics, "F3003", "Detail"), "schema dependency was skipped: {diagnostics:?}");
+    assert!(mentions(&diagnostics, "F3002", "minimum is 2"), "nested object bounds were skipped: {diagnostics:?}");
+
+    let valid = "Resources:\n  R:\n    Type: AWS::Test::GeneralSchemas\n    Properties:\n      ForbiddenRange: 20\n      Values: [required]\n      Labels:\n        valid: value\n      Mode: enabled\n      Detail: present\n      Nested:\n        Mode: enabled\n        Detail: present\n      Bounded:\n        first: one\n        second: two\n";
+    let valid_diagnostics = validate(&sv, valid);
+    assert!(
+        valid_diagnostics.iter().all(|diagnostic| !matches!(diagnostic.rule_id.as_str(), "F3002" | "F3003")),
+        "{valid_diagnostics:?}"
+    );
+}
+
+#[test]
+fn object_key_constraints_use_present_keys_even_when_member_values_are_unknown() {
+    let sv = validator(vec![(
+        "Example::Test::Labels",
+        json!({
+            "properties": { "Labels": {
+                "type": "object", "minProperties": 2, "maxProperties": 2,
+                "propertyNames": { "pattern": "^[a-z]+$" }
+            } }
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Label: {Type: String}
+  Toggle: {Type: String}
+Conditions:
+  Keep: !Equals [!Ref Toggle, 'yes']
+Resources:
+  Bucket: {Type: 'AWS::S3::Bucket'}
+  R:
+    Type: Example::Test::Labels
+    Properties:
+      Labels:
+        always: !Ref Bucket
+        BAD: !Ref AWS::NoValue
+        Conditional: !If [Keep, !Ref Label, !Ref AWS::NoValue]
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let mut failures: Vec<_> = diagnostics
+        .iter()
+        .filter(|finding| finding.rule_id == "F3002")
+        .map(|finding| {
+            (finding.property_path.as_deref(), finding.message.as_str(), finding.condition_scenario.as_ref())
+        })
+        .collect();
+    failures.sort_by_key(|(path, _, _)| *path);
+    assert_eq!(
+        failures,
+        vec![
+            (
+                Some("Properties.Labels"),
+                "Object has 1 properties, minimum is 2",
+                Some(&HashMap::from([("Keep".into(), false)]))
+            ),
+            (
+                Some("Properties.Labels.Conditional"),
+                "Property name 'Conditional' does not satisfy the property-name schema",
+                Some(&HashMap::from([("Keep".into(), true)]))
+            ),
+        ]
+    );
+}
+
+#[test]
+fn independent_optional_object_members_have_bounded_count_witnesses() {
+    let sv = validator(vec![(
+        "AWS::Lambda::Function",
+        json!({"properties": {"Environment": {"properties": {"Variables": {"minProperties": 1, "maxProperties": 15}}}}}),
+    )]);
+    let model = model(include_str!("../../resources/security/independent_conditions_object_keys.yaml"));
+    let diagnostics = sv.validate(&model, None).diagnostics;
+    for (message, selected) in
+        [("Object has 0 properties, minimum is 1", false), ("Object has 16 properties, maximum is 15", true)]
+    {
+        let witness = diagnostics
+            .iter()
+            .find(|d| {
+                d.rule_id == "F3002"
+                    && d.property_path.as_deref() == Some("Properties.Environment.Variables")
+                    && d.message == message
+            })
+            .and_then(|d| d.condition_scenario.as_ref())
+            .expect("each violated bound must identify a reachable deployment");
+        assert_eq!(witness.len(), 16);
+        assert!(witness.values().all(|value| *value == selected));
+    }
+    assert!(model.exhausted_budget_kinds().is_empty());
+}
+
+#[test]
+fn scalar_numeric_condition_selects_then_and_else_constraints() {
+    let sv = validator(vec![(
+        "AWS::Test::ScalarNumericCondition",
+        json!({
+            "properties": {
+                "Period": {
+                    "type": "integer",
+                    "if": { "maximum": 60 },
+                    "then": { "enum": [10, 20, 30, 60] },
+                    "else": { "multipleOf": 60 }
+                }
+            },
+            "additionalProperties": false
+        }),
+    )]);
+
+    for (logical_id, period) in [("InvalidShort", 45), ("InvalidLong", 90)] {
+        let template = format!(
+            "Resources:\n  {logical_id}:\n    Type: AWS::Test::ScalarNumericCondition\n    Properties:\n      Period: {period}\n"
+        );
+        let diagnostics = validate(&sv, &template);
+        assert!(mentions(&diagnostics, "F3017", "conditional schema"), "{logical_id}: {diagnostics:?}");
+    }
+    for period in [30, 120] {
+        let template = format!(
+            "Resources:\n  Valid:\n    Type: AWS::Test::ScalarNumericCondition\n    Properties:\n      Period: {period}\n"
+        );
+        let diagnostics = validate(&sv, &template);
+        assert!(!mentions(&diagnostics, "F3017", ""), "Period {period}: {diagnostics:?}");
+    }
+}
+
+#[test]
+fn scalar_boolean_and_logical_conditions_select_the_correct_branch() {
+    let sv = validator(vec![(
+        "AWS::Test::ScalarConditions",
+        json!({
+            "properties": {
+                "Always": { "if": true, "then": { "const": "expected" } },
+                "Empty": { "if": {}, "then": { "const": "expected" } },
+                "Never": {
+                    "if": false,
+                    "then": { "const": "wrong" },
+                    "else": { "const": "expected" }
+                },
+                "Logical": {
+                    "if": {
+                        "allOf": [
+                            true,
+                            { "anyOf": [false, { "type": "string" }] },
+                            { "not": false }
+                        ]
+                    },
+                    "then": { "pattern": "^expected$" },
+                    "else": { "const": 7 }
+                }
+            },
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Resources:\n  R:\n    Type: AWS::Test::ScalarConditions\n    Properties:\n      Always: wrong\n      Empty: wrong\n      Never: wrong\n      Logical: wrong\n";
+
+    let diagnostics = validate(&sv, template);
+
+    for property in ["Always", "Empty", "Never", "Logical"] {
+        let property_path = format!("Properties.{property}");
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3017" && diagnostic.property_path.as_deref() == Some(property_path.as_str())
+            }),
+            "missing scalar conditional violation for {property}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
+fn root_property_count_selects_the_branch_for_each_deployable_object() {
+    let sv = validator(vec![("AWS::SQS::Queue", json!({"if": {"minProperties": 2}, "then": {"required": ["Tags"]}}))]);
+    let template = r#"
+Parameters:
+  Name: {Type: String}
+  Mode: {Type: String, AllowedValues: [fast, slow]}
+Conditions:
+  Delayed: !Equals [!Ref Mode, slow]
+Resources:
+  Queue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Ref Name
+      DelaySeconds: !If [Delayed, 4, !Ref 'AWS::NoValue']
+  Tagged:
+    Type: AWS::SQS::Queue
+    Properties:
+      DelaySeconds: 4
+      Tags: [{Key: Owner, Value: example}]
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let missing_tags: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3003").collect();
+    assert_eq!(missing_tags.len(), 1, "{diagnostics:?}");
+    assert_eq!(missing_tags[0].resource_logical_id(), Some("Queue"));
+    assert_eq!(missing_tags[0].condition_scenario, Some(HashMap::from([("Delayed".to_string(), true)])));
+}
+
+#[test]
+fn conditional_array_constraint_checks_the_entire_list_in_each_scenario() {
+    let sv = validator(vec![(
+        "AWS::SQS::Queue",
+        json!({"properties": {"Tags": {
+            "if": {"minItems": 1},
+            "then": {"contains": {"properties": {"Key": {"const": "Owner"}}, "required": ["Key"]}}
+        }}}),
+    )]);
+    let template = r#"
+Parameters:
+  Stage: {Type: String, AllowedValues: [test, prod]}
+Conditions:
+  Owned: !Equals [!Ref Stage, prod]
+Resources:
+  Tagged:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: [{Key: !If [Owned, Owner, Component], Value: team}]
+  Untagged:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: []
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let invalid_tags: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3017").collect();
+    assert_eq!(invalid_tags.len(), 1, "{diagnostics:?}");
+    assert_eq!(invalid_tags[0].resource_logical_id(), Some("Tagged"));
+    assert_eq!(invalid_tags[0].property_path.as_deref(), Some("Properties.Tags"));
+    assert_eq!(invalid_tags[0].condition_scenario, Some(HashMap::from([("Owned".to_string(), false)])));
+}
+
+#[test]
+fn closed_condition_accepts_its_declared_properties() {
+    let sv = validator(vec![(
+        "AWS::SQS::Queue",
+        json!({
+            "if": {"properties": {"VisibilityTimeout": {}}, "additionalProperties": false},
+            "then": {"required": ["Tags"]}
+        }),
+    )]);
+    let template = r#"
+Resources:
+  Known:
+    Type: AWS::SQS::Queue
+    Properties: {VisibilityTimeout: 20}
+  Additional:
+    Type: AWS::SQS::Queue
+    Properties: {VisibilityTimeout: 20, DelaySeconds: 4}
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let missing_tags: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3003").collect();
+    assert_eq!(missing_tags.len(), 1, "{diagnostics:?}");
+    assert_eq!(missing_tags[0].resource_logical_id(), Some("Known"));
+}
+
+#[test]
+fn object_alternatives_require_proven_matches_for_a_deployment_time_property() {
+    let branches = json!([
+        { "required": ["Mode"], "properties": { "Mode": { "enum": ["standard", "shared"] } } },
+        { "required": ["Mode"], "properties": { "Mode": { "enum": ["extended", "shared"] } } }
+    ]);
+    let template = r#"
+Parameters:
+  Choice: {Type: String}
+Resources:
+  Pending: {Type: 'AWS::Test::Choice', Properties: {Mode: !Ref Choice}}
+  Single: {Type: 'AWS::Test::Choice', Properties: {Mode: standard}}
+  Neither: {Type: 'AWS::Test::Choice', Properties: {Mode: unavailable}}
+  Both: {Type: 'AWS::Test::Choice', Properties: {Mode: shared}}
+"#;
+    for (keyword, rule, expected) in [("oneOf", "F3018", vec!["Both", "Neither"]), ("anyOf", "F3017", vec!["Neither"])]
+    {
+        let sv = validator(vec![("AWS::Test::Choice", json!({ "properties": { "Mode": {} }, (keyword): branches }))]);
+        let findings = validate(&sv, template);
+        let mut resources: Vec<_> = findings
+            .iter()
+            .filter(|d| d.rule_id == rule)
+            .filter_map(diagnostics::Diagnostic::resource_logical_id)
+            .collect();
+        resources.sort_unstable();
+        assert_eq!(resources, expected, "{keyword}: {findings:?}");
+    }
+}
+
+#[test]
+fn unknown_member_keeps_matching_array_alternatives_undecided() {
+    let sv = validator(vec![(
+        "AWS::SQS::Queue",
+        json!({"properties": {"Tags": {"oneOf": [
+            {"contains": {"properties": {"Value": {"const": "first"}}}},
+            {"contains": {"properties": {"Value": {"const": "second"}}}}
+        ]}}}),
+    )]);
+    let template = r#"
+Resources:
+  Source: {Type: 'AWS::SQS::Queue'}
+  FromResource:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: [{Key: Source, Value: !Ref Source}]
+  Neither:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: [{Key: Source, Value: third}]
+"#;
+
+    let diagnostics = validate(&sv, template);
+    let failures: Vec<_> = diagnostics.iter().filter(|d| d.rule_id == "F3018").collect();
+    assert_eq!(failures.len(), 1, "{diagnostics:?}");
+    assert_eq!(failures[0].resource_logical_id(), Some("Neither"));
+}
+
+#[test]
+fn root_boolean_overlay_condition_is_enforced() {
+    let sv = validator(vec![(
+        "AWS::Test::RootBooleanCondition",
+        json!({
+            "properties": { "RequiredValue": { "type": "string" } },
+            "if": true,
+            "then": { "required": ["RequiredValue"] },
+            "additionalProperties": false
+        }),
+    )]);
+    let template = "Resources:\n  R:\n    Type: AWS::Test::RootBooleanCondition\n    Properties: {}\n";
+
+    let diagnostics = validate(&sv, template);
+
+    assert!(mentions(&diagnostics, "F3003", "RequiredValue"), "root boolean condition was skipped: {diagnostics:?}");
 }
 
 #[test]

@@ -3,7 +3,7 @@ use crate::ir::*;
 use crate::parser::builder::{Builder, TemplateSections};
 use crate::parser::value::{ParseValue, ValueKind};
 use log::{debug, info, warn};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::mem;
 use std::str::from_utf8;
 use yaml_rust2::parser::{Event, MarkedEventReceiver, Parser, Tag};
@@ -14,7 +14,7 @@ use yaml_rust2::yaml::{Hash, Yaml};
 /// path, and any duplicate-key diagnostics found during the load.
 struct LoadedYaml {
     docs: Vec<Yaml>,
-    span_map: HashMap<String, (u32, u32)>,
+    span_map: BTreeMap<String, (u32, u32)>,
     dup_key_diagnostics: Vec<ParseDefect>,
     merge_key_spans: Vec<SourceSpan>,
 }
@@ -307,7 +307,7 @@ struct CfnYamlLoader {
     pending_tags: Vec<(String, usize, (u32, u32))>,
     /// One frame per open container, parallel to `doc_stack`; see [`PathFrame`].
     path_frames: Vec<PathFrame>,
-    span_map: HashMap<String, (u32, u32)>,
+    span_map: BTreeMap<String, (u32, u32)>,
     /// Source position of the key currently awaiting its value, one entry per open
     /// mapping (parallel to `key_stack`). Used to anchor duplicate-key diagnostics.
     key_marks: Vec<Option<(u32, u32)>>,
@@ -361,7 +361,7 @@ impl CfnYamlLoader {
             alias_expanded_nodes: 0,
             pending_tags: Vec::new(),
             path_frames: Vec::new(),
-            span_map: HashMap::new(),
+            span_map: BTreeMap::new(),
             key_marks: Vec::new(),
             seen_keys: Vec::new(),
             pending_dup_diagnostics: Vec::new(),
@@ -533,11 +533,13 @@ impl CfnYamlLoader {
             self.span_map.entry(tagged_path.clone()).or_insert(span);
         }
 
-        let descendant_prefix = format!("{}/", base_path);
+        // A tag only moves spans inside its own value. Adjacent keys with the same prefix
+        // let short-form intrinsics skip the rest of the document.
+        let descendant_prefix = format!("{base_path}/");
         let descendant_spans: Vec<(String, (u32, u32))> = self
             .span_map
-            .iter()
-            .filter_map(|(path, span)| {
+            .range(descendant_prefix.clone()..)
+            .map_while(|(path, span)| {
                 path.strip_prefix(&descendant_prefix).map(|suffix| (format!("{}/{}", tagged_path, suffix), *span))
             })
             .collect();

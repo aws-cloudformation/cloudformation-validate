@@ -15,6 +15,46 @@ Resources:
       TTL: "300"
       ResourceRecords:
         - !If [ChooseFirst, 192.0.2.1, 192.0.2.2]
+  ValidCname:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneName: example.com.
+      Name: cname.example.com.
+      Type: CNAME
+      TTL: "300"
+      ResourceRecords: [target.example.com.]
+  ValidNs:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneName: example.com.
+      Name: delegated.example.com.
+      Type: NS
+      TTL: "300"
+      ResourceRecords: [ns-123.awsdns-45.net.]
+  ValidPtr:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneName: example.com.
+      Name: pointer.example.com.
+      Type: PTR
+      TTL: "300"
+      ResourceRecords: [host.example.com.]
+  ValidMx:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneName: example.com.
+      Name: example.com.
+      Type: MX
+      TTL: "300"
+      ResourceRecords: ["10 mail.example.com."]
+  ValidSoa:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneName: example.com.
+      Name: soa.example.com.
+      Type: SOA
+      TTL: "300"
+      ResourceRecords: ["ns.example.com. hostmaster.example.com. 1 7200 900 1209600 86400"]
   Group:
     Type: AWS::Route53::RecordSetGroup
     Properties:
@@ -25,3 +65,23 @@ Resources:
           TTL: "300"
           ResourceRecords:
             - !If [ChooseFirst, 192.0.2.3, 192.0.2.4]
+        - Name: cname-group.example.com.
+          Type: CNAME
+          TTL: "300"
+          ResourceRecords: [target.example.com.]
+        - Name: delegated-group.example.com.
+          Type: NS
+          TTL: "300"
+          ResourceRecords: [ns-123.awsdns-45.net.]
+        - Name: pointer-group.example.com.
+          Type: PTR
+          TTL: "300"
+          ResourceRecords: [host.example.com.]
+        - Name: mx-group.example.com.
+          Type: MX
+          TTL: "300"
+          ResourceRecords: ["10 mail.example.com."]
+        - Name: soa-group.example.com.
+          Type: SOA
+          TTL: "300"
+          ResourceRecords: ["ns.example.com. hostmaster.example.com. 1 7200 900 1209600 86400"]

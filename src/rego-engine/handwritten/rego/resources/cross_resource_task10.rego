@@ -29,16 +29,19 @@ violation contains make_diag_at("E3676", "ERROR", name,
     not has_property(name, "Certificates")
 }
 
-# E3663: Lambda environment variable reserved keys
-violation contains make_diag_at("E3663", "ERROR", name,
-    "Properties.Environment.Variables",
-    sprintf("Environment variable '%s' is a Lambda reserved key", [key])) if {
+# Lambda owns these names, independent of what value the template supplies.
+violation contains make_diag_at_source_conditional("E3663", "ERROR", name,
+    path, scenario_source_path(name, path, conditions),
+    sprintf("Environment variable '%s' is a Lambda reserved key", [key]), "", conditions) if {
     cfn_rule_active("E3663")
-    some name in resources_of_type("AWS::Lambda::Function")
-    env := resolve(name, "Properties.Environment.Variables")
-    is_object(env)
-    some key in object.keys(env)
-    key in data.lambda_reserved_environment_keys
+    some resource_type in {"AWS::Lambda::Function", "AWS::Serverless::Function"}
+    some name in resources_of_type(resource_type)
+    has_property(name, "Properties.Environment.Variables")
+    some key in data.lambda_reserved_environment_keys
+    path := sprintf("Properties.Environment.Variables.%s", [key])
+    has_property(name, path)
+    some member_conditions in property_presence_scenarios(name, path)
+    conditions := _resource_scenario_provable_conditions(name, member_conditions)
 }
 
 # E3685: Container image Lambda functions cannot specify Handler, Runtime, or

@@ -1,0 +1,22 @@
+{
+  "pruned_mappings": [
+    {
+      "source": "getatt_rules",
+      "resource_type": "AWS::IoT1Click::Device",
+      "mapping": "exceptions",
+      "reason": "resource type is absent from downloaded schemas"
+    },
+    {
+      "source": "getatt_rules",
+      "resource_type": "AWS::IoT1Click::Placement",
+      "mapping": "exceptions",
+      "reason": "resource type is absent from downloaded schemas"
+    },
+    {
+      "source": "getatt_rules",
+      "resource_type": "AWS::IoT1Click::Project",
+      "mapping": "exceptions",
+      "reason": "resource type is absent from downloaded schemas"
+    }
+  ]
+}

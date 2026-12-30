@@ -1,0 +1,27 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [spot, on-demand]
+    Default: on-demand
+Conditions:
+  UseEc2: !Equals [!Ref Environment, spot]
+Resources:
+  Cluster:
+    Type: AWS::ECS::Cluster
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/amazonlinux/amazonlinux:2023
+          Memory: 128
+          LogConfiguration: {LogDriver: json-file}
+  Service:
+    Type: AWS::ECS::Service
+    Condition: UseEc2
+    Properties:
+      Cluster: !Ref Cluster
+      DesiredCount: 0
+      LaunchType: !If [UseEc2, EC2, FARGATE]
+      TaskDefinition: !Ref Task

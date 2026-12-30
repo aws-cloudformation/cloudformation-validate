@@ -6,4 +6,3 @@ Resources:
       Engine: aurora-mysql
       DBClusterIdentifier: my-cluster
       DBInstanceClass: db.r5.large
-      BackupRetentionPeriod: 7

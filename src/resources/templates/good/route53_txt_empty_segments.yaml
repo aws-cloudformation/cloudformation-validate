@@ -1,0 +1,24 @@
+Parameters:
+  ZoneId:
+    Type: AWS::Route53::HostedZone::Id
+  ZoneName:
+    Type: String
+    Default: example.test.
+Resources:
+  EmptyString:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref ZoneId
+      Name: !Sub 'empty.${ZoneName}'
+      Type: TXT
+      TTL: '60'
+      ResourceRecords: ['""']
+  EmptySegment:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneId: !Ref ZoneId
+      RecordSets:
+        - Name: !Sub 'segments.${ZoneName}'
+          Type: TXT
+          TTL: '60'
+          ResourceRecords: ['"" "abc"']

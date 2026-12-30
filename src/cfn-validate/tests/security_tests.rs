@@ -180,6 +180,10 @@ fn every_security_template_is_exercised_by_all_engines() {
 #[test]
 fn schema_scenario_assignment_boundary_is_explicit_and_bounded() {
     const CURTAILED_ANALYSIS_ADVISORY: &str = "W9052";
+    let exact_worlds: Vec<_> = (0u8..=u8::MAX).filter(|world| world.count_ones() != 1).collect();
+    // NoteTaking is always present. Its locale does not change which oneOf branches match.
+    let projected_worlds: Vec<_> = (1..128).collect();
+    let condition_names: Vec<_> = (0..8).map(|index| format!("Use{index:02}")).collect();
     let mut engine_reports = Vec::new();
     for engine_name in ["rego", "cel", "composite"] {
         let report = validate_report_within(
@@ -194,17 +198,105 @@ fn schema_scenario_assignment_boundary_is_explicit_and_bounded() {
         let curtailed_count =
             report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == CURTAILED_ANALYSIS_ADVISORY).count();
         assert_eq!(curtailed_count, 1, "{engine_name}: budget exhaustion must produce one aggregate warning");
+        for (resource_id, expected) in
+            [("ExactBoundaryAgent", &exact_worlds), ("ProjectedBoundaryAgent", &projected_worlds)]
+        {
+            let mut actual = Vec::new();
+            for finding in report
+                .diagnostics
+                .iter()
+                .filter(|finding| finding.rule_id == "F3018" && finding.resource_logical_id() == Some(resource_id))
+            {
+                let scenario = finding.condition_scenario.as_ref().expect("a boundary finding must identify its world");
+                assert_eq!(scenario.len(), condition_names.len(), "{engine_name}: {resource_id} {scenario:?}");
+                let mut world = 0u8;
+                for (index, name) in condition_names.iter().enumerate() {
+                    if scenario[name] {
+                        world |= 1 << index;
+                    }
+                }
+                actual.push(world);
+            }
+            actual.sort_unstable();
+            assert_eq!(&actual, expected, "{engine_name}: invalid worlds for {resource_id}");
+        }
         assert_eq!(
             report.status,
             ReportStatus::AnalysisIncomplete,
             "{engine_name}: assignment truncation must mark analysis incomplete"
         );
-        assert!(report.metadata.budget_exhaustions.is_some());
+        let exhaustions = report.metadata.budget_exhaustions.as_deref().expect("budget metadata must be present");
+        assert_eq!(exhaustions.len(), 1, "{engine_name}: only the nine-condition assignment bound may be exhausted");
+        assert_eq!(exhaustions[0].kind, "schemaScenarioAssignments");
         engine_reports.push(report);
     }
 
     assert_eq!(budget_metadata(&engine_reports[0]), budget_metadata(&engine_reports[1]));
+    assert_eq!(budget_metadata(&engine_reports[1]), budget_metadata(&engine_reports[2]));
     assert_eq!(engine_reports[0].status, engine_reports[1].status);
+    assert_eq!(engine_reports[1].status, engine_reports[2].status);
+}
+
+#[test]
+fn whole_properties_cardinality_stress_is_bounded_and_exact() {
+    let mut expected_scenario = HashMap::from([("OuterEnabled".to_string(), true)]);
+    for index in 0..17 {
+        expected_scenario.insert(format!("Enabled{index:02}"), index < 9);
+    }
+
+    let mut engine_reports = Vec::new();
+    let mut finding_signatures = Vec::new();
+    for engine_name in ["rego", "cel", "composite"] {
+        let report = validate_report_within(
+            COMPLETION_BUDGET,
+            engine_name,
+            common::load_security("whole_properties_item_cardinality_stress.yaml"),
+        )
+        .unwrap_or_else(|| {
+            panic!("{engine_name}: whole-Properties cardinality stress must finish within {COMPLETION_BUDGET:?}")
+        })
+        .expect("whole-Properties cardinality stress must return a report");
+        let findings: Vec<_> = report.diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3032").collect();
+        assert_eq!(findings.len(), 2, "{engine_name}: expected the empty and 17-subnet worlds");
+        let mut empty_world = expected_scenario.clone();
+        for index in 0..17 {
+            empty_world.insert(format!("Enabled{index:02}"), index >= 9);
+        }
+        let empty = findings
+            .iter()
+            .find(|finding| finding.condition_scenario.as_ref() == Some(&empty_world))
+            .expect("the security group requires at least one subnet in the empty world");
+        assert_eq!(empty.message, "expected minimum item count: 1, found: 0");
+        assert_eq!(empty.resource_logical_id(), Some("Function"));
+        assert_eq!(empty.property_path.as_deref(), Some("Properties.VpcConfig.SubnetIds"));
+        let finding = findings
+            .iter()
+            .find(|finding| finding.condition_scenario.as_ref() == Some(&expected_scenario))
+            .expect("the reachable 17-subnet world must still be reported");
+        assert_eq!(finding.resource_logical_id(), Some("Function"));
+        assert_eq!(finding.property_path.as_deref(), Some("Properties.VpcConfig.SubnetIds"));
+        assert_eq!(finding.message, "expected maximum item count: 16, found: 17");
+        assert_eq!(finding.condition_scenario.as_ref(), Some(&expected_scenario));
+        let location = finding.location.as_ref().expect("the cardinality finding must have a source location");
+        assert_eq!((location.start_line, location.start_column), (92, 13));
+        finding_signatures.push(format!(
+            "{}|{}|{:?}",
+            finding.property_path.as_deref().unwrap_or_default(),
+            finding.message,
+            finding.location
+        ));
+
+        assert_eq!(report.status, ReportStatus::AnalysisIncomplete);
+        let exhaustions = report.metadata.budget_exhaustions.as_deref().expect("covering must be reported");
+        assert_eq!(exhaustions.len(), 1);
+        assert_eq!(exhaustions[0].kind, "scenarioProductCovering");
+        engine_reports.push(report);
+    }
+
+    assert_eq!(finding_signatures[0], finding_signatures[1]);
+    assert_eq!(finding_signatures[1], finding_signatures[2]);
+    assert_eq!(budget_metadata(&engine_reports[0]), budget_metadata(&engine_reports[1]));
+    assert_eq!(budget_metadata(&engine_reports[1]), budget_metadata(&engine_reports[2]));
 }
 
 #[test]

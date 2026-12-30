@@ -383,6 +383,7 @@ pub struct SemanticModel {
         Mutex<HashMap<(String, Option<BTreeSet<String>>), Arc<Vec<(ResolvedValue, HashMap<String, bool>)>>>>,
     list_member_scenario_cache: Mutex<HashMap<(String, String), Arc<Vec<ListMemberScenario>>>>,
     scenario_memo: Mutex<HashMap<(String, String), Arc<Vec<(serde_json::Value, HashMap<String, bool>)>>>>,
+    properties_json_scenario_cache: Mutex<HashMap<String, Arc<Vec<(serde_json::Value, HashMap<String, bool>)>>>>,
     lifecycle_policy_scenario_cache: Mutex<HashMap<(String, String), Vec<(serde_json::Value, HashMap<String, bool>)>>>,
     /// Cumulative count of scenarios materialized by `resolve_scenarios` across
     /// the whole validation, charged against `MAX_TOTAL_SCENARIO_COMBINATIONS`.
@@ -574,6 +575,9 @@ impl SemanticModel {
         info!("Phase 1: Parsing IR ({} bytes)", bytes.len());
         let mut ir = crate::parser::parse(bytes)?;
         let foreach_diagnostics = crate::transform_expansion::expand_language_extensions(&mut ir);
+        let is_sam = ir.transforms.iter().any(|t| t == TRANSFORM_SERVERLESS);
+        let sam_properties =
+            if is_sam && ir.globals != NULL_REF { sam::merged_global_properties(&mut ir) } else { HashMap::new() };
         let condition_shape_diagnostics =
             crate::parser::condition_shape::validate_condition_bodies(&ir.arena, ir.conditions, &ir.span_index);
         let (parameters, parameter_diagnostics) = extract_parameters(&ir);
@@ -666,7 +670,8 @@ impl SemanticModel {
                     resolver.diagnostics.extend(shape_defects);
                 }
                 resolver.set_current_resource(&name);
-                let resolved = resolve_resource(&ir.arena, &name, node_ref, &mut resolver);
+                let resolved =
+                    resolve_resource(&ir.arena, &name, node_ref, sam_properties.get(&node_ref).copied(), &mut resolver);
                 resources.insert(name.clone(), resolved);
             }
         }
@@ -991,7 +996,6 @@ impl SemanticModel {
         // transform whose name merely contains "Serverless" (e.g. a typo'd date
         // or a custom macro) as SAM, running the transform-error validators and
         // suppressing the correct "serverless type without transform" finding.
-        let is_sam = ir.transforms.iter().any(|t| t == TRANSFORM_SERVERLESS);
         for d in graph.cycle_diagnostics(&ir.span_index) {
             if is_sam && sam::cycle_involves_sam_diagnostic(&d, &resources) {
                 continue;
@@ -1110,9 +1114,6 @@ impl SemanticModel {
         let rule_diagnostics = crate::rules::validate_rules(&rules, &ir.arena, ir.rules);
         diagnostics.extend(rule_diagnostics);
         let sam_globals = sam::extract_sam_globals(&ir.arena, ir.globals);
-        if !sam_globals.is_empty() {
-            sam::apply_sam_globals(&mut resources, &sam_globals, &mut ir.span_index);
-        }
         let sam_implicit_resources =
             if is_sam { sam::collect_sam_implicit_resources(&resources) } else { HashSet::new() };
         let globals_param_refs =
@@ -1221,6 +1222,7 @@ impl SemanticModel {
                 properties_scenario_cache: Mutex::new(HashMap::new()),
                 list_member_scenario_cache: Mutex::new(HashMap::new()),
                 scenario_memo: Mutex::new(HashMap::new()),
+                properties_json_scenario_cache: Mutex::new(HashMap::new()),
                 lifecycle_policy_scenario_cache: Mutex::new(HashMap::new()),
                 scenario_combinations_used: AtomicU64::new(0),
                 scenario_product_compatibility_checks_used: AtomicU64::new(0),
@@ -1617,6 +1619,19 @@ impl SemanticModel {
             .or_else(|| self.resolve_via_properties_if(resource_id, path))
     }
 
+    /// Conditions under which an authored property survives AWS::NoValue. Only outer
+    /// conditions affect its presence; values inside an object or enum need not be expanded.
+    #[doc(hidden)]
+    pub fn property_presence_scenarios(&self, resource_id: &str, path: &str) -> Vec<HashMap<String, bool>> {
+        let Some(value) = self.resolve_unexpanded(resource_id, path) else { return Vec::new() };
+        crate::member_presence::presence_alternatives(&value, &[], true)
+            .into_iter()
+            .map(|literals| literals.into_iter().collect::<HashMap<_, _>>())
+            // A nested lookup through a conditional uses a placeholder for a missing branch.
+            .filter(|world| self.scenario_source_path(resource_id, path, world).is_some())
+            .collect()
+    }
+
     /// Returns scenarios for each list member at `path`, expanding every member
     /// independently under conditions that wrap the whole list. Conditions on
     /// sibling members never multiply, and repeated callers share one cached
@@ -1642,6 +1657,72 @@ impl SemanticModel {
         let shared = Arc::new(member_scenarios);
         cache.insert(cache_key, Arc::clone(&shared));
         shared
+    }
+
+    /// Expands selected fields of each list member while collapsing fields used
+    /// only for presence checks. Conditions inside a presence-only value do not
+    /// affect whether its property exists.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn resolve_list_member_scenarios_projected_fields(
+        &self,
+        resource_id: &str,
+        list_path: &str,
+        value_field_names: &[&str],
+        presence_field_names: &[&str],
+    ) -> Vec<ListMemberScenario> {
+        let value_fields: BTreeSet<String> = value_field_names.iter().map(|name| (*name).to_string()).collect();
+        let presence_fields: BTreeSet<String> = presence_field_names.iter().map(|name| (*name).to_string()).collect();
+        let mut projected_scenarios = Vec::new();
+        for member in self.resolve_list_member_scenarios_shared(resource_id, list_path).iter() {
+            let projected = project_properties_value_with_presence(&member.value, &value_fields, &presence_fields);
+            let (scenarios, _) = self.collect_scenarios_with_budget_from(
+                &projected,
+                &member.conditions,
+                MAX_SCENARIO_COMBINATIONS,
+                MAX_TOTAL_SCENARIO_COMBINATIONS,
+            );
+            projected_scenarios.extend(scenarios.into_iter().map(|(value, conditions)| ListMemberScenario {
+                container_scenario: member.container_scenario,
+                container_conditions: member.container_conditions.clone(),
+                index: member.index,
+                value,
+                conditions,
+            }));
+        }
+        projected_scenarios
+    }
+
+    /// Keeps the list and each member's chosen field together in a deployment scenario.
+    /// Conditions on unrelated member fields cannot affect the returned assignments.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn resolve_list_scenarios_projected(
+        &self,
+        resource_id: &str,
+        list_path: &str,
+        field_name: &str,
+    ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
+        self.resolve_list_scenarios_projected_fields(resource_id, list_path, &[field_name])
+    }
+
+    /// Keeps the list and each member's selected fields together in a deployment
+    /// scenario without expanding unrelated sibling fields.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn resolve_list_scenarios_projected_fields(
+        &self,
+        resource_id: &str,
+        list_path: &str,
+        field_names: &[&str],
+    ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
+        let Some(list) = self.resolve_unexpanded(resource_id, list_path) else { return Vec::new() };
+        let fields = field_names.iter().map(|name| (*name).to_string()).collect();
+        self.collect_scenarios_with_budget(
+            &project_list_member_properties(&list, &fields),
+            MAX_SCENARIO_COMBINATIONS,
+            MAX_TOTAL_SCENARIO_COMBINATIONS,
+        )
     }
 
     /// Returns reachable scenarios for one field of each member in a resolved
@@ -2925,6 +3006,37 @@ impl SemanticModel {
             .collect()
     }
 
+    /// Returns cached whole-`Properties` scenarios for schema branch matching.
+    /// Internal unresolved markers stay in the JSON so an unknown property value
+    /// cannot hide constraints on concrete siblings or prove a negated branch.
+    pub fn resolve_properties_json_scenarios_preserving_markers_shared(
+        &self,
+        resource_id: &str,
+    ) -> Arc<Vec<(serde_json::Value, HashMap<String, bool>)>> {
+        {
+            let cache = self.properties_json_scenario_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(scenarios) = cache.get(resource_id) {
+                return Arc::clone(scenarios);
+            }
+        }
+        let scenarios = self
+            .resolve_properties_scenarios_shared(resource_id)
+            .iter()
+            .filter_map(|(value, conditions)| {
+                if !conditions.is_empty() {
+                    let assumptions: Vec<(String, bool)> =
+                        conditions.iter().map(|(name, expected)| (name.clone(), *expected)).collect();
+                    if !self.conditions.is_satisfiable(&assumptions) {
+                        return None;
+                    }
+                }
+                Some((crate::serialization::resolved_value_to_json(value), conditions.clone()))
+            })
+            .collect();
+        let mut cache = self.properties_json_scenario_cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        Arc::clone(cache.entry(resource_id.to_string()).or_insert_with(|| Arc::new(scenarios)))
+    }
+
     fn cache_json_scenarios(
         &self,
         memo_key: (String, String),
@@ -2934,7 +3046,9 @@ impl SemanticModel {
         Arc::clone(memo.entry(memo_key).or_insert_with(|| Arc::new(scenarios)))
     }
 
-    /// Returns one immutable scenario allocation shared across read-only callers.
+    /// Returns one immutable allocation of concrete JSON scenarios shared across
+    /// read-only callers. Scenarios containing references, dynamic values, or
+    /// internal unresolved markers are omitted.
     pub fn resolve_scenarios_json_shared(
         &self,
         resource_id: &str,
@@ -3168,6 +3282,32 @@ fn collect_property_absences(
     }
 }
 
+fn project_list_member_properties(list: &ResolvedValue, fields: &BTreeSet<String>) -> ResolvedValue {
+    match list {
+        ResolvedValue::Conditional { condition, if_true, if_false } => ResolvedValue::Conditional {
+            condition: condition.clone(),
+            if_true: Box::new(project_list_member_properties(if_true, fields)),
+            if_false: Box::new(project_list_member_properties(if_false, fields)),
+        },
+        ResolvedValue::Enum { variants } => ResolvedValue::Enum {
+            variants: variants.iter().map(|variant| project_list_member_properties(variant, fields)).collect(),
+        },
+        ResolvedValue::List { items } => {
+            ResolvedValue::List { items: items.iter().map(|item| project_properties_value(item, fields)).collect() }
+        }
+        ResolvedValue::Concrete { value } => {
+            let mut projected = value.clone();
+            if let Some(items) = projected.0.as_array_mut() {
+                for object in items.iter_mut().filter_map(serde_json::Value::as_object_mut) {
+                    object.retain(|key, _| fields.contains(key));
+                }
+            }
+            ResolvedValue::Concrete { value: projected }
+        }
+        _ => list.clone(),
+    }
+}
+
 /// Keeps only the selected top-level properties of a resolved `Properties`
 /// value, descending through an `Fn::If` that wraps the whole block.
 fn project_properties_value(properties: &ResolvedValue, selection: &BTreeSet<String>) -> ResolvedValue {
@@ -3187,6 +3327,133 @@ fn project_properties_value(properties: &ResolvedValue, selection: &BTreeSet<Str
                         .iter()
                         .filter(|(key, _)| selection.contains(*key))
                         .map(|(k, v)| (k.clone(), v.clone()))
+                        .collect(),
+                )
+                .into(),
+            },
+            None => properties.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
+fn projected_variants(variants: &[ResolvedValue], project: impl Fn(&ResolvedValue) -> ResolvedValue) -> ResolvedValue {
+    let mut projected = Vec::new();
+    for variant in variants {
+        let variant = project(variant);
+        if !projected.contains(&variant) {
+            projected.push(variant);
+        }
+    }
+    match projected.as_slice() {
+        [only] => only.clone(),
+        _ => ResolvedValue::Enum { variants: projected },
+    }
+}
+
+fn collapse_equivalent_resolved_value(value: &ResolvedValue) -> ResolvedValue {
+    match value {
+        ResolvedValue::Conditional { condition, if_true, if_false } => {
+            let if_true = collapse_equivalent_resolved_value(if_true);
+            let if_false = collapse_equivalent_resolved_value(if_false);
+            if if_true == if_false {
+                if_true
+            } else {
+                ResolvedValue::Conditional {
+                    condition: condition.clone(),
+                    if_true: Box::new(if_true),
+                    if_false: Box::new(if_false),
+                }
+            }
+        }
+        ResolvedValue::Enum { variants } => projected_variants(variants, collapse_equivalent_resolved_value),
+        ResolvedValue::List { items } => {
+            ResolvedValue::List { items: items.iter().map(collapse_equivalent_resolved_value).collect() }
+        }
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .map(|entry| MapEntry {
+                    key: entry.key.clone(),
+                    value: collapse_equivalent_resolved_value(&entry.value),
+                })
+                .collect(),
+        },
+        other => other.clone(),
+    }
+}
+
+fn project_presence_value(value: &ResolvedValue) -> ResolvedValue {
+    match value {
+        ResolvedValue::Conditional { condition, if_true, if_false } => {
+            let if_true = project_presence_value(if_true);
+            let if_false = project_presence_value(if_false);
+            if if_true == if_false {
+                if_true
+            } else {
+                ResolvedValue::Conditional {
+                    condition: condition.clone(),
+                    if_true: Box::new(if_true),
+                    if_false: Box::new(if_false),
+                }
+            }
+        }
+        ResolvedValue::Enum { variants } => projected_variants(variants, project_presence_value),
+        value if is_resolved_null(value) => ResolvedValue::Concrete { value: serde_json::Value::Null.into() },
+        _ => ResolvedValue::Concrete { value: serde_json::Value::Bool(true).into() },
+    }
+}
+
+fn project_properties_value_with_presence(
+    properties: &ResolvedValue,
+    value_fields: &BTreeSet<String>,
+    presence_fields: &BTreeSet<String>,
+) -> ResolvedValue {
+    match properties {
+        ResolvedValue::Conditional { condition, if_true, if_false } => {
+            let if_true = project_properties_value_with_presence(if_true, value_fields, presence_fields);
+            let if_false = project_properties_value_with_presence(if_false, value_fields, presence_fields);
+            if if_true == if_false {
+                if_true
+            } else {
+                ResolvedValue::Conditional {
+                    condition: condition.clone(),
+                    if_true: Box::new(if_true),
+                    if_false: Box::new(if_false),
+                }
+            }
+        }
+        ResolvedValue::Enum { variants } => projected_variants(variants, |variant| {
+            project_properties_value_with_presence(variant, value_fields, presence_fields)
+        }),
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .filter(|entry| value_fields.contains(&entry.key) || presence_fields.contains(&entry.key))
+                .map(|entry| MapEntry {
+                    key: entry.key.clone(),
+                    value: if presence_fields.contains(&entry.key) {
+                        project_presence_value(&entry.value)
+                    } else {
+                        collapse_equivalent_resolved_value(&entry.value)
+                    },
+                })
+                .collect(),
+        },
+        ResolvedValue::Concrete { value } => match value.as_object() {
+            Some(object) => ResolvedValue::Concrete {
+                value: serde_json::Value::Object(
+                    object
+                        .iter()
+                        .filter(|(key, _)| value_fields.contains(*key) || presence_fields.contains(*key))
+                        .map(|(key, value)| {
+                            let value = if presence_fields.contains(key) {
+                                if value.is_null() { serde_json::Value::Null } else { serde_json::Value::Bool(true) }
+                            } else {
+                                value.clone()
+                            };
+                            (key.clone(), value)
+                        })
                         .collect(),
                 )
                 .into(),
@@ -3702,7 +3969,13 @@ fn collect_lifecycle_attribute_status(
     }
 }
 
-fn resolve_resource(arena: &Arena, name: &str, node_ref: NodeRef, resolver: &mut Resolver) -> ResolvedResource {
+fn resolve_resource(
+    arena: &Arena,
+    name: &str,
+    node_ref: NodeRef,
+    sam_properties: Option<NodeRef>,
+    resolver: &mut Resolver,
+) -> ResolvedResource {
     let entries = arena.as_map(node_ref).unwrap_or(&[]);
     let resource_type =
         entries.iter().find(|(k, _)| k == KEY_TYPE).and_then(|(_, v)| arena.as_str(*v)).unwrap_or("").to_string();
@@ -3739,13 +4012,14 @@ fn resolve_resource(arena: &Arena, name: &str, node_ref: NodeRef, resolver: &mut
 
     let mut properties = HashMap::new();
     let mut properties_dynamic = entries.iter().any(|(key, _)| key == FN_TRANSFORM);
-    if let Some((_, props_ref)) = entries.iter().find(|(k, _)| k == KEY_PROPERTIES) {
-        if let Some(prop_entries) = arena.as_map(*props_ref) {
+    if let Some(props_ref) = sam_properties.or_else(|| arena.map_get(node_ref, KEY_PROPERTIES)) {
+        if let Some(prop_entries) = arena.as_map(props_ref) {
             for (key, val_ref) in prop_entries {
+                properties_dynamic |= key == FN_TRANSFORM;
                 resolver.set_current_path(&format!("Properties.{}", key));
                 properties.insert(key.clone(), resolver.resolve_node(*val_ref));
             }
-        } else if let Some(synthetic_key) = intrinsic_synthetic_key(arena, *props_ref) {
+        } else if let Some(synthetic_key) = intrinsic_synthetic_key(arena, props_ref) {
             // `Properties: {Fn::If: [...]}` collapses in the IR into an intrinsic
             // node rather than a map. Preserve the intrinsic as a single entry so
             // downstream validators can enumerate each branch via scenario
@@ -3754,18 +4028,18 @@ fn resolve_resource(arena: &Arena, name: &str, node_ref: NodeRef, resolver: &mut
             // the resolver records branch sources at the single-prefix path
             // rather than doubling the `Fn::If` segment.
             resolver.set_current_path(KEY_PROPERTIES);
-            properties.insert(synthetic_key, resolver.resolve_node(*props_ref));
+            properties.insert(synthetic_key, resolver.resolve_node(props_ref));
         } else if matches!(
-            arena.node(*props_ref),
+            arena.node(props_ref),
             Node::Intrinsic(IntrinsicFn::Ref(target)) if target == PSEUDO_NO_VALUE
         ) && !properties_dynamic
         {
             // Retain the known non-object value so schema validation can reject
             // it without treating every schema property as missing.
             resolver.set_current_path(KEY_PROPERTIES);
-            resolver.resolve_node(*props_ref);
+            resolver.resolve_node(props_ref);
             properties_dynamic = true;
-        } else if matches!(arena.node(*props_ref), Node::Intrinsic(_)) {
+        } else if matches!(arena.node(props_ref), Node::Intrinsic(_)) {
             // The intrinsic may produce the effective property map only at
             // deployment, so static analysis cannot infer missing keys.
             properties_dynamic = true;
@@ -4487,6 +4761,48 @@ Resources:
     }
 
     #[test]
+    fn projected_member_presence_discards_nested_value_conditions() {
+        let input = br#"{
+            "Parameters": {"Mode": {"Type": "String"}},
+            "Conditions": {
+                "IncludeEbs": {"Fn::Equals": [{"Ref": "Mode"}, "include"]},
+                "LargeVolume": {"Fn::Equals": [{"Ref": "Mode"}, "large"]}
+            },
+            "Resources": {"R": {"Type": "T", "Properties": {"Mappings": [
+                {
+                    "Ebs": {"VolumeSize": {"Fn::If": ["LargeVolume", 16, 8]}},
+                    "VirtualName": {"Fn::If": ["LargeVolume", "ephemeral0", "ephemeral0"]}
+                },
+                {
+                    "Ebs": {"Fn::If": ["IncludeEbs", {"VolumeSize": 8}, {"Ref": "AWS::NoValue"}]},
+                    "VirtualName": "ephemeral1"
+                }
+            ]}}}
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+
+        let scenarios = model.resolve_list_member_scenarios_projected_fields(
+            "R",
+            "Properties.Mappings",
+            &["VirtualName"],
+            &["Ebs"],
+        );
+        let always_present: Vec<_> = scenarios.iter().filter(|scenario| scenario.index == 0).collect();
+        assert_eq!(always_present.len(), 1);
+        assert!(always_present[0].conditions.is_empty(), "nested Ebs values cannot affect Ebs presence");
+        assert_eq!(
+            resolved_value_to_json(&always_present[0].value),
+            serde_json::json!({"Ebs": true, "VirtualName": "ephemeral0"})
+        );
+
+        let conditional: Vec<_> = scenarios.iter().filter(|scenario| scenario.index == 1).collect();
+        assert_eq!(conditional.len(), 2);
+        assert!(conditional.iter().all(|scenario| scenario.conditions.len() == 1));
+        assert!(conditional.iter().all(|scenario| scenario.conditions.contains_key("IncludeEbs")));
+        assert!(conditional.iter().all(|scenario| !scenario.conditions.contains_key("LargeVolume")));
+    }
+
+    #[test]
     fn list_member_scenarios_keep_outer_enum_alternatives_separate() {
         let model = SemanticModel::from_bytes(br#"{"Resources":{"R":{"Type":"T"}}}"#).unwrap();
         let value = ResolvedValue::Enum {
@@ -4915,6 +5231,36 @@ Resources:
             combinations_after_first,
             "a cached shared access must not consume additional scenario budget"
         );
+    }
+
+    #[test]
+    fn whole_properties_json_scenarios_preserve_unresolved_siblings_for_schema_matching() {
+        let model = SemanticModel::from_bytes(
+            br#"
+Parameters:
+  ClusterIdentifier:
+    Type: String
+Resources:
+  R:
+    Type: Custom::Resource
+    Properties:
+      Engine: Aurora-MySQL
+      DBClusterIdentifier: !Ref ClusterIdentifier
+"#,
+        )
+        .expect("template parses");
+
+        assert!(
+            model.resolve_scenarios_json("R", KEY_PROPERTIES).is_empty(),
+            "the public concrete-JSON API must not expose unresolved marker objects"
+        );
+        let first = model.resolve_properties_json_scenarios_preserving_markers_shared("R");
+        let second = model.resolve_properties_json_scenarios_preserving_markers_shared("R");
+        assert!(Arc::ptr_eq(&first, &second));
+        assert_eq!(first.len(), 1);
+        let properties = first[0].0.as_object().expect("whole Properties is an object");
+        assert_eq!(properties.get("Engine"), Some(&serde_json::Value::String("Aurora-MySQL".to_string())));
+        assert!(properties.get("DBClusterIdentifier").is_some_and(json_contains_markers));
     }
 
     #[test]

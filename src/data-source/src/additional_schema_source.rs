@@ -11,7 +11,7 @@
 //! leaving it unset (`None`) requests the schema's own `typeName`, so the field
 //! maps to a naturally nullable, omittable value in every binding.
 
-use crate::compiled_schema::keywords;
+use crate::schema_compiler::keywords;
 use serde::{Deserialize, Serialize};
 
 /// Error type for schema source resolution failures. Deliberately cheap to

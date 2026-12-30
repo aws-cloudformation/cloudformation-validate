@@ -344,6 +344,76 @@ fn overlay_resource_type_is_known_to_both_engines() {
 }
 
 #[test]
+fn vacuous_object_conditions_enforce_the_then_branch() {
+    let schema = r#"{
+        "typeName": "AWS::Test::OverlayOnly",
+        "properties": {"Name": {}, "First": {}, "Second": {}, "Unused": {}},
+        "allOf": [
+            {"if": {"required": []}, "then": {"required": ["First"]}},
+            {"if": {"properties": {}}, "then": {"required": ["Second"]}},
+            {"if": {"properties": {}, "required": ["Absent"]}, "then": {"required": ["Unused"]}}
+        ]
+    }"#;
+    let (rego, cel) = validate_on_both_engines(config_with(schema), OVERLAY_ONLY_TEMPLATE);
+    assert_engine_parity(&rego, &cel);
+    let mut missing: Vec<_> =
+        cel.iter().filter(|finding| finding.rule_id == "F3003").map(|finding| finding.message.as_str()).collect();
+    missing.sort_unstable();
+    assert_eq!(missing, ["'First' is a required property", "'Second' is a required property"]);
+}
+
+#[test]
+fn included_properties_defer_missing_keys_only_in_the_unresolved_branch() {
+    let schema = r#"{"typeName":"AWS::S3::Bucket","allOf":[{"if":{},"then":{"required":["BucketName"]}}]}"#;
+    let template = br#"
+Parameters:
+  Mode: {Type: String}
+Conditions:
+  UseFragment: !Equals [!Ref Mode, include]
+Resources:
+  Included:
+    Type: AWS::S3::Bucket
+    Properties:
+      Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/fragment.json'}}
+  WithSibling:
+    Type: AWS::S3::Bucket
+    Properties:
+      Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/fragment.json'}}
+      Tags: []
+  Conditional:
+    Type: AWS::S3::Bucket
+    Properties:
+      Fn::If:
+        - UseFragment
+        - Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/fragment.json'}}
+        - {}
+  UnrelatedFragment:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags: {Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/tags.json'}}}
+  Processed:
+    Type: AWS::S3::Bucket
+    Properties: {BucketName: included-bucket}
+"#;
+    let (rego, cel) = validate_on_both_engines(config_with(schema), template);
+    assert_engine_parity(&rego, &cel);
+    let mut missing: Vec<_> = cel
+        .iter()
+        .filter(|finding| finding.rule_id == "F3003")
+        .map(|finding| (finding.resource_logical_id(), finding.message.as_str(), finding.condition_scenario.as_ref()))
+        .collect();
+    missing.sort_by_key(|(resource, _, _)| *resource);
+    let absent = std::collections::HashMap::from([("UseFragment".to_string(), false)]);
+    assert_eq!(
+        missing,
+        [
+            (Some("Conditional"), "'BucketName' is a required property", Some(&absent)),
+            (Some("UnrelatedFragment"), "'BucketName' is a required property", None),
+        ]
+    );
+}
+
+#[test]
 fn a_malformed_overlay_fails_construction_on_both_engines() {
     let config = config_with(r#"{"typeName":"AWS::Test::T","properties":{"P":{"type":}}}"#);
     let schema_config = config.schema_validator_config.clone().unwrap_or_default();
@@ -456,6 +526,76 @@ fn overlay_schema_metadata_reaches_both_rule_engines() {
         );
     }
     assert_eq!(rule_ids(&rego), rule_ids(&cel), "both engines must agree on overlay schema metadata");
+}
+
+const BATCH_UNMANAGED_WITHOUT_ROLE: &[u8] = br#"
+Resources:
+  Environment:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+"#;
+
+const UNRELATED_BATCH_CONDITIONAL: &str = r#"{
+  "typeName": "AWS::Batch::ComputeEnvironment",
+  "if": false,
+  "then": {"required": ["Unrelated"]}
+}"#;
+
+#[test]
+fn unrelated_direct_conditional_preserves_bundled_requirements() {
+    let (rego, cel) = validate_on_both_engines(config_with(UNRELATED_BATCH_CONDITIONAL), BATCH_UNMANAGED_WITHOUT_ROLE);
+    for (engine, diagnostics) in [("rego", &rego), ("cel", &cel)] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3003"
+                    && diagnostic.resource_logical_id() == Some("Environment")
+                    && diagnostic.message.contains("'ServiceRole' is a required property")
+            }),
+            "{engine}: an unrelated overlay must not remove the bundled ServiceRole requirement: {diagnostics:?}"
+        );
+    }
+    assert_engine_parity(&rego, &cel);
+}
+
+const ECS_DUPLICATE_ENVIRONMENT_NAMES: &[u8] = br#"
+Resources:
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/docker/library/busybox:latest
+          Memory: 128
+          Environment:
+            - {Name: DUPLICATE, Value: first}
+            - {Name: DUPLICATE, Value: second}
+"#;
+
+const ECS_ENVIRONMENT_NAME_UNIQUENESS: &str = r#"{
+  "typeName": "AWS::ECS::TaskDefinition",
+  "definitions": {
+    "ContainerDefinition": {
+      "properties": {"Environment": {"uniqueKeys": ["Name"]}}
+    }
+  }
+}"#;
+
+#[test]
+fn ecs_provider_correction_does_not_remove_caller_uniqueness() {
+    let (rego, cel) =
+        validate_on_both_engines(config_with(ECS_ENVIRONMENT_NAME_UNIQUENESS), ECS_DUPLICATE_ENVIRONMENT_NAMES);
+    for (engine, diagnostics) in [("rego", &rego), ("cel", &cel)] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3002"
+                    && diagnostic.property_path.as_deref() == Some("Properties.ContainerDefinitions.0.Environment")
+                    && diagnostic.message == "Array items are not unique for keys ['Name']"
+            }),
+            "{engine}: the caller's uniqueKeys constraint must be enforced: {diagnostics:?}"
+        );
+    }
+    assert_engine_parity(&rego, &cel);
 }
 
 /// A DocDB cluster whose Port is surfaced through an Output GetAtt. The

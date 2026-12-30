@@ -693,6 +693,9 @@
     "aidevops:batchputaccessprofileentitlement": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
+    "aidevops:completeuserassociation": [
+      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ],
     "aidevops:createaccessprofile": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
@@ -745,6 +748,9 @@
       "arn:${Partition}:aidevops:${Region}:${Account}:private-connection/.*"
     ],
     "aidevops:deletetrigger": [
+      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ],
+    "aidevops:deleteuserassociation": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
     "aidevops:deregisterservice": [
@@ -822,7 +828,13 @@
     "aidevops:gettrigger": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
+    "aidevops:getuserassociation": [
+      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ],
     "aidevops:initiatechatforcase": [
+      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ],
+    "aidevops:initiateuserassociation": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
     "aidevops:listaccessprofileassignments": [
@@ -888,6 +900,9 @@
       "arn:${Partition}:aidevops:${Region}:${Account}:service/.*"
     ],
     "aidevops:listtriggers": [
+      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ],
+    "aidevops:listuserassociations": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
     "aidevops:listwebhooks": [
@@ -964,6 +979,9 @@
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
     "aidevops:updatetrigger": [
+      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ],
+    "aidevops:updateuserassociation": [
       "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
     ],
     "aidevops:validateawsassociations": [
@@ -2683,6 +2701,144 @@
     "appmesh:updatevirtualservice": [
       "arn:${Partition}:appmesh:${Region}:${Account}:mesh/.*"
     ],
+    "appmonetization:allowvendedlogdeliveryforresource": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:archivemetric": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:archiveplan": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:cancelsubscription": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createapppaymentregistration": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createbillingportalsession": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createmetric": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createonetimecheckoutsession": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createonetimeprice": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createplan": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:createsubscriptioncheckoutsession": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:deleteapp": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:deleteonetimeprice": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:deletethirdpartycost": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getapp": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getappinfracostsummary": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getapppaymentregistration": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getapprevenuesummary": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getappsubscriptionsummary": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getappusagesummary": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getentitlementdecision": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getmetric": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getmetricusage": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getonetimeprice": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getplan": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getsubscription": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getsubscriptionhistory": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:getthirdpartycost": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:listmetrics": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:listonetimeprices": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:listplans": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:listsubscriptions": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:listtagsforresource": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:listthirdpartycosts": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:publishdraft": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:putawsserviceevent": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:putcustomcharges": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:putevent": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:putthirdpartycost": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:tagresource": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:untagresource": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:updateapp": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:updateapppaymentregistration": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:updatemetric": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:updateonetimeprice": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
+    "appmonetization:updateplan": [
+      "arn:${Partition}:appmonetization:${Region}:${Account}:apps/.*"
+    ],
     "apprunner:associatecustomdomain": [
       "arn:${Partition}:apprunner:${Region}:${Account}:service/.*"
     ],
@@ -3031,22 +3187,58 @@
     "appsync:associatewebacl": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:createapicache": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:createapikey": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:createchannelnamespace": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:createdatasource": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:createdomainname": [
       "arn:${Partition}:appsync:${Region}:${Account}:domainnames/.*"
     ],
+    "appsync:createfunction": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:createresolver": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:createtype": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:deleteapi": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:deleteapicache": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:deleteapikey": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:deletechannelnamespace": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:deletedatasource": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:deletedomainname": [
       "arn:${Partition}:appsync:${Region}:${Account}:domainnames/.*"
     ],
+    "appsync:deletefunction": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:deletegraphqlapi": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:deleteresolver": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:deletetype": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:disassociateapi": [
@@ -3070,22 +3262,49 @@
     "appsync:eventsubscribe": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:flushapicache": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:getapi": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:getapiassociation": [
       "arn:${Partition}:appsync:${Region}:${Account}:domainnames/.*"
     ],
+    "appsync:getapicache": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:getchannelnamespace": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:getdatasource": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:getdomainname": [
       "arn:${Partition}:appsync:${Region}:${Account}:domainnames/.*"
     ],
+    "appsync:getfunction": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:getgraphqlapi": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:getgraphqlapienvironmentvariables": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:getintrospectionschema": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:getresolver": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:getschemacreationstatus": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:getsourceapiassociation": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:gettype": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:getwebaclforresource": [
@@ -3094,14 +3313,38 @@
     "appsync:graphql": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:listapikeys": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:listchannelnamespaces": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:listdatasources": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:listfunctions": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:listresolvers": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:listresolversbyfunction": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:listtagsforresource": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*",
       "arn:${Partition}:appsync:${Region}:${Account}:domainnames/.*"
     ],
+    "appsync:listtypes": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:putgraphqlapienvironmentvariables": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:sourcegraphql": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:startschemacreation": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:startschemamerge": [
@@ -3118,16 +3361,34 @@
     "appsync:updateapi": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:updateapicache": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:updateapikey": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:updatechannelnamespace": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:updatedatasource": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "appsync:updatedomainname": [
       "arn:${Partition}:appsync:${Region}:${Account}:domainnames/.*"
     ],
+    "appsync:updatefunction": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:updategraphqlapi": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
+    "appsync:updateresolver": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
     "appsync:updatesourceapiassociation": [
+      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ],
+    "appsync:updatetype": [
       "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
     ],
     "apptest:deletetestcase": [
@@ -4501,6 +4762,12 @@
       "arn:${Partition}:aws-marketplace:::catalog/.*"
     ],
     "aws-marketplace:getofferterms": [
+      "arn:${Partition}:aws-marketplace:::catalog/.*"
+    ],
+    "aws-marketplace:getprincipaloffer": [
+      "arn:${Partition}:aws-marketplace:::catalog/.*"
+    ],
+    "aws-marketplace:getprincipalofferterms": [
       "arn:${Partition}:aws-marketplace:::catalog/.*"
     ],
     "aws-marketplace:getproduct": [
@@ -11646,6 +11913,9 @@
       "arn:${Partition}:codewhisperer:${Region}:${Account}:customization/.*",
       "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
     ],
+    "codewhisperer:startenterprisemanagementoptin": [
+      "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
+    ],
     "codewhisperer:tagresource": [
       "arn:${Partition}:codewhisperer:${Region}:${Account}:customization/.*",
       "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
@@ -16812,6 +17082,9 @@
     "dsql:createcluster": [
       "arn:${Partition}:dsql:${Region}:${Account}:cluster/.*"
     ],
+    "dsql:createclusterfromsource": [
+      "arn:${Partition}:dsql:${Region}:${Account}:cluster/.*"
+    ],
     "dsql:createstream": [
       "arn:${Partition}:dsql:${Region}:${Account}:cluster/.*"
     ],
@@ -16885,6 +17158,9 @@
       "arn:${Partition}:dsql:${Region}:${Account}:cluster/.*"
     ],
     "dsql:updatecluster": [
+      "arn:${Partition}:dsql:${Region}:${Account}:cluster/.*"
+    ],
+    "dsql:updateclusterrecoveryconfiguration": [
       "arn:${Partition}:dsql:${Region}:${Account}:cluster/.*"
     ],
     "dsql:updatestream": [
@@ -21486,6 +21762,9 @@
     "end-user-messaging:createregistrationsfrombrandprofile": [
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*"
     ],
+    "end-user-messaging:deleteagreementacceptance": [
+      "arn:${Partition}:end-user-messaging::${Account}:agreement-acceptance/.*"
+    ],
     "end-user-messaging:deletebrandprofile": [
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*"
     ],
@@ -21494,6 +21773,9 @@
     ],
     "end-user-messaging:deletenotifycodeconfiguration": [
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:notify-code-configuration/.*"
+    ],
+    "end-user-messaging:getagreementacceptance": [
+      "arn:${Partition}:end-user-messaging::${Account}:agreement-acceptance/.*"
     ],
     "end-user-messaging:getbrandprofile": [
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*"
@@ -21511,6 +21793,7 @@
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*"
     ],
     "end-user-messaging:listtagsforresource": [
+      "arn:${Partition}:end-user-messaging::${Account}:agreement-acceptance/.*",
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*",
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:notify-code-configuration/.*"
     ],
@@ -21518,12 +21801,17 @@
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:notify-code-configuration/.*"
     ],
     "end-user-messaging:tagresource": [
+      "arn:${Partition}:end-user-messaging::${Account}:agreement-acceptance/.*",
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*",
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:notify-code-configuration/.*"
     ],
     "end-user-messaging:untagresource": [
+      "arn:${Partition}:end-user-messaging::${Account}:agreement-acceptance/.*",
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*",
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:notify-code-configuration/.*"
+    ],
+    "end-user-messaging:updateagreementacceptance": [
+      "arn:${Partition}:end-user-messaging::${Account}:agreement-acceptance/.*"
     ],
     "end-user-messaging:updatebrandprofile": [
       "arn:${Partition}:end-user-messaging:${Region}:${Account}:brand-profile/.*"
@@ -21649,6 +21937,9 @@
     "es:cancelelasticsearchservicesoftwareupdate": [
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
+    "es:cancelingestionjob": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
     "es:cancelservicesoftwareupdate": [
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
@@ -21662,6 +21953,12 @@
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
     "es:createindex": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "es:createingestionjob": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "es:createingestionstream": [
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
     "es:createoutboundconnection": [
@@ -21686,6 +21983,9 @@
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
     "es:deleteindex": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "es:deleteingestionstream": [
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
     "es:deregistercapability": [
@@ -21793,6 +22093,12 @@
     "es:getindex": [
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
+    "es:getingestionjob": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "es:getingestionstream": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
     "es:getmigration": [
       "arn:${Partition}:opensearch:${Region}:${Account}:application/.*"
     ],
@@ -21818,6 +22124,12 @@
       "arn:${Partition}:opensearch:${Region}:${Account}:datasource/.*"
     ],
     "es:listdomainmaintenances": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "es:listingestionjobs": [
+      "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "es:listingestionstreams": [
       "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
     "es:listinsights": [
@@ -24937,6 +25249,9 @@
       "arn:${Partition}:glue:${Region}:${Account}:database/.*",
       "arn:${Partition}:glue:${Region}:${Account}:catalog",
       "arn:${Partition}:glue:${Region}:${Account}:table/.*"
+    ],
+    "glue:sendmetadata": [
+      "arn:${Partition}:glue:${Region}:${Account}:catalog"
     ],
     "glue:startblueprintrun": [
       "arn:${Partition}:glue:${Region}:${Account}:blueprint/.*"
@@ -28412,6 +28727,9 @@
     "iotsitewise:deletepipeline": [
       "arn:${Partition}:iotsitewise:${Region}:${Account}:workspace/.*"
     ],
+    "iotsitewise:deletepipelineexecutionartifacts": [
+      "arn:${Partition}:iotsitewise:${Region}:${Account}:workspace/.*"
+    ],
     "iotsitewise:deleteportal": [
       "arn:${Partition}:iotsitewise:${Region}:${Account}:portal/.*"
     ],
@@ -28654,6 +28972,9 @@
     ],
     "iotsitewise:putassetmodelinterfacerelationship": [
       "arn:${Partition}:iotsitewise:${Region}:${Account}:asset-model/.*"
+    ],
+    "iotsitewise:redrivepipelineexecution": [
+      "arn:${Partition}:iotsitewise:${Region}:${Account}:workspace/.*"
     ],
     "iotsitewise:startpipelineexecution": [
       "arn:${Partition}:iotsitewise:${Region}:${Account}:workspace/.*"
@@ -30757,6 +31078,9 @@
     "lambda:associateruntimeversion": [
       "arn:${Partition}:lambda:${Region}:${Account}:runtime/.*"
     ],
+    "lambda:canceldurableexecutionjob": [
+      "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
     "lambda:checkpointdurableexecution": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
     ],
@@ -30771,6 +31095,9 @@
     ],
     "lambda:createfunctionurlconfig": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
+    "lambda:createlayer": [
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
     ],
     "lambda:createmicrovmauthtoken": [
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*"
@@ -30828,6 +31155,9 @@
     ],
     "lambda:deletefunctionurlconfig": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
+    "lambda:deletelayer": [
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
     ],
     "lambda:deletelayerversion": [
       "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
@@ -30888,6 +31218,9 @@
     "lambda:getdurableexecutionhistory": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
     ],
+    "lambda:getdurableexecutionjob": [
+      "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
     "lambda:getdurableexecutionstate": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
     ],
@@ -30917,6 +31250,9 @@
     ],
     "lambda:getfunctionurlconfig": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
+    "lambda:getlayer": [
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
     ],
     "lambda:getlayerversion": [
       "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
@@ -30986,6 +31322,9 @@
     "lambda:listaliases": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
     ],
+    "lambda:listdurableexecutionjobs": [
+      "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
     "lambda:listdurableexecutionsbyfunction": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
     ],
@@ -31000,6 +31339,9 @@
     ],
     "lambda:listfunctionversionsbycapacityprovider": [
       "arn:${Partition}:lambda:${Region}:${Account}:capacity-provider:.*"
+    ],
+    "lambda:listlayerversions": [
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
     ],
     "lambda:listmanagedmicrovmimageversions": [
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*"
@@ -31027,6 +31369,7 @@
       "arn:${Partition}:lambda:${Region}:${Account}:code-signing-config:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:event-source-mapping:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*",
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:network-connector:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:runtime/.*",
@@ -31110,6 +31453,9 @@
     "lambda:stopdurableexecution": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
     ],
+    "lambda:stopdurableexecutionsbyfunction": [
+      "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
     "lambda:suspendmicrovm": [
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*"
     ],
@@ -31118,6 +31464,7 @@
       "arn:${Partition}:lambda:${Region}:${Account}:code-signing-config:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:event-source-mapping:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*",
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:network-connector:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:runtime/.*",
@@ -31131,6 +31478,7 @@
       "arn:${Partition}:lambda:${Region}:${Account}:code-signing-config:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:event-source-mapping:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*",
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:network-connector:.*",
       "arn:${Partition}:lambda:${Region}:${Account}:runtime/.*",
@@ -31163,6 +31511,9 @@
     ],
     "lambda:updatefunctionurlconfig": [
       "arn:${Partition}:lambda:${Region}:${Account}:function:.*"
+    ],
+    "lambda:updatelayer": [
+      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
     ],
     "lambda:updatemicrovmimage": [
       "arn:${Partition}:lambda:${Region}:${Account}:microvm-image:.*"
@@ -35246,6 +35597,12 @@
     "mq:updateuser": [
       "arn:${Partition}:mq:${Region}:${Account}:broker:.*"
     ],
+    "neptune-db:cancelexportjob": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
+    "neptune-db:cancelindexrebuild": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
     "neptune-db:cancelloaderjob": [
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
@@ -35279,7 +35636,13 @@
     "neptune-db:getenginestatus": [
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
+    "neptune-db:getexportjobstatus": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
     "neptune-db:getgraphsummary": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
+    "neptune-db:getindexrebuildstatus": [
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
     "neptune-db:getloaderjobstatus": [
@@ -35303,7 +35666,16 @@
     "neptune-db:getstatisticsstatus": [
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
+    "neptune-db:getstorageinfo": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
     "neptune-db:getstreamrecords": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
+    "neptune-db:listexportjobs": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
+    "neptune-db:listindexrebuilds": [
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
     "neptune-db:listloaderjobs": [
@@ -35328,6 +35700,12 @@
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
     "neptune-db:resetdatabase": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
+    "neptune-db:startexportjob": [
+      "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
+    ],
+    "neptune-db:startindexrebuild": [
       "arn:${Partition}:neptune-db:${Region}:${Account}:.*"
     ],
     "neptune-db:startloaderjob": [
@@ -37533,6 +37911,9 @@
     ],
     "omics:uploadreadsetpart": [
       "arn:${Partition}:omics:${Region}:${Account}:sequenceStore/.*"
+    ],
+    "omics:useconfiguration": [
+      "arn:${Partition}:omics:${Region}:${Account}:configuration/.*"
     ],
     "one:createdeviceactivationqrcode": [
       "arn:${Partition}:one:${Region}:${Account}:device-instance/.*"
@@ -40081,7 +40462,13 @@
     "q:createplugin": [
       "arn:${Partition}:qdeveloper:${Region}:${Account}:plugin/.*"
     ],
+    "q:createprivateconnection": [
+      "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
+    ],
     "q:createscimaccesstoken": [
+      "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
+    ],
+    "q:createvpcconnection": [
       "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
     ],
     "q:deleteassignment": [
@@ -40094,6 +40481,9 @@
       "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
     ],
     "q:disassociatelogindomain": [
+      "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
+    ],
+    "q:discovervpc": [
       "arn:${Partition}:codewhisperer:${Region}:${Account}:profile/.*"
     ],
     "q:getplugin": [
@@ -43296,7 +43686,14 @@
       "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*"
     ],
     "resiliencehub:createtest": [
-      "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*"
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*",
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
+    ],
+    "resiliencehub:createtesttemplate": [
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
+    ],
+    "resiliencehub:createtesttemplateversion": [
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:createuserjourney": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:policy/.*",
@@ -43349,6 +43746,9 @@
     ],
     "resiliencehub:deletetestsources": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*"
+    ],
+    "resiliencehub:deletetesttemplate": [
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:deleteuserjourney": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*"
@@ -43406,6 +43806,9 @@
     ],
     "resiliencehub:gettestrun": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*"
+    ],
+    "resiliencehub:gettesttemplate": [
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:getuserjourney": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*"
@@ -43506,7 +43909,8 @@
       "arn:${Partition}:resiliencehub:${Region}:${Account}:recommendation-template/.*",
       "arn:${Partition}:resiliencehub:${Region}:${Account}:resiliency-policy/.*",
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*",
-      "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*"
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*",
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:listtestrecommendations": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:app/.*"
@@ -43531,6 +43935,9 @@
     ],
     "resiliencehub:listtestsources": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*"
+    ],
+    "resiliencehub:listtesttemplateversions": [
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:listunsupportedappversionresources": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:app/.*"
@@ -43581,7 +43988,8 @@
       "arn:${Partition}:resiliencehub:${Region}:${Account}:recommendation-template/.*",
       "arn:${Partition}:resiliencehub:${Region}:${Account}:resiliency-policy/.*",
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*",
-      "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*"
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*",
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:untagresource": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:app-assessment/.*",
@@ -43590,7 +43998,8 @@
       "arn:${Partition}:resiliencehub:${Region}:${Account}:recommendation-template/.*",
       "arn:${Partition}:resiliencehub:${Region}:${Account}:resiliency-policy/.*",
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*",
-      "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*"
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:system/.*",
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:updateapp": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:app/.*"
@@ -43632,6 +44041,9 @@
     ],
     "resiliencehub:updatetest": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:service/.*"
+    ],
+    "resiliencehub:updatetesttemplate": [
+      "arn:${Partition}:resiliencehub:${Region}:${Account}:test-template/.*"
     ],
     "resiliencehub:updateuserjourney": [
       "arn:${Partition}:resiliencehub:${Region}:${Account}:policy/.*",
@@ -45941,6 +46353,9 @@
     "s3vectors:getvectorbucket": [
       "arn:${Partition}:s3vectors:${Region}:${Account}:bucket/.*"
     ],
+    "s3vectors:getvectorbucketlogging": [
+      "arn:${Partition}:s3vectors:${Region}:${Account}:bucket/.*"
+    ],
     "s3vectors:getvectorbucketpolicy": [
       "arn:${Partition}:s3vectors:${Region}:${Account}:bucket/.*"
     ],
@@ -45957,6 +46372,9 @@
       "arn:${Partition}:s3vectors:${Region}:${Account}:bucket/.*"
     ],
     "s3vectors:putvectorbucketdefaultindexmode": [
+      "arn:${Partition}:s3vectors:${Region}:${Account}:bucket/.*"
+    ],
+    "s3vectors:putvectorbucketlogging": [
       "arn:${Partition}:s3vectors:${Region}:${Account}:bucket/.*"
     ],
     "s3vectors:putvectorbucketpolicy": [
@@ -50257,6 +50675,9 @@
     "social-messaging:deletewhatsappmessagetemplate": [
       "arn:${Partition}:social-messaging:${Region}:${Account}:waba/.*"
     ],
+    "social-messaging:deletewhatsappusername": [
+      "arn:${Partition}:social-messaging:${Region}:${Account}:phone-number-id/.*"
+    ],
     "social-messaging:deprecatewhatsappflow": [
       "arn:${Partition}:social-messaging:${Region}:${Account}:waba/.*"
     ],
@@ -50303,6 +50724,9 @@
     "social-messaging:listwhatsapptemplatelibrary": [
       "arn:${Partition}:social-messaging:${Region}:${Account}:waba/.*"
     ],
+    "social-messaging:listwhatsappusernamesuggestions": [
+      "arn:${Partition}:social-messaging:${Region}:${Account}:phone-number-id/.*"
+    ],
     "social-messaging:postwhatsappmessagemedia": [
       "arn:${Partition}:social-messaging:${Region}:${Account}:phone-number-id/.*"
     ],
@@ -50343,6 +50767,9 @@
     ],
     "social-messaging:updatewhatsappmessagetemplate": [
       "arn:${Partition}:social-messaging:${Region}:${Account}:waba/.*"
+    ],
+    "social-messaging:updatewhatsappusername": [
+      "arn:${Partition}:social-messaging:${Region}:${Account}:phone-number-id/.*"
     ],
     "sqlworkbench:associateconnectionwithchart": [
       "arn:${Partition}:sqlworkbench:${Region}:${Account}:chart/.*",

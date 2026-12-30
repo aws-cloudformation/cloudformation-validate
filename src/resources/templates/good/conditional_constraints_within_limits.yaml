@@ -3,7 +3,7 @@ Description: >-
   Values at or inside the conditional limits, and configurations where the
   condition does not hold: a Lambda Timeout above 900 with
   CapacityProviderConfig, a COGNITO_USER_POOLS authorizer TTL above 3600, an
-  Aurora instance with a long backup retention, and a Stage whose method
+  Aurora member using cluster-managed backup retention, and a Stage whose method
   settings use absolute paths or configure nothing.
 Resources:
   FunctionRole:
@@ -87,7 +87,7 @@ Resources:
           ThrottlingBurstLimit: 100
         - ResourcePath: unconstrained
           HttpMethod: GET
-  AuroraLongBackupRetention:
+  AuroraClusterMember:
     Type: AWS::RDS::DBInstance
     UpdateReplacePolicy: Snapshot
     DeletionPolicy: Snapshot
@@ -95,7 +95,6 @@ Resources:
       Engine: aurora-mysql
       DBInstanceClass: db.r6g.large
       DBClusterIdentifier: my-aurora-cluster
-      BackupRetentionPeriod: 40
   MysqlBackupRetentionAtTheLimit:
     Type: AWS::RDS::DBInstance
     UpdateReplacePolicy: Snapshot

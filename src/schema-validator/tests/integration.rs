@@ -22,6 +22,110 @@ fn has_rule(diags: &[Diagnostic], rule_id: &str) -> bool {
     diags.iter().any(|d| d.rule_id == rule_id)
 }
 
+#[test]
+fn missing_device_names_point_to_each_reachable_conditional_list_item() {
+    use std::collections::HashMap;
+    let diagnostics = validate_fixture("bad/core/conditions.yaml");
+    let mut missing = diagnostics
+        .iter()
+        .filter(|d| {
+            d.resource_logical_id() == Some("myInstance2")
+                && d.rule_id == "F3003"
+                && d.message == "'DeviceName' is a required property"
+        })
+        .map(|d| {
+            assert_eq!(d.property_path.as_deref(), Some("Properties.BlockDeviceMappings.0"));
+            (d.location.as_ref().unwrap().start_line, d.condition_scenario.clone().unwrap())
+        })
+        .collect::<Vec<_>>();
+    missing.sort_by_key(|(line, _)| *line);
+    assert_eq!(
+        missing,
+        [
+            (39, HashMap::from([("isPrimaryAndProduction".into(), true)])),
+            (46, HashMap::from([("isPrimaryAndProduction".into(), false), ("isDevelopment".into(), true)])),
+        ]
+    );
+}
+
+#[test]
+fn opensearch_application_arn_references_require_strings() {
+    let template = br#"
+Resources:
+  Invalid:
+    Type: AWS::OpenSearchService::Application
+    Properties:
+      Name: invalid
+      DataSources: [{DataSourceArn: {Value: wrong}}]
+      IamIdentityCenterOptions: {IamIdentityCenterInstanceArn: {Value: wrong}}
+  Valid:
+    Type: AWS::OpenSearchService::Application
+    Properties:
+      Name: valid
+      DataSources: [{DataSourceArn: "arn:aws:es:us-east-1:123456789012:domain/example"}]
+      IamIdentityCenterOptions: {IamIdentityCenterInstanceArn: "arn:aws:sso:::instance/ssoins-1111111111111111"}
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(template).expect("valid template"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+    let mut findings: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3012")
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref()))
+        .collect();
+    findings.sort_unstable();
+    assert_eq!(
+        findings,
+        [
+            (Some("Invalid"), Some("Properties.DataSources.0.DataSourceArn")),
+            (Some("Invalid"), Some("Properties.IamIdentityCenterOptions.IamIdentityCenterInstanceArn")),
+        ]
+    );
+}
+
+#[test]
+fn lambda_environment_and_variable_containers_require_objects() {
+    let template = br#"
+Parameters:
+  Label: {Type: String}
+Conditions:
+  Include: !Equals [!Ref Label, yes]
+Resources:
+  InvalidEnvironment:
+    Type: AWS::Lambda::Function
+    Properties: {Environment: []}
+  InvalidVariables:
+    Type: AWS::Lambda::Function
+    Properties: {Environment: {Variables: [one, two]}}
+  ConditionalVariables:
+    Type: AWS::Lambda::Function
+    Properties: {Environment: {Variables: !If [Include, [one], !Ref AWS::NoValue]}}
+  OptionalEnvironment:
+    Type: AWS::Lambda::Function
+    Properties:
+      Environment: !If [Include, {Variables: {LABEL: !Ref Label}}, !Ref AWS::NoValue]
+  OptionalVariables:
+    Type: AWS::Lambda::Function
+    Properties:
+      Environment: {Variables: !If [Include, {LABEL: !Sub '${Label}-suffix'}, !Ref AWS::NoValue]}
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(template).expect("template must parse"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+    let mut mismatches: Vec<_> = diags_for(&diagnostics, "F3012")
+        .into_iter()
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref(), d.condition_scenario.as_ref()))
+        .collect();
+    mismatches.sort_by_key(|(id, _, _)| *id);
+    let included = std::collections::HashMap::from([("Include".to_string(), true)]);
+    assert_eq!(
+        mismatches,
+        [
+            (Some("ConditionalVariables"), Some("Properties.Environment.Variables"), Some(&included)),
+            (Some("InvalidEnvironment"), Some("Properties.Environment"), None),
+            (Some("InvalidVariables"), Some("Properties.Environment.Variables"), None),
+        ]
+    );
+}
+
 fn diags_for<'a>(diags: &'a [Diagnostic], rule_id: &str) -> Vec<&'a Diagnostic> {
     diags.iter().filter(|d| d.rule_id == rule_id).collect()
 }
@@ -45,6 +149,17 @@ fn valid_resources_produce_no_fatal_diagnostics() {
     let diags = validate_fixture("good/schema_valid_resources.yaml");
     let fatals: Vec<_> = diags.iter().filter(|d| d.severity == Severity::Fatal).collect();
     assert!(fatals.is_empty(), "unexpected fatals: {:?}", fatals);
+}
+
+#[test]
+fn batch_queue_priorities_compare_deployed_integers_and_defer_overridable_values() {
+    let invalid = validate_fixture("bad/F3002_batch_queue_order.yaml");
+    let duplicates = diags_for(&invalid, "F3002");
+    assert_eq!(duplicates.len(), 1, "{duplicates:?}");
+    assert_eq!(duplicates[0].message, "Array items are not unique for keys ['Order']");
+    assert_eq!(duplicates[0].property_path.as_deref(), Some("Properties.ComputeEnvironmentOrder"));
+    let valid = validate_fixture("good/F3002_batch_queue_order.yaml");
+    assert!(!has_rule(&valid, "F3002"), "{valid:?}");
 }
 
 #[test]
@@ -720,6 +835,66 @@ fn composition_f3017_any_of_no_match() {
 }
 
 #[test]
+fn codebuild_s3_source_and_artifact_locations_are_required() {
+    let invalid = validate_fixture("bad/schema_extension_rule_owners.yaml");
+    let mut paths: Vec<_> = diags_for(&invalid, "E3636")
+        .into_iter()
+        .filter(|finding| finding.resource_logical_id() == Some("ProjectMissingLocations"))
+        .map(|finding| {
+            assert_eq!(finding.severity, Severity::Error);
+            assert_eq!(finding.message, "'Location' is a required property");
+            finding.property_path.as_deref().unwrap()
+        })
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            "Properties.Artifacts",
+            "Properties.SecondaryArtifacts.0",
+            "Properties.SecondarySources.0",
+            "Properties.Source"
+        ]
+    );
+    assert!(diags_for(&validate_fixture("good/schema_valid_resources.yaml"), "E3636").is_empty());
+}
+
+#[test]
+fn ecs_log_driver_is_checked_only_when_the_service_exists() {
+    let valid = validate_fixture("good/E3713_conditional_ec2_service.yaml");
+    assert!(diags_for(&valid, "E3713").is_empty(), "EC2 accepts json-file: {valid:?}");
+
+    let invalid = validate_fixture("bad/schema_extension_rule_owners.yaml");
+    let locations: Vec<_> = diags_for(&invalid, "E3713")
+        .into_iter()
+        .map(|finding| (finding.resource_logical_id(), finding.property_path.as_deref()))
+        .collect();
+    assert_eq!(locations, [(Some("Task"), Some("Properties.ContainerDefinitions.0.LogConfiguration.LogDriver"))]);
+}
+
+#[test]
+fn public_extension_catalog_preserves_raw_fragments_and_their_order() {
+    let mut store = CompiledSchemaStore::new();
+    let bundled: std::collections::HashMap<_, _> =
+        store.type_names().map(|name| (name.to_ascii_lowercase(), name.to_string())).collect();
+    store.apply_overlay("AWS::Ecs::Service", &serde_json::json!({"properties":{"Extra":{"type":"string"}}})).unwrap();
+    let catalog: std::collections::BTreeMap<String, Vec<serde_json::Value>> =
+        serde_json::from_slice(&data_source::embedded::EXTENSIONS_BYTES).unwrap();
+    let extensions = store.extensions();
+    for (name, raw) in catalog {
+        let canonical = bundled.get(&name.to_ascii_lowercase()).unwrap_or(&name);
+        assert_eq!(extensions.get(canonical), Some(raw.as_slice()), "{canonical}");
+    }
+
+    let cloudfront = extensions.get("AWS::CloudFront::Distribution").unwrap();
+    assert!(cloudfront[0].get("if").is_some() && cloudfront[0].get("else").is_some());
+    let ecs = extensions.get("AWS::ECS::Service").unwrap();
+    assert!(ecs[0].get("if").is_some());
+    assert!(ecs[1..4].iter().all(|fragment| fragment.get("cfnGather").is_some()));
+    assert!(extensions.get("AWS::Ecs::Service").is_none());
+}
+
+#[test]
 fn extension_cfn_gather_no_duplicate_numeric_constraint() {
     // The cfnGather extension's numeric cross-resource bounds (ESM BatchSize vs
     // FIFO-queue limit, SQS VisibilityTimeout vs Lambda Timeout) are reported by
@@ -861,6 +1036,41 @@ Resources:
 }
 
 #[test]
+fn nested_rds_extension_constraints_keep_their_rule_owners() {
+    const TEMPLATE: &[u8] = br#"
+Resources:
+  InvalidEngine:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: bad-ee
+      DBInstanceClass: db.t3.micro
+  ClusterMemberWithRetention:
+    Type: AWS::RDS::DBInstance
+    Properties:
+      Engine: aurora-mysql
+      DBInstanceClass: db.r6g.large
+      DBClusterIdentifier: cluster-name
+      BackupRetentionPeriod: 1
+"#;
+    let model = Arc::new(SemanticModel::from_bytes(TEMPLATE).expect("template must parse"));
+    let diagnostics = SV.validate(&model, Some("us-east-1")).diagnostics;
+
+    for (rule_id, resource_id, property_path) in [
+        ("E3691", "InvalidEngine", "Properties.Engine"),
+        ("E3719", "ClusterMemberWithRetention", "Properties.BackupRetentionPeriod"),
+    ] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == rule_id
+                    && diagnostic.resource_logical_id() == Some(resource_id)
+                    && diagnostic.property_path.as_deref() == Some(property_path)
+            }),
+            "missing {rule_id} at {resource_id}.{property_path}: {diagnostics:?}"
+        );
+    }
+}
+
+#[test]
 fn lambda_extension_distinguishes_intrinsic_image_uri_from_zip_file() {
     const TEMPLATE: &[u8] = br#"
 Parameters:
@@ -887,7 +1097,7 @@ Resources:
         .validate(&model, Some("us-east-1"))
         .diagnostics
         .into_iter()
-        .filter(|diagnostic| diagnostic.rule_id == "F3003" && diagnostic.message.contains("'Runtime'"))
+        .filter(|diagnostic| diagnostic.rule_id == "E3678" && diagnostic.message.contains("'Runtime'"))
         .collect();
 
     assert_eq!(

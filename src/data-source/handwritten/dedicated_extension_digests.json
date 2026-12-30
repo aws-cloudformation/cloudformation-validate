@@ -1,0 +1,272 @@
+{
+  "E3023": {
+    "digest": "ddcab4c3743058ab5c98d56d88ffb6b5f485fe46d6c9d3985ceaf4693d409953",
+    "cases": {
+      "AWS::Route53::RecordSet": ["bad/route53.yaml", "MyTXTRecordSet", "Properties.ResourceRecords.0"],
+      "AWS::Route53::RecordSetGroup/RecordSets/*": ["bad/route53.yaml", "MyRecordSetGroup", "Properties.RecordSets.0.ResourceRecords.0"]
+    }
+  },
+  "E3029": {
+    "digest": "021292e35ce4f289455678f356889ed09dd870bfd0c28b0d4402a7c6c9e80197",
+    "cases": {
+      "AWS::Route53::RecordSet": ["bad/route53.yaml", "MyAliasRecordSet", "Properties.TTL"],
+      "AWS::Route53::RecordSetGroup/RecordSets/*": ["bad/route53.yaml", "MyRecordSetGroup", "Properties.RecordSets.8.TTL"]
+    }
+  },
+  "E3042": {
+    "digest": "0769ab36f185971893afb75a54831ba52bdb8e3b43bbe1b1f32fc0a7def055a8",
+    "cases": {
+      "AWS::ECS::TaskDefinition/ContainerDefinitions": ["bad/schema_extension_rule_owners.yaml", "Task", "Properties.ContainerDefinitions"]
+    }
+  },
+  "E3044": {
+    "digest": "c333c4adaea38bdb2a79432f49bc17df0138b32b33ec07940e9628c45cdf882f",
+    "cases": {
+      "AWS::ECS::Service": ["bad/fargate_daemon.yaml", "FargateDaemon", "Properties.SchedulingStrategy"]
+    }
+  },
+  "E3045": {
+    "digest": "c83f183279338857fc50d7ad5d9996b96af398edbdb5e2169e4400f48fbcb824",
+    "cases": {
+      "AWS::S3::Bucket": ["cdk/DemoStack.template.json", "DataBucket", "Properties"]
+    }
+  },
+  "E3047": {
+    "digest": "d75c402217f4820d8ef4b2ea88f7bee1d915d1d82d894c5f19dc95b15e967a9b",
+    "cases": {
+      "AWS::ECS::TaskDefinition": ["bad/fargate_bad_cpu_memory.yaml", "TaskDef", "Properties.Cpu"]
+    }
+  },
+  "E3048": {
+    "digest": "f477729f8e0972214308fd64238c6213dae0969bb02060a48c3e775182cbed1a",
+    "cases": {
+      "AWS::ECS::TaskDefinition": ["bad/schema_extension_rule_owners.yaml", "Task", "Properties.ContainerDefinitions.0.LogConfiguration.LogDriver"]
+    }
+  },
+  "E3052": {
+    "digest": "3d66a8f548b509f971a8ca4be89154b906ae0e0ebfc0038236db9a25c9f5af35",
+    "cases": {
+      "AWS::ECS::Service": ["integration/cfn-gather.yaml", "ServiceNoNetConfig", ""]
+    }
+  },
+  "E3054": {
+    "digest": "b8c6e5d870b95dfb29c8656a9930d20aa9cd7297a22e521275ba9aa83d95ab3e",
+    "cases": {
+      "AWS::ECS::Service": ["integration/cfn-gather.yaml", "TaskDef", "Properties.RequiresCompatibilities"]
+    }
+  },
+  "E3501": {
+    "digest": "9aa110e7fd7243d483b22f93b598682c2ec4785cfe0d58a4c518cde7c5be85d5",
+    "cases": {
+      "AWS::SQS::Queue": ["bad/sqs_fifo_no_suffix.yaml", "FifoQueue", "Properties.QueueName"]
+    }
+  },
+  "E3502": {
+    "digest": "83fce12bd803b2eb7faf0af14094a717032930d6d11f46b780bbb849afa097c0",
+    "cases": {
+      "AWS::SQS::Queue": ["integration/cfn-gather.yaml", "FifoQueue", "Properties.RedrivePolicy"]
+    }
+  },
+  "E3505": {
+    "digest": "17ec5a9a63e6a9a3f2db8d815e19eb5ace0076ff8d3f740e627ffe4ebf327348",
+    "cases": {
+      "AWS::Lambda::EventSourceMapping": ["cdk/DemoStack.template.json", "TaskQueue", "Properties.VisibilityTimeout"]
+    }
+  },
+  "E3639": {
+    "digest": "b250d441b4d9cb8d0c24ce549219beaf0459a3d8baca5b31ff6e2fc39c20adde",
+    "cases": {
+      "AWS::DynamoDB::Table": ["cdk/DemoStack.template.json", "DataTable", "Properties.ProvisionedThroughput"]
+    }
+  },
+  "E3660": {
+    "digest": "68eda5543a6d1955fd159348a589e593e0810cefff46a5269a559bd71eab8ea8",
+    "cases": {
+      "AWS::ApiGateway::RestApi": ["bad/cross_resource_task10.yaml", "BadRestApi", "Properties.Name"]
+    }
+  },
+  "E3663": {
+    "digest": "77806f6e3c0cde448005e7a8b3d61dea9e2b932ba4adec838754906972c1e023",
+    "cases": {
+      "AWS::Lambda::Function/Environment/Variables": ["bad/cross_resource_task10.yaml", "BadEnvLambda", "Properties.Environment.Variables.AWS_REGION"],
+      "AWS::Serverless::Function/Environment/Variables": ["bad/E3696_lambda_log_levels_require_json.yaml", "ServerlessApplicationText", "Properties.Environment.Variables.AWS_REGION"]
+    }
+  },
+  "E3671": {
+    "digest": "9aa130d4847b59629d1ff85d55d2efe987a547518fa1867ba54bffe1871803d4",
+    "cases": {
+      "AWS::AutoScaling::LaunchConfiguration/BlockDeviceMappings/*/Ebs": ["bad/properties_ebs.yaml", "MyLaunchConfig", "Properties.BlockDeviceMappings.0.Ebs.Iops"],
+      "AWS::EC2::Instance/BlockDeviceMappings/*/Ebs": ["bad/properties_ebs.yaml", "MyEC2Instance", "Properties.BlockDeviceMappings.0.Ebs.Iops"]
+    }
+  },
+  "E3676": {
+    "digest": "6095dff3befe95f141a200b8a5d48164748cfd3c2a9498dfb6f0ccd29c716cb5",
+    "cases": {
+      "AWS::ElasticLoadBalancingV2::Listener": ["bad/cross_resource_task10.yaml", "BadListener", "Properties.Certificates"]
+    }
+  },
+  "E3677": {
+    "digest": "4ad95b7e90dcf812e25e76f53314ed9b70fed06d50923bbb2d36d0ca7550afb6",
+    "cases": {
+      "AWS::Lambda::Function": ["bad/schema_lifecycle.yaml", "EolLambda", "Properties.Runtime"],
+      "AWS::Serverless::Function": ["bad/E3696_lambda_log_levels_require_json.yaml", "ServerlessInlineJava", "Properties.Runtime"]
+    }
+  },
+  "E3679": {
+    "digest": "5ef699e29240e7cbdea4fdc20d7c845baa9f40a5952d2a00a5ec7c088c20741a",
+    "cases": {
+      "AWS::ElasticLoadBalancing::LoadBalancer/Listeners/*": ["bad/E3679_classic_elb_listener_index.yaml", "LoadBalancer", "Properties.Listeners.0"]
+    }
+  },
+  "E3680": {
+    "digest": "690ff0813f50e66d359d37b2e680cf21aac150741c5a430d50a03ad49a6622d9",
+    "cases": {
+      "AWS::ElasticLoadBalancingV2::LoadBalancer": ["bad/E3680_alb_fewer_than_two_subnets.yaml", "AlbDefaultTypeOneSubnet", "Properties.Subnets"]
+    }
+  },
+  "E3685": {
+    "digest": "d6f8e22d0d9f971da9e4467dc8f4fe3b3454c0e52304949d971f4431962cf2b1",
+    "cases": {
+      "AWS::Lambda::Function": ["bad/cross_resource_task10.yaml", "BadImageLambda", "Properties.Handler"],
+      "AWS::Serverless::Function": ["bad/sam/function_image_with_handler_runtime.yaml", "Fn", "Properties"]
+    }
+  },
+  "E3687": {
+    "digest": "0c5a138b09baa0b951acd159d84ec37b7880bfb05e48d6fec2b4c48f7bfdf09c",
+    "cases": {
+      "AWS::EC2::SecurityGroup/SecurityGroupEgress/*": ["bad/W3687_ports_ignored_by_protocol.yaml", "SecurityGroup", "Properties.SecurityGroupEgress.1"],
+      "AWS::EC2::SecurityGroup/SecurityGroupIngress/*": ["bad/W3687_ports_ignored_by_protocol.yaml", "SecurityGroup", "Properties.SecurityGroupIngress.3"],
+      "AWS::EC2::SecurityGroupEgress": ["bad/W3687_ports_ignored_by_protocol.yaml", "StandaloneEgressTcpWithoutPorts", "Properties"],
+      "AWS::EC2::SecurityGroupIngress": ["bad/properties_sg_ingress.yaml", "mySecurityGroupIngress", "Properties"]
+    }
+  },
+  "E3689": {
+    "digest": "b3c365c966eee71e9ad9e0c3689b1f1f60781869ac600e4ae24188af37f48fe0",
+    "cases": {
+      "AWS::RDS::DBCluster": ["bad/E3032_E3002_E3689_conditional_constraints.yaml", "ClusterMonitoringRoleWithoutInterval", "Properties.MonitoringInterval"]
+    }
+  },
+  "E3696": {
+    "digest": "32bef9309ff035d82c6095c148995cf621bf7e9db9db4d5076b985a606eae0ac",
+    "cases": {
+      "AWS::Lambda::Function": ["bad/E3696_lambda_log_levels_require_json.yaml", "ApplicationText", "Properties.LoggingConfig.ApplicationLogLevel"],
+      "AWS::Serverless::Function": ["bad/E3696_lambda_log_levels_require_json.yaml", "ServerlessApplicationText", "Properties.LoggingConfig.ApplicationLogLevel"]
+    }
+  },
+  "E3698": {
+    "digest": "39d2afd911c52d2ffdb1705dc1cabf477a4dffe364126695ed45894fbe708d73",
+    "cases": {
+      "AWS::ApiGateway::Stage": ["integration/cfn-gather.yaml", "Deployment", "Properties.RestApiId"]
+    }
+  },
+  "E3699": {
+    "digest": "7c3f7026800d36dc38e6b5a6f816b1e34ad9a689dfa78512489d53718c49b616",
+    "cases": {
+      "AWS::ApiGateway::Method": ["bad/E3699_method_authorizer_rest_api_mismatch.yaml", "AuthorizerB", "Properties.RestApiId"]
+    }
+  },
+  "E3704": {
+    "digest": "0c9057ed2efc58193bb305454207742d94263f6953a6e20a1a142c581ba311b5",
+    "cases": {
+      "AWS::ElastiCache::ReplicationGroup": ["bad/cross_resource_task10.yaml", "BadValkey", "Properties.TransitEncryptionEnabled"]
+    }
+  },
+  "E3705": {
+    "digest": "326d861c5236c5c59566451bce6ae4390eedd5ee901770f247696bcaacb97c85",
+    "cases": {
+      "AWS::Lambda::EventSourceMapping": ["integration/cfn-gather.yaml", "FifoMapping", "Properties.BatchSize"]
+    }
+  },
+  "E3706": {
+    "digest": "a52462982a4c0e2db6738bd10ea60e0d10b415b43cc80934ba96200a8a14bcbe",
+    "cases": {
+      "AWS::AutoScaling::AutoScalingGroup": ["bad/cross_resource_task10.yaml", "BadASG", "Properties.MaxSize"]
+    }
+  },
+  "E3707": {
+    "digest": "e89d77b8d0c5d8ef1e774c093af0e9f687028d668683080ce406c6b806979ae5",
+    "cases": {
+      "AWS::RDS::DBInstance": ["integration/cfn-gather.yaml", "BadEngineInstance", "Properties.Engine"]
+    }
+  },
+  "E3708": {
+    "digest": "83f78db9edfc5fe99a83040fbcb27ef70483bf87769853a9ad7675d85e9ccb76",
+    "cases": {
+      "AWS::ApiGateway::Method": ["integration/cfn-gather.yaml", "CognitoAuthorizer", "Properties.Type"]
+    }
+  },
+  "E3715": {
+    "digest": "c731ad56228050518684c18aa20aab0b2fc809b17f9629800625c8a25c9cf78d",
+    "cases": {
+      "AWS::AutoScaling::LaunchConfiguration/BlockDeviceMappings/*": ["bad/schema_extension_rule_owners.yaml", "LaunchConfig", "Properties.BlockDeviceMappings.0.VirtualName"],
+      "AWS::EC2::Instance/BlockDeviceMappings/*": ["bad/properties_ebs.yaml", "MyEC2Instance3", "Properties.BlockDeviceMappings.0.VirtualName"],
+      "AWS::EC2::LaunchTemplate/LaunchTemplateData/BlockDeviceMappings/*": ["bad/schema_extension_rule_owners.yaml", "LaunchTemplate", "Properties.LaunchTemplateData.BlockDeviceMappings.0.VirtualName"],
+      "AWS::EC2::SpotFleet/SpotFleetRequestConfigData/LaunchSpecifications/*/BlockDeviceMappings/*": ["bad/schema_extension_rule_owners.yaml", "SpotFleet", "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.0.VirtualName"],
+      "AWS::OpsWorks::Instance/BlockDeviceMappings/*": ["bad/schema_extension_rule_owners.yaml", "OpsWorksInstance", "Properties.BlockDeviceMappings.0.VirtualName"]
+    }
+  },
+  "E3717": {
+    "digest": "b49a805b33ceeeeba0819ec190f0202cf28bc66bc796028184b1b9ac37c49530",
+    "cases": {
+      "AWS::Lambda::Function": ["bad/E3717_E3718_E3719_E3723_conditional_constraints.yaml", "TimeoutWithoutCapacityProvider", "Properties.Timeout"],
+      "AWS::Serverless::Function": ["bad/E3696_lambda_log_levels_require_json.yaml", "ServerlessApplicationText", "Properties.Timeout"]
+    }
+  },
+  "E3723": {
+    "digest": "395727ea7346d5a6631e3281dcc2c605afe15116fcf4ad5ed98e2ac09c599762",
+    "cases": {
+      "AWS::ApiGateway::Stage/MethodSettings/*": ["bad/E3717_E3718_E3719_E3723_conditional_constraints.yaml", "StageWithRelativeResourcePath", "Properties.MethodSettings.0.ResourcePath"]
+    }
+  },
+  "I3013": {
+    "digest": "d5775f9ae02207278fbdc44813c401637cb5a5794a42562ff29e98aae5e8017e",
+    "cases": {
+      "AWS::DocDB::DBCluster": ["good/no_w3010_on_unlisted_type.yaml", "Cluster", "Properties"],
+      "AWS::Kinesis::Stream": ["bad/schema_extension_rule_owners.yaml", "KinesisStream", "Properties"],
+      "AWS::RDS::DBCluster": ["integration/cfn-gather.yaml", "AuroraCluster", "Properties"],
+      "AWS::RDS::DBInstance": ["bad/schema_extension_rule_owners.yaml", "Replica", "Properties"],
+      "AWS::Redshift::Cluster": ["good/redshift_valid_nodetype.yaml", "Cluster", "Properties"],
+      "AWS::SQS::Queue": ["integration/cfn-gather.yaml", "FifoQueue", "Properties"],
+      "AWS::Synthetics::Canary": ["gh-issues/issue-62.json", "Canary", "Properties"]
+    }
+  },
+  "W3663": {
+    "digest": "34e243bf263f146dead4d332cf744141e0137dc9f66e58a895525ec04b05f1f8",
+    "cases": {
+      "AWS::Lambda::Permission": ["bad/lambda_permission_no_source_account.yaml", "Perm", "Properties"]
+    }
+  },
+  "W3687": {
+    "digest": "52644358d9fd53efcc3a3db989e3a7a172ebb3f5914c0f13816a00011742dcaa",
+    "cases": {
+      "AWS::EC2::SecurityGroup/SecurityGroupEgress/*": ["bad/W3687_ports_ignored_by_protocol.yaml", "SecurityGroup", "Properties.SecurityGroupEgress.0.FromPort"],
+      "AWS::EC2::SecurityGroup/SecurityGroupIngress/*": ["bad/W3687_ports_ignored_by_protocol.yaml", "SecurityGroup", "Properties.SecurityGroupIngress.0.FromPort"],
+      "AWS::EC2::SecurityGroupEgress": ["bad/schema_extension_rule_owners.yaml", "StandaloneEgress", "Properties.FromPort"],
+      "AWS::EC2::SecurityGroupIngress": ["bad/W3687_ports_ignored_by_protocol.yaml", "StandaloneIngressEsp", "Properties.FromPort"]
+    }
+  },
+  "W3688": {
+    "digest": "029e66b27fcef885bb428eae6a2c339c2139dc0dd526c89153866a3888c0aa1e",
+    "cases": {
+      "AWS::RDS::DBCluster": ["bad/W3688_snapshot_identifier_from_parameter.yaml", "Restored", "Properties.MasterUsername"]
+    }
+  },
+  "W3689": {
+    "digest": "205d884da68be25e5a190ba3ec96ab7cdef48b04cc74eb95eb23fd272ee3ac43",
+    "cases": {
+      "AWS::RDS::DBCluster": ["bad/W3688_snapshot_identifier_from_parameter.yaml", "Cloned", "Properties.MasterUsername"]
+    }
+  },
+  "W3693": {
+    "digest": "0a1498ff212b6dcb1e69de1147602e684fb83328cf5c36fe843ed6324ee072d8",
+    "cases": {
+      "AWS::RDS::DBCluster": ["bad/schema_extension_rule_owners.yaml", "ServerlessClusterWithInsights", "Properties.PerformanceInsightsEnabled"]
+    }
+  },
+  "W3694": {
+    "digest": "b82e39d27a1c6c52e9c0355c7bd18384f1e5ce4246fb67e5ecd73447ea99029d",
+    "cases": {
+      "AWS::SNS::Subscription": ["bad/schema_extension_rule_owners.yaml", "SubscriptionWithQueueEndpoint", "Properties.Endpoint"]
+    }
+  }
+}

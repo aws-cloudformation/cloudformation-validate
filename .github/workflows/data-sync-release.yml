@@ -25,14 +25,32 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          latest_tag="$(
+            git ls-remote --refs --tags "https://github.com/$GITHUB_REPOSITORY.git" \
+              | awk '$2 ~ /^refs\/tags\/[0-9]+\.[0-9]+\.[0-9]+$/ {sub("refs/tags/", "", $2); print $2}' \
+              | sort -V | tail -n 1
+          )"
+          if [ -z "$latest_tag" ]; then
+            echo '::error::No production release tag was found.'
+            exit 1
+          fi
+          IFS=. read -r major minor patch <<< "$latest_tag"
+          active_branch="release/$major.$minor"
+          next_tag="$major.$minor.$((10#$patch + 1))"
           merged_pr="$(
             gh api \
+              --method GET \
               --paginate \
               --slurp \
-              "repos/$GITHUB_REPOSITORY/pulls?state=closed&per_page=100" \
+              "repos/$GITHUB_REPOSITORY/pulls" -f state=closed -f base="$active_branch" -f per_page=100 \
               | jq -cr \
                 --arg repository "$GITHUB_REPOSITORY" \
-                '[.[][] | select(.merged_at != null and .head.repo.full_name == $repository and (.head.ref | startswith("automated/data-sync-")))] | sort_by(.merged_at) | last // empty'
+                --arg current "automated/data-sync-$latest_tag-" \
+                --arg next "automated/data-sync-$next_tag-" \
+                '[.[][] | select(.merged_at != null and .head.repo.full_name == $repository)
+                  | select(.head.ref | startswith($current) or startswith($next))]
+                 | sort_by((.head.ref | startswith($next)), .merged_at) | last // empty' \
+            || exit 1
           )"
           if [ -z "$merged_pr" ]; then
             echo 'found=false' >> "$GITHUB_OUTPUT"
@@ -84,6 +102,27 @@ jobs:
               | base64 --decode
           }
 
+          tag_commit_for() {
+            awk -v ref="refs/tags/$1" '$2 == ref || $2 == ref "^{}" {sha=$1} END {print sha}'
+          }
+
+          # Read the latest production release and peel both patch tags from one advertisement.
+          read_release_tags() {
+            local tags
+            tags="$(git ls-remote --sort=refname --tags "https://github.com/$GITHUB_REPOSITORY.git")"
+            latest_tag="$(awk '$2 ~ /^refs\/tags\/[0-9]+\.[0-9]+\.[0-9]+$/ {sub("refs/tags/", "", $2); print $2}' <<< "$tags" | sort -V | tail -n 1)"
+            if [ -z "$latest_tag" ]; then
+              echo '::error::No production release tag was found.'
+              exit 1
+            fi
+            tag_commit="$(tag_commit_for "$release_version" <<< "$tags")"
+            go_tag_commit="$(tag_commit_for "src/bindings-go/go/v$release_version" <<< "$tags")"
+            if [ -n "$go_tag_commit" ] && [ "$go_tag_commit" != "${tag_commit:-$MERGE_COMMIT}" ]; then
+              echo "::error::Go module tag for $release_version points to $go_tag_commit, expected ${tag_commit:-$MERGE_COMMIT}."
+              exit 1
+            fi
+          }
+
           release_intent="$(read_repository_file '.github/data-sync-release.json' "$MERGE_COMMIT")"
           cargo_manifest="$(read_repository_file 'src/Cargo.toml' "$MERGE_COMMIT")"
           artifact_source="$(read_repository_file 'release-bin/artifact-source.json' "$MERGE_COMMIT")"
@@ -123,26 +162,43 @@ jobs:
             exit 1
           fi
 
-          release_tag_commit="$(
-            git ls-remote \
-              --refs \
-              --tags \
-              "https://github.com/$GITHUB_REPOSITORY.git" \
-              "refs/tags/$release_version" \
-              | awk '{print $1}'
-          )"
-          if [ -n "$release_tag_commit" ] && [ "$release_tag_commit" != "$MERGE_COMMIT" ]; then
-            echo "::error::Tag $release_version points to $release_tag_commit, not merged commit $MERGE_COMMIT."
-            exit 1
-          fi
-          release_runs="$(
+          read_release_tags
+          release_tag_commit="$tag_commit"
+          release_history="$(
             gh api \
               --paginate \
               --slurp \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100" \
-              | jq -c \
-                --arg prefix "Release $release_version " \
-                '[.[] | .workflow_runs[] | select(.display_title | startswith($prefix))] | sort_by(.created_at)'
+              "repos/$GITHUB_REPOSITORY/actions/workflows/release.yml/runs?event=workflow_dispatch&per_page=100"
+          )"
+          verify_tag_owner() {
+            local tag_commit="$1"
+            if [ "$tag_commit" = "$MERGE_COMMIT" ]; then return; fi
+            if jq -e --arg prefix "Release $release_version from main by " --arg sha "$tag_commit" '
+              any(.[] | .workflow_runs[];
+                .head_branch == "main" and .head_sha == $sha and
+                (.display_title | startswith($prefix)) and .status == "completed" and .conclusion == "success")
+            ' <<< "$release_history" >/dev/null; then
+              main_relation="$(gh api "repos/$GITHUB_REPOSITORY/compare/$tag_commit...main" --jq '.status')"
+              if [ "$main_relation" = identical ] || [ "$main_relation" = ahead ]; then
+                echo "Production release $release_version from main already published $tag_commit. Skipping the superseded schema patch."
+                exit 0
+              fi
+            fi
+            echo "::error::Tag $release_version points to ${tag_commit:-missing}, expected reviewed merge $MERGE_COMMIT."
+            exit 1
+          }
+          if [ -n "$release_tag_commit" ]; then verify_tag_owner "$release_tag_commit"; fi
+          # For a dispatch on main, head_sha identifies the workflow revision.
+          # The title records the source ref passed to Release, including on reruns.
+          release_runs="$(
+            jq -c \
+              --arg prefix "Release $release_version from $BASE_BRANCH by " \
+              --arg suffix " (ref $MERGE_COMMIT)" \
+              --arg release_ref "$release_version" \
+              '[.[] | .workflow_runs[]
+                | select(.display_title | startswith($prefix) and endswith($suffix))
+                | select(.head_branch == "main" or .head_branch == $release_ref)]
+               | sort_by(.created_at)' <<< "$release_history"
           )"
           latest_release_run="$(jq -cr 'last // empty' <<< "$release_runs")"
           successful_release_run="$(jq -cr '[.[] | select(.status == "completed" and .conclusion == "success")] | last // empty' <<< "$release_runs")"
@@ -152,7 +208,18 @@ jobs:
               echo "::error::Successful release run $successful_release_run_url did not create tag $release_version."
               exit 1
             fi
+            if [ -z "$go_tag_commit" ]; then
+              echo "::error::Go module tag for successful release $release_version is missing."
+              exit 1
+            fi
             echo "Release $release_version already completed successfully: $successful_release_run_url"
+            exit 0
+          fi
+
+          expected_latest="$intent_base_tag"
+          if [ -n "$release_tag_commit" ]; then expected_latest="$release_version"; fi
+          if [ "$latest_tag" != "$expected_latest" ]; then
+            echo "Production advanced from $expected_latest to $latest_tag. Skipping $release_version."
             exit 0
           fi
 
@@ -167,8 +234,9 @@ jobs:
           data_sync_run_status="$(jq -r '.status' <<< "$data_sync_run")"
           data_sync_run_conclusion="$(jq -r '.conclusion // ""' <<< "$data_sync_run")"
           data_sync_run_head="$(jq -r '.head_sha' <<< "$data_sync_run")"
+          intent_base_ref="$(jq -rn --arg ref "refs/tags/$intent_base_tag" '$ref | @uri')" || exit 1
           base_tag_commit="$(gh api \
-            "repos/$GITHUB_REPOSITORY/commits/$intent_base_tag" \
+            "repos/$GITHUB_REPOSITORY/commits/$intent_base_ref" \
             --jq '.sha')"
           expected_data_sync_workflow_id="$(gh api \
             "repos/$GITHUB_REPOSITORY/actions/workflows/data-sync.yml" \
@@ -188,37 +256,46 @@ jobs:
             exit 1
           fi
 
-          provenance_directory="$RUNNER_TEMP/data-sync-provenance"
-          mkdir -p "$provenance_directory"
-          gh run download "$SYNC_RUN_ID" \
-            --repo "$GITHUB_REPOSITORY" \
-            --name data-sync-provenance \
-            --dir "$provenance_directory"
-          provenance_file="$provenance_directory/data-sync-provenance.json"
-          if [ ! -f "$provenance_file" ]; then
-            echo "::error::Data Sync run $SYNC_RUN_ID has no validated provenance record."
-            exit 1
-          fi
-          validated_base_tag="$(jq -er '.base_tag' "$provenance_file")"
-          validated_candidate_commit="$(jq -er '.candidate_commit' "$provenance_file")"
-          validated_pr_head_commit="$(jq -er '.pr_head_commit' "$provenance_file")"
-          validated_pr_number="$(jq -er '.pr_number' "$provenance_file")"
-          validated_release_branch="$(jq -er '.release_branch' "$provenance_file")"
-          validated_release_version="$(jq -er '.release_version' "$provenance_file")"
-          if [ "$validated_base_tag" != "$intent_base_tag" ] \
-            || [ "$validated_candidate_commit" != "$artifact_source_commit" ] \
-            || [ "$validated_pr_head_commit" != "$PR_HEAD_COMMIT" ] \
-            || [ "$validated_pr_number" != "$PR_NUMBER" ] \
-            || [ "$validated_release_branch" != "$BASE_BRANCH" ] \
-            || [ "$validated_release_version" != "$release_version" ]; then
-            echo "::error::Merged PR #$PR_NUMBER does not match the source and head validated by Data Sync run $SYNC_RUN_ID."
-            exit 1
-          fi
+          verify_data_sync_provenance() {
+            local expected_job recorded_job legacy_directory
+            expected_job="Validated data sync $intent_base_tag to $release_version on $BASE_BRANCH PR $PR_NUMBER source $artifact_source_commit head $PR_HEAD_COMMIT"
+            # Failed-job retries can reuse a successful provenance job from an earlier attempt.
+            recorded_job="$(
+              gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SYNC_RUN_ID/jobs?filter=all&per_page=100" |
+                jq -er --arg run "$SYNC_RUN_ID" --arg sha "$base_tag_commit" '
+                  [.[] | .jobs[] | select(.name == "record-provenance" or (.name | startswith("Validated data sync ")))
+                   | select(.conclusion != "skipped")]
+                  | max_by(.run_attempt, .id)
+                  | select((.run_id | tostring) == $run and .head_sha == $sha and .status == "completed" and .conclusion == "success")
+                  | .name'
+            )" || {
+              echo "::error::Data Sync run $SYNC_RUN_ID has no successful provenance job for $base_tag_commit."
+              return 1
+            }
+            if [ "$recorded_job" = "$expected_job" ]; then return; fi
+            if [ "$recorded_job" != record-provenance ]; then
+              echo "::error::Merged PR #$PR_NUMBER does not match the candidate validated by Data Sync run $SYNC_RUN_ID."
+              return 1
+            fi
+
+            # Older tagged workflows bound these fields in a run-scoped artifact.
+            legacy_directory="$(mktemp -d "$RUNNER_TEMP/data-sync-provenance.XXXXXXXX")"
+            gh run download "$SYNC_RUN_ID" --repo "$GITHUB_REPOSITORY" --name data-sync-provenance --dir "$legacy_directory"
+            jq -e --arg base "$intent_base_tag" --arg version "$release_version" --arg branch "$BASE_BRANCH" \
+              --arg pr "$PR_NUMBER" --arg source "$artifact_source_commit" --arg head "$PR_HEAD_COMMIT" '
+              . == {base_tag:$base, release_version:$version, release_branch:$branch,
+                    pr_number:$pr, candidate_commit:$source, pr_head_commit:$head}
+            ' "$legacy_directory/data-sync-provenance.json" >/dev/null || {
+              echo "::error::Legacy provenance for Data Sync run $SYNC_RUN_ID does not match merged PR #$PR_NUMBER."
+              return 1
+            }
+          }
+          verify_data_sync_provenance
           candidate_parent="$(gh api \
-            "repos/$GITHUB_REPOSITORY/git/commits/$validated_candidate_commit" \
+            "repos/$GITHUB_REPOSITORY/git/commits/$artifact_source_commit" \
             --jq 'if (.parents | length) == 1 then .parents[0].sha else empty end')"
           if [ "$candidate_parent" != "$base_tag_commit" ]; then
-            echo "::error::Validated candidate $validated_candidate_commit must have base tag commit $base_tag_commit as its sole parent."
+            echo "::error::Validated candidate $artifact_source_commit must have base tag commit $base_tag_commit as its sole parent."
             exit 1
           fi
           if [ "$intent_branch" != "$BASE_BRANCH" ]; then
@@ -311,18 +388,6 @@ jobs:
             exit 1
           fi
 
-          mapfile -t production_tags < <(
-            git ls-remote --refs --tags "https://github.com/$GITHUB_REPOSITORY.git" \
-              | awk '{sub("refs/tags/", "", $2); print $2}' \
-              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -V
-          )
-          if [ ${#production_tags[@]} -eq 0 ]; then
-            echo '::error::No production release tags were found.'
-            exit 1
-          fi
-          latest_index=$((${#production_tags[@]} - 1))
-          latest_production_tag="${production_tags[$latest_index]}"
           if [ -n "$latest_release_run" ]; then
             release_run_status="$(jq -r '.status' <<< "$latest_release_run")"
             release_run_conclusion="$(jq -r '.conclusion // ""' <<< "$latest_release_run")"
@@ -335,11 +400,14 @@ jobs:
               echo "::error::Successful release run $release_run_url was not selected from the release history."
               exit 1
             fi
-            if [ "$release_run_conclusion" = 'cancelled' ] || [ "$release_run_conclusion" = 'action_required' ]; then
-              echo "Release $release_version ended with $release_run_conclusion; manual release dispatch is required: $release_run_url"
-              exit 0
-            fi
-            failed_release_run_count="$(jq '[.[] | select(.status == "completed" and .conclusion != "success")] | length' <<< "$release_runs")"
+            case "$release_run_conclusion" in
+              failure|timed_out) ;;
+              *)
+                echo "::warning::Release ended with $release_run_conclusion; manual review is required: $release_run_url"
+                exit 0
+                ;;
+            esac
+            failed_release_run_count="$(jq '[.[] | select(.status == "completed" and (.conclusion == "failure" or .conclusion == "timed_out")) | .run_attempt] | add // 0' <<< "$release_runs")"
             max_release_attempts=3
             if [ "$failed_release_run_count" -ge "$max_release_attempts" ]; then
               echo "::error::Release $release_version failed $failed_release_run_count times; automatic retries are exhausted."
@@ -350,37 +418,48 @@ jobs:
             echo "Resuming release $release_version from existing tag at $MERGE_COMMIT."
           fi
 
-          if [ -n "$release_tag_commit" ]; then
-            if [ "$latest_production_tag" != "$release_version" ]; then
-              echo "Incomplete data sync release $release_version was superseded by production release $latest_production_tag; automatic publication has stopped."
-              exit 0
-            fi
-          elif [ "$latest_production_tag" != "$intent_base_tag" ]; then
-            echo "Data sync release $release_version was superseded when production advanced from $intent_base_tag to $latest_production_tag."
+          read_release_tags
+          if [ "$tag_commit" != "$release_tag_commit" ]; then
+            verify_tag_owner "$tag_commit"
+            echo "Tag $release_version appeared at the reviewed merge during verification. Waiting for the next check."
+            exit 0
+          fi
+          if [ "$latest_tag" != "$expected_latest" ]; then
+            echo "Production advanced to $latest_tag during verification. Skipping $release_version."
+            exit 0
+          fi
+
+          if [ -n "$release_tag_commit" ] && [ -n "$go_tag_commit" ] && [ -n "$latest_release_run" ]; then
+            # A retry uses the original workflow revision, source and successful jobs.
+            run_id="$(jq -er '.id' <<< "$latest_release_run")"
+            gh run rerun "$run_id" --failed --repo "$GITHUB_REPOSITORY"
+            echo "Resuming failed publication jobs from $release_run_url for $release_tag_commit."
             exit 0
           fi
 
           if [ -z "$release_tag_commit" ]; then
-            release_workflows="$(gh api \
-              --method GET \
-              "repos/$GITHUB_REPOSITORY/contents/.github/workflows" \
-              -f ref="$MERGE_COMMIT" \
-              | jq -c 'sort_by(.name) | map([.name, .sha, .type])')"
-            main_workflows="$(gh api \
-              --method GET \
-              "repos/$GITHUB_REPOSITORY/contents/.github/workflows" \
-              -f ref=main \
-              | jq -c 'sort_by(.name) | map([.name, .sha, .type])')"
-            if [ "$release_workflows" != "$main_workflows" ]; then
-              echo "::warning::Release $release_version is waiting because its workflow definitions no longer match main."
+            branch_commit="$(git ls-remote --heads "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$BASE_BRANCH" | cut -f1)"
+            if [ "$branch_commit" != "$MERGE_COMMIT" ]; then
+              if [ -n "$branch_commit" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/compare/$MERGE_COMMIT...$branch_commit" --jq '.status')" = ahead ]; then
+                echo "Release branch advanced past the reviewed merge. Waiting for the next hourly check."
+                exit 0
+              fi
+              echo "::error::$BASE_BRANCH is missing or diverged from $MERGE_COMMIT."
+              exit 1
+            fi
+          fi
+          if [ -z "$release_tag_commit" ] || [ -z "$go_tag_commit" ]; then
+            workflows_tree() {
+              gh api --method GET "repos/$GITHUB_REPOSITORY/contents/.github" -f ref="$1" \
+                | jq -er '.[] | select(.name == "workflows" and .type == "dir") | .sha'
+            }
+            reviewed_workflows="$(workflows_tree "$MERGE_COMMIT")"
+            main_workflows="$(workflows_tree refs/heads/main)"
+            if [ "$reviewed_workflows" != "$main_workflows" ]; then
+              echo 'Release workflows differ from protected main. Waiting for the next hourly check.'
               exit 0
             fi
           fi
-
-          gh workflow run release.yml \
-            --repo "$GITHUB_REPOSITORY" \
-            --ref main \
-            --field tag="$release_version" \
-            --field ref="$MERGE_COMMIT" \
-            --field source-branch="$BASE_BRANCH"
-          echo "Dispatched release $release_version from $BASE_BRANCH @ $MERGE_COMMIT."
+          gh workflow run release.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            --field tag="$release_version" --field ref="$MERGE_COMMIT" --field source-branch="$BASE_BRANCH"
+          echo "Dispatched release $release_version from $BASE_BRANCH at $MERGE_COMMIT."

@@ -25,7 +25,10 @@ use template_model::resolved_value::resolved_value_at_path;
 use template_model::resolver::{RefKind, ResolvedValue};
 use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
-use template_model::{CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, SourceSpan};
+use template_model::{
+    CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, ROUTE53_ACM_VALIDATION_CNAME_PATTERN,
+    ROUTE53_DOMAIN_NAME_PATTERN, SourceSpan,
+};
 use template_model::{ListMemberScenario, ScenarioStringIdentity, SemanticModel};
 use template_model::{hardcoded_az, region_enums, schedule_expression_errors};
 use validation_engine::{make_resource_diagnostic, make_resource_diagnostic_at_source};
@@ -39,14 +42,24 @@ static W1030_VPC_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(r"^vpc-(([0-9A-Fa-f]{8})|([0-9A-Fa-f]{17}))$").expect("Invalid W1030_VPC_RE pattern")
 });
 
-static TXT_RECORD_RE: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r#"^("[^"]{1,255}" *)*"[^"]{1,255}"$"#).expect("Invalid TXT_RECORD_RE pattern"));
+// Each alternative consumes one printable byte, one octal byte, or one escaped printable character.
+static TXT_RECORD_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(r#"^ *(?:"(?:[\x20-\x21\x23-\x5b\x5d-\x7e]|\\[0-3][0-7]{2}|\\[\x20-\x2f\x38-\x7e]){0,255}" *)+$"#)
+        .expect("Invalid TXT_RECORD_RE pattern")
+});
 
 static CAA_RECORD_RE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(CAA_RECORD_PATTERN).expect("Invalid CAA_RECORD_RE pattern"));
 
 static MX_RECORD_RE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(MX_RECORD_PATTERN).expect("Invalid MX_RECORD_RE pattern"));
+
+static ROUTE53_DOMAIN_NAME_RE: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(ROUTE53_DOMAIN_NAME_PATTERN).expect("Invalid ROUTE53_DOMAIN_NAME_RE pattern"));
+
+static ROUTE53_ACM_VALIDATION_CNAME_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(ROUTE53_ACM_VALIDATION_CNAME_PATTERN).expect("Invalid ROUTE53_ACM_VALIDATION_CNAME_RE pattern")
+});
 
 /// Matches an ARN that already contains a 12-digit account-id segment
 /// (`:123456789012:`). A SourceArn with such a segment pins the calling account,
@@ -185,21 +198,32 @@ fn artifact_count_scenarios(value: Option<&serde_json::Value>) -> Vec<usize> {
     counts.into_iter().collect()
 }
 
-/// Collects `(block_device_mapping_path, ebs_object)` pairs for a resource,
-/// following the `<prefix>` array and, for SpotFleet, the nested
-/// `SpotFleetRequestConfigData.LaunchSpecifications[*].BlockDeviceMappings`. The
-/// returned path is relative to the resource so a diagnostic can anchor at the
-/// specific mapping's `Ebs.Iops`.
-fn ebs_block_device_mappings(m: &SemanticModel, rid: &str, prefix: &str) -> Vec<(String, serde_json::Value)> {
-    let mut out = Vec::new();
-    if let Some(serde_json::Value::Array(mappings)) = resolve_concrete(m, rid, prefix) {
-        for (idx, mapping) in mappings.iter().enumerate() {
-            if let Some(ebs) = mapping.get("Ebs") {
-                out.push((format!("{}.{}", prefix, idx), ebs.clone()));
-            }
-        }
+const BLOCK_DEVICE_MAPPINGS: &str = "Properties.BlockDeviceMappings";
+
+fn ebs_iops_violation(resource_type: &str, ebs: &serde_json::Value, check_bounds: bool) -> Option<String> {
+    let volume_type = ebs.get("VolumeType")?.as_str()?;
+    let (required, minimum, maximum) = match volume_type {
+        "io1" => (true, 100, 64000),
+        "io2" => (true, 100, 256000),
+        "gp3" if resource_type == "AWS::EC2::Instance" => (false, 100, 80000),
+        "gp3" => (false, 3000, 16000),
+        _ => return None,
+    };
+    let Some(iops) = ebs.get("Iops").filter(|value| !value.is_null()) else {
+        return required
+            .then(|| format!("'Iops' is a required property when 'VolumeType' has a value of '{volume_type}'"));
+    };
+    if !check_bounds {
+        return None;
     }
-    out
+    let iops = coerce_to_integer(iops)?;
+    if iops < minimum {
+        Some(format!("{iops} is less than the minimum of {minimum}"))
+    } else if iops > maximum {
+        Some(format!("{iops} is greater than the maximum of {maximum}"))
+    } else {
+        None
+    }
 }
 
 /// Whether a Lambda runtime supports SnapStart, based on rule-tables data.
@@ -686,28 +710,41 @@ fn route53_record_value_message(record_type: &str, record: &str) -> Option<Strin
             Some(format!("'{}' is not a valid IPv6 address for record type 'AAAA'", record))
         }
         "TXT" if !TXT_RECORD_RE.is_match(record) => {
-            Some(format!("TXT record value '{}' must be enclosed in double quotes", record))
+            Some("TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.".to_string())
         }
         "CAA" if !CAA_RECORD_RE.is_match(record) => {
             Some(format!("CAA record value '{}' must match format: flag tag 'value'", record))
         }
+        "CNAME"
+            if !ROUTE53_DOMAIN_NAME_RE.is_match(record) && !ROUTE53_ACM_VALIDATION_CNAME_RE.is_match(record) =>
+        {
+            if record.is_empty() || record.contains(char::is_whitespace) {
+                Some("CNAME records require one target. Encode spaces in the target as \\040.".to_string())
+            } else {
+                Some("CNAME record value must use printable ASCII domain-name characters".to_string())
+            }
+        }
+        "NS" | "PTR" if !ROUTE53_DOMAIN_NAME_RE.is_match(record) => {
+            Some(format!("{record_type} record value must use printable ASCII domain-name characters"))
+        }
         "MX" if !MX_RECORD_RE.is_match(record) => {
-            Some(format!("MX record value '{}' must match format: priority domain", record))
+            Some("MX record value must match format: priority domain using printable ASCII characters".to_string())
         }
         _ => None,
     }
 }
 
-fn route53_cname_multiple_record_source_paths(
+fn route53_multiple_record_source_paths(
     model: &SemanticModel,
     resource_id: &str,
+    record_type: &str,
     base_conditions: &HashMap<String, bool>,
     type_scenarios: &[(serde_json::Value, HashMap<String, bool>)],
     records_path: &str,
 ) -> BTreeSet<String> {
     let mut source_paths = BTreeSet::new();
-    for (record_type, type_conditions) in type_scenarios {
-        if record_type.as_str() != Some("CNAME") {
+    for (scenario_record_type, type_conditions) in type_scenarios {
+        if scenario_record_type.as_str() != Some(record_type) {
             continue;
         }
         let Some(base_and_type) =
@@ -769,18 +806,28 @@ fn push_route53_record_member_diagnostics(
         }
     }
 
-    for source_path in
-        route53_cname_multiple_record_source_paths(model, resource_id, base_conditions, type_scenarios, records_path)
-    {
-        diagnostics.push(make_resource_diagnostic_at_source(
-            "E3023",
-            "CNAME records must have at most 1 ResourceRecord",
+    for (record_type, message) in [
+        ("CNAME", "CNAME records must have at most 1 ResourceRecord"),
+        ("SOA", "SOA records must have at most 1 ResourceRecord"),
+    ] {
+        for source_path in route53_multiple_record_source_paths(
             model,
             resource_id,
+            record_type,
+            base_conditions,
+            type_scenarios,
             records_path,
-            &source_path,
-            None,
-        ));
+        ) {
+            diagnostics.push(make_resource_diagnostic_at_source(
+                "E3023",
+                message,
+                model,
+                resource_id,
+                records_path,
+                &source_path,
+                None,
+            ));
+        }
     }
 }
 
@@ -1753,19 +1800,40 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::ECS::TaskDefinition") {
-        if let Some(serde_json::Value::Array(cdefs)) = resolve_concrete(m, name, "Properties.ContainerDefinitions")
-            && cdefs.len() > 1
-            && cdefs.iter().all(|c| c.get("Essential").and_then(|e| e.as_bool()) == Some(false))
-        {
-            out.push(make_resource_diagnostic(
-                "E3042",
-                "At least one container definition must have Essential set to true",
-                m,
-                name,
-                "",
-                None,
-            ));
+    if ctx.builtin_rule_active("E3042") {
+        const PATH: &str = "Properties.ContainerDefinitions";
+        for name in m.resources_of_type("AWS::ECS::TaskDefinition") {
+            for (value, conditions) in m.resolve_list_scenarios_projected(name, PATH, "Essential") {
+                let Some(conditions) = m.merge_provably_reachable_conditions(name, &HashMap::new(), &conditions) else {
+                    continue;
+                };
+                let containers = template_model::resolved_value_to_json(&value);
+                let Some(containers) = containers.as_array() else { continue };
+                // NoValue removes a container. An omitted Essential defaults to true.
+                if containers.iter().enumerate().all(|(index, container)| {
+                    container.is_null()
+                        || (container.get("Essential").is_some_and(|v| {
+                            v.as_bool() == Some(false) || matches!(v.as_str(), Some("false" | "False"))
+                        }) && !m.scenario_uses_unresolved_parameter(
+                            name,
+                            &format!("{PATH}.{index}.Essential"),
+                            &conditions,
+                        ))
+                }) {
+                    let source_path = scenario_source_path_or_effective(m, name, PATH, &conditions);
+                    let mut finding = make_resource_diagnostic_at_source(
+                        "E3042",
+                        "At least one essential container is required",
+                        m,
+                        name,
+                        PATH,
+                        &source_path,
+                        None,
+                    );
+                    finding.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                    out.push(finding);
+                }
+            }
         }
     }
 
@@ -2543,21 +2611,44 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::Lambda::Function") {
-        if let Some(serde_json::Value::Object(code)) = resolve_concrete(m, name, "Properties.Code")
-            && code.contains_key("ZipFile")
-            && let Some(serde_json::Value::String(rt)) = resolve_concrete(m, name, "Properties.Runtime")
-            && !rt.starts_with("nodejs")
-            && !rt.starts_with("python")
-        {
-            out.push(make_resource_diagnostic(
-                "E3677",
-                &format!("Runtime '{}' is not supported with Code.ZipFile - use nodejs or python", rt),
-                m,
-                name,
-                "",
-                None,
-            ));
+    for (resource_type, inline_property) in
+        [("AWS::Lambda::Function", "Code.ZipFile"), ("AWS::Serverless::Function", "InlineCode")]
+    {
+        let inline_path = format!("Properties.{inline_property}");
+        for name in m.resources_of_type(resource_type) {
+            if !m.has_property(name, &inline_path) {
+                continue;
+            }
+            let runtime_path = "Properties.Runtime";
+            for (value, runtime_world) in m.resolve_scenarios_json_shared(name, runtime_path).iter() {
+                let Some(runtime) = value.as_str() else { continue };
+                if runtime.starts_with("nodejs")
+                    || runtime.starts_with("python")
+                    || runtime.starts_with(UNRESOLVED_REF_PLACEHOLDER_PREFIX)
+                    || m.scenario_uses_unresolved_parameter(name, runtime_path, runtime_world)
+                    || m.scenario_uses_pseudo_parameter(name, runtime_path, runtime_world)
+                {
+                    continue;
+                }
+                for code_world in m.property_presence_scenarios(name, &inline_path) {
+                    if let Some(world) = m.merge_provably_reachable_conditions(name, runtime_world, &code_world) {
+                        let source = scenario_source_path_or_effective(m, name, runtime_path, &world);
+                        let mut diagnostic = make_resource_diagnostic_at_source(
+                            "E3677",
+                            &format!(
+                                "Runtime '{runtime}' is not supported with {inline_property} - use nodejs or python"
+                            ),
+                            m,
+                            name,
+                            runtime_path,
+                            &source,
+                            None,
+                        );
+                        diagnostic.condition_scenario = (!world.is_empty()).then_some(world);
+                        out.push(diagnostic);
+                    }
+                }
+            }
         }
     }
 
@@ -4104,19 +4195,31 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::Lambda::Function") {
-        if let Some(serde_json::Value::Object(env_vars)) = resolve_concrete(m, name, "Properties.Environment.Variables")
-        {
-            for key in env_vars.keys() {
-                if ctx.cached_data.lambda_reserved_environment_keys.contains(key) {
-                    out.push(make_resource_diagnostic(
+    for name in
+        m.resources_of_type("AWS::Lambda::Function").iter().chain(m.resources_of_type("AWS::Serverless::Function"))
+    {
+        if !m.has_property(name, "Properties.Environment.Variables") {
+            continue;
+        }
+        for key in &ctx.cached_data.lambda_reserved_environment_keys {
+            let path = format!("Properties.Environment.Variables.{key}");
+            if !m.has_property(name, &path) {
+                continue;
+            }
+            for conditions in m.property_presence_scenarios(name, &path) {
+                if let Some(world) = m.merge_provably_reachable_conditions(name, &conditions, &HashMap::new()) {
+                    let source = scenario_source_path_or_effective(m, name, &path, &world);
+                    let mut diagnostic = make_resource_diagnostic_at_source(
                         "E3663",
-                        &format!("Environment variable '{}' is a Lambda reserved key", key),
+                        &format!("Environment variable '{key}' is a Lambda reserved key"),
                         m,
                         name,
-                        "Properties.Environment.Variables",
+                        &path,
+                        &source,
                         None,
-                    ));
+                    );
+                    diagnostic.condition_scenario = (!world.is_empty()).then_some(world);
+                    out.push(diagnostic);
                 }
             }
         }
@@ -4164,125 +4267,17 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    // E3671: an EBS block device mapping's Iops must satisfy the per-VolumeType
-    // rules. io1/io2 require Iops and bound it (io1 100..=64000, io2
-    // 100..=256000); gp3 does not require Iops but bounds it (3000..=16000).
-    // This applies to the `BlockDeviceMappings[*].Ebs` blocks of launch
-    // configurations, instances, launch templates, spot fleets, and OpsWorks
-    // instances - NOT to a standalone AWS::EC2::Volume (whose Iops rules are
-    // enforced by the resource schema directly).
-    let emit_ebs_iops = |name: &str, bdm_path: &str, ebs: &serde_json::Value, out: &mut Vec<Diagnostic>| {
-        let Some(vtype) = ebs.get("VolumeType").and_then(|v| v.as_str()) else {
-            return;
-        };
-        // (required, min, max) per volume type; None => no Iops constraints.
-        let bounds = match vtype {
-            "io1" => Some((true, 100i64, 64000i64)),
-            "io2" => Some((true, 100, 256000)),
-            "gp3" => Some((false, 3000, 16000)),
-            _ => None,
-        };
-        let Some((required, min, max)) = bounds else {
-            return;
-        };
-        let iops_path = format!("{}.Ebs.Iops", bdm_path);
-        // The numeric bounds only apply to a literal Iops. An Iops supplied via a
-        // parameter Ref (whose default happens to be out of range) or another
-        // intrinsic is not flagged - the parameter default is not folded into the
-        // bound check. The required-when-absent check still holds regardless,
-        // since absence is unambiguous.
-        let iops_is_literal = !m.is_from_parameter(name, &iops_path) && !m.is_from_intrinsic(name, &iops_path);
-        match ebs.get("Iops").and_then(coerce_to_integer) {
-            None => {
-                if required {
-                    out.push(make_resource_diagnostic(
-                        "E3671",
-                        &format!("'Iops' is a required property when 'VolumeType' has a value of '{}'", vtype),
-                        m,
-                        name,
-                        &iops_path,
-                        None,
-                    ));
-                }
-            }
-            Some(iops) if iops_is_literal && iops < min => {
-                out.push(make_resource_diagnostic(
-                    "E3671",
-                    &format!("{} is less than the minimum of {}", iops, min),
-                    m,
-                    name,
-                    &iops_path,
-                    None,
-                ));
-            }
-            Some(iops) if iops_is_literal && iops > max => {
-                out.push(make_resource_diagnostic(
-                    "E3671",
-                    &format!("{} is greater than the maximum of {}", iops, max),
-                    m,
-                    name,
-                    &iops_path,
-                    None,
-                ));
-            }
-            Some(_) => {}
-        }
-    };
-    for rpp in &ctx.cached_data.rule_tables.ebs_iops_property_paths {
-        let wc_count = wildcard_count(rpp);
-        if wc_count == 1 {
-            // Single-wildcard: iterate over the array at the prefix path
-            let prefix = property_path_prefix(rpp);
-            for name in m.resources_of_type(&rpp.resource_type) {
-                for (bdm_path, ebs) in ebs_block_device_mappings(m, name, &prefix) {
-                    emit_ebs_iops(name, &bdm_path, &ebs, &mut out);
-                }
-            }
-        } else if wc_count == 2 {
-            // Double-wildcard (SpotFleet pattern): outer array then inner
-            // BlockDeviceMappings. The prefix is the path up to the FIRST
-            // wildcard; the middle segments are between the two wildcards.
-            let Some(first_wc) = rpp.segments.iter().position(|s| matches!(s, PathSegment::Wildcard)) else {
+    for resource_type in ["AWS::EC2::Instance", "AWS::AutoScaling::LaunchConfiguration"] {
+        for name in m.resources_of_type(resource_type) {
+            let Some(serde_json::Value::Array(mappings)) = resolve_concrete(m, name, BLOCK_DEVICE_MAPPINGS) else {
                 continue;
             };
-            let outer_prefix: String = rpp.segments[..first_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            // Middle segments between first and second wildcard
-            let Some(second_wc) = rpp.segments.iter().rposition(|s| matches!(s, PathSegment::Wildcard)) else {
-                continue;
-            };
-            let middle_segments: String = rpp.segments[first_wc + 1..second_wc]
-                .iter()
-                .filter_map(|s| match s {
-                    PathSegment::Literal(l) => Some(l.as_str()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-                .join(".");
-            for name in m.resources_of_type(&rpp.resource_type) {
-                if let Some(serde_json::Value::Array(specs)) = resolve_concrete(m, name, &outer_prefix) {
-                    for (spec_idx, spec) in specs.iter().enumerate() {
-                        let inner_val = if middle_segments.is_empty() {
-                            Some(spec)
-                        } else {
-                            navigate_json_path(spec, &middle_segments)
-                        };
-                        let Some(serde_json::Value::Array(mappings)) = inner_val else {
-                            continue;
-                        };
-                        for (idx, mapping) in mappings.iter().enumerate() {
-                            if let Some(ebs) = mapping.get("Ebs") {
-                                let path = format!("{}.{}.{}.{}", outer_prefix, spec_idx, middle_segments, idx);
-                                emit_ebs_iops(name, &path, ebs, &mut out);
-                            }
-                        }
-                    }
+            for (index, mapping) in mappings.iter().enumerate() {
+                let Some(ebs) = mapping.get("Ebs") else { continue };
+                let path = format!("{BLOCK_DEVICE_MAPPINGS}.{index}.Ebs.Iops");
+                let check_bounds = !m.is_from_parameter(name, &path) && !m.is_from_intrinsic(name, &path);
+                if let Some(message) = ebs_iops_violation(resource_type, ebs, check_bounds) {
+                    out.push(make_resource_diagnostic("E3671", &message, m, name, &path, None));
                 }
             }
         }
@@ -4831,25 +4826,44 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
+    for (resource_type, grouped) in [("AWS::Route53::RecordSet", false), ("AWS::Route53::RecordSetGroup", true)] {
+        for name in m.resources_of_type(resource_type) {
+            let records: BTreeSet<String> = if grouped {
+                m.resolve_list_member_scenarios_shared(name, "Properties.RecordSets")
+                    .iter()
+                    .map(|member| format!("Properties.RecordSets.{}", member.index))
+                    .collect()
+            } else {
+                BTreeSet::from(["Properties".to_owned()])
+            };
+            for record in records {
+                let ttl_path = format!("{record}.TTL");
+                let ttl_worlds = m.property_presence_scenarios(name, &ttl_path);
+                let alias_worlds = m.property_presence_scenarios(name, &format!("{record}.AliasTarget"));
+                for alias in &alias_worlds {
+                    for ttl in &ttl_worlds {
+                        if let Some(world) = m.merge_provably_reachable_conditions(name, alias, ttl) {
+                            let source = scenario_source_path_or_effective(m, name, &ttl_path, &world);
+                            let mut finding = make_resource_diagnostic_at_source(
+                                "E3029",
+                                "TTL must not be set when AliasTarget is specified",
+                                m,
+                                name,
+                                &ttl_path,
+                                &source,
+                                None,
+                            );
+                            finding.condition_scenario = (!world.is_empty()).then_some(world);
+                            out.push(finding);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Route53 RecordSet Alias validation
     for name in m.resources_of_type("AWS::Route53::RecordSet") {
-        let alias_ttl_scenarios = m.resolve_properties_scenarios_projected(name, &["AliasTarget", "TTL"]);
-        let has_alias_ttl_conflict = alias_ttl_scenarios.iter().any(|(properties, conditions)| {
-            scenario_is_reachable(m, name, conditions)
-                && scenario_has_effective_property(properties, "AliasTarget")
-                && scenario_has_effective_property(properties, "TTL")
-        });
-        if has_alias_ttl_conflict {
-            out.push(make_resource_diagnostic(
-                "E3029",
-                "TTL must not be set when AliasTarget is specified",
-                m,
-                name,
-                "Properties.TTL",
-                None,
-            ));
-        }
-
         let alias_type_scenarios = m.resolve_properties_scenarios_projected(name, &["AliasTarget", "Type"]);
         let invalid_alias_types: BTreeSet<String> = alias_type_scenarios
             .iter()
@@ -5009,38 +5023,6 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                         None,
                     ));
                 }
-            }
-        }
-    }
-
-    // Lambda Permission Principal/SourceArn consistency
-    for name in m.resources_of_type("AWS::Lambda::Permission") {
-        if let Some(serde_json::Value::String(principal)) = resolve_concrete(m, name, "Properties.Principal")
-            && let Some(target) = m.follow_ref(name, "Properties.SourceArn")
-            && let Some(target_res) = m.resources.get(target)
-        {
-            match principal.as_str() {
-                "sns.amazonaws.com" if target_res.resource_type != "AWS::SNS::Topic" => {
-                    out.push(make_resource_diagnostic(
-                                "W3664",
-                                &format!(
-                                    "SourceArn references '{}' (type '{}') but Principal 'sns.amazonaws.com' expects an SNS Topic",
-                                    target, target_res.resource_type
-                                ),
-                                m, name, "Properties.SourceArn", None,
-                            ));
-                }
-                "s3.amazonaws.com" if target_res.resource_type != "AWS::S3::Bucket" => {
-                    out.push(make_resource_diagnostic(
-                                "W3664",
-                                &format!(
-                                    "SourceArn references '{}' (type '{}') but Principal 's3.amazonaws.com' expects an S3 Bucket",
-                                    target, target_res.resource_type
-                                ),
-                                m, name, "Properties.SourceArn", None,
-                            ));
-                }
-                _ => {}
             }
         }
     }
@@ -5257,22 +5239,45 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     .collect::<Vec<_>>()
                     .join(".");
                 for name in m.resources_of_type(&rpp.resource_type) {
-                    if let Some(serde_json::Value::Array(specs)) = resolve_concrete(m, name, &outer_prefix) {
-                        for (si, spec) in specs.iter().enumerate() {
-                            let bdms_val = if middle_segments.is_empty() {
-                                spec.as_array()
-                            } else {
-                                navigate_json_path(spec, &middle_segments).and_then(|v| v.as_array())
+                    for spec in m.resolve_list_member_scenarios_shared(name, &outer_prefix).iter() {
+                        let path = format!("{outer_prefix}.{}.{middle_segments}", spec.index);
+                        for mapping in
+                            m.resolve_list_member_scenarios_projected_fields(name, &path, &[], &["Ebs", "VirtualName"])
+                        {
+                            let Some(conditions) =
+                                m.merge_provably_reachable_conditions(name, &spec.conditions, &mapping.conditions)
+                            else {
+                                continue;
                             };
-                            if let Some(bdms) = bdms_val {
-                                check_bdm_virtualname_ignored(
-                                    &mut out,
-                                    m,
-                                    name,
-                                    bdms,
-                                    &format!("{}.{}.{}", outer_prefix, si, middle_segments),
-                                );
-                            }
+                            let mapping_json = template_model::resolved_value_to_json(&mapping.value);
+                            check_bdm_virtualname_ignored_warning(
+                                &mut out,
+                                m,
+                                name,
+                                mapping.index,
+                                &mapping_json,
+                                &path,
+                                Some(&conditions),
+                            );
+                        }
+                        for mapping in
+                            m.resolve_list_member_scenarios_projected_fields(name, &path, &["VirtualName"], &["Ebs"])
+                        {
+                            let Some(conditions) =
+                                m.merge_provably_reachable_conditions(name, &spec.conditions, &mapping.conditions)
+                            else {
+                                continue;
+                            };
+                            let mapping_json = template_model::resolved_value_to_json(&mapping.value);
+                            check_bdm_virtualname_format(
+                                &mut out,
+                                m,
+                                name,
+                                mapping.index,
+                                &mapping_json,
+                                &path,
+                                Some(&conditions),
+                            );
                         }
                     }
                 }
@@ -5399,34 +5404,22 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                 ));
             }
 
-            // Expanding the whole list preserves both condition branches even
-            // when `ContainerDefinitions` itself is wrapped in `Fn::If`; every
-            // returned scenario is concrete enough to inspect by index.
-            let mut reported_drivers: HashSet<(usize, String)> = HashSet::new();
-            for (container_value, container_conditions) in
-                m.resolve_scenarios_json(name, "Properties.ContainerDefinitions")
-            {
-                if !scenario_overlaps_any(m, name, &container_conditions, &fargate_scenarios) {
-                    continue;
-                }
-                let Some(container_definitions) = container_value.as_array() else {
-                    continue;
-                };
-                for (container_index, container_definition) in container_definitions.iter().enumerate() {
-                    let Some(driver) = container_definition
-                        .get("LogConfiguration")
-                        .and_then(|configuration| configuration.get("LogDriver"))
-                        .and_then(serde_json::Value::as_str)
-                    else {
+            let mut reported_drivers = HashSet::new();
+            for conditions in &fargate_scenarios {
+                for scenario in m.resolve_list_member_field_scenarios(
+                    name,
+                    "Properties.ContainerDefinitions",
+                    "LogConfiguration.LogDriver",
+                    conditions,
+                ) {
+                    let ScenarioStringIdentity::Concrete(driver) = scenario.identity else {
                         continue;
                     };
-                    if supported_log_drivers.iter().any(|supported| supported == driver)
-                        || !reported_drivers.insert((container_index, driver.to_string()))
+                    if supported_log_drivers.contains(&driver)
+                        || !reported_drivers.insert((scenario.index, driver.clone()))
                     {
                         continue;
                     }
-                    let driver_path =
-                        format!("Properties.ContainerDefinitions.{container_index}.LogConfiguration.LogDriver");
                     out.push(make_resource_diagnostic(
                         "E3048",
                         &format!(
@@ -5435,7 +5428,7 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                         ),
                         m,
                         name,
-                        &driver_path,
+                        &scenario.effective_path,
                         Some(supported_log_driver_fix),
                     ));
                 }
@@ -5483,36 +5476,87 @@ fn check_bdm_virtualname_ignored(
     bdms: &[serde_json::Value],
     base_path: &str,
 ) {
-    for (i, bdm) in bdms.iter().enumerate() {
-        let has_vname = bdm.get("VirtualName");
-        let has_ebs = bdm.get("Ebs").is_some();
-        if let Some(vname_val) = has_vname {
-            if has_ebs {
-                out.push(make_resource_diagnostic(
-                    "W3698",
-                    "VirtualName is ignored when Ebs is specified",
-                    m,
-                    name,
-                    &format!("{}.{}.VirtualName", base_path, i),
-                    None,
-                ));
-            } else if let Some(vname) = vname_val.as_str()
-                && !EPHEMERAL_RE.is_match(vname)
-            {
-                out.push(make_resource_diagnostic(
-                    "E3715",
-                    &format!(
-                        "'{}' is not a valid ephemeral device name. Expected format is 'ephemeralN' where N is 0-23",
-                        vname
-                    ),
-                    m,
-                    name,
-                    &format!("{}.{}.VirtualName", base_path, i),
-                    None,
-                ));
-            }
-        }
+    for (index, mapping) in bdms.iter().enumerate() {
+        check_bdm_virtualname_ignored_warning(out, m, name, index, mapping, base_path, None);
+        check_bdm_virtualname_format(out, m, name, index, mapping, base_path, None);
     }
+}
+
+fn bdm_diagnostic(
+    rule_id: &str,
+    message: &str,
+    model: &SemanticModel,
+    resource_id: &str,
+    property_path: &str,
+    conditions: Option<&HashMap<String, bool>>,
+) -> Diagnostic {
+    let Some(conditions) = conditions else {
+        return make_resource_diagnostic(rule_id, message, model, resource_id, property_path, None);
+    };
+    let source_path = property_path
+        .rsplit_once('.')
+        .map(|(parent, property)| {
+            let source_parent =
+                model.scenario_source_path(resource_id, parent, conditions).unwrap_or_else(|| parent.to_string());
+            format!("{source_parent}.{property}")
+        })
+        .unwrap_or_else(|| property_path.to_string());
+    let mut diagnostic =
+        make_resource_diagnostic_at_source(rule_id, message, model, resource_id, property_path, &source_path, None);
+    diagnostic.condition_scenario = (!conditions.is_empty()).then(|| conditions.clone());
+    diagnostic
+}
+
+fn check_bdm_virtualname_ignored_warning(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    name: &str,
+    index: usize,
+    mapping: &serde_json::Value,
+    base_path: &str,
+    conditions: Option<&HashMap<String, bool>>,
+) {
+    if mapping.get("VirtualName").is_none_or(serde_json::Value::is_null)
+        || mapping.get("Ebs").is_none_or(serde_json::Value::is_null)
+    {
+        return;
+    }
+    out.push(bdm_diagnostic(
+        "W3698",
+        "VirtualName is ignored when Ebs is specified",
+        m,
+        name,
+        &format!("{base_path}.{index}.VirtualName"),
+        conditions,
+    ));
+}
+
+fn check_bdm_virtualname_format(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    name: &str,
+    index: usize,
+    mapping: &serde_json::Value,
+    base_path: &str,
+    conditions: Option<&HashMap<String, bool>>,
+) {
+    if mapping.get("Ebs").is_some_and(|value| !value.is_null()) {
+        return;
+    }
+    let Some(virtual_name) = mapping.get("VirtualName").and_then(serde_json::Value::as_str) else { return };
+    if EPHEMERAL_RE.is_match(virtual_name) {
+        return;
+    }
+    out.push(bdm_diagnostic(
+        "E3715",
+        &format!(
+            "'{virtual_name}' is not a valid ephemeral device name. Expected format is 'ephemeralN' where N is 0-23"
+        ),
+        m,
+        name,
+        &format!("{base_path}.{index}.VirtualName"),
+        conditions,
+    ));
 }
 
 /// The inner `{ "<region>": ... }` map of an embedded enum document, reached by

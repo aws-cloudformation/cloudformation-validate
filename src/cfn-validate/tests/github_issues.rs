@@ -1815,7 +1815,6 @@ fn issue_235_e3720_applies_only_to_kms_encryption_requirements() {
 
     assert_count(&diags, "E3720", 1);
     assert_fires_on_resource(&diags, "E3720", "KmsKeyWithoutEncryption");
-    assert_absent(&diags, "E9006");
     for (engine, engine_diags) in &diags {
         let generic_storage_requirements: Vec<&Diagnostic> = engine_diags
             .iter()
@@ -1904,9 +1903,10 @@ Resources:
             "[{engine}]"
         );
         assert!(
-            engine_diags.iter().all(|diagnostic| diagnostic.rule_id != "E9006"
-                && !(diagnostic.rule_id == "F3003" && diagnostic.message.contains("StorageEncrypted"))),
-            "[{engine}] generic extension diagnostics must not duplicate E3720"
+            engine_diags
+                .iter()
+                .all(|diagnostic| !(diagnostic.rule_id == "F3003" && diagnostic.message.contains("StorageEncrypted"))),
+            "[{engine}] generic schema diagnostics must not duplicate E3720"
         );
     }
 }
@@ -2230,7 +2230,7 @@ Resources:
     let reserved_diagnostics = validate_all_bytes(reserved_template);
     assert_rule_parity(&reserved_diagnostics, "E3663");
     assert_count(&reserved_diagnostics, "E3663", 1);
-    assert_fires_on_property(&reserved_diagnostics, "E3663", "Properties.Environment.Variables");
+    assert_fires_on_property(&reserved_diagnostics, "E3663", "Properties.Environment.Variables.AWS_REGION");
 }
 
 /// Issue #184: the instance class is valid for several standard RDS engines but

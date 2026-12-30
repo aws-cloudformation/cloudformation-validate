@@ -512,6 +512,90 @@ fn sam_globals_merged_into_function() {
 }
 
 #[test]
+fn sam_globals_nested_maps_keep_authored_values_conditions_and_spans() {
+    let template = r#"Transform: AWS::Serverless-2016-10-31
+Parameters:
+  Stage: {Type: String, Default: test}
+  Flag: {Type: String}
+Conditions:
+  AddRegion: !Equals [!Ref Flag, yes]
+Globals:
+  Function:
+    Environment:
+      Variables:
+        STAGE: !Ref Stage
+        AWS_REGION: !If [AddRegion, global, !Ref 'AWS::NoValue']
+        MODE: global
+Resources:
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      Environment:
+        Variables:
+          MODE: local
+  IgnoredFunction:
+    Type: AWS::Serverless::Function
+    IgnoreGlobals: [Environment]
+  NativeFunction:
+    Type: AWS::Lambda::Function
+"#;
+    let model = SemanticModel::from_bytes(template.as_bytes()).unwrap();
+    let variables = "Properties.Environment.Variables";
+    let mode = format!("{variables}.MODE");
+    let stage = format!("{variables}.STAGE");
+    let region = format!("{variables}.AWS_REGION");
+    assert!(
+        model.authored_template_json().pointer("/Resources/Function/Properties/Environment/Variables/STAGE").is_none()
+    );
+    assert!(model.authored_template_json().pointer("/Globals/Function/Environment/Variables/STAGE/Ref").is_some());
+    assert!(
+        matches!(model.resolve_unexpanded("Function", &mode), Some(ResolvedValue::Concrete { value }) if value.as_str() == Some("local"))
+    );
+    assert!(model.is_from_intrinsic("Function", &stage));
+    assert_eq!(model.resource_span("Function", &stage).start_line, 11);
+    assert_eq!(model.resource_span("Function", &mode).start_line, 20);
+    assert_eq!(model.resource_span("Function", &region).start_line, 12);
+    assert_eq!(
+        model.property_presence_scenarios("Function", &region),
+        [HashMap::from([("AddRegion".to_string(), true)])]
+    );
+    for resource in ["IgnoredFunction", "NativeFunction"] {
+        assert!(!model.has_property(resource, &region));
+    }
+}
+
+#[test]
+fn sam_globals_prepend_nested_lists_without_moving_authored_input() {
+    let template = r#"Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    VpcConfig:
+      SecurityGroupIds:
+        - sg-global
+Resources:
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      VpcConfig:
+        SecurityGroupIds:
+          - sg-local
+"#;
+    let model = SemanticModel::from_bytes(template.as_bytes()).unwrap();
+    let path = "Properties.VpcConfig.SecurityGroupIds";
+    for (index, expected, line) in [(0, "sg-global", 6), (1, "sg-local", 13)] {
+        let item = format!("{path}.{index}");
+        assert!(
+            matches!(model.resolve_unexpanded("Function", &item), Some(ResolvedValue::Concrete { value }) if value.as_str() == Some(expected))
+        );
+        assert_eq!(model.resource_span("Function", &item).start_line, line);
+    }
+    assert_eq!(
+        model.authored_template_json().pointer("/Resources/Function/Properties/VpcConfig/SecurityGroupIds").unwrap(),
+        &serde_json::json!(["sg-local"])
+    );
+}
+
+#[test]
 fn sam_implicit_resources_detected() {
     let model = model_from_fixture("good/transform_serverless_globals.yaml");
     // SAM function generates implicit Role

@@ -1,10 +1,10 @@
-use crate::compiled::CompiledSchema;
+use crate::compiled::{CompiledSchema, ConditionSchema, IfThenElse, PropSchema};
 use crate::overlay::{self, SchemaOverlayError};
 use crate::shared_base_getatt_data;
 use data_source::embedded::*;
 use data_source::types::GetattData;
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use template_model::regions::AWS_REGIONS;
 
 /// What applying an overlay did to the store.
@@ -26,7 +26,8 @@ pub struct CompiledSchemaStore {
     region_types: HashMap<String, HashMap<String, bool>>,
     ref_types: RefTypeStore,
     lifecycle: LifecycleStore,
-    extensions: ExtensionStore,
+    extensions: &'static ExtensionStore,
+    gather_extensions: ExtensionStore,
     region_enums: RegionEnumStore,
 }
 
@@ -43,8 +44,13 @@ impl CompiledSchemaStore {
         assert!(!schemas.is_empty(), "Embedded compiled schemas must not be empty");
         let ref_types = RefTypeStore::load(&REF_TYPES_BYTES);
         let lifecycle = LifecycleStore::load(&RESOURCE_LIFECYCLE_BYTES, &LAMBDA_RUNTIMES_BYTES);
-        let mut extensions = ExtensionStore::load(&EXTENSIONS_BYTES);
-        extensions.remap_keys(&schemas);
+        static RAW_EXTENSIONS: OnceLock<ExtensionStore> = OnceLock::new();
+        let extensions = RAW_EXTENSIONS.get_or_init(|| {
+            let mut raw = ExtensionStore::load(&EXTENSIONS_BYTES);
+            raw.remap_keys(&schemas);
+            raw
+        });
+        let gather_extensions = ExtensionStore::load(&GATHER_EXTENSIONS_BYTES);
         let region_enums =
             RegionEnumStore::load(&REGION_ENUMS_BYTES).expect("Embedded region_enums data must be valid and populated");
         let mut store = CompiledSchemaStore {
@@ -53,6 +59,7 @@ impl CompiledSchemaStore {
             ref_types,
             lifecycle,
             extensions,
+            gather_extensions,
             region_enums,
         };
         // Load the embedded per-region resource-type map so region-availability
@@ -184,12 +191,81 @@ impl CompiledSchemaStore {
         &self.lifecycle
     }
 
+    /// Raw cfn-lint extension fragments in source-file order for each bundled resource type.
     pub fn extensions(&self) -> &ExtensionStore {
-        &self.extensions
+        self.extensions
+    }
+
+    pub(crate) fn gather_extensions(&self) -> &ExtensionStore {
+        &self.gather_extensions
     }
 
     pub fn region_enums(&self) -> &RegionEnumStore {
         &self.region_enums
+    }
+
+    pub(crate) fn extension_rule_ids(&self) -> BTreeSet<String> {
+        let mut rule_ids = self.gather_extensions.rule_ids();
+        for schema in self.schemas.values() {
+            for property in schema.properties.values().chain(schema.definitions.values()) {
+                collect_prop_diagnostic_rules(property, &mut rule_ids);
+            }
+            for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+                collect_prop_diagnostic_rules(branch, &mut rule_ids);
+            }
+            for conditional in &schema.if_then_else {
+                collect_conditional_diagnostic_rules(conditional, &mut rule_ids);
+            }
+        }
+        rule_ids
+    }
+}
+
+fn collect_condition_diagnostic_rules(condition: &ConditionSchema, rule_ids: &mut BTreeSet<String>) {
+    if let Some(value_schema) = &condition.value_schema {
+        collect_prop_diagnostic_rules(value_schema, rule_ids);
+    }
+    for property in condition.properties.values() {
+        collect_prop_diagnostic_rules(property, rule_ids);
+    }
+    for nested in condition.all_of.iter().chain(condition.any_of.iter()).chain(condition.one_of.iter()) {
+        collect_condition_diagnostic_rules(nested, rule_ids);
+    }
+    if let Some(negated) = &condition.not {
+        collect_condition_diagnostic_rules(negated, rule_ids);
+    }
+}
+
+fn collect_conditional_diagnostic_rules(conditional: &IfThenElse, rule_ids: &mut BTreeSet<String>) {
+    if let Some(rule) = &conditional.diagnostic_rule {
+        rule_ids.insert(rule.rule_id.clone());
+    }
+    collect_condition_diagnostic_rules(&conditional.condition, rule_ids);
+    for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+        collect_prop_diagnostic_rules(branch, rule_ids);
+    }
+}
+
+fn collect_prop_diagnostic_rules(schema: &PropSchema, rule_ids: &mut BTreeSet<String>) {
+    if let Some(rule) = &schema.diagnostic_rule {
+        rule_ids.insert(rule.rule_id.clone());
+    }
+    for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.member_constraints.property_names) {
+        collect_prop_diagnostic_rules(nested, rule_ids);
+    }
+    for property in
+        schema.properties.values().chain(schema.pattern_properties.values()).chain(schema.schema_dependencies.values())
+    {
+        collect_prop_diagnostic_rules(property, rule_ids);
+    }
+    if let Some(items) = &schema.items {
+        collect_prop_diagnostic_rules(items, rule_ids);
+    }
+    for branch in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()) {
+        collect_prop_diagnostic_rules(branch, rule_ids);
+    }
+    for conditional in &schema.if_then_else {
+        collect_conditional_diagnostic_rules(conditional, rule_ids);
     }
 }
 
@@ -405,15 +481,13 @@ pub struct ExtensionStore {
 
 impl ExtensionStore {
     fn load(bytes: &[u8]) -> Self {
-        let json: HashMap<String, serde_json::Value> =
+        let extensions: HashMap<String, Vec<serde_json::Value>> =
             serde_json::from_slice(bytes).expect("Embedded extensions must be valid JSON");
-        assert!(!json.is_empty(), "Embedded extensions must not be empty");
-        let mut extensions = HashMap::new();
-        for (type_name, value) in json {
-            let fragments = value.as_array().expect("Embedded extension entries must be arrays");
-            assert!(!fragments.is_empty(), "Embedded extension arrays must not be empty");
-            extensions.insert(type_name, fragments.clone());
-        }
+        assert!(!extensions.is_empty(), "Embedded extensions must not be empty");
+        assert!(
+            extensions.values().all(|fragments| !fragments.is_empty()),
+            "Embedded extension arrays must not be empty"
+        );
         ExtensionStore { extensions }
     }
 
@@ -438,6 +512,14 @@ impl ExtensionStore {
 
     pub fn get(&self, type_name: &str) -> Option<&[serde_json::Value]> {
         self.extensions.get(type_name).map(|v| v.as_slice())
+    }
+
+    fn rule_ids(&self) -> BTreeSet<String> {
+        self.extensions
+            .values()
+            .flatten()
+            .filter_map(|extension| extension.get("ruleId").and_then(serde_json::Value::as_str).map(String::from))
+            .collect()
     }
 }
 
@@ -507,6 +589,115 @@ mod tests {
         let store = CompiledSchemaStore::new();
         let schema = store.get("AWS::S3::Bucket").expect("expected AWS::S3::Bucket schema");
         assert_eq!(schema.type_name, "AWS::S3::Bucket");
+    }
+
+    fn audit_nested_owner(
+        schema: &PropSchema,
+        inherited_rule: Option<&str>,
+        path: &str,
+        propagated_rules: &mut BTreeSet<String>,
+        mismatches: &mut Vec<String>,
+    ) {
+        let active_rule = schema.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str()).or(inherited_rule);
+        for nested in schema.not_schema.iter().chain(&schema.contains).chain(&schema.member_constraints.property_names)
+        {
+            audit_nested_owner(nested, active_rule, path, propagated_rules, mismatches);
+        }
+        for (name, nested) in
+            schema.properties.iter().chain(schema.pattern_properties.iter()).chain(schema.schema_dependencies.iter())
+        {
+            audit_nested_owner(nested, active_rule, &format!("{path}.{name}"), propagated_rules, mismatches);
+        }
+        if let Some(items) = &schema.items {
+            audit_nested_owner(items, active_rule, &format!("{path}.items"), propagated_rules, mismatches);
+        }
+        for (index, branch) in schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()).enumerate()
+        {
+            audit_nested_owner(
+                branch,
+                active_rule,
+                &format!("{path}.composition[{index}]"),
+                propagated_rules,
+                mismatches,
+            );
+        }
+        for (index, conditional) in schema.if_then_else.iter().enumerate() {
+            audit_nested_conditional(
+                conditional,
+                active_rule,
+                &format!("{path}.if_then_else[{index}]"),
+                propagated_rules,
+                mismatches,
+            );
+        }
+    }
+
+    fn audit_nested_conditional(
+        conditional: &IfThenElse,
+        inherited_rule: Option<&str>,
+        path: &str,
+        propagated_rules: &mut BTreeSet<String>,
+        mismatches: &mut Vec<String>,
+    ) {
+        let direct_rule = conditional.diagnostic_rule.as_ref().map(|rule| rule.rule_id.as_str());
+        if let Some(expected) = inherited_rule {
+            propagated_rules.insert(expected.to_string());
+            if direct_rule != Some(expected) {
+                mismatches.push(format!("{path}: expected {expected}, found {direct_rule:?}"));
+            }
+        }
+        let active_rule = direct_rule.or(inherited_rule);
+        for branch in conditional.then_schema.iter().chain(conditional.else_schema.iter()) {
+            audit_nested_owner(branch, active_rule, path, propagated_rules, mismatches);
+        }
+    }
+
+    #[test]
+    fn generated_extension_owners_reach_every_nested_conditional() {
+        let store = CompiledSchemaStore::new();
+        let mut propagated_rules = BTreeSet::new();
+        let mut mismatches = Vec::new();
+        for schema in store.schemas.values() {
+            for (name, property) in schema.properties.iter().chain(schema.definitions.iter()) {
+                audit_nested_owner(
+                    property,
+                    None,
+                    &format!("{}.{name}", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+            for (index, branch) in
+                schema.all_of.iter().chain(schema.any_of.iter()).chain(schema.one_of.iter()).enumerate()
+            {
+                audit_nested_owner(
+                    branch,
+                    None,
+                    &format!("{}.composition[{index}]", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+            for (index, conditional) in schema.if_then_else.iter().enumerate() {
+                audit_nested_conditional(
+                    conditional,
+                    None,
+                    &format!("{}.if_then_else[{index}]", schema.type_name),
+                    &mut propagated_rules,
+                    &mut mismatches,
+                );
+            }
+        }
+        assert!(mismatches.is_empty(), "nested extension ownership gaps:\n{}", mismatches.join("\n"));
+        let expected: BTreeSet<String> = [
+            "E3615", "E3681", "E3683", "E3684", "E3686", "E3688", "E3690", "E3691", "E3692", "E3693", "E3695", "E3719",
+            "E3725", "W3672", "W3690", "W3691",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let missing: Vec<_> = expected.difference(&propagated_rules).collect();
+        assert!(missing.is_empty(), "missing nested extension owners: {missing:?}");
     }
 
     #[test]
@@ -610,6 +801,24 @@ mod tests {
     fn format_compatible_types_unknown_format_empty() {
         let store = CompiledSchemaStore::new();
         assert!(store.ref_types().format_compatible_types("FakeFormat").is_empty());
+    }
+
+    #[test]
+    fn bundled_conditionals_retain_their_owning_keywords() {
+        let store = CompiledSchemaStore::new();
+        let batch = store.get("AWS::Batch::ComputeEnvironment").expect("Batch schema is bundled");
+        assert!(
+            matches!(batch.if_then_else[0].source, Some(crate::compiled::ConditionalSource::AllOf)),
+            "the generated Batch requirement must retain its allOf origin"
+        );
+        let website = store
+            .get("AWS::S3::Bucket")
+            .and_then(|schema| schema.definitions.get("WebsiteConfiguration"))
+            .expect("S3 website definition is bundled");
+        assert!(
+            matches!(website.if_then_else[0].source, Some(crate::compiled::ConditionalSource::Direct)),
+            "the generated S3 website condition must retain its direct origin"
+        );
     }
 
     #[test]

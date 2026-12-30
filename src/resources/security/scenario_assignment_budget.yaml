@@ -79,3 +79,18 @@ Resources:
         OrchestrationAIAgentConfiguration: !If [Use06, {}, !Ref AWS::NoValue]
         NoteTakingAIAgentConfiguration: !If [Use07, {}, !Ref AWS::NoValue]
         CaseSummarizationAIAgentConfiguration: !If [Use08, {}, !Ref AWS::NoValue]
+  ProjectedBoundaryAgent:
+    Type: AWS::Wisdom::AIAgent
+    Properties:
+      AssistantId: 00000000-0000-0000-0000-000000000000
+      Type: MANUAL_SEARCH
+      Configuration:
+        ManualSearchAIAgentConfiguration: !If [Use00, {}, !Ref AWS::NoValue]
+        AnswerRecommendationAIAgentConfiguration: !If [Use01, {}, !Ref AWS::NoValue]
+        SelfServiceAIAgentConfiguration: !If [Use02, {}, !Ref AWS::NoValue]
+        EmailResponseAIAgentConfiguration: !If [Use03, {}, !Ref AWS::NoValue]
+        EmailOverviewAIAgentConfiguration: !If [Use04, {}, !Ref AWS::NoValue]
+        EmailGenerativeAnswerAIAgentConfiguration: !If [Use05, {}, !Ref AWS::NoValue]
+        OrchestrationAIAgentConfiguration: !If [Use06, {}, !Ref AWS::NoValue]
+        NoteTakingAIAgentConfiguration:
+          Locale: !If [Use07, en_US, fr_FR]

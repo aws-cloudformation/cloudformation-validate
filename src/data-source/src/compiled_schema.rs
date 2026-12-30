@@ -1,39 +1,16 @@
-//! Shared CloudFormation resource-provider schema model and the raw-JSON →
-//! compiled-schema transform.
+//! Backward-compatible public compiled-schema API.
 //!
-//! This is the single source of truth for turning a raw CloudFormation registry
-//! schema (`$ref`, `type`, `enum`, `/properties/...` paths, `allOf`+`if`, …) into
-//! the compiled representation that the schema validator consumes.
-//!
-//! - At **build time**, `codegen_schema_validator` compiles every bundled schema
-//!   with [`compile_schema`] and serializes the results to `compiled_schemas.json`
-//!   (embedded into the binary). `BTreeMap` fields make that output deterministic.
-//! - At **run time**, the `schema-validator` crate applies additional/overlay
-//!   schemas by calling [`compile_schema`] and converting the result into its own
-//!   runtime schema type. Routing overlays through this exact function guarantees
-//!   the *transform* is the same one bundled schemas go through.
-//!
-//! The transform is shared; the **input** is not. Bundled schemas are compiled
-//! from the build pipeline's patched archive, which adds keywords the raw registry
-//! does not carry (case-insensitive enums, `requiredOr`/`requiredXor`,
-//! `dependentExcluded`, injected conditional `allOf` fragments). A caller-supplied
-//! overlay is compiled straight from the JSON it provides, so anything the
-//! pipeline would have contributed is absent unless the caller states it
-//! explicitly. Callers must not assume an overlay for a bundled type reproduces
-//! that type's enriched schema.
-//!
-//! This module is intentionally dependency-free (only `serde`/`serde_json` +
-//! `std`) and is **not** behind the `maintenance` feature, so the runtime can use the
-//! transform without pulling in the build pipeline's heavy dependencies.
+//! These records retain their published field layout so existing exhaustive
+//! struct literals continue to compile. The generator and runtime use the
+//! richer model in [`crate::schema_compiler`]; public compiler functions
+//! convert that model back to this compatibility representation.
 
+use crate::schema_compiler as internal;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Named constants for every raw JSON-schema and CloudFormation provider-schema
-/// keyword the compiler reads, grouped by how the compiled model represents
-/// them. This module is the single source of truth for the vocabulary shared
-/// between the build-time compilation pipeline and the runtime overlay
-/// preflight in `schema-validator`.
+/// Named constants retained as part of the published compiler vocabulary.
+/// Internal generation uses [`crate::schema_compiler::keywords`].
 pub mod keywords {
     // ─── Reference prefix ───────────────────────────────────────────────────
 
@@ -428,21 +405,6 @@ pub enum PropType {
     Multi(Vec<String>),
 }
 
-/// Convert `/properties/X/Y/Z` paths to `X.Y.Z` dot notation.
-fn convert_property_paths(raw: &serde_json::Value) -> Vec<String> {
-    raw.as_array()
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|v| {
-                    v.as_str()
-                        .and_then(|s| s.strip_prefix(keywords::PROPERTIES_PATH_PREFIX))
-                        .map(|s| s.replace('/', "."))
-                })
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 /// How to treat constraint keywords written beside a `$ref`.
 ///
 /// Draft-07 - the dialect provider schemas are written against, and the one the
@@ -460,967 +422,218 @@ pub enum RefSiblings {
     Ignore,
 }
 
-/// Compiles a raw provider schema with [`RefSiblings::Enforce`] - the overlay
-/// path. The build pipeline uses [`compile_schema_with`] and
-/// [`RefSiblings::Ignore`] instead; see [`RefSiblings`].
+/// Compiles a raw provider schema with [`RefSiblings::Enforce`].
 pub fn compile_schema(type_name: &str, raw: &serde_json::Value) -> CompiledSchema {
     compile_schema_with(type_name, raw, RefSiblings::Enforce)
 }
 
-/// Compiles a raw CloudFormation resource provider schema into the compiled
-/// representation.
-///
-/// This transform is richer than the one that produced older committed
-/// `compiled_schemas.json` artifacts (full composition branches, property-level
-/// conditionals, `multipleOf`, draft-07 array-form `dependencies`), so
-/// **regenerating the committed artifact changes what bundled schemas enforce**.
-/// A regeneration must be validated against the full template corpus on both
-/// engines before it is committed.
+/// Compiles a raw provider schema while preserving the published representation.
 pub fn compile_schema_with(type_name: &str, raw: &serde_json::Value, ref_siblings: RefSiblings) -> CompiledSchema {
-    let mut defs = BTreeMap::new();
-    if let Some(d) = raw.get(keywords::DEFINITIONS).and_then(|v| v.as_object()) {
-        for (k, v) in d {
-            defs.insert(k.clone(), compile_prop_with(v, ref_siblings));
-        }
-    }
-    let mut props = BTreeMap::new();
-    if let Some(p) = raw.get(keywords::PROPERTIES).and_then(|v| v.as_object()) {
-        for (k, v) in p {
-            props.insert(k.clone(), compile_prop_with(v, ref_siblings));
-        }
-    }
-
-    let mut all_of = Vec::new();
-    let mut if_then_else = Vec::new();
-    if let Some(arr) = raw.get(keywords::ALL_OF).and_then(|v| v.as_array()) {
-        for item in arr {
-            if item.get(keywords::IF).is_some() {
-                if let Some(ite) = compile_if_then_else(item, ref_siblings) {
-                    if_then_else.push(ite);
-                }
-            } else if let Some(exclusion) = compile_negated_property_exclusion(item, ref_siblings) {
-                if_then_else.push(exclusion);
-            } else {
-                all_of.push(compile_sub(item, ref_siblings));
-            }
-        }
-    }
-
-    CompiledSchema {
-        type_name: type_name.to_string(),
-        properties: props,
-        definitions: defs,
-        required: str_arr(raw.get(keywords::REQUIRED)),
-        additional_properties: raw.get(keywords::ADDITIONAL_PROPERTIES).and_then(|v| v.as_bool()),
-        read_only_properties: convert_property_paths(
-            raw.get(keywords::READ_ONLY_PROPERTIES).unwrap_or(&serde_json::Value::Null),
-        ),
-        write_only_properties: convert_property_paths(
-            raw.get(keywords::WRITE_ONLY_PROPERTIES).unwrap_or(&serde_json::Value::Null),
-        ),
-        create_only_properties: convert_property_paths(
-            raw.get(keywords::CREATE_ONLY_PROPERTIES).unwrap_or(&serde_json::Value::Null),
-        ),
-        deprecated_properties: convert_property_paths(
-            raw.get(keywords::DEPRECATED_PROPERTIES).unwrap_or(&serde_json::Value::Null),
-        ),
-        conditional_create_only_properties: convert_property_paths(
-            raw.get(keywords::CONDITIONAL_CREATE_ONLY_PROPERTIES).unwrap_or(&serde_json::Value::Null),
-        ),
-        primary_identifier: convert_property_paths(
-            raw.get(keywords::PRIMARY_IDENTIFIER).unwrap_or(&serde_json::Value::Null),
-        ),
-        replacement_strategy: raw
-            .get(keywords::REPLACEMENT_STRATEGY)
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-            .map(String::from),
-        documentation_url: raw
-            .get(keywords::DOCUMENTATION_URL)
-            .and_then(|v| v.as_str())
-            .filter(|s| !s.is_empty())
-            .map(String::from),
-        source_url: raw.get(keywords::SOURCE_URL).and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(String::from),
-        all_of,
-        any_of: compile_subs(raw.get(keywords::ANY_OF), ref_siblings),
-        one_of: compile_subs(raw.get(keywords::ONE_OF), ref_siblings),
-        if_then_else,
-        dependent_required: compile_dependent_required(raw),
-        dependent_excluded: str_map(raw.get(keywords::DEPENDENT_EXCLUDED)),
-        required_or: str_arr(raw.get(keywords::REQUIRED_OR)),
-        required_xor: str_arr(raw.get(keywords::REQUIRED_XOR)),
-    }
+    internal::compile_schema_with(type_name, raw, ref_siblings.into()).into()
 }
 
-/// Compile `dependentRequired` and draft-07 `dependencies` (array-form) into a
-/// unified dependent_required map.
-fn compile_dependent_required(raw: &serde_json::Value) -> BTreeMap<String, Vec<String>> {
-    let mut dep_req = str_map(raw.get(keywords::DEPENDENT_REQUIRED));
-    if let Some(deps_obj) = raw.get(keywords::DEPENDENCIES).and_then(|v| v.as_object()) {
-        for (trigger, value) in deps_obj {
-            if let Some(arr) = value.as_array() {
-                let names: Vec<String> = arr.iter().filter_map(|v| v.as_str().map(String::from)).collect();
-                if !names.is_empty() {
-                    dep_req.entry(trigger.clone()).or_default().extend(names);
-                }
-            }
-        }
-    }
-    for deps in dep_req.values_mut() {
-        deps.sort();
-        deps.dedup();
-    }
-    dep_req
-}
-
-fn compile_negated_property_exclusion(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<IfThenElse> {
-    let branch = raw.as_object()?;
-    if branch.keys().any(|key| key != keywords::NOT && !keywords::REF_ANNOTATION_KEYWORDS.contains(&key.as_str())) {
-        return None;
-    }
-
-    let negated_schema = branch.get(keywords::NOT)?;
-    let negated_members = negated_schema.as_object()?;
-    if negated_members.keys().any(|key| {
-        !matches!(key.as_str(), keywords::PROPERTIES | keywords::REQUIRED | keywords::TYPE)
-            && !keywords::REF_ANNOTATION_KEYWORDS.contains(&key.as_str())
-    }) {
-        return None;
-    }
-
-    let excluded_properties = str_arr(negated_members.get(keywords::REQUIRED));
-    if excluded_properties.len() != 2 {
-        return None;
-    }
-    if let Some(property_constraints) = negated_members.get(keywords::PROPERTIES).and_then(|value| value.as_object())
-        && property_constraints.keys().any(|property| !excluded_properties.contains(property))
-    {
-        return None;
-    }
-
-    let mut dependent_excluded = BTreeMap::new();
-    dependent_excluded.insert(excluded_properties[0].clone(), vec![excluded_properties[1].clone()]);
-    dependent_excluded.insert(excluded_properties[1].clone(), vec![excluded_properties[0].clone()]);
-
-    Some(IfThenElse {
-        condition: compile_condition_schema(negated_schema, ref_siblings),
-        then_schema: Some(SubSchema { dependent_excluded, ..Default::default() }),
-        else_schema: None,
-    })
-}
-
-fn compile_if_then_else(raw: &serde_json::Value, ref_siblings: RefSiblings) -> Option<IfThenElse> {
-    let if_val = raw.get(keywords::IF)?;
-    let condition = compile_condition_schema(if_val, ref_siblings);
-    let then_schema = raw.get(keywords::THEN).map(|branch| compile_sub(branch, ref_siblings));
-    let else_schema = raw.get(keywords::ELSE).map(|branch| compile_sub(branch, ref_siblings));
-    if then_schema.is_none() && else_schema.is_none() {
-        return None;
-    }
-    Some(IfThenElse { condition, then_schema, else_schema })
-}
-
-/// Compile the JSON Schema predicate used by a conditional extension.
-///
-/// Callers choose how `$ref` siblings are handled because bundled schemas use
-/// draft-07 semantics while caller-provided overlays enforce their siblings.
+/// Compiles a conditional schema while preserving the published representation.
 pub fn compile_condition_schema(raw: &serde_json::Value, ref_siblings: RefSiblings) -> ConditionSchema {
-    let obj = match raw.as_object() {
-        Some(o) => o,
-        None => return ConditionSchema::default(),
-    };
-    let mut props = BTreeMap::new();
-    let mut absent = Vec::new();
-    if let Some(p) = obj.get(keywords::PROPERTIES).and_then(|v| v.as_object()) {
-        for (k, v) in p {
-            if v == &serde_json::Value::Bool(false) {
-                absent.push(k.clone());
-            } else {
-                props.insert(k.clone(), compile_prop_with(v, ref_siblings));
-            }
-        }
-    }
-    let compile_sub_conditions = |keyword: &str| -> Vec<ConditionSchema> {
-        obj.get(keyword)
-            .and_then(|v| v.as_array())
-            .map(|arr| arr.iter().map(|entry| compile_condition_schema(entry, ref_siblings)).collect())
-            .unwrap_or_default()
-    };
-    let prop_type = obj.get(keywords::TYPE).map(compile_prop_type);
-    ConditionSchema {
-        properties: props,
-        required: str_arr(obj.get(keywords::REQUIRED)),
-        absent,
-        prop_type,
-        all_of: compile_sub_conditions(keywords::ALL_OF),
-        any_of: compile_sub_conditions(keywords::ANY_OF),
-        one_of: compile_sub_conditions(keywords::ONE_OF),
-        not: obj.get(keywords::NOT).map(|negated| Box::new(compile_condition_schema(negated, ref_siblings))),
-    }
+    internal::compile_condition_schema(raw, ref_siblings.into()).into()
 }
 
-/// Describes every resource-root conditional whose `if` schema the compiler
-/// cannot represent faithfully: a keyword outside
-/// [`keywords::COMPILE_CONDITION_SCHEMA_FIELDS`], or an `if` that states no
-/// condition at all. Such a condition would compile to one that always (or
-/// never) matches, silently changing what the `then` branch applies to, so the
-/// build pipeline refuses to emit it. Sub-conditions under `allOf`, `anyOf`,
-/// `oneOf`, and `not` follow the same grammar and are audited recursively.
+/// Returns unsupported resource-root conditionals using the current compiler.
 pub fn unsupported_root_conditionals(type_name: &str, raw: &serde_json::Value) -> Vec<String> {
-    let Some(all_of) = raw.get(keywords::ALL_OF).and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    let mut findings = Vec::new();
-    for (index, entry) in all_of.iter().enumerate() {
-        if let Some(condition) = entry.get(keywords::IF) {
-            audit_condition(condition, &format!("{type_name} allOf[{index}].if"), &mut findings);
-        }
-    }
-    findings
+    internal::unsupported_root_conditionals(type_name, raw)
 }
 
-fn audit_condition(condition: &serde_json::Value, location: &str, findings: &mut Vec<String>) {
-    let Some(members) = condition.as_object() else {
-        findings.push(format!("{location} must be a JSON object"));
-        return;
-    };
-    let unsupported: Vec<&str> = members
-        .keys()
-        .map(String::as_str)
-        .filter(|key| {
-            !keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(key) && !keywords::REF_ANNOTATION_KEYWORDS.contains(key)
-        })
-        .collect();
-    if !unsupported.is_empty() {
-        findings.push(format!("{location} uses keywords the condition compiler does not represent: {unsupported:?}"));
-    }
-    let states_a_condition =
-        members.keys().any(|key| keywords::COMPILE_CONDITION_SCHEMA_FIELDS.contains(&key.as_str()));
-    if !states_a_condition {
-        findings.push(format!("{location} states no condition"));
-    }
-    for keyword in [keywords::ALL_OF, keywords::ANY_OF, keywords::ONE_OF] {
-        if let Some(sub_conditions) = members.get(keyword).and_then(|v| v.as_array()) {
-            for (index, sub_condition) in sub_conditions.iter().enumerate() {
-                audit_condition(sub_condition, &format!("{location}.{keyword}[{index}]"), findings);
-            }
+impl From<RefSiblings> for internal::RefSiblings {
+    fn from(source: RefSiblings) -> Self {
+        match source {
+            RefSiblings::Enforce => Self::Enforce,
+            RefSiblings::Ignore => Self::Ignore,
         }
-    }
-    if let Some(negated) = members.get(keywords::NOT) {
-        audit_condition(negated, &format!("{location}.not"), findings);
     }
 }
 
-/// Compiles a raw `type` keyword value into the [`PropType`] representation:
-/// a single name, an array of names, or (for a malformed value the preflight
-/// rejects on overlay input) the historical `"string"` fallback.
-fn compile_prop_type(raw: &serde_json::Value) -> PropType {
-    match raw {
-        serde_json::Value::String(s) => PropType::Single(s.clone()),
-        serde_json::Value::Array(a) => PropType::Multi(a.iter().filter_map(|v| v.as_str().map(String::from)).collect()),
-        _ => PropType::Single("string".into()),
+impl From<internal::PropType> for PropType {
+    fn from(source: internal::PropType) -> Self {
+        match source {
+            internal::PropType::Single(name) => Self::Single(name),
+            internal::PropType::Multi(names) => Self::Multi(names),
+        }
     }
 }
 
-fn compile_prop_with(raw: &serde_json::Value, ref_siblings: RefSiblings) -> PropSchema {
-    let obj = match raw.as_object() {
-        Some(o) => o,
-        None => return PropSchema::default(),
-    };
-    // When a $ref is present, compile it as the ref_name. Under
-    // [`RefSiblings::Enforce`], represented sibling constraints beside the
-    // reference are additionally compiled and merged at validation time via
-    // `PropSchema::resolve`. Under [`RefSiblings::Ignore`] - draft-07
-    // evaluation, used for bundled schemas - everything beside the reference is
-    // dropped. Annotations beside a $ref are ignored either way.
-    let raw_ref = obj.get(keywords::REF).and_then(|v| v.as_str());
-    let ref_name = raw_ref.and_then(|ref_str| ref_str.strip_prefix(keywords::DEFINITIONS_REF_PREFIX).map(String::from));
-    if raw_ref.is_some() && ref_siblings == RefSiblings::Ignore {
-        return PropSchema { ref_name, ..Default::default() };
-    }
-    // If the property is $ref-only (no other constraint keywords), return early.
-    if ref_name.is_some() {
-        let has_constraint_siblings = obj.keys().any(|key| {
-            key != keywords::REF
-                && !keywords::REF_ANNOTATION_KEYWORDS.contains(&key.as_str())
-                && key != keywords::RELATIONSHIP_REF
-        });
-        if !has_constraint_siblings {
-            return PropSchema { ref_name, ..Default::default() };
+fn convert_properties(source: BTreeMap<String, internal::PropSchema>) -> BTreeMap<String, PropSchema> {
+    source.into_iter().map(|(name, schema)| (name, schema.into())).collect()
+}
+
+impl From<internal::ConditionSchema> for ConditionSchema {
+    fn from(source: internal::ConditionSchema) -> Self {
+        let internal::ConditionSchema {
+            constant: _,
+            value_schema: _,
+            properties,
+            required,
+            absent,
+            prop_type,
+            all_of,
+            any_of,
+            one_of,
+            not,
+        } = source;
+        Self {
+            properties: convert_properties(properties),
+            required,
+            absent,
+            prop_type: prop_type.map(Into::into),
+            all_of: all_of.into_iter().map(Into::into).collect(),
+            any_of: any_of.into_iter().map(Into::into).collect(),
+            one_of: one_of.into_iter().map(Into::into).collect(),
+            not: not.map(|condition| Box::new((*condition).into())),
         }
-    }
-
-    let prop_type = obj.get(keywords::TYPE).map(compile_prop_type);
-    let mut sub_props = BTreeMap::new();
-    if let Some(p) = obj.get(keywords::PROPERTIES).and_then(|v| v.as_object()) {
-        for (k, v) in p {
-            sub_props.insert(k.clone(), compile_prop_with(v, ref_siblings));
-        }
-    }
-    let mut pat_props = BTreeMap::new();
-    if let Some(p) = obj.get(keywords::PATTERN_PROPERTIES).and_then(|v| v.as_object()) {
-        for (k, v) in p {
-            pat_props.insert(k.clone(), compile_prop_with(v, ref_siblings));
-        }
-    }
-    let items = obj.get(keywords::ITEMS).map(|v| Box::new(compile_prop_with(v, ref_siblings)));
-
-    // Compile draft-07 `dependencies` array-form into dependent_required.
-    let mut dep_req = str_map(obj.get(keywords::DEPENDENT_REQUIRED).cloned().as_ref());
-    if let Some(deps_obj) = obj.get(keywords::DEPENDENCIES).and_then(|v| v.as_object()) {
-        for (trigger, value) in deps_obj {
-            if let Some(arr) = value.as_array() {
-                let names: Vec<String> = arr.iter().filter_map(|v| v.as_str().map(String::from)).collect();
-                if !names.is_empty() {
-                    dep_req.entry(trigger.clone()).or_default().extend(names);
-                }
-            }
-            // Schema-form dependencies are not represented; they are handled by
-            // the overlay preflight rejection path.
-        }
-    }
-    // Deduplicate dependency arrays.
-    for deps in dep_req.values_mut() {
-        deps.sort();
-        deps.dedup();
-    }
-
-    // Compile direct if/then/else at property level.
-    let mut if_then_else = Vec::new();
-    if obj.get(keywords::IF).is_some()
-        && let Some(ite) = compile_if_then_else(raw, ref_siblings)
-    {
-        if_then_else.push(ite);
-    }
-
-    // Compile allOf, splitting conditionals.
-    let mut all_of_branches = Vec::new();
-    if let Some(arr) = obj.get(keywords::ALL_OF).and_then(|v| v.as_array()) {
-        for item in arr {
-            if item.get(keywords::IF).is_some() {
-                if let Some(ite) = compile_if_then_else(item, ref_siblings) {
-                    if_then_else.push(ite);
-                }
-            } else {
-                all_of_branches.push(compile_sub(item, ref_siblings));
-            }
-        }
-    }
-
-    let not_enum = obj
-        .get(keywords::NOT)
-        .and_then(|value| value.as_object())
-        .map(|negated| {
-            negated
-                .get(keywords::ENUM)
-                .and_then(|value| value.as_array())
-                .cloned()
-                .or_else(|| negated.get(keywords::CONST).cloned().map(|value| vec![value]))
-                .unwrap_or_default()
-        })
-        .unwrap_or_default();
-
-    PropSchema {
-        ref_name,
-        prop_type,
-        enum_values: obj.get(keywords::ENUM).and_then(|v| v.as_array()).cloned().unwrap_or_default(),
-        enum_case_insensitive: obj
-            .get(keywords::ENUM_CASE_INSENSITIVE)
-            .and_then(|v| v.as_array())
-            .cloned()
-            .unwrap_or_default(),
-        not_enum,
-        const_value: obj.get(keywords::CONST).cloned(),
-        pattern: obj.get(keywords::PATTERN).and_then(|v| v.as_str()).map(String::from),
-        minimum: obj.get(keywords::MINIMUM).and_then(|v| v.as_f64()),
-        maximum: obj.get(keywords::MAXIMUM).and_then(|v| v.as_f64()),
-        exclusive_minimum: obj.get(keywords::EXCLUSIVE_MINIMUM).and_then(|v| v.as_f64()),
-        exclusive_maximum: obj.get(keywords::EXCLUSIVE_MAXIMUM).and_then(|v| v.as_f64()),
-        multiple_of: obj.get(keywords::MULTIPLE_OF).and_then(|v| v.as_f64()),
-        min_length: obj.get(keywords::MIN_LENGTH).and_then(|v| v.as_u64()),
-        max_length: obj.get(keywords::MAX_LENGTH).and_then(|v| v.as_u64()),
-        min_items: obj.get(keywords::MIN_ITEMS).and_then(|v| v.as_u64()),
-        max_items: obj.get(keywords::MAX_ITEMS).and_then(|v| v.as_u64()),
-        unique_items: obj.get(keywords::UNIQUE_ITEMS).and_then(|v| v.as_bool()),
-        min_properties: obj.get(keywords::MIN_PROPERTIES).and_then(|v| v.as_u64()),
-        max_properties: obj.get(keywords::MAX_PROPERTIES).and_then(|v| v.as_u64()),
-        format: obj.get(keywords::FORMAT).and_then(|v| v.as_str()).map(String::from),
-        properties: sub_props,
-        required: str_arr(obj.get(keywords::REQUIRED).cloned().as_ref()),
-        additional_properties: obj.get(keywords::ADDITIONAL_PROPERTIES).and_then(|v| v.as_bool()),
-        pattern_properties: pat_props,
-        items,
-        all_of: all_of_branches,
-        any_of: compile_subs(obj.get(keywords::ANY_OF).cloned().as_ref(), ref_siblings),
-        one_of: compile_subs(obj.get(keywords::ONE_OF).cloned().as_ref(), ref_siblings),
-        if_then_else,
-        dependent_required: dep_req,
-        dependent_excluded: str_map(obj.get(keywords::DEPENDENT_EXCLUDED).cloned().as_ref()),
-        required_or: str_arr(obj.get(keywords::REQUIRED_OR).cloned().as_ref()),
-        required_xor: str_arr(obj.get(keywords::REQUIRED_XOR).cloned().as_ref()),
     }
 }
 
-fn compile_sub(raw: &serde_json::Value, ref_siblings: RefSiblings) -> SubSchema {
-    compile_prop_with(raw, ref_siblings)
-}
-
-fn compile_subs(val: Option<&serde_json::Value>, ref_siblings: RefSiblings) -> Vec<SubSchema> {
-    let Some(arr) = val.and_then(|v| v.as_array()) else {
-        return Vec::new();
-    };
-    arr.iter().map(|entry| compile_sub(entry, ref_siblings)).collect()
-}
-
-fn str_arr(val: Option<&serde_json::Value>) -> Vec<String> {
-    val.and_then(|v| v.as_array())
-        .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-        .unwrap_or_default()
-}
-
-fn str_map(val: Option<&serde_json::Value>) -> BTreeMap<String, Vec<String>> {
-    val.and_then(|v| v.as_object())
-        .map(|m| m.iter().map(|(k, v)| (k.clone(), str_arr(Some(v)))).collect())
-        .unwrap_or_default()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn compiles_properties_definitions_and_refs() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "Name": { "type": "string", "pattern": "^a", "minLength": 1 },
-                    "Cfg": { "$ref": "#/definitions/Config" },
-                    "Kinds": { "type": ["string", "null"] }
-                },
-                "definitions": {
-                    "Config": {
-                        "type": "object",
-                        "required": ["Inner"],
-                        "requiredOr": ["First", "Second"],
-                        "requiredXor": ["Left", "Right"]
-                    }
-                },
-                "required": ["Name"],
-                "additionalProperties": false
-            }),
-        );
-        assert_eq!(compiled.type_name, "AWS::Test::T");
-        assert_eq!(compiled.required, vec!["Name".to_string()]);
-        assert_eq!(compiled.additional_properties, Some(false));
-        assert_eq!(compiled.properties["Cfg"].ref_name.as_deref(), Some("Config"));
-        assert_eq!(compiled.definitions["Config"].required, vec!["Inner".to_string()]);
-        assert_eq!(compiled.definitions["Config"].required_or, vec!["First".to_string(), "Second".to_string()]);
-        assert_eq!(compiled.definitions["Config"].required_xor, vec!["Left".to_string(), "Right".to_string()]);
-        assert_eq!(compiled.properties["Name"].pattern.as_deref(), Some("^a"));
-        assert_eq!(compiled.properties["Name"].min_length, Some(1));
-        match compiled.properties["Kinds"].prop_type.as_ref().expect("a multi type is compiled") {
-            PropType::Multi(names) => assert_eq!(names, &vec!["string".to_string(), "null".to_string()]),
-            PropType::Single(name) => panic!("expected a multi type, got {name}"),
+impl From<internal::IfThenElse> for IfThenElse {
+    fn from(source: internal::IfThenElse) -> Self {
+        let internal::IfThenElse { source: _, condition, then_schema, else_schema, diagnostic_rule: _ } = source;
+        Self {
+            condition: condition.into(),
+            then_schema: then_schema.map(Into::into),
+            else_schema: else_schema.map(Into::into),
         }
     }
+}
 
-    #[test]
-    fn converts_property_pointer_paths_to_dot_notation() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "readOnlyProperties": ["/properties/Arn", "/properties/Nested/Id"],
-                "writeOnlyProperties": ["/properties/Secret"],
-                "createOnlyProperties": ["/properties/Name"],
-                "deprecatedProperties": ["/properties/Old"],
-                "conditionalCreateOnlyProperties": ["/properties/Maybe"],
-                "primaryIdentifier": ["/properties/Name"]
-            }),
-        );
-        assert_eq!(compiled.read_only_properties, vec!["Arn".to_string(), "Nested.Id".to_string()]);
-        assert_eq!(compiled.write_only_properties, vec!["Secret".to_string()]);
-        assert_eq!(compiled.create_only_properties, vec!["Name".to_string()]);
-        assert_eq!(compiled.deprecated_properties, vec!["Old".to_string()]);
-        assert_eq!(compiled.conditional_create_only_properties, vec!["Maybe".to_string()]);
-        assert_eq!(compiled.primary_identifier, vec!["Name".to_string()]);
+impl From<internal::PropSchema> for PropSchema {
+    fn from(source: internal::PropSchema) -> Self {
+        let internal::PropSchema {
+            diagnostic_rule: _,
+            boolean_schema: _,
+            ref_name,
+            prop_type,
+            enum_values,
+            enum_case_insensitive,
+            not_enum,
+            not_schema: _,
+            contains: _,
+            property_names: _,
+            const_value,
+            pattern,
+            minimum,
+            maximum,
+            exclusive_minimum,
+            exclusive_maximum,
+            multiple_of,
+            min_length,
+            max_length,
+            min_items,
+            max_items,
+            unique_items,
+            unique_keys: _,
+            min_properties,
+            max_properties,
+            format,
+            properties,
+            required,
+            additional_properties,
+            pattern_properties,
+            items,
+            all_of,
+            any_of,
+            one_of,
+            if_then_else,
+            dependent_required,
+            dependent_excluded,
+            schema_dependencies: _,
+            required_or,
+            required_xor,
+        } = source;
+        Self {
+            ref_name,
+            prop_type: prop_type.map(Into::into),
+            enum_values,
+            enum_case_insensitive,
+            not_enum,
+            const_value,
+            pattern,
+            minimum,
+            maximum,
+            exclusive_minimum,
+            exclusive_maximum,
+            multiple_of,
+            min_length,
+            max_length,
+            min_items,
+            max_items,
+            unique_items,
+            min_properties,
+            max_properties,
+            format,
+            properties: convert_properties(properties),
+            required,
+            additional_properties,
+            pattern_properties: convert_properties(pattern_properties),
+            items: items.map(|schema| Box::new((*schema).into())),
+            all_of: all_of.into_iter().map(Into::into).collect(),
+            any_of: any_of.into_iter().map(Into::into).collect(),
+            one_of: one_of.into_iter().map(Into::into).collect(),
+            if_then_else: if_then_else.into_iter().map(Into::into).collect(),
+            dependent_required,
+            dependent_excluded,
+            required_or,
+            required_xor,
+        }
     }
+}
 
-    #[test]
-    fn splits_all_of_into_plain_and_conditional_entries() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "allOf": [
-                    { "required": ["Plain"] },
-                    { "if": { "properties": { "A": { "enum": ["x"] } } }, "then": { "required": ["B"] } },
-                    { "if": { "properties": { "A": { "enum": ["y"] } } } }
-                ]
-            }),
-        );
-        assert_eq!(compiled.all_of.len(), 1, "plain entries stay in all_of");
-        assert_eq!(compiled.all_of[0].required, vec!["Plain".to_string()]);
-        assert_eq!(compiled.if_then_else.len(), 1, "an if with neither then nor else is dropped");
-        assert_eq!(compiled.if_then_else[0].then_schema.as_ref().expect("then branch").required, vec!["B".to_string()]);
-    }
-
-    #[test]
-    fn preserves_unique_items_presence() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "Strict": { "type": "array", "uniqueItems": true },
-                    "Relaxed": { "type": "array", "uniqueItems": false },
-                    "Silent": { "type": "array" }
-                }
-            }),
-        );
-        assert_eq!(compiled.properties["Strict"].unique_items, Some(true));
-        assert_eq!(
-            compiled.properties["Relaxed"].unique_items,
-            Some(false),
-            "an explicit false must be distinguishable from an omitted keyword"
-        );
-        assert_eq!(compiled.properties["Silent"].unique_items, None);
-    }
-
-    #[test]
-    fn unique_items_serialization_only_emits_true() {
-        // The committed `compiled_schemas.json` was produced when this field was a
-        // plain bool that was skipped unless true; the encoding must not change.
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "Strict": { "uniqueItems": true },
-                    "Relaxed": { "uniqueItems": false },
-                    "Silent": {}
-                }
-            }),
-        );
-        let json = serde_json::to_value(&compiled).expect("a compiled schema serializes");
-        let properties = json.get("properties").and_then(|v| v.as_object()).expect("properties are serialized");
-        assert_eq!(properties["Strict"].get("unique_items"), Some(&json!(true)));
-        assert!(properties["Relaxed"].get("unique_items").is_none(), "explicit false must be omitted");
-        assert!(properties["Silent"].get("unique_items").is_none(), "an absent keyword must be omitted");
-    }
-
-    #[test]
-    fn compiles_both_enum_representations_and_constraint_keywords() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "Exact": { "enum": ["a", "b"] },
-                    "Insensitive": { "enumCaseInsensitive": ["a", "b"] },
-                    "Excluded": { "not": { "enum": ["bad"] } },
-                    "ExcludedConst": { "not": { "const": "bad" } },
-                    "Fixed": { "const": 7 }
-                },
-                "dependentRequired": { "A": ["B"] },
-                "dependentExcluded": { "C": ["D"] },
-                "requiredOr": ["A", "B"],
-                "requiredXor": ["C", "D"]
-            }),
-        );
-        assert_eq!(compiled.properties["Exact"].enum_values, vec![json!("a"), json!("b")]);
-        assert_eq!(compiled.properties["Insensitive"].enum_case_insensitive, vec![json!("a"), json!("b")]);
-        assert_eq!(compiled.properties["Excluded"].not_enum, vec![json!("bad")]);
-        assert_eq!(compiled.properties["ExcludedConst"].not_enum, vec![json!("bad")]);
-        assert_eq!(compiled.properties["Fixed"].const_value, Some(json!(7)));
-        assert_eq!(compiled.dependent_required.get("A"), Some(&vec!["B".to_string()]));
-        assert_eq!(compiled.dependent_excluded.get("C"), Some(&vec!["D".to_string()]));
-        assert_eq!(compiled.required_or, vec!["A".to_string(), "B".to_string()]);
-        assert_eq!(compiled.required_xor, vec!["C".to_string(), "D".to_string()]);
-    }
-
-    #[test]
-    fn compiles_nested_properties_items_and_pattern_properties() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "Cfg": { "type": "object", "properties": { "Inner": { "type": "string" } } },
-                    "Arr": { "type": "array", "items": { "type": "string", "maxLength": 3 } },
-                    "Map": { "type": "object", "patternProperties": { "^k$": { "type": "integer" } } }
-                }
-            }),
-        );
-        assert!(compiled.properties["Cfg"].properties["Inner"].prop_type.is_some(), "nested type is compiled");
-        assert_eq!(compiled.properties["Arr"].items.as_ref().expect("items").max_length, Some(3));
-        assert!(compiled.properties["Map"].pattern_properties.contains_key("^k$"));
-    }
-
-    // ─── Vocabulary pinning tests ───────────────────────────────────────────
-
-    #[test]
-    fn compile_sub_compiles_all_prop_schema_fields() {
-        // compile_sub delegates to compile_prop, so a composition branch
-        // can carry every constraint a property can.
-        let sub = compile_sub(
-            &json!({
-                "required": ["A"],
-                "properties": { "P": { "type": "string" } },
-                "additionalProperties": false,
-                "dependentRequired": { "A": ["B"] },
-                "dependentExcluded": { "C": ["D"] },
-                "type": "object",
-                "enum": ["x"],
-                "pattern": "^a",
-                "minimum": 1.0,
-                "multipleOf": 5.0,
-                "minLength": 2,
-                "anyOf": [{ "required": ["Z"] }]
-            }),
-            RefSiblings::Enforce,
-        );
-        assert_eq!(sub.required, vec!["A".to_string()]);
-        assert!(sub.properties.contains_key("P"));
-        assert_eq!(sub.additional_properties, Some(false));
-        assert_eq!(sub.dependent_required.get("A"), Some(&vec!["B".to_string()]));
-        assert_eq!(sub.dependent_excluded.get("C"), Some(&vec!["D".to_string()]));
-        assert!(sub.prop_type.is_some());
-        assert_eq!(sub.enum_values, vec![json!("x")]);
-        assert_eq!(sub.pattern.as_deref(), Some("^a"));
-        assert_eq!(sub.minimum, Some(1.0));
-        assert_eq!(sub.multiple_of, Some(5.0));
-        assert_eq!(sub.min_length, Some(2));
-        assert_eq!(sub.any_of.len(), 1);
-    }
-
-    #[test]
-    fn compile_condition_schema_fields_matches_behavior() {
-        // Every keyword listed in COMPILE_CONDITION_SCHEMA_FIELDS must produce a
-        // non-default ConditionSchema when supplied.
-        let cond = compile_condition_schema(
-            &json!({
-                "properties": { "A": { "enum": ["x"] } },
-                "required": ["A"],
-                "type": "object",
-                "allOf": [{ "required": ["E"] }],
-                "anyOf": [{ "properties": { "B": { "enum": ["y"] } } }],
-                "oneOf": [{ "required": ["C"] }, { "properties": { "C": false } }],
-                "not": { "required": ["D"] }
-            }),
-            RefSiblings::Enforce,
-        );
-        assert!(cond.properties.contains_key("A"));
-        assert_eq!(cond.required, vec!["A".to_string()]);
-        assert_eq!(cond.all_of.len(), 1);
-        assert_eq!(cond.any_of.len(), 1);
-        assert_eq!(cond.one_of.len(), 2);
-        assert_eq!(
-            cond.one_of[1].absent,
-            vec!["C".to_string()],
-            "a `false` property schema means the property is absent"
-        );
-        assert_eq!(cond.not.as_ref().map(|negated| negated.required.clone()), Some(vec!["D".to_string()]));
-        assert!(cond.prop_type.is_some(), "the condition's type must be compiled");
-        assert_eq!(
-            keywords::COMPILE_CONDITION_SCHEMA_FIELDS,
-            &[
-                keywords::PROPERTIES,
-                keywords::REQUIRED,
-                keywords::TYPE,
-                keywords::ALL_OF,
-                keywords::ANY_OF,
-                keywords::ONE_OF,
-                keywords::NOT
-            ]
-        );
-    }
-
-    #[test]
-    fn negated_property_pair_compiles_to_conditional_exclusions() {
-        let compiled = compile_schema(
-            "AWS::Test::NetworkInterface",
-            &json!({
-                "properties": {
-                    "Ipv6AddressCount": { "type": "integer" },
-                    "Ipv6Addresses": { "type": "array" }
-                },
-                "allOf": [{
-                    "not": {
-                        "properties": {
-                            "Ipv6AddressCount": { "minimum": 1, "type": "integer" },
-                            "Ipv6Addresses": { "minItems": 1, "type": "array" }
-                        },
-                        "required": ["Ipv6AddressCount", "Ipv6Addresses"]
-                    }
-                }]
-            }),
-        );
-
-        assert!(compiled.all_of.is_empty(), "the negated pair must not compile to an empty allOf branch");
-        assert_eq!(compiled.if_then_else.len(), 1);
-        let conditional = &compiled.if_then_else[0];
-        assert_eq!(conditional.condition.required, vec!["Ipv6AddressCount".to_string(), "Ipv6Addresses".to_string()]);
-        assert_eq!(conditional.condition.properties["Ipv6AddressCount"].minimum, Some(1.0));
-        assert_eq!(conditional.condition.properties["Ipv6Addresses"].min_items, Some(1));
-        let exclusions = &conditional.then_schema.as_ref().expect("the matching pair is excluded").dependent_excluded;
-        assert_eq!(exclusions["Ipv6AddressCount"], vec!["Ipv6Addresses".to_string()]);
-        assert_eq!(exclusions["Ipv6Addresses"], vec!["Ipv6AddressCount".to_string()]);
-
-        let serialized = serde_json::to_string(&compiled).expect("the compiled schema serializes");
-        assert!(!serialized.contains(r#""all_of":[{}]"#));
-    }
-
-    #[test]
-    fn negated_and_exclusive_conditions_survive_compilation() {
-        let compiled = compile_schema(
-            "AWS::Test::Domain",
-            &json!({
-                "properties": { "Domain": { "type": "string" }, "CustomDomainConfig": { "type": "object" } },
-                "allOf": [
-                    {
-                        "if": { "not": { "required": ["CustomDomainConfig"] } },
-                        "then": { "properties": { "Domain": { "pattern": "^[a-z0-9-]+$" } } }
-                    },
-                    {
-                        "if": { "oneOf": [
-                            { "properties": { "Type": { "const": "application" } }, "required": ["Type"] },
-                            { "properties": { "Type": false } }
-                        ] },
-                        "then": { "properties": { "Subnets": { "minItems": 2 } } }
-                    }
-                ]
-            }),
-        );
-        let negated = compiled.if_then_else[0].condition.not.as_ref().expect("`not` is compiled");
-        assert_eq!(negated.required, vec!["CustomDomainConfig".to_string()]);
-        let exclusive = &compiled.if_then_else[1].condition.one_of;
-        assert_eq!(exclusive.len(), 2);
-        assert!(exclusive[0].properties.contains_key("Type"));
-        assert_eq!(exclusive[1].absent, vec!["Type".to_string()]);
-    }
-
-    #[test]
-    fn root_conditional_audit_accepts_the_supported_grammar() {
-        let schema = json!({
-            "allOf": [
-                { "if": { "allOf": [{ "required": ["A"] }, { "not": { "required": ["B"] } }] }, "then": {} },
-                { "if": { "required": ["A"] }, "then": {} },
-                { "if": { "not": { "required": ["B"] } }, "then": {} },
-                { "if": { "oneOf": [{ "properties": { "T": { "const": "x" } }, "required": ["T"] }, { "properties": { "T": false } }] }, "then": {} },
-                { "if": { "anyOf": [{ "required": ["C"] }], "description": "annotation" }, "then": {} },
-                { "properties": { "Plain": { "type": "string" } } }
-            ]
-        });
-        assert!(unsupported_root_conditionals("AWS::Test::T", &schema).is_empty());
-    }
-
-    #[test]
-    fn root_conditional_audit_rejects_unrepresented_keywords_and_empty_conditions() {
-        let schema = json!({
-            "allOf": [
-                { "if": { "minimum": 1 }, "then": {} },
-                { "if": { "description": "says nothing" }, "then": {} },
-                { "if": { "oneOf": [{ "maximum": 60 }] }, "then": {} }
-            ]
-        });
-        let findings = unsupported_root_conditionals("AWS::Test::T", &schema);
-        assert_eq!(findings.len(), 5, "{findings:?}");
-        assert!(findings[0].contains("allOf[0].if") && findings[0].contains("\"minimum\""));
-        assert!(findings[1].contains("allOf[0].if states no condition"));
-        assert!(findings[2].contains("allOf[1].if states no condition"));
-        assert!(findings[3].contains("allOf[2].if.oneOf[0]") && findings[3].contains("\"maximum\""));
-        assert!(findings[4].contains("allOf[2].if.oneOf[0] states no condition"));
-    }
-
-    #[test]
-    fn numeric_constraints_compile_into_option_f64_fields() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "P": {
-                        "type": "number",
-                        "minimum": 1.5,
-                        "maximum": 99.9,
-                        "exclusiveMinimum": 0.1,
-                        "exclusiveMaximum": 100.0
-                    }
-                }
-            }),
-        );
-        let p = &compiled.properties["P"];
-        assert_eq!(p.minimum, Some(1.5));
-        assert_eq!(p.maximum, Some(99.9));
-        assert_eq!(p.exclusive_minimum, Some(0.1));
-        assert_eq!(p.exclusive_maximum, Some(100.0));
-    }
-
-    #[test]
-    fn u64_constraints_compile_into_option_u64_fields() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "P": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 256
-                    },
-                    "A": {
-                        "type": "array",
-                        "minItems": 0,
-                        "maxItems": 10
-                    },
-                    "O": {
-                        "type": "object",
-                        "minProperties": 1,
-                        "maxProperties": 5
-                    }
-                }
-            }),
-        );
-        assert_eq!(compiled.properties["P"].min_length, Some(1));
-        assert_eq!(compiled.properties["P"].max_length, Some(256));
-        assert_eq!(compiled.properties["A"].min_items, Some(0));
-        assert_eq!(compiled.properties["A"].max_items, Some(10));
-        assert_eq!(compiled.properties["O"].min_properties, Some(1));
-        assert_eq!(compiled.properties["O"].max_properties, Some(5));
-    }
-
-    #[test]
-    fn string_constraints_compile_into_option_string_fields() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "description": "resource documentation",
-                "properties": {
-                    "P": { "type": "string", "pattern": "^x$", "format": "uri", "description": "desc" }
-                },
-                "replacementStrategy": "delete_then_create",
-                "documentationUrl": "https://docs",
-                "sourceUrl": "https://src"
-            }),
-        );
-        let p = &compiled.properties["P"];
-        assert_eq!(p.pattern.as_deref(), Some("^x$"));
-        assert_eq!(p.format.as_deref(), Some("uri"));
-        assert_eq!(compiled.replacement_strategy.as_deref(), Some("delete_then_create"));
-        assert_eq!(compiled.documentation_url.as_deref(), Some("https://docs"));
-        assert_eq!(compiled.source_url.as_deref(), Some("https://src"));
-        // `description` is an annotation: it is neither compiled nor serialized,
-        // so the bundled artifact does not carry documentation prose.
-        let serialized = serde_json::to_string(&compiled).expect("compiled schema serializes");
-        assert!(!serialized.contains("description"), "description must not reach the compiled schema: {serialized}");
-    }
-
-    #[test]
-    fn metadata_pointer_arrays_all_strip_properties_prefix() {
-        // Confirm every keyword in METADATA_POINTER_ARRAYS is handled by
-        // compile_schema and produces stripped dot-notation paths.
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "readOnlyProperties": ["/properties/A"],
-                "writeOnlyProperties": ["/properties/B"],
-                "createOnlyProperties": ["/properties/C"],
-                "deprecatedProperties": ["/properties/D"],
-                "conditionalCreateOnlyProperties": ["/properties/E"],
-                "primaryIdentifier": ["/properties/F"]
-            }),
-        );
-        assert_eq!(compiled.read_only_properties, vec!["A"]);
-        assert_eq!(compiled.write_only_properties, vec!["B"]);
-        assert_eq!(compiled.create_only_properties, vec!["C"]);
-        assert_eq!(compiled.deprecated_properties, vec!["D"]);
-        assert_eq!(compiled.conditional_create_only_properties, vec!["E"]);
-        assert_eq!(compiled.primary_identifier, vec!["F"]);
-    }
-
-    #[test]
-    fn definitions_ref_prefix_is_used_in_compile_prop() {
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": { "P": { "$ref": "#/definitions/D" } },
-                "definitions": { "D": { "type": "object" } }
-            }),
-        );
-        assert_eq!(compiled.properties["P"].ref_name.as_deref(), Some("D"));
-    }
-
-    #[test]
-    fn schema_maps_slice_matches_recursive_compilation() {
-        // All three SCHEMA_MAPS keywords produce keyed maps when present.
-        let compiled = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": { "P": { "type": "string" } },
-                "definitions": { "D": { "type": "object" } }
-            }),
-        );
-        assert!(compiled.properties.contains_key("P"));
-        assert!(compiled.definitions.contains_key("D"));
-        // patternProperties are compiled at the property level, not root.
-        let compiled_prop = compile_schema(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "Map": { "type": "object", "patternProperties": { "^k$": { "type": "string" } } }
-                }
-            }),
-        );
-        assert!(compiled_prop.properties["Map"].pattern_properties.contains_key("^k$"));
-    }
-
-    #[test]
-    fn ref_siblings_enforce_keeps_constraints_beside_a_ref() {
-        let compiled = compile_schema_with(
-            "AWS::Test::T",
-            &json!({
-                "properties": { "P": { "$ref": "#/definitions/D", "maxLength": 3, "pattern": "^a" } },
-                "definitions": { "D": { "type": "string" } }
-            }),
-            RefSiblings::Enforce,
-        );
-        let prop = &compiled.properties["P"];
-        assert_eq!(prop.ref_name.as_deref(), Some("D"));
-        assert_eq!(prop.max_length, Some(3), "Enforce must keep constraint siblings");
-        assert_eq!(prop.pattern.as_deref(), Some("^a"));
-    }
-
-    #[test]
-    fn ref_siblings_ignore_drops_everything_beside_a_ref() {
-        // Draft-07 - the dialect the CloudFormation registry validates with -
-        // ignores keywords beside a `$ref`. The build pipeline compiles bundled
-        // schemas this way so the engine never enforces more than
-        // CloudFormation's own contract.
-        let compiled = compile_schema_with(
-            "AWS::Test::T",
-            &json!({
-                "properties": {
-                    "P": { "$ref": "#/definitions/D", "maxLength": 3, "pattern": "^a" },
-                    "Q": { "$ref": "not-a-definitions-ref", "maxLength": 3 }
-                },
-                "definitions": { "D": { "type": "string" } }
-            }),
-            RefSiblings::Ignore,
-        );
-        let prop = &compiled.properties["P"];
-        assert_eq!(prop.ref_name.as_deref(), Some("D"));
-        assert_eq!(prop.max_length, None, "Ignore must drop constraint siblings");
-        assert_eq!(prop.pattern, None);
-        let unresolvable = &compiled.properties["Q"];
-        assert_eq!(unresolvable.ref_name, None);
-        assert_eq!(
-            unresolvable.max_length, None,
-            "a $ref outside definitions compiles to an unconstrained property under Ignore, matching the \
-             historical bundled artifact"
-        );
-    }
-
-    #[test]
-    fn condition_schema_type_is_compiled() {
-        let cond = compile_condition_schema(&json!({ "type": "object", "required": ["A"] }), RefSiblings::Enforce);
-        match cond.prop_type.as_ref().expect("the condition's type must be compiled") {
-            PropType::Single(name) => assert_eq!(name, "object"),
-            PropType::Multi(names) => panic!("expected a single type, got {names:?}"),
+impl From<internal::CompiledSchema> for CompiledSchema {
+    fn from(source: internal::CompiledSchema) -> Self {
+        let internal::CompiledSchema {
+            type_name,
+            properties,
+            definitions,
+            required,
+            additional_properties,
+            read_only_properties,
+            write_only_properties,
+            create_only_properties,
+            deprecated_properties,
+            conditional_create_only_properties,
+            primary_identifier,
+            replacement_strategy,
+            documentation_url,
+            source_url,
+            all_of,
+            any_of,
+            one_of,
+            if_then_else,
+            dependent_required,
+            dependent_excluded,
+            schema_dependencies: _,
+            required_or,
+            required_xor,
+        } = source;
+        Self {
+            type_name,
+            properties: convert_properties(properties),
+            definitions: convert_properties(definitions),
+            required,
+            additional_properties,
+            read_only_properties,
+            write_only_properties,
+            create_only_properties,
+            deprecated_properties,
+            conditional_create_only_properties,
+            primary_identifier,
+            replacement_strategy,
+            documentation_url,
+            source_url,
+            all_of: all_of.into_iter().map(Into::into).collect(),
+            any_of: any_of.into_iter().map(Into::into).collect(),
+            one_of: one_of.into_iter().map(Into::into).collect(),
+            if_then_else: if_then_else.into_iter().map(Into::into).collect(),
+            dependent_required,
+            dependent_excluded,
+            required_or,
+            required_xor,
         }
     }
 }

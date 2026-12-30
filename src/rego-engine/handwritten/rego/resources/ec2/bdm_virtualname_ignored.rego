@@ -21,22 +21,21 @@ violation contains make_diag_at("E3715", "ERROR", name,
 }
 
 # Double-wildcard ephemeral-device locations (for example, SpotFleet)
-violation contains make_diag_at("E3715", "ERROR", name,
-    sprintf("%s.%d.%s.%d.VirtualName", [info.outer_prefix, s, info.middle_segments, i]),
-    sprintf("'%s' is not a valid ephemeral device name. Expected format is 'ephemeralN' where N is 0-23", [vname])) if {
+violation contains make_diag_at_source_conditional("E3715", "ERROR", name,
+    scenario.property_path,
+    scenario.source_path,
+    sprintf("'%s' is not a valid ephemeral device name. Expected format is 'ephemeralN' where N is 0-23", [vname]),
+    "",
+    scenario.conditions,
+) if {
     cfn_rule_active("E3715")
     some rtype, info in _ebs_double_wildcard
     some name in resources_of_type(rtype)
-    specs := resolve(name, info.outer_prefix)
-    is_array(specs)
-    some s, spec in specs
-    bdms := object.get(spec, info.middle_path, null)
-    is_array(bdms)
-    some i, bdm in bdms
-    vname := object.get(bdm, "VirtualName", null)
+    some scenario in _double_wildcard_bdm_value_scenarios(name, info)
+    vname := object.get(scenario.value, "VirtualName", null)
     vname != null
     is_string(vname)
-    object.get(bdm, "Ebs", null) == null
+    object.get(scenario.value, "Ebs", null) == null
     not regex.match(`^ephemeral([0-9]|1[0-9]|2[0-3])$`, vname)
 }
 
@@ -56,18 +55,49 @@ violation contains make_diag_at("W3698", "WARN", name,
 }
 
 # Double-wildcard ignored-VirtualName locations (for example, SpotFleet)
-violation contains make_diag_at("W3698", "WARN", name,
-    sprintf("%s.%d.%s.%d.VirtualName", [info.outer_prefix, s, info.middle_segments, i]),
-    "VirtualName is ignored when Ebs is specified") if {
+violation contains make_diag_at_source_conditional("W3698", "WARN", name,
+    scenario.property_path,
+    scenario.source_path,
+    "VirtualName is ignored when Ebs is specified",
+    "",
+    scenario.conditions,
+) if {
     cfn_rule_active("W3698")
     some rtype, info in _ebs_double_wildcard
     some name in resources_of_type(rtype)
-    specs := resolve(name, info.outer_prefix)
-    is_array(specs)
-    some s, spec in specs
-    bdms := object.get(spec, info.middle_path, null)
-    is_array(bdms)
-    some i, bdm in bdms
-    object.get(bdm, "VirtualName", null) != null
-    object.get(bdm, "Ebs", null) != null
+    some scenario in _double_wildcard_bdm_presence_scenarios(name, info)
+    object.get(scenario.value, "VirtualName", null) != null
+    object.get(scenario.value, "Ebs", null) != null
+}
+
+_double_wildcard_bdm_presence_scenarios(name, info) := {scenario |
+    some specification in list_member_scenarios(name, info.outer_prefix)
+    mapping_path := sprintf("%s.%d.%s", [info.outer_prefix, specification.index, info.middle_segments])
+    some mapping in list_member_scenarios_projected(name, mapping_path, [], ["Ebs", "VirtualName"])
+    conditions := _scenario_conditions_provably_merged(name, specification.conditions, mapping.conditions)
+    property_path := sprintf("%s.%d.VirtualName", [mapping_path, mapping.index])
+    source_mapping_path := scenario_source_path(name, sprintf("%s.%d", [mapping_path, mapping.index]), conditions)
+    source_path := sprintf("%s.VirtualName", [source_mapping_path])
+    scenario := {
+        "value": mapping.value,
+        "property_path": property_path,
+        "source_path": source_path,
+        "conditions": conditions,
+    }
+}
+
+_double_wildcard_bdm_value_scenarios(name, info) := {scenario |
+    some specification in list_member_scenarios(name, info.outer_prefix)
+    mapping_path := sprintf("%s.%d.%s", [info.outer_prefix, specification.index, info.middle_segments])
+    some mapping in list_member_scenarios_projected(name, mapping_path, ["VirtualName"], ["Ebs"])
+    conditions := _scenario_conditions_provably_merged(name, specification.conditions, mapping.conditions)
+    property_path := sprintf("%s.%d.VirtualName", [mapping_path, mapping.index])
+    source_mapping_path := scenario_source_path(name, sprintf("%s.%d", [mapping_path, mapping.index]), conditions)
+    source_path := sprintf("%s.VirtualName", [source_mapping_path])
+    scenario := {
+        "value": mapping.value,
+        "property_path": property_path,
+        "source_path": source_path,
+        "conditions": conditions,
+    }
 }

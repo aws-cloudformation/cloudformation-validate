@@ -23,3 +23,11 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+  ValidWorkloadProvider:
+    Type: AWS::IAM::WorkloadIdentityProvider
+    Properties:
+      Scheme: NONE
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: []
+      ResourceScope: ORGANIZATION

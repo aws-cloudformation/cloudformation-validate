@@ -114,6 +114,70 @@ fn mentions(diags: &[Diagnostic], rule_id: &str, needle: &str) -> bool {
     })
 }
 
+#[test]
+fn batch_array_keys_compare_complete_tuples_in_reachable_worlds() {
+    let schema = serde_json::json!({
+        "typeName": "AWS::Batch::JobQueue", "properties": {
+            "ComputeEnvironmentOrder": {"uniqueKeys": ["ComputeEnvironment"], "allOf": [{"uniqueKeys": ["Order"]}]},
+            "JobStateTimeLimitActions": {"uniqueKeys": ["State", "Reason"]}
+        }
+    });
+    let validator = validator(vec![("AWS::Batch::JobQueue", schema)]);
+    let template = r#"
+Parameters:
+  Env: {Type: String}
+  OtherEnv: {Type: String}
+  Toggle: {Type: String}
+Conditions:
+  Enabled: !Equals [!Ref Toggle, yes]
+Resources:
+  Duplicate:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - {Order: 1, ComputeEnvironment: !Ref Env}
+        - {Order: !If [Enabled, 1, 2], ComputeEnvironment: different}
+      JobStateTimeLimitActions:
+        - {State: RUNNABLE, Reason: CAPACITY, Action: CANCEL}
+        - {State: RUNNABLE, Reason: CAPACITY, Action: TERMINATE}
+  RepeatedRef:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - {Order: 1, ComputeEnvironment: !Ref Env}
+        - {Order: 2, ComputeEnvironment: !Ref Env}
+  Control:
+    Type: AWS::Batch::JobQueue
+    Properties:
+      Priority: 1
+      ComputeEnvironmentOrder:
+        - {Order: !If [Enabled, 1, 2], ComputeEnvironment: !Ref Env}
+        - {Order: !If [Enabled, 2, 1], ComputeEnvironment: !Ref OtherEnv}
+        - {Order: !Ref Env, ComputeEnvironment: c}
+      JobStateTimeLimitActions:
+        - {State: RUNNABLE, Reason: '001'}
+        - {State: RUNNABLE, Reason: '1'}
+        - {State: RUNNABLE}
+"#;
+    let all = validate(&validator, template);
+    let key_findings: Vec<_> = all.iter().filter(|d| d.message.contains("not unique for keys")).collect();
+    assert_eq!(key_findings.len(), 3, "{key_findings:?}");
+    assert!(key_findings.iter().all(|d| d.rule_id == "F3002" && d.resource_logical_id() != Some("Control")));
+    assert!(
+        key_findings
+            .iter()
+            .any(|d| d.resource_logical_id() == Some("RepeatedRef") && d.message.contains("['ComputeEnvironment']"))
+    );
+    let order = key_findings.iter().find(|d| d.message.contains("['Order']")).unwrap();
+    assert_eq!(order.property_path.as_deref(), Some("Properties.ComputeEnvironmentOrder"));
+    assert_eq!(order.condition_scenario.as_ref().and_then(|world| world.get("Enabled")), Some(&true));
+    assert!(key_findings.iter().any(|d| d.property_path.as_deref() == Some("Properties.JobStateTimeLimitActions")
+        && d.message.contains("['State', 'Reason']")));
+    assert!(!all.iter().any(|d| d.rule_id == "F3017" && d.message.contains("allOf")));
+}
+
 // --------------------------------------------------------------- happy paths
 
 #[test]
@@ -159,6 +223,165 @@ fn overlay_enum_override_suppresses_allowed_value_finding() {
         "the new PackageType enum value should be accepted with the overlay, got: {:?}",
         diags.iter().filter(|d| d.rule_id == "W3030").map(|d| &d.message).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn replacing_not_enforces_only_the_last_negation() {
+    let resource_type = "Test::Overlay::Policy";
+    let scalar = json!({"properties": {"Mode": {"not": {"const": "legacy"}}}});
+    let general = json!({"properties": {"Mode": {"not": {"type": "string", "pattern": "^blocked"}}}});
+    let template = r#"
+Resources:
+  Legacy:
+    Type: Test::Overlay::Policy
+    Properties: {Mode: legacy}
+  Blocked:
+    Type: Test::Overlay::Policy
+    Properties: {Mode: blocked}
+  Allowed:
+    Type: Test::Overlay::Policy
+    Properties: {Mode: permitted}
+"#;
+    for (first, second, expected) in
+        [(&scalar, &general, ("Blocked", "F3002")), (&general, &scalar, ("Legacy", "F3030"))]
+    {
+        let sv = validator(vec![(resource_type, first.clone()), (resource_type, second.clone())]);
+        let diagnostics = validate(&sv, template);
+        let findings: Vec<_> = diagnostics
+            .iter()
+            .map(|d| (d.resource_logical_id(), d.rule_id.as_str(), d.property_path.as_deref()))
+            .collect();
+        assert_eq!(findings, [(Some(expected.0), expected.1, Some("Properties.Mode"))]);
+    }
+}
+
+#[test]
+fn malformed_type_and_ref_in_logical_predicates_fail_construction() {
+    for (predicate, detail) in [
+        (json!({"type": ["number", "strng"]}), "strng"),
+        (json!({"type": ["object", "object"]}), "unsupported property type"),
+        (json!({"$ref": 42}), "'$ref' must be a string"),
+        (json!({"$ref": "#/properties/Mode"}), "#/definitions/<name>"),
+    ] {
+        let schema = json!({"if": {"not": predicate}, "then": {"required": ["Mode"]}});
+        let error = rejection(vec![("Test::Overlay::Policy", schema)]);
+        assert!(
+            matches!(error, SchemaOverlayError::Unsupported { ref path, detail: ref message, .. }
+            if path == "if.not" && message.contains(detail)),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn unrepresented_resource_root_constraints_fail_even_beside_a_valid_property() {
+    for (keyword, value) in [
+        ("not", json!({"required": ["Mode"]})),
+        ("$ref", json!("#/definitions/Common")),
+        ("const", json!({"Mode": "legacy"})),
+        ("enum", json!([{"Mode": "legacy"}])),
+        ("minProperties", json!(2)),
+        ("maxProperties", json!(0)),
+        ("propertyNames", json!({"pattern": "^Other"})),
+        ("patternProperties", json!({"^M": false})),
+        ("type", json!("array")),
+    ] {
+        let schema = json!({"properties": {"Mode": {"type": "string"}}, keyword: value});
+        let error = rejection(vec![("Test::Overlay::Policy", schema)]);
+        assert!(
+            matches!(error, SchemaOverlayError::Unsupported { ref path, ref detail, .. }
+            if path.is_empty() && detail.contains(keyword)),
+            "{error}"
+        );
+    }
+    for root_type in [json!("object"), json!(["object", "null"]), json!("RESOURCE")] {
+        validator(vec![("Test::Overlay::Policy", json!({"type": root_type, "properties": {"Mode": true}}))]);
+    }
+}
+
+#[test]
+fn nested_all_of_replaces_both_halves_and_preserves_the_independent_if() {
+    let resource_type = "AWS::Test::Policy";
+    let mut store = schema_validator::CompiledSchemaStore::new();
+    let mut apply = |schema: Value, expected_plain: &[&str], expected_conditional: &[&str]| {
+        store.apply_overlay(resource_type, &json!({"properties": {"Policy": schema}})).expect("overlay must apply");
+        let policy = &store.get(resource_type).expect("registered schema").properties["Policy"];
+        let plain: Vec<_> = policy.all_of.iter().flat_map(|branch| &branch.required).map(String::as_str).collect();
+        let mut conditional: Vec<_> = policy
+            .if_then_else
+            .iter()
+            .filter_map(|condition| condition.then_schema.as_ref())
+            .flat_map(|branch| &branch.required)
+            .map(String::as_str)
+            .collect();
+        conditional.sort_unstable();
+        assert_eq!(plain, expected_plain);
+        assert_eq!(conditional, expected_conditional);
+    };
+
+    apply(
+        json!({
+            "if": {"required": ["Direct"]}, "then": {"required": ["Name"]},
+            "allOf": [{"required": ["Enabled"]}]
+        }),
+        &["Enabled"],
+        &["Name"],
+    );
+    apply(json!({"allOf": [{"if": {"required": ["Mode"]}, "then": {"required": ["Port"]}}]}), &[], &["Name", "Port"]);
+    apply(json!({"if": {"required": ["Direct"]}, "then": {"required": ["Label"]}}), &[], &["Label", "Port"]);
+    apply(json!({"allOf": [{"required": ["Zone"]}]}), &["Zone"], &["Label"]);
+    apply(json!({"allOf": []}), &[], &["Label"]);
+}
+
+#[test]
+fn schema_dependency_overlays_replace_or_clear_required_at_each_level() {
+    let resource_type = "AWS::Test::Policy";
+    let baseline = json!({
+        "dependencies": {"Mode": {"required": ["RootBefore"]}},
+        "properties": {
+            "Policy": {"type": "object", "dependencies": {"Mode": {"required": ["NestedBefore"]}}}
+        }
+    });
+    let sv = validator(vec![
+        (resource_type, baseline),
+        (
+            resource_type,
+            json!({
+                "dependencies": {"Mode": {"required": ["RootAfter"]}},
+                "properties": {"Policy": {"dependencies": {"Mode": {"required": []}}}}
+            }),
+        ),
+    ]);
+    let template = r#"
+Resources:
+  Policy:
+    Type: AWS::Test::Policy
+    Properties:
+      Mode: active
+      Policy:
+        Mode: active
+"#;
+    let diagnostics = validate(&sv, template);
+    assert!(mentions(&diagnostics, "F3003", "RootAfter"), "{diagnostics:?}");
+    assert!(!mentions(&diagnostics, "F3003", "RootBefore"), "{diagnostics:?}");
+    assert!(!mentions(&diagnostics, "F3003", "NestedBefore"), "{diagnostics:?}");
+}
+
+#[test]
+fn empty_alternative_groups_are_rejected_at_their_schema_position() {
+    for keyword in ["anyOf", "oneOf"] {
+        for (schema, expected_path) in [
+            (json!({"properties": {"Mode": {"type": "string"}}, keyword: []}), ""),
+            (json!({"properties": {"Mode": {"type": "string", keyword: []}}}), "properties.Mode"),
+        ] {
+            let error = rejection(vec![("AWS::Test::Policy", schema)]);
+            assert!(
+                matches!(error, SchemaOverlayError::Unsupported { ref path, ref detail, .. }
+                if path == expected_path && detail.contains(keyword) && detail.contains("at least one")),
+                "{error}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -583,34 +806,39 @@ fn a_constraining_keyword_beside_a_ref_is_rejected() {
 }
 
 #[test]
-fn a_keyword_the_model_cannot_represent_is_rejected() {
-    // `propertyNames` has no field in the compiled model, so stating it in an
-    // overlay is still rejected - the constraint would be silently dropped.
+fn generated_diagnostic_ownership_metadata_is_rejected_from_overlays() {
     let error = rejection(vec![(
-        "AWS::Test::Unrepresented",
+        "AWS::Test::ReservedMetadata",
         json!({
             "properties": {
-                "Size": { "type": "integer", "propertyNames": { "pattern": "^x" } },
-                "Known": { "type": "string", "maxLength": 4 }
+                "Name": {
+                    "type": "string",
+                    (data_source::schema_compiler::keywords::DIAGNOSTIC_RULE): {
+                        "ruleId": "E3615",
+                        "allMatches": false
+                    }
+                }
             }
         }),
     )]);
+
     assert!(
-        matches!(error, SchemaOverlayError::Unsupported { .. }),
-        "an unrepresented keyword must be rejected, got {error:?}"
+        matches!(&error, SchemaOverlayError::Unsupported { detail, .. } if detail.contains("reserved")),
+        "generated ownership metadata must not be caller-controlled: {error:?}"
     );
 }
 
 #[test]
-fn a_keyword_the_model_cannot_represent_does_not_silently_weaken_the_overlay() {
-    let error = rejection(vec![(
-        "AWS::Test::UnrepresentedSibling",
-        json!({ "properties": { "Size": { "type": "integer", "contains": { "type": "string" }, "maximum": 5 } } }),
+fn schema_valued_keywords_are_accepted() {
+    validator(vec![(
+        "AWS::Test::SchemaValued",
+        json!({
+            "properties": {
+                "Labels": { "type": "object", "propertyNames": { "pattern": "^x" } },
+                "Values": { "type": "array", "contains": { "type": "string" } }
+            }
+        }),
     )]);
-    assert!(
-        matches!(error, SchemaOverlayError::Unsupported { .. }),
-        "an unrepresented keyword must be rejected even alongside represented ones, got {error:?}"
-    );
 }
 
 #[test]
@@ -1099,5 +1327,113 @@ fn a_ref_overlay_with_siblings_on_an_occupied_property_applies_both() {
     assert!(
         after.iter().any(|finding| finding.contains("below minimum 5")),
         "the overlay's minLength sibling beside its $ref must be enforced: {after:?}"
+    );
+}
+
+#[test]
+fn root_all_of_overlay_preserves_bundled_extension_diagnostics() {
+    let template = r#"
+Resources:
+  Group:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      TargetType: lambda
+      Port: 80
+"#;
+    let baseline = validate(&SchemaValidator::default(), template);
+    assert!(mentions(&baseline, "E3681", "Port"), "baseline must exercise the bundled extension: {baseline:?}");
+
+    let sv = validator(vec![(
+        "AWS::ElasticLoadBalancingV2::TargetGroup",
+        json!({ "allOf": [{ "properties": { "Tags": { "type": "array" } } }] }),
+    )]);
+    let diagnostics = validate(&sv, template);
+
+    assert!(
+        mentions(&diagnostics, "E3681", "Port"),
+        "an overlay must not remove a diagnostic-owned bundled branch: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn branchless_if_keeps_bundled_root_and_nested_requirements() {
+    let type_name = "AWS::ElasticLoadBalancingV2::Listener";
+    let template = r#"
+Parameters:
+  BalancerArn: {Type: String}
+Resources:
+  Missing:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref BalancerArn
+      Protocol: HTTP
+      DefaultActions: [{Type: fixed-response}]
+  Complete:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref BalancerArn
+      Protocol: HTTP
+      Port: 80
+      DefaultActions: [{Type: fixed-response, FixedResponseConfig: {StatusCode: '200'}}]
+"#;
+    let sv = validator(vec![(
+        type_name,
+        json!({
+            "if": true,
+            "definitions": { "Action": { "if": false } },
+            "properties": { "Extra": { "type": "string" } }
+        }),
+    )]);
+    let diagnostics = validate(&sv, template);
+    let mut missing: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3003")
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref(), d.message.as_str()))
+        .collect();
+    missing.sort_unstable();
+    assert_eq!(
+        missing,
+        [
+            (Some("Missing"), Some("Properties"), "'Port' is a required property"),
+            (Some("Missing"), Some("Properties.DefaultActions.0"), "'FixedResponseConfig' is a required property"),
+        ]
+    );
+    assert!(matches!(rejection(vec![(type_name, json!({"if": true}))]), SchemaOverlayError::NoEffect { .. }));
+}
+
+#[test]
+fn nested_conditional_overlay_preserves_bundled_extension_diagnostics() {
+    let template = r#"
+Resources:
+  Group:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: test
+      SecurityGroupIngress:
+        - IpProtocol: icmp
+          FromPort: -1
+          ToPort: 0
+"#;
+    let baseline = validate(&SchemaValidator::default(), template);
+    assert!(mentions(&baseline, "E3688", "ToPort"), "baseline must exercise the nested extension: {baseline:?}");
+
+    let sv = validator(vec![(
+        "AWS::EC2::SecurityGroup",
+        json!({
+            "definitions": {
+                "Ingress": {
+                    "allOf": [{
+                        "if": { "required": ["Description"] },
+                        "then": { "properties": { "Description": { "maxLength": 255 } } }
+                    }]
+                }
+            }
+        }),
+    )]);
+    let diagnostics = validate(&sv, template);
+
+    assert!(
+        mentions(&diagnostics, "E3688", "ToPort"),
+        "a nested overlay conditional must not remove a diagnostic-owned bundled branch: {diagnostics:?}"
     );
 }

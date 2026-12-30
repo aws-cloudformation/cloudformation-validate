@@ -12,3 +12,19 @@ Resources:
         - '{"AWSTemplateFormatVersion":"2010-09-09","Resources":{}}'
         - !Ref AWS::NoValue
       TemplateURL: !Ref AWS::NoValue
+  ConditionalWorkloadProvider:
+    Type: AWS::IAM::WorkloadIdentityProvider
+    Properties:
+      Scheme: NONE
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: []
+      ResourceScope: !If [UseInlineTemplate, ORGANIZATION, ACCOUNT]
+  InvalidWorkloadProvider:
+    Type: AWS::IAM::WorkloadIdentityProvider
+    Properties:
+      Scheme: NONE
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement: []
+      ResourceScope: ACCOUNT
