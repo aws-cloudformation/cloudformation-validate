@@ -1,4 +1,7 @@
-# Version Control
+# Version control
 
-- Never run `git add` or `git commit` in this repository for any path.
-- Do not stage or commit changes through another tool. Leave all changes unstaged for the user to review and manage.
+Leave shared checkout changes unstaged for the user. Do not run `git add` or `git commit` here or stage or commit
+through another tool. Preserve unrelated work and leave publishing, pushing and tagging to the maintainer.
+
+An explicit maintainer instruction can authorize commits on an assigned task branch. Follow the
+[pull request guidance](pull-requests.md) when preparing a GitHub PR.

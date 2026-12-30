@@ -1,3 +1,9 @@
+---
+inclusion: auto
+name: product
+description: Use for CloudFormation rule semantics, severity, origin, compatibility or product scope.
+---
+
 # Product Context
 
 ## What this is
@@ -20,11 +26,17 @@ This engine unifies them into one embeddable runtime with sub-second, structured
 
 ## Goal
 
-Be strictly better than cfn-lint and cloudformation-guard on:
+For every template, cloudformation-validate must provide diagnostics, rule documentation and remediation guidance
+at least as accurate and useful as cfn-lint's. Aim to improve on it wherever a template author would benefit.
 
-- Accuracy — zero false positives on real templates
-- Customizability — Rego, CEL, Guard DSL, and compliance packs
-- Performance — sub-second per template
+- **Accuracy.** Catch real defects, preserve valid findings and avoid false positives on accepted behavior. Use a
+  severity that reflects the consequence. A deployable template can still warrant a security or best-practice warning.
+- **Usefulness.** Point to the resource or property the author needs to change. Explain what is wrong, why it
+  matters and how to correct it. Rule documentation should explain when the rule applies and show a valid correction
+  where an example clarifies the guidance.
+
+The broader product goals include improving on cfn-lint and cloudformation-guard in accuracy, customizability
+(Rego, CEL, Guard DSL and compliance packs) and performance (sub-second validation per template).
 
 Consumers in priority order: IDE language servers, CI/CD, agentic workflows, AWS services, direct CLI.
 
@@ -46,10 +58,10 @@ and best-practice judgments belong to E/W/I. cfn-lint-sourced rules keep their o
 
 ## Relationship to cfn-lint — compatibility evidence
 
-Correctness does not come from reproducing another tool. Derive how validation **should** behave from first principles
-using the strongest available evidence: compiled CloudFormation resource schemas and template syntax, official
-CloudFormation documentation and resource specifications, intrinsic and resource semantics, and focused valid and
-invalid templates. cfn-lint is a valuable compatibility comparison, but it is not authoritative and can contain bugs.
+Use CloudFormation schemas, documentation and intrinsic semantics to predict and explain behavior. Actual
+CloudFormation deployments establish what the service accepts or rejects for the tested inputs and region. cfn-lint
+can be wrong in either direction. If it reports a deployment error for an input the service accepts, preserve that
+valid case. If it misses an input the service rejects for the condition under test, report the defect.
 
 cfn-lint has no Fatal severity: both **Fatal (F)** and **Error (E)** here map to a cfn-lint **Error**. A Fatal rule
 promoted from a cfn-lint Error keeps the cfn-lint number with the prefix changed (e.g. `F3006` ↔ cfn-lint `E3006`).
@@ -57,14 +69,14 @@ The numbering relationship does not make cfn-lint the source of truth for the ru
 matches cfn-lint SHOULD implement the same check and behave similarly on firing and location, including a
 schema-grounded E→F promotion with the same numeric portion.
 
-cfn-lint-sourced E/W/I rules should normally match cfn-lint on **firing and location**, and comparison against it is a
-required compatibility check for those rules. A mismatch is evidence to investigate, not proof that this project is
-wrong. Establish the expected behavior independently before changing an implementation; never copy cfn-lint behavior
-solely to make a comparison pass. If first-principles evidence shows that cfn-lint is incorrect, intentionally diverge
-and add focused regression coverage for both the accepted and rejected cases. Record the evidence and rationale in the
-change description. **Rule descriptions and diagnostic messages may and should be more accurate and descriptive than
-cfn-lint's** — `scripts/compare_cfnlint.py` matches on rule ID + resource + path, not message text. Guard DSL rules are
-compared against `cfn-guard validate`.
+Compare cfn-lint-sourced E/W/I rules on **firing and location**. Investigate mismatches using the
+[diagnostic verification procedure](diagnostic-verification.md). When service behavior warrants a divergence,
+document the evidence and protect the triggering case and its valid control with regression coverage.
+Comparison and audit reports may show nonzero false-positive or false-negative counts against cfn-lint.
+Explain each verified discrepancy using the observed CloudFormation result. Bring proposed divergences with
+missing deployment evidence to the maintainer before changing the rule.
+`scripts/compare_cfnlint.py` matches rule ID, resource and path. Read the actual message and documentation to judge
+whether the author can locate, understand and fix the problem. Compare Guard DSL rules against `cfn-guard validate`.
 
 A finding that cfn-lint does not emit is a **candidate false positive** when the rule has a cfn-lint equivalent. It must
 be investigated and is accepted only when authoritative evidence shows that the finding is correct and regression

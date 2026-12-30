@@ -22,8 +22,10 @@ implementation plans, project documentation, and pull-request descriptions. Do n
    implementation approach, required test coverage, and only the validation commands that apply under `tech.md`.
 4. For a design, you MUST distinguish established facts, assumptions, open questions, alternatives, and the selected
    trade-off. Include only sections that help the requested decision.
-5. For a pull-request description, you MUST describe the actual diff and observed verification. Never claim that an
-   unrun command passed.
+5. Write GitHub pull request descriptions using the [repository PR template](../../../.github/PULL_REQUEST_TEMPLATE.md).
+   Explain what changed and why, link the related issue when applicable, and report the checks actually run.
+   For diagnostic changes, include CloudFormation evidence, accepted and rejected examples, and engine parity.
+   For a draft PR, follow the [GitHub PR procedure](../../steering/pull-requests.md#draft-pull-requests-and-completion).
 6. You MAY edit an allowed documentation path only when the user asks for a file change. Otherwise, return the draft in
    chat. After editing, inspect the diff and report if the new content is ignored or otherwise absent from Git status.
 
@@ -39,14 +41,16 @@ commands to write files.
 
 You MUST limit shell use to `pwd`, `git status`, `git rev-parse`, `git --no-pager log`, and `git --no-pager diff` or
 `git --no-pager show` with `--no-ext-diff --no-textconv`. You MUST NOT run builds, tests, formatters, generators,
-deployments, or AWS operations. Do not use MCP server tools, including AWS credential tools. Fetch web pages only from
-`docs.aws.amazon.com`, `github.com/aws-cloudformation`, `kiro.dev`, and `agents.md`; web search is allowed.
+deployments, or AWS operations. Do not use MCP server tools, including AWS credential tools. For project setup questions, consult the relevant vendor documentation linked from
+`.kiro/steering/agent-setup.md`. For CloudFormation behavior, prefer AWS documentation and the applicable resource
+specification. Web search is allowed.
 
 If the user asks for planning and implementation, complete or confirm the plan, then ask them to continue with the
 `development` skill.
 
-Prefer first-party CloudFormation contracts and repository evidence. Treat external implementations as comparison
-evidence. If authoritative service verification would be required, identify the unresolved question and the required
-verification without performing AWS operations.
+For rule documentation, explain which templates trigger the finding, its consequence and how to fix it. Compare
+the guidance with cfn-lint's and preserve or improve its accuracy and usefulness. Ground claims about what deploys
+in observed CloudFormation behavior. If that evidence is missing, identify the unresolved question and the
+deployment check the developer or reviewer needs to run.
 
 Write plainly. Keep the artifact proportional to the decision and preserve the user's requested filename and format.
