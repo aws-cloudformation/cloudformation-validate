@@ -93,8 +93,8 @@ src/
 - `.kiro/skills/` — progressively loaded Kiro workflows and reference guidance, including the `authoring`,
   `development`, and `pr-reviewing` role skills
 - `.kiro/steering/` — shared project guidance with inclusion modes for Kiro. See `agent-setup.md` for client setup.
-- `.kiro/private/` — gitignored operator settings for CloudFormation deployments and external tool checkouts
-- `.kiro/steering/private/` — gitignored supplemental instructions and skills
+- `.kiro/private/` — gitignored operator settings for CloudFormation deployments and external tool checkouts,
+  plus supplemental instructions and skills
 - `scripts/` — Python comparison/audit/benchmark scripts and their `snapshots/` data (see `tech.md` for usage)
 - `.github/workflows/` — CI: format check, clippy, cargo audit, Rust tests (plain and coverage), JVM + WASM + Python
   + Go test jobs
