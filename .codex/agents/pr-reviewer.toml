@@ -1,0 +1,6 @@
+name = "pr-reviewer"
+description = "Review any pull request or code change in cloudformation-validate. Verify diagnostic changes with local tools and the approved CloudFormation sandbox."
+developer_instructions = """
+Follow AGENTS.md and .kiro/skills/pr-reviewing/SKILL.md. Read the shared diagnostic verification procedure
+for rule reviews. Use the parent session's shell to collect evidence within the review role's boundaries.
+"""

@@ -1,3 +1,9 @@
+---
+inclusion: auto
+name: tech
+description: Use for implementation, code review, build and test commands, engine parity or performance measurement.
+---
+
 # Technology Stack and Development Rules
 
 ## Language and toolchain
@@ -21,17 +27,15 @@ package-local policies. Everything compiles into the binary — no runtime fetch
 pipeline yourself**. Regeneration is a maintainer-run operation; if a change requires regenerating these artifacts,
 stop and ask the user to run it.
 
-Generated binding artifacts are owned and committed by the `build-artifacts` workflow, not by local development
-changes. If binding generation is required to test a change, generate the bindings locally, run the affected binding
-checks, then revert every generated binding artifact before finishing. Leave only the hand-maintained source change in
-the working tree; the workflow will commit required generated artifacts.
+The `build-artifacts` workflow owns generated binding artifacts. When the operator requests local binding tests,
+preserve pre-existing changes and restore only generated outputs created by that task.
 
 ## Cargo usage and change-appropriate validation
 
 All `cargo` commands run from `src/` (the Cargo workspace root is `src/`, not the repository root). Select
 checks by the behavior and artifact changed, not from a blanket checklist. Run a command only when it can exercise the
-change. If no files changed, run no tests or validation commands. For mixed changes, apply the union of the relevant
-checks.
+change. A diagnostic investigation or review can run checks to establish behavior on an existing patch or template.
+For mixed changes, apply the union of the relevant checks.
 
 ```bash
 cd src
@@ -42,7 +46,8 @@ cargo build -p cfn-validate                   # CLI -> target/debug/cfn-validate
 
 # Core Rust tests — only when these tests exercise the changed behavior
 cargo test -p cloudformation-validate-cel-engine <name>               # single crate / filtered test — preferred while iterating
-cargo test --workspace 2>&1 | tee ../tmp/test-output.txt   # broad core changes only; at most once at completion
+mkdir -p ../tmp
+cargo test --workspace > ../tmp/test-output.txt 2>&1       # broad core changes only
 # CI runs both plain workspace tests and coverage:
 # cargo test --locked --profile ci --workspace --no-fail-fast
 # cargo llvm-cov --locked --profile ci --workspace --no-fail-fast
@@ -54,17 +59,19 @@ cargo clippy --locked --all-targets --workspace -- -D warnings
 
 Apply these rules when choosing validation:
 
-- **Core Rust (`*.rs`) changes:** always run `cargo fmt --all` and workspace clippy. Run the narrowest Cargo tests that
-  cover the changed behavior. Run the full workspace test suite only for broad or cross-crate core changes for which it
-  provides meaningful coverage.
-- **Binding-layer Rust changes** under `bindings-wasm`, `bindings-jvm`, `bindings-python`, or `bindings-go`: always run
-  Rust format and clippy, then build and test the affected consumer artifact with that binding's `build.sh` and
-  `tests/run.sh`. Do not run `cargo test` merely as a substitute; the Cargo suite does not exercise the packaged
-  Node.js, JVM, Python, or Go API. Run Cargo tests only if the same change also affects core behavior they cover. If
-  local binding generation is needed, revert its generated output after testing because `build-artifacts` owns it.
+- **Rust source.** From `src/`, capture the command, output and exit status for `cargo fmt --all`,
+  `cargo clippy --locked --all-targets --workspace -- -D warnings` and the narrowest `cargo test` that exercises
+  the change. Use the full workspace suite only for broad cross-crate changes that need that coverage.
+- **Binding changes.** Keep the same tests in JVM, Node.js, Python and Go. Add or update each case in all four
+  together and retain every existing case. For changes that can affect diagnostics, keep or add assertions for
+  the same rule ID, severity, location and message as the Rust library and CLI. Capture the Rust evidence locally.
+  GitHub workflows run the packaged consumer tests after the maintainer pushes. Run binding build scripts or test runners locally,
+  or download their toolchains, only on explicit request. For binding Rust changes capture Rust format, workspace
+  Clippy and the narrowest Rust tests that exercise the change.
 - **Non-Rust-only changes** such as documentation, GitHub workflows, scripts, or binding-language code: do not run
   Cargo format, clippy, or tests unless the changed file is a Cargo/build input and the command actually exercises it.
-  Use the relevant syntax checker, build, test runner, or dry-run for the changed artifact instead.
+  Use the relevant syntax checker or dry-run. For a CLI or helper script fix, capture the script's output before and
+  after the change. Do not add separate test files for scripts.
 - **Rule, schema-data, or template changes:** run the focused validator, parity, corpus, and snapshot checks that
   exercise the changed diagnostics. A file being non-Rust does not remove those domain-specific requirements, but it
   also does not justify unrelated Cargo tests.
@@ -83,13 +90,12 @@ standalone Rego and CEL engines.
 
 Derive expected validation behavior first from CloudFormation's schemas, documented syntax, and intrinsic/resource
 semantics, using focused valid and invalid templates. Then compare against the applicable external implementation.
-A mismatch must be investigated; it does not by itself prove which implementation is correct.
+For every added, updated or removed rule follow `diagnostic-verification.md` for the lint comparison and sandbox deployment.
 
 - **cfn-lint** (E/W/I rules): `cfn-lint <template>` — a rule whose number matches cfn-lint SHOULD implement the same
-  check and behave similarly on firing and location, including an E→F promotion with the same numeric portion. Use the
-  comparison as compatibility evidence: cfn-lint can be incorrect, so never copy its behavior solely to make a
-  comparison pass. An intentional divergence requires stronger CloudFormation evidence and focused regression coverage
-  for both accepted and rejected cases (messages may be more descriptive — see `product.md`).
+  check and agree on firing and location where cfn-lint is correct, including an E→F promotion with the same numeric portion. Use the
+  comparison to identify behavior to investigate. Document an intentional divergence with actual sandbox deployment
+  evidence and focused regression coverage for accepted and rejected cases.
 - **cloudformation-guard** (Guard DSL): `cfn-guard validate -d <template> -r <rules.guard>` — Guard findings must
   match Guard's evaluation. `guard-translator` runs the Guard evaluator (`cloudformation-guard-lang`) against the
   authored template, so a mismatch points at the authored-template rendering in `template-model` or the finding-to-
@@ -122,10 +128,12 @@ implementation and fix it there.
 
 ### Python scripts in `scripts/`
 
-- `compare_cfnlint.py` — compares cfn-validate output against cfn-lint for accuracy verification. Requires a local
-  cfn-lint checkout: `CFN_LINT_ROOT=<path> python3 scripts/compare_cfnlint.py --engine rego|cel|composite`. First check whether
-  cfn-lint is available on the machine (`cfn-lint --version`), then ask the user for the checkout path — never assume
-  or hardcode one.
+- `compare_cfnlint.py` compares cfn-validate output against the cfn-lint snapshots. Read `CFN_LINT_ROOT` from
+  `.kiro/private/` using the [private context lookup](private-context.md) for manual syncs, comparisons and snapshot updates. To regenerate
+  committed reports, first copy the full project corpus into the cfn-lint checkout's `test/fixtures/templates/`,
+  preserving existing fixtures. Run `scripts/update_snapshot_results.sh --auto-discover` from that checkout.
+  Then run `python3 scripts/compare_cfnlint.py --cfn-lint-root "${CFN_LINT_ROOT:?}"` from this repository's
+  root with `CFN_LINT_ROOT` set to that same directory. Investigate false-positive and false-negative candidates.
 - `compare_benchmarks.py` — runs the benchmark harnesses of every binding (native `cfn-benchmark`, WASM, JVM, Python,
   Go) with the Rego and composite engines for three scenarios — `builtin` (built-in rules only), `custom` (every
   `.rego` file in `resources/rules` loaded as a custom Rego pack), and `guard` (every `.guard` file loaded as a Guard
@@ -163,32 +171,17 @@ Apply fixes at the highest-leverage layer, in this order:
 3. Only if neither applies — `schema-validator`, `rego-engine`, or `cel-engine`. Apply the behavior fix wherever it is
    needed so both engines are correct in the same change. Parity is non-negotiable.
 
-## Validation procedure for diagnostic behavior changes
+## Verification evidence
 
-A validation-behavior fix is not done until every applicable step below passes. These steps do not apply wholesale to
-unrelated changes such as documentation or workflow-only edits.
+Follow `diagnostic-verification.md` for the focused repro, control, independent engine runs, cfn-lint comparison
+and actual CloudFormation behavior. For every change that could affect diagnostics, capture `cfn-validate`
+output for each engine and the corpus snapshot generator output showing all three agree. Check for zero new
+false positives on `src/resources/templates/good/` and inspect the snapshot diff.
 
-1. Establish the expected behavior from first principles using CloudFormation schemas, official documentation and
-   specifications, intrinsic/resource semantics, and focused valid and invalid examples.
-2. Identify or create a test template in `src/resources/templates/`. Repro in `templates/bad/`, counter-example in
-   `templates/good/` if false-positive risk exists.
-3. Check the SemanticModel with `inspect`. If the model is wrong, fix template-model first.
-4. Compare against the applicable external implementation (cfn-lint for E/W/I, cloudformation-guard for Guard). If
-   cfn-lint differs, investigate and resolve the mismatch using the first-principles evidence; do not assume cfn-lint
-   is correct. Fatal rules are checked against the applicable compiled provider schemas or CloudFormation-defined
-   template-language rules.
-5. Run `cfn-validate` with `--engine rego`, `--engine cel`, and `--engine composite` on the repro template. All three
-   outputs must be identical on rule ID, severity, location, and message. `composite` reuses the CEL built-ins and
-   layers an external-only Rego engine for custom Rego rules, so it is not a third built-in implementation — diagnose
-   any built-in-rule mismatch in the Rego or CEL implementation.
-6. Run the full test corpus with all three engines. Zero new false positives on `templates/good/`. Regenerate the
-   snapshot file if diagnostics legitimately changed.
-7. For core Rust changes, run targeted Cargo tests that cover the change; use `cargo test --workspace` once only when
-   the broad suite provides relevant coverage. Do not use Cargo tests to validate binding-only changes.
-8. For every Rust source change, run `cargo fmt --all` and
-   `cargo clippy --locked --all-targets --workspace -- -D warnings`.
-9. For binding changes, build the affected binding and run its `tests/run.sh` so the packaged consumer API is tested;
-   revert any locally generated binding artifacts afterward.
+For changes that may affect speed or memory, use the repository's performance harness and benchmark tooling
+to compare the change with `main` on the same host. Record wall time, peak memory and budget exhaustion. Show that
+wall time and memory stay within measured run-to-run noise and that the change introduces no new budget exhaustion.
+[Performance harness instructions](../../src/performance-harness/README.md)
 
 ## Code quality — mandatory for every code change
 

@@ -72,3 +72,18 @@ src/bindings-python/generated/**/*
 .kiro/steering/private/**
 .kiro/private/
 .kiro/private/**
+
+# Shared agent definitions and skill links. Keep other client settings local.
+/.claude/*
+!/.claude/agents/
+/.claude/agents/*
+!/.claude/agents/pr-reviewer.md
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/authoring
+!/.claude/skills/development
+!/.claude/skills/pr-reviewing
+!/.claude/skills/cloudformation-validate-development
+!/.kiro/agents/
+/.kiro/agents/*
+!/.kiro/agents/pr-reviewer.json

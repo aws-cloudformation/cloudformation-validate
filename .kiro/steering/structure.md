@@ -1,3 +1,9 @@
+---
+inclusion: auto
+name: structure
+description: Use for architecture, crate ownership, engine boundaries, bindings or public contracts.
+---
+
 # Project Structure
 
 ## Workspace layout
@@ -86,9 +92,9 @@ src/
 - `.kiro/settings/lsp.json` — workspace-scoped language-server configuration for Kiro code intelligence
 - `.kiro/skills/` — progressively loaded Kiro workflows and reference guidance, including the `authoring`,
   `development`, and `pr-reviewing` role skills
-- `.kiro/steering/` — persistent guidance recursively loaded by Kiro; tracked files contain shared project rules
-- `.kiro/steering/private/` — gitignored machine-local confidential agent context and skills; its filenames and
-  contents must never be committed
+- `.kiro/steering/` — shared project guidance with inclusion modes for Kiro. See `agent-setup.md` for client setup.
+- `.kiro/private/` — gitignored operator settings for CloudFormation deployments and external tool checkouts
+- `.kiro/steering/private/` — gitignored supplemental instructions and skills
 - `scripts/` — Python comparison/audit/benchmark scripts and their `snapshots/` data (see `tech.md` for usage)
 - `.github/workflows/` — CI: format check, clippy, cargo audit, Rust tests (plain and coverage), JVM + WASM + Python
   + Go test jobs
