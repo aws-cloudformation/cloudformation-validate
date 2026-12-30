@@ -37,9 +37,10 @@ After the predecessor merges, check the dependent PR's base and diff again and f
 
 ## Independent adversarial review
 
-Before a draft goes out, the author records their own review and obtains a separate pass from a fresh
-`pr-reviewer` subagent. Provide the requirement, final diff, round number and review instructions. Keep the
-author's rationale out of the reviewer's context. Have it challenge correctness and security using the repository's
+Before a draft goes out, the author records their own review and obtains an independent review. In Kiro, start
+a fresh chat with the `pr-reviewing` skill. In Claude Code or Codex, use a fresh `pr-reviewer` subagent.
+Provide the requirement, final diff, round number and review instructions. Keep the author's rationale out of the
+reviewer's context. Have it challenge correctness and security using the repository's
 [review skill](../skills/pr-reviewing/SKILL.md) and the engineering skill's
 [source](../skills/cloudformation-validate-development/references/source-code-rules.md) and
 [test](../skills/cloudformation-validate-development/references/test-code-rules.md) references. The reviewer

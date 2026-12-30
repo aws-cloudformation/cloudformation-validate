@@ -173,15 +173,21 @@ Apply fixes at the highest-leverage layer, in this order:
 
 ## Verification evidence
 
-Follow `diagnostic-verification.md` for the focused repro, control, independent engine runs, cfn-lint comparison
-and actual CloudFormation behavior. For every change that could affect diagnostics, capture `cfn-validate`
-output for each engine and the corpus snapshot generator output showing all three agree. Check for zero new
-false positives on `src/resources/templates/good/` and inspect the snapshot diff.
+For every change that could affect diagnostics, verify the expected finding on a triggering template and its absence
+on a valid control. Follow [diagnostic verification](diagnostic-verification.md) for engine runs, cfn-lint comparison
+and CloudFormation evidence. Capture `cfn-validate` output for each engine and the full corpus snapshot generator
+output showing all three agree. Compare findings per template against the pre-change snapshots, including fixtures
+in `src/resources/templates/good/` and `src/resources/templates/bad/`. Check every added or lost finding against the
+rule's contract. Fix any new false positive or false negative before accepting the updated snapshots.
 
-For changes that may affect speed or memory, use the repository's performance harness and benchmark tooling
-to compare the change with `main` on the same host. Record wall time, peak memory and budget exhaustion. Show that
-wall time and memory stay within measured run-to-run noise and that the change introduces no new budget exhaustion.
-[Performance harness instructions](../../src/performance-harness/README.md)
+For every rule addition, modification or deletion and every code change that could affect validator performance,
+default to a focused local microbenchmark. Compare release builds of the base revision (normally `main`) and the
+change on the same host. Use the same fixture, affected engine, warmups and iterations for each pair of runs.
+Measure the affected path, record peak resident memory when relevant and check validation reports for new budget
+exhaustion. Repeat noisy measurements and fix any reproducible regression, even when CI thresholds pass.
+
+Reserve the full local comparison for cases that need broader analysis, such as a regression that appears only
+across a mix of workloads. [Local benchmark commands](../../src/performance-harness/README.md#run-locally)
 
 ## Code quality — mandatory for every code change
 

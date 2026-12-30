@@ -6,11 +6,11 @@ inclusion: manual
 
 Start a trusted client session in the repository root. The shared entry point is `AGENTS.md`. The four canonical
 skills live in `.kiro/skills/`. Edit those directories to change the authoring, implementation or review workflow.
-Change a client-specific agent definition when its tool access or startup context needs to change.
+Claude Code and Codex also define a named `pr-reviewer` subagent.
 
 | Client | How this project loads guidance | How to start the reviewer |
 | --- | --- | --- |
-| Kiro | The default agent discovers root `AGENTS.md` and project steering. Short universal rules load always. Longer steering files use task descriptions or manual inclusion. The custom agent declares its own resources in `.kiro/agents/pr-reviewer.json`. | From the root run `kiro-cli agent validate --path .kiro/agents/pr-reviewer.json`, then `kiro-cli chat --agent pr-reviewer`. |
+| Kiro | Kiro reads root `AGENTS.md` and project steering. Define project roles only as skills in `.kiro/skills/`. | Start a fresh `kiro-cli chat` in the repository root and ask it to use the `pr-reviewing` skill. |
 | Claude Code | `CLAUDE.md` imports `@AGENTS.md`. Individual project skill directories in `.claude/skills/` link to the canonical skills. The reviewer preloads `pr-reviewing` and has `Bash` for verification. | Run `claude --agent pr-reviewer`, or ask Claude to use the project `pr-reviewer` subagent. Use `/memory` to inspect loaded instructions. |
 | Codex | Codex reads `AGENTS.md` from the project root down to the launch directory. Project skills in `.agents/skills/` link to the same sources. `.codex/agents/pr-reviewer.toml` defines the named subagent. | Ask Codex to use the `pr-reviewer` subagent. It inherits the parent session's sandbox, network and approval settings. |
 
@@ -35,6 +35,6 @@ The review workflow defines the permitted purpose. Client permissions and AWS IA
 
 ## Maintainer references
 
-- [Kiro steering](https://kiro.dev/docs/steering/) · [Custom agent configuration](https://kiro.dev/docs/custom-agents/configuration-reference/) · [Skill discovery](https://kiro.dev/docs/skills/)
+- [Kiro steering](https://kiro.dev/docs/steering/) · [Skill discovery](https://kiro.dev/docs/skills/)
 - [Claude Code memory and imports](https://code.claude.com/docs/en/memory) · [Subagents](https://code.claude.com/docs/en/sub-agents) · [Skills](https://code.claude.com/docs/en/skills)
 - [Codex instruction discovery](https://learn.chatgpt.com/docs/agent-configuration/agents-md) · [Subagents](https://learn.chatgpt.com/docs/agent-configuration/subagents) · [Skills](https://learn.chatgpt.com/docs/build-skills)

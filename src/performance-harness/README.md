@@ -67,8 +67,22 @@ measurements from a GitHub runner to update.
 
 ## Run locally
 
-Build the base harness from a clean export of the base revision, then pass it to `compare`. Reusing the workspace
-target directory avoids rebuilding the unchanged third-party dependencies:
+For a focused microbenchmark, build the base and changed harnesses in release mode. Set `base_harness` and
+`head_harness` to their executable paths, `engine` to the affected engine and `template` to the absolute path
+of a fixture that exercises the changed code. Run both on the same host with identical arguments.
+
+```bash
+"$base_harness" measure "$engine" 20 3 focused "$template"
+"$head_harness" measure "$engine" 20 3 focused "$template"
+```
+
+Each command reports initialization and first validation times, then measures 20 iterations after three warmups.
+Repeat the pair in alternating order to check run-to-run variation. To measure peak resident memory,
+wrap each executable with `/usr/bin/time -l` on macOS or GNU `/usr/bin/time -v` on Linux.
+
+For a full comparison across engines and workloads, build the base harness from a clean export of the base
+revision, then pass it to `compare`. Reusing the workspace target directory avoids rebuilding the unchanged
+third-party dependencies.
 
 ```bash
 mkdir -p tmp/perf-base && git archive main | tar -x -C tmp/perf-base
