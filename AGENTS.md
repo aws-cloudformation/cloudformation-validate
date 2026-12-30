@@ -24,7 +24,7 @@ templates. What an actual CloudFormation deployment accepts or rejects is the gr
 | --- | --- |
 | `authoring` | Requirements, designs, implementation plans, documentation and PR descriptions. |
 | `development` | Scoped implementation, including agent configuration and steering, and verification of the changed behavior. |
-| `pr-reviewing` (agent name `pr-reviewer`) | Independently review any pull request or code change in this project. For diagnostic changes, run local checks and use disposable verification stacks under the sandbox procedure. Leave the reviewed files and Git state untouched. |
+| `pr-reviewing` | Independently review any pull request or code change in this project. For diagnostic changes, run local checks and use disposable verification stacks under the sandbox procedure. Leave the reviewed files and Git state untouched. |
 
 Stay within the selected role. Hand implementation findings back to the author or developer.
 

@@ -9,7 +9,8 @@ metadata:
 # Repository development
 
 Follow `AGENTS.md` and load the `cloudformation-validate-development` skill. Establish the expected inputs, outputs,
-scope and verification command. For complex work, plan the affected layers and tests before editing. Read the
+scope and verification command. Apply the skill's [performance and diagnostic accuracy requirements](../cloudformation-validate-development/SKILL.md#performance-and-diagnostic-accuracy)
+when defining acceptance criteria. For complex work, plan the affected layers and tests before editing. Read the
 implementation, callers, tests and sibling files. For diagnostic work, reproduce the issue and apply the confidence
 gate in the engineering skill.
 
