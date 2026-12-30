@@ -1,0 +1,11 @@
+{
+  "name": "pr-reviewer",
+  "description": "Review any pull request or code change in cloudformation-validate. Verify diagnostic changes with local tools and the approved CloudFormation sandbox.",
+  "prompt": "Follow the pr-reviewing skill and AGENTS.md. Read the shared diagnostic verification procedure for rule reviews.",
+  "resources": [
+    "file://AGENTS.md",
+    "file://.kiro/skills/pr-reviewing/SKILL.md",
+    "skill://.kiro/skills/cloudformation-validate-development/SKILL.md"
+  ],
+  "tools": ["read", "shell", "web"]
+}
