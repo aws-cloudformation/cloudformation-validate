@@ -9,8 +9,8 @@ templates. What an actual CloudFormation deployment accepts or rejects is the gr
 
 ## Start here
 
-1. Follow `.kiro/steering/private-context.md` before planning or editing. Read the operator's CloudFormation
-   deployment profile and external tool checkout paths from `.kiro/private/`.
+1. Follow `.kiro/steering/private-context.md` before planning or editing. Read operator settings, supplemental
+   instructions and skills from `.kiro/private/`.
 2. Follow `.kiro/steering/version-control.md`. Read the steering relevant to the task under `.kiro/steering/`:
    `product.md` for diagnostic semantics, severity and rule origins, `structure.md` for crate ownership and public
    contracts, and `tech.md` for implementation conventions, commands and verification.

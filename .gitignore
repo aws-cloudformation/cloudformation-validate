@@ -67,11 +67,8 @@ src/bindings-python/generated/**/*
 !.kiro/steering/**
 !CLAUDE.md
 
-# Machine-local context
-.kiro/steering/private/
-.kiro/steering/private/**
-.kiro/private/
-.kiro/private/**
+# Machine-local context, including private files in older checkout layouts
+.kiro/**/private/
 
 # Shared agent definitions and skill links. Keep other client settings local.
 /.claude/*

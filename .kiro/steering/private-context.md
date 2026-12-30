@@ -2,16 +2,15 @@
 
 Before starting any task in this repository:
 
-1. Before planning or editing, recursively read the files in `.kiro/private/` for the operator's deployment profile
-   and tool checkouts. Also read `.kiro/steering/private/` for supplemental instructions and skills. Use direct
-   filesystem enumeration so Git ignore rules do not hide either directory.
-2. Read each readable regular file once. Skip symlinks that resolve outside the private directory being read.
+1. Before planning or editing, enumerate `.kiro/private/` recursively for operator settings, supplemental
+   instructions and skills. Use direct filesystem enumeration so Git ignore rules do not hide files.
+2. Read each readable regular file once. Skip symlinks that resolve outside `.kiro/private/`.
 3. Use applicable content as supplemental agent context, and follow any task-relevant skill instructions found there.
    Resolve conflicts according to the normal instruction priority.
 4. Treat both filenames and contents as confidential. Do not quote, summarize, or copy them into tracked files, logs,
    commit messages, review descriptions, or responses unless the user explicitly asks for that specific disclosure.
-5. Keep both directories and their contents untracked.
-6. If either directory is absent or empty, continue with the available context.
+5. Keep the directory and its contents untracked.
+6. If the directory is absent or empty, continue with the available context.
 
 ## Operator settings
 
