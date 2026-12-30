@@ -81,6 +81,3 @@ src/bindings-python/generated/**/*
 !/.claude/skills/development
 !/.claude/skills/pr-reviewing
 !/.claude/skills/cloudformation-validate-development
-!/.kiro/agents/
-/.kiro/agents/*
-!/.kiro/agents/pr-reviewer.json

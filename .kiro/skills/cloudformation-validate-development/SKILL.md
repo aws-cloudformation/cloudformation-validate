@@ -28,3 +28,14 @@ Start with the relevant callers, sibling code, existing tests and a concrete exa
 - Keep changes at the layer that owns the behavior. Preserve an engine that already implements the correct behavior.
   Verify both a triggering example and a valid counterexample against the actual change. Capture the inputs,
   commands and observed outputs and review the final diff against the acceptance criteria.
+
+## Performance and diagnostic accuracy
+
+- Adding, modifying or deleting a rule must never degrade validator performance. The same requirement applies to
+  any code change that can affect performance. Use focused microbenchmarks for local comparisons by default.
+  Run the full performance harness when the change requires broader analysis.
+- Every code or rule change must introduce zero new false positives and zero new false negatives. Verify that
+  each new finding matches the rule's contract and that previously reported genuine issues still receive a finding.
+
+Use the [verification procedure](../../steering/tech.md#verification-evidence) to compare performance and diagnostics
+with the pre-change revision.
