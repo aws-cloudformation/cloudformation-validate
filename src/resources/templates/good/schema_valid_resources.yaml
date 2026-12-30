@@ -12,5 +12,19 @@ Resources:
         Statement:
           - Effect: Allow
             Principal:
-              Service: lambda.amazonaws.com
+              Service: [lambda.amazonaws.com, codebuild.amazonaws.com]
             Action: sts:AssumeRole
+  Cache:
+    Type: AWS::ElastiCache::CacheCluster
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties: {Engine: Memcached, EngineVersion: '1.6.22', CacheNodeType: cache.t4g.micro, NumCacheNodes: 1}
+  Project:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      ServiceRole: !GetAtt Role.Arn
+      Environment: {Type: LINUX_CONTAINER, ComputeType: BUILD_GENERAL1_SMALL, Image: 'aws/codebuild/standard:7.0'}
+      Source: {Type: S3, Location: !Sub '${Bucket}/source.zip'}
+      Artifacts: {Type: S3, Location: !Ref Bucket}
+      SecondarySources: [{Type: S3, SourceIdentifier: extra, Location: !Sub '${Bucket}/extra.zip'}]
+      SecondaryArtifacts: [{Type: S3, ArtifactIdentifier: archive, Location: !Ref Bucket}]

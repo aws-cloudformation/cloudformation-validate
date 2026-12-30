@@ -357,7 +357,6 @@ pub(crate) fn compile(type_name: &str, raw: &Value) -> Result<CompiledSchema, Sc
     check_supported(type_name, raw)?;
     let mut compiled: CompiledSchema = compile_schema(type_name, raw).into();
     compiled.all_of_present = raw.get(keywords::ALL_OF).is_some();
-    compiled.direct_condition_present = raw.get(keywords::IF).is_some();
     // Track whether the overlay explicitly stated `required` (even as `[]`), so
     // merging knows whether to replace the base's required list authoritatively.
     compiled.required_present = raw.get(keywords::REQUIRED).is_some();
@@ -508,7 +507,7 @@ fn states_nothing(schema: &CompiledSchema) -> bool {
 /// other schema-valued constraints replace whole groups; their children never
 /// merge with their predecessors.
 fn mark_merge_keywords(raw: &Value, compiled: &mut CompiledSchema) {
-    fn mark_condition_sources(raw: &Value, conditions: &mut [IfThenElse]) {
+    fn mark_condition_sources(raw: &Value, conditions: &mut [IfThenElse]) -> bool {
         // The compiler emits a direct conditional first, followed by every
         // conditional lowered from allOf (including provider exclusions).
         let has_direct =
@@ -517,6 +516,7 @@ fn mark_merge_keywords(raw: &Value, compiled: &mut CompiledSchema) {
             conditional.source =
                 Some(if index == 0 && has_direct { ConditionalSource::Direct } else { ConditionalSource::AllOf });
         }
+        has_direct
     }
 
     fn mark_map(raw: Option<&Value>, compiled: &mut HashMap<String, PropSchema>) {
@@ -532,8 +532,7 @@ fn mark_merge_keywords(raw: &Value, compiled: &mut CompiledSchema) {
     fn mark_property(raw: &Value, compiled: &mut PropSchema) {
         compiled.required_present = raw.get(keywords::REQUIRED).is_some();
         compiled.all_of_present = raw.get(keywords::ALL_OF).is_some();
-        compiled.direct_condition_present = raw.get(keywords::IF).is_some();
-        mark_condition_sources(raw, &mut compiled.if_then_else);
+        compiled.direct_condition_present = mark_condition_sources(raw, &mut compiled.if_then_else);
         mark_map(raw.get(keywords::PROPERTIES), &mut compiled.properties);
         mark_map(raw.get(keywords::PATTERN_PROPERTIES), &mut compiled.pattern_properties);
         if let Some(dependencies) = compiled.schema_dependencies.as_mut() {
@@ -544,7 +543,7 @@ fn mark_merge_keywords(raw: &Value, compiled: &mut CompiledSchema) {
         }
     }
 
-    mark_condition_sources(raw, &mut compiled.if_then_else);
+    compiled.direct_condition_present = mark_condition_sources(raw, &mut compiled.if_then_else);
     mark_map(raw.get(keywords::PROPERTIES), &mut compiled.properties);
     mark_map(raw.get(keywords::DEFINITIONS), &mut compiled.definitions);
     mark_map(raw.get(keywords::DEPENDENCIES), &mut compiled.schema_dependencies);

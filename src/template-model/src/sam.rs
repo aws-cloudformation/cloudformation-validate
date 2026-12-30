@@ -3,7 +3,7 @@ use crate::defect::ParseDefect;
 use crate::ir::*;
 use crate::model::ResolvedResource;
 use crate::resolver::ResolvedValue;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub fn extract_sam_globals(arena: &Arena, globals_ref: NodeRef) -> HashMap<String, HashMap<String, serde_json::Value>> {
     let mut result = HashMap::new();
@@ -28,30 +28,128 @@ pub fn extract_sam_globals(arena: &Arena, globals_ref: NodeRef) -> HashMap<Strin
     result
 }
 
-pub fn apply_sam_globals(
-    resources: &mut HashMap<String, ResolvedResource>,
-    globals: &HashMap<String, HashMap<String, serde_json::Value>>,
-    span_index: &mut SourceSpanIndex,
-) {
-    for (short_name, defaults) in globals {
-        let full_type = SAM_GLOBALS_TYPE_MAP.iter().find(|(s, _)| *s == short_name).map(|(_, t)| *t);
-        let Some(full_type) = full_type else { continue };
-        for (resource_id, res) in resources.iter_mut() {
-            if res.resource_type != full_type {
-                continue;
+/// Merge authored map entries before intrinsic resolution so inherited values use
+/// the same parameter, condition, reference and source-location handling as local properties.
+pub fn merged_global_properties(ir: &mut TemplateIR) -> HashMap<NodeRef, NodeRef> {
+    let mut effective = HashMap::new();
+    let Some(sections) = ir.arena.as_map(ir.globals) else { return effective };
+    let defaults: HashMap<_, _> = sections
+        .iter()
+        .filter_map(|(name, props)| {
+            let (_, resource_type) = SAM_GLOBALS_TYPE_MAP.iter().find(|(short, _)| *short == name)?;
+            Some((*resource_type, ir.arena.as_map(*props)?.to_vec()))
+        })
+        .collect();
+    let Some(resources) = ir.arena.as_map(ir.resources) else { return effective };
+    let sam_resources: Vec<_> = resources
+        .iter()
+        .filter_map(|(name, resource)| {
+            let resource_type = ir.arena.map_get(*resource, KEY_TYPE).and_then(|node| ir.arena.as_str(node))?;
+            Some((name.clone(), *resource, defaults.get(resource_type)?))
+        })
+        .collect();
+    let mut span_aliases = Vec::new();
+    let mut shifted_lists = Vec::new();
+    for (name, resource, properties) in sam_resources {
+        let ignore = ir.arena.map_get(resource, "IgnoreGlobals");
+        if ignore.and_then(|node| ir.arena.as_str(node)) == Some("*") {
+            continue;
+        }
+        let local = ir.arena.map_get(resource, KEY_PROPERTIES);
+        let entries = match local {
+            Some(local) => match ir.arena.as_map(local) {
+                Some(entries) => entries.to_vec(),
+                None => continue,
+            },
+            None => Vec::new(),
+        };
+        let incoming: Vec<_> = properties
+            .iter()
+            .filter(|(key, _)| {
+                !ignore
+                    .and_then(|node| ir.arena.as_list(node))
+                    .is_some_and(|items| items.iter().any(|item| ir.arena.as_str(*item) == Some(key)))
+            })
+            .collect();
+        let path = format!("{SECTION_RESOURCES}/{name}/{KEY_PROPERTIES}");
+        let properties = merge_global_map(
+            &mut ir.arena,
+            entries,
+            incoming.into_iter(),
+            &path,
+            &mut span_aliases,
+            &mut shifted_lists,
+        );
+        let span = ir.arena.span(local.unwrap_or(resource));
+        effective.insert(resource, ir.arena.alloc(SpannedNode { node: Node::Map(properties), span, path }));
+    }
+    if !span_aliases.is_empty() {
+        // The sorted source paths stay immutable while list prepending moves local indices.
+        let spans: BTreeMap<_, _> = ir.span_index.iter().collect();
+        let mut projected = SourceSpanIndex::new();
+        let mut shifted_paths = Vec::new();
+        for path in shifted_lists {
+            let prefix = format!("{path}/");
+            shifted_paths.extend(
+                spans
+                    .range::<&String, _>(&prefix..)
+                    .map_while(|(&path, _)| path.starts_with(&prefix).then(|| path.clone())),
+            );
+        }
+        for (source, destination) in span_aliases {
+            if let Some(span) = spans.get(&source) {
+                projected.insert(destination.clone(), **span);
             }
-            for (prop, val) in defaults {
-                if !res.properties.contains_key(prop) {
-                    let global_path = format!("{}/{}/{}", SECTION_GLOBALS, short_name, prop);
-                    let resource_path = format!("Resources/{}/Properties/{}", resource_id, prop);
-                    if let Some(span) = span_index.get(&global_path).copied() {
-                        span_index.entry(resource_path).or_insert(span);
-                    }
-                    res.properties.insert(prop.clone(), ResolvedValue::Concrete { value: val.clone().into() });
-                }
+            let prefix = format!("{source}/");
+            for (&source_path, &span) in spans.range::<&String, _>(&prefix..) {
+                let Some(suffix) = source_path.strip_prefix(&prefix) else { break };
+                projected.insert(format!("{destination}/{suffix}"), *span);
             }
         }
+        for path in shifted_paths {
+            ir.span_index.remove(&path);
+        }
+        ir.span_index.extend(projected);
     }
+    effective
+}
+
+fn merge_global_map<'a>(
+    arena: &mut Arena,
+    mut entries: Vec<(String, NodeRef)>,
+    globals: impl Iterator<Item = &'a (String, NodeRef)>,
+    path: &str,
+    span_aliases: &mut Vec<(String, String)>,
+    shifted_lists: &mut Vec<String>,
+) -> Vec<(String, NodeRef)> {
+    let local_indices: HashMap<_, _> = entries.iter().enumerate().map(|(i, (key, _))| (key.clone(), i)).collect();
+    for (key, global) in globals {
+        let property_path = format!("{path}/{key}");
+        let Some(&index) = local_indices.get(key) else {
+            entries.push((key.clone(), *global));
+            span_aliases.push((arena.get(*global).path.clone(), property_path));
+            continue;
+        };
+        let local = entries[index].1;
+        let node = match (arena.node(local), arena.node(*global)) {
+            (Node::Map(local), Node::Map(global)) => {
+                let local = local.clone();
+                let global = global.clone();
+                Node::Map(merge_global_map(arena, local, global.iter(), &property_path, span_aliases, shifted_lists))
+            }
+            (Node::List(local), Node::List(global)) if !global.is_empty() => {
+                shifted_lists.push(property_path.clone());
+                let combined: Vec<_> = global.iter().chain(local).copied().collect();
+                for (index, item) in combined.iter().enumerate() {
+                    span_aliases.push((arena.get(*item).path.clone(), format!("{property_path}/{index}")));
+                }
+                Node::List(combined)
+            }
+            _ => continue,
+        };
+        entries[index].1 = arena.alloc(SpannedNode { node, span: arena.span(local), path: property_path });
+    }
+    entries
 }
 
 /// Collects the logical ids of resources the SAM transform generates but that

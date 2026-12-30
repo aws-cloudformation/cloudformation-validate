@@ -359,6 +359,22 @@ fn generate_extension_data(upstream_dir: &Path, output_dir: &Path) -> anyhow::Re
 }
 
 fn apply_gather_semantic_corrections(rule_id: &str, schema: &mut serde_json::Value) -> anyhow::Result<()> {
+    if rule_id == "W3664" {
+        // Cross-region delivery to Lambda can require a regional SNS service principal.
+        let sns = schema
+            .pointer_mut(
+                "/cfnGather/schema/then/properties/permission/properties/principal/pattern/$lookup/map/AWS::SNS::Topic",
+            )
+            .ok_or_else(|| anyhow::anyhow!("{rule_id}: missing SNS service principal pattern"))?;
+        const GLOBAL: &str = r"^sns\.amazonaws\.com$";
+        const REGIONAL: &str = r"^sns(\.[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-[0-9]+)?\.amazonaws\.com$";
+        match sns.as_str() {
+            Some(GLOBAL) => *sns = serde_json::Value::String(REGIONAL.to_string()),
+            Some(REGIONAL) => {}
+            _ => anyhow::bail!("{rule_id}: unexpected SNS service principal pattern: {sns}"),
+        }
+        return Ok(());
+    }
     if rule_id != "E3712" {
         return Ok(());
     }

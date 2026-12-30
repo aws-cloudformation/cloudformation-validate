@@ -4,7 +4,7 @@ use crate::shared_base_getatt_data;
 use data_source::embedded::*;
 use data_source::types::GetattData;
 use std::collections::{BTreeSet, HashMap};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use template_model::regions::AWS_REGIONS;
 
 /// What applying an overlay did to the store.
@@ -26,7 +26,8 @@ pub struct CompiledSchemaStore {
     region_types: HashMap<String, HashMap<String, bool>>,
     ref_types: RefTypeStore,
     lifecycle: LifecycleStore,
-    extensions: ExtensionStore,
+    extensions: &'static ExtensionStore,
+    gather_extensions: ExtensionStore,
     region_enums: RegionEnumStore,
 }
 
@@ -43,8 +44,13 @@ impl CompiledSchemaStore {
         assert!(!schemas.is_empty(), "Embedded compiled schemas must not be empty");
         let ref_types = RefTypeStore::load(&REF_TYPES_BYTES);
         let lifecycle = LifecycleStore::load(&RESOURCE_LIFECYCLE_BYTES, &LAMBDA_RUNTIMES_BYTES);
-        let mut extensions = ExtensionStore::load(&GATHER_EXTENSIONS_BYTES);
-        extensions.remap_keys(&schemas);
+        static RAW_EXTENSIONS: OnceLock<ExtensionStore> = OnceLock::new();
+        let extensions = RAW_EXTENSIONS.get_or_init(|| {
+            let mut raw = ExtensionStore::load(&EXTENSIONS_BYTES);
+            raw.remap_keys(&schemas);
+            raw
+        });
+        let gather_extensions = ExtensionStore::load(&GATHER_EXTENSIONS_BYTES);
         let region_enums =
             RegionEnumStore::load(&REGION_ENUMS_BYTES).expect("Embedded region_enums data must be valid and populated");
         let mut store = CompiledSchemaStore {
@@ -53,6 +59,7 @@ impl CompiledSchemaStore {
             ref_types,
             lifecycle,
             extensions,
+            gather_extensions,
             region_enums,
         };
         // Load the embedded per-region resource-type map so region-availability
@@ -184,8 +191,13 @@ impl CompiledSchemaStore {
         &self.lifecycle
     }
 
+    /// Raw cfn-lint extension fragments in source-file order for each bundled resource type.
     pub fn extensions(&self) -> &ExtensionStore {
-        &self.extensions
+        self.extensions
+    }
+
+    pub(crate) fn gather_extensions(&self) -> &ExtensionStore {
+        &self.gather_extensions
     }
 
     pub fn region_enums(&self) -> &RegionEnumStore {
@@ -193,7 +205,7 @@ impl CompiledSchemaStore {
     }
 
     pub(crate) fn extension_rule_ids(&self) -> BTreeSet<String> {
-        let mut rule_ids = self.extensions.rule_ids();
+        let mut rule_ids = self.gather_extensions.rule_ids();
         for schema in self.schemas.values() {
             for property in schema.properties.values().chain(schema.definitions.values()) {
                 collect_prop_diagnostic_rules(property, &mut rule_ids);
@@ -469,15 +481,13 @@ pub struct ExtensionStore {
 
 impl ExtensionStore {
     fn load(bytes: &[u8]) -> Self {
-        let json: HashMap<String, serde_json::Value> =
+        let extensions: HashMap<String, Vec<serde_json::Value>> =
             serde_json::from_slice(bytes).expect("Embedded extensions must be valid JSON");
-        assert!(!json.is_empty(), "Embedded extensions must not be empty");
-        let mut extensions = HashMap::new();
-        for (type_name, value) in json {
-            let fragments = value.as_array().expect("Embedded extension entries must be arrays");
-            assert!(!fragments.is_empty(), "Embedded extension arrays must not be empty");
-            extensions.insert(type_name, fragments.clone());
-        }
+        assert!(!extensions.is_empty(), "Embedded extensions must not be empty");
+        assert!(
+            extensions.values().all(|fragments| !fragments.is_empty()),
+            "Embedded extension arrays must not be empty"
+        );
         ExtensionStore { extensions }
     }
 

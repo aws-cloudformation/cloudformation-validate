@@ -1,0 +1,67 @@
+Parameters:
+  ServicePrincipal:
+    Type: String
+Resources:
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+  Bucket:
+    Type: AWS::S3::Bucket
+  Topic:
+    Type: AWS::SNS::Topic
+  Queue:
+    Type: AWS::SQS::Queue
+  WrongLogPrincipal:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt LogGroup.Arn
+      Principal: events.amazonaws.com
+  WrongBucketPrincipal:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt Bucket.Arn
+      Principal: logs.amazonaws.com
+  TopicPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !Ref Topic
+      Principal: sns.amazonaws.com
+  CrossRegionTopicPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Sub 'arn:${AWS::Partition}:lambda:ap-east-1:${AWS::AccountId}:function:consumer'
+      SourceArn: !Ref Topic
+      Principal: sns.ap-east-1.amazonaws.com
+  RegionalLogsPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt LogGroup.Arn
+      Principal: logs.us-west-2.amazonaws.com
+  UnknownPrincipal:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt Bucket.Arn
+      Principal: !Ref ServicePrincipal
+  UnknownService:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt Queue.Arn
+      Principal: sns.amazonaws.com
+  NoSourceArn:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      Principal: events.amazonaws.com

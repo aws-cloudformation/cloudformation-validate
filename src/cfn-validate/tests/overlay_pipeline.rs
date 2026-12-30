@@ -363,6 +363,57 @@ fn vacuous_object_conditions_enforce_the_then_branch() {
 }
 
 #[test]
+fn included_properties_defer_missing_keys_only_in_the_unresolved_branch() {
+    let schema = r#"{"typeName":"AWS::S3::Bucket","allOf":[{"if":{},"then":{"required":["BucketName"]}}]}"#;
+    let template = br#"
+Parameters:
+  Mode: {Type: String}
+Conditions:
+  UseFragment: !Equals [!Ref Mode, include]
+Resources:
+  Included:
+    Type: AWS::S3::Bucket
+    Properties:
+      Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/fragment.json'}}
+  WithSibling:
+    Type: AWS::S3::Bucket
+    Properties:
+      Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/fragment.json'}}
+      Tags: []
+  Conditional:
+    Type: AWS::S3::Bucket
+    Properties:
+      Fn::If:
+        - UseFragment
+        - Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/fragment.json'}}
+        - {}
+  UnrelatedFragment:
+    Type: AWS::S3::Bucket
+    Properties:
+      Tags: {Fn::Transform: {Name: 'AWS::Include', Parameters: {Location: 's3://example/tags.json'}}}
+  Processed:
+    Type: AWS::S3::Bucket
+    Properties: {BucketName: included-bucket}
+"#;
+    let (rego, cel) = validate_on_both_engines(config_with(schema), template);
+    assert_engine_parity(&rego, &cel);
+    let mut missing: Vec<_> = cel
+        .iter()
+        .filter(|finding| finding.rule_id == "F3003")
+        .map(|finding| (finding.resource_logical_id(), finding.message.as_str(), finding.condition_scenario.as_ref()))
+        .collect();
+    missing.sort_by_key(|(resource, _, _)| *resource);
+    let absent = std::collections::HashMap::from([("UseFragment".to_string(), false)]);
+    assert_eq!(
+        missing,
+        [
+            (Some("Conditional"), "'BucketName' is a required property", Some(&absent)),
+            (Some("UnrelatedFragment"), "'BucketName' is a required property", None),
+        ]
+    );
+}
+
+#[test]
 fn a_malformed_overlay_fails_construction_on_both_engines() {
     let config = config_with(r#"{"typeName":"AWS::Test::T","properties":{"P":{"type":}}}"#);
     let schema_config = config.schema_validator_config.clone().unwrap_or_default();

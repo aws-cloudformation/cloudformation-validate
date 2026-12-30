@@ -1356,6 +1356,52 @@ Resources:
 }
 
 #[test]
+fn branchless_if_keeps_bundled_root_and_nested_requirements() {
+    let type_name = "AWS::ElasticLoadBalancingV2::Listener";
+    let template = r#"
+Parameters:
+  BalancerArn: {Type: String}
+Resources:
+  Missing:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref BalancerArn
+      Protocol: HTTP
+      DefaultActions: [{Type: fixed-response}]
+  Complete:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref BalancerArn
+      Protocol: HTTP
+      Port: 80
+      DefaultActions: [{Type: fixed-response, FixedResponseConfig: {StatusCode: '200'}}]
+"#;
+    let sv = validator(vec![(
+        type_name,
+        json!({
+            "if": true,
+            "definitions": { "Action": { "if": false } },
+            "properties": { "Extra": { "type": "string" } }
+        }),
+    )]);
+    let diagnostics = validate(&sv, template);
+    let mut missing: Vec<_> = diagnostics
+        .iter()
+        .filter(|d| d.rule_id == "F3003")
+        .map(|d| (d.resource_logical_id(), d.property_path.as_deref(), d.message.as_str()))
+        .collect();
+    missing.sort_unstable();
+    assert_eq!(
+        missing,
+        [
+            (Some("Missing"), Some("Properties"), "'Port' is a required property"),
+            (Some("Missing"), Some("Properties.DefaultActions.0"), "'FixedResponseConfig' is a required property"),
+        ]
+    );
+    assert!(matches!(rejection(vec![(type_name, json!({"if": true}))]), SchemaOverlayError::NoEffect { .. }));
+}
+
+#[test]
 fn nested_conditional_overlay_preserves_bundled_extension_diagnostics() {
     let template = r#"
 Resources:

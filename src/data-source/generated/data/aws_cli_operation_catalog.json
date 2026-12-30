@@ -67768,7 +67768,7 @@
   "aws_cli_version": "2.44.8",
   "botocore_service_count": 459,
   "botocore_version": "2.0.0dev155",
-  "compiled_schemas_sha256": "e02b2cf10176c8ef59e5b420a00e19eb8a2f5ac4c2d899b91f8149e18bc364f2",
+  "compiled_schemas_sha256": "264b155a5805672f6884dc2e37d89fb1ff00150c7aefa39738cb3568bb57a3ca",
   "compiled_type_count": 2006,
   "provider_schemas_sha256": "8b4d6426488a4f24f55ca5010f7120cc6d6bd51e15de37c268df877964ec4c70",
   "provider_type_count": 2004

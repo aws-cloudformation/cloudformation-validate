@@ -96,14 +96,23 @@ pub(crate) fn absent_alternatives(
     member: &ResolvedValue,
     established_literals: &[(String, bool)],
 ) -> Vec<Vec<(String, bool)>> {
+    presence_alternatives(member, established_literals, false)
+}
+
+pub(crate) fn presence_alternatives(
+    member: &ResolvedValue,
+    established_literals: &[(String, bool)],
+    present: bool,
+) -> Vec<Vec<(String, bool)>> {
     let mut alternatives = Vec::new();
     let mut literals = established_literals.to_vec();
-    collect_absent_alternatives(member, &mut literals, &mut alternatives);
+    collect_presence_alternatives(member, present, &mut literals, &mut alternatives);
     alternatives
 }
 
-fn collect_absent_alternatives(
+fn collect_presence_alternatives(
     value: &ResolvedValue,
+    present: bool,
     literals: &mut Vec<(String, bool)>,
     alternatives: &mut Vec<Vec<(String, bool)>>,
 ) {
@@ -112,12 +121,12 @@ fn collect_absent_alternatives(
             for (branch, holds) in [(if_true, true), (if_false, false)] {
                 match literals.iter().find(|(name, _)| name == condition) {
                     Some((_, decided)) if *decided == holds => {
-                        collect_absent_alternatives(branch, literals, alternatives);
+                        collect_presence_alternatives(branch, present, literals, alternatives);
                     }
                     Some(_) => {}
                     None => {
                         literals.push((condition.clone(), holds));
-                        collect_absent_alternatives(branch, literals, alternatives);
+                        collect_presence_alternatives(branch, present, literals, alternatives);
                         literals.pop();
                     }
                 }
@@ -125,10 +134,12 @@ fn collect_absent_alternatives(
         }
         ResolvedValue::Enum { variants } => {
             for variant in variants {
-                collect_absent_alternatives(variant, literals, alternatives);
+                collect_presence_alternatives(variant, present, literals, alternatives);
             }
         }
-        other if is_resolved_null(other) => alternatives.push(literals.clone()),
+        other if is_resolved_null(other) != present && alternatives.last() != Some(literals) => {
+            alternatives.push(literals.clone());
+        }
         _ => {}
     }
 }

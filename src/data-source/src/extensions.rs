@@ -5,7 +5,6 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 pub const EXTENSION_MANIFEST_FILE: &str = "extension_manifest.json";
 pub(crate) const DEDICATED_EXTENSION_DIGESTS: &str = "dedicated_extension_digests.json";
@@ -23,7 +22,13 @@ pub(crate) fn read_schema_extensions(manifest_path: &Path, handwritten_dir: &Pat
     )
     .with_context(|| format!("invalid extension manifest {}", manifest_path.display()))?;
     let digest_path = handwritten_dir.join(DEDICATED_EXTENSION_DIGESTS);
-    let mut reviewed: BTreeMap<String, String> = serde_json::from_slice(
+    #[derive(serde::Deserialize)]
+    struct ReviewedRule {
+        digest: String,
+        // Keys are upstream resource/target paths. Values are executed by the engine contract test.
+        cases: BTreeMap<String, [String; 3]>,
+    }
+    let mut reviewed: BTreeMap<String, ReviewedRule> = serde_json::from_slice(
         &fs::read(&digest_path).with_context(|| format!("failed to read {}", digest_path.display()))?,
     )
     .with_context(|| format!("invalid extension digests in {}", digest_path.display()))?;
@@ -32,24 +37,32 @@ pub(crate) fn read_schema_extensions(manifest_path: &Path, handwritten_dir: &Pat
     for mut entry in manifest.extensions {
         let rule = entry.get("ruleId").and_then(Value::as_str).ok_or_else(|| anyhow::anyhow!("missing ruleId"))?;
         anyhow::ensure!(rules::lookup_rule(rule).is_some(), "extension rule '{rule}' is not registered");
-        if reviewed.contains_key(rule) {
+        let resource = entry.get("resourceType").and_then(Value::as_str).context("missing resourceType")?;
+        if let Some(contract) = reviewed.get_mut(rule) {
             let group = dedicated.entry(rule.to_owned()).or_default();
+            let path = entry.get("targetPath").and_then(Value::as_array).context("missing targetPath")?;
+            let mut target = resource.to_owned();
+            for segment in path {
+                target.push('/');
+                target.push_str(segment.as_str().context("invalid targetPath segment")?);
+            }
+            anyhow::ensure!(
+                contract.cases.remove(&target).is_some(),
+                "{rule}: no reviewed dedicated implementation for upstream target {target}"
+            );
             entry.sort_all_objects();
             group.push(serde_json::to_string(&entry)?);
-        } else {
-            anyhow::ensure!(
-                entry.get("resourceType").and_then(Value::as_str) != Some("*"),
-                "{rule}: wildcard resource extension is unsupported"
-            );
-            remaining.push(entry);
+            continue;
         }
+        anyhow::ensure!(resource != "*", "{rule}: wildcard resource extension is unsupported");
+        remaining.push(entry);
     }
     for (rule, mut entries) in dedicated {
         entries.sort_unstable();
         let canonical = format!("[{}]", entries.join(","));
         let digest = sha256_hex(canonical.as_bytes());
         anyhow::ensure!(
-            reviewed.remove(&rule).as_deref() == Some(digest.as_str()),
+            reviewed.remove(&rule).is_some_and(|contract| contract.digest == digest && contract.cases.is_empty()),
             "{rule}: upstream extension entries changed; review the dedicated implementation against {}",
             manifest_path.display()
         );
@@ -86,8 +99,7 @@ fn sync_extension_manifest(rule_source_dir: &Path, ext_output_dir: &Path) -> any
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/extract_extension_manifest.py");
     anyhow::ensure!(script.is_file(), "extension manifest extractor not found at {}", script.display());
     let output_path = ext_output_dir.join(EXTENSION_MANIFEST_FILE);
-    let output = Command::new("python3")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+    let output = crate::checkout::source_python()?
         .arg(&script)
         .arg("--cfn-lint-root")
         .arg(rule_source_dir)
@@ -371,6 +383,7 @@ mod tests {
         };
         let lambda = json!({
             "source": "lmbd/FunctionCapacityProviderTimeout.py", "filename": "capacity_provider_timeout.json",
+            "ruleSourceSha256": "00e31073a8a769d83822d981b33f36e21faa4282ab6c64c08f9fc6b8f52796a2",
             "sourceDirectory": "aws_lambda_function", "allMatches": false, "ruleId": "E3717",
             "resourceType": "AWS::Lambda::Function", "targetPath": [],
             "schema": {"then":{"properties":{"Timeout":{"maximum":1800}}},"if":{"not":{"required":["CapacityProviderConfig"]}}}
@@ -387,6 +400,7 @@ mod tests {
             ("allMatches", json!(true)),
             ("schema", json!({"cfnGather":{}})),
             ("source", json!("different.py")),
+            ("ruleSourceSha256", json!("changed preprocessing")),
         ] {
             let mut changed = lambda.clone();
             changed[field] = change;

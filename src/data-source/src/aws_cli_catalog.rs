@@ -115,8 +115,7 @@ fn verify_aws_cli_environment(aws_cli_root: &Path) -> anyhow::Result<()> {
     );
     let expected_package = fs::canonicalize(&botocore_package)
         .map_err(|error| anyhow::anyhow!("failed to resolve {}: {error}", botocore_package.display()))?;
-    let output = std::process::Command::new("python3")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+    let output = crate::checkout::source_python()?
         .arg("-c")
         .arg(
             "import pathlib, sys; sys.path.insert(0, sys.argv[1]); import botocore, botocore.session; print(pathlib.Path(botocore.__file__).resolve())",
@@ -315,8 +314,7 @@ pub fn generate_aws_cli_catalog_with_provenance(
     anyhow::ensure!(compiled_schemas.is_file(), "compiled schemas not found at {}", compiled_schemas.display());
 
     info!("Generating AWS CLI operation catalog via {}", script_path.display());
-    let status = std::process::Command::new("python3")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+    let status = crate::checkout::source_python()?
         .arg(&script_path)
         .arg("--botocore-root")
         .arg(&botocore_root)

@@ -88510,7 +88510,32 @@
         "required": [
           "Type"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "const": "S3"
+                }
+              },
+              "required": [
+                "Type"
+              ],
+              "type": "object"
+            },
+            "then_schema": {
+              "required": [
+                "Location"
+              ]
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3636",
+              "allMatches": false
+            }
+          }
+        ]
       },
       "BatchRestrictions": {
         "type": "object",
@@ -89032,7 +89057,32 @@
         "required": [
           "Type"
         ],
-        "additional_properties": false
+        "additional_properties": false,
+        "if_then_else": [
+          {
+            "condition": {
+              "properties": {
+                "Type": {
+                  "type": "string",
+                  "const": "S3"
+                }
+              },
+              "required": [
+                "Type"
+              ],
+              "type": "object"
+            },
+            "then_schema": {
+              "required": [
+                "Location"
+              ]
+            },
+            "diagnostic_rule": {
+              "ruleId": "E3636",
+              "allMatches": false
+            }
+          }
+        ]
       },
       "SourceAuth": {
         "type": "object",
@@ -168443,7 +168493,7 @@
             "then_schema": {
               "properties": {
                 "Engine": {
-                  "enum": [
+                  "enum_case_insensitive": [
                     "memcached",
                     "redis",
                     "valkey"
@@ -168460,7 +168510,9 @@
             "condition": {
               "properties": {
                 "Engine": {
-                  "const": "memcached"
+                  "enum_case_insensitive": [
+                    "memcached"
+                  ]
                 },
                 "EngineVersion": {
                   "type": [
@@ -168502,7 +168554,9 @@
             "condition": {
               "properties": {
                 "Engine": {
-                  "const": "redis"
+                  "enum_case_insensitive": [
+                    "redis"
+                  ]
                 },
                 "EngineVersion": {
                   "type": [
@@ -168540,7 +168594,9 @@
             "condition": {
               "properties": {
                 "Engine": {
-                  "const": "valkey"
+                  "enum_case_insensitive": [
+                    "valkey"
+                  ]
                 },
                 "EngineVersion": {
                   "type": [

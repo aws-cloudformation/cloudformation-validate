@@ -23,6 +23,32 @@ fn has_rule(diags: &[Diagnostic], rule_id: &str) -> bool {
 }
 
 #[test]
+fn missing_device_names_point_to_each_reachable_conditional_list_item() {
+    use std::collections::HashMap;
+    let diagnostics = validate_fixture("bad/core/conditions.yaml");
+    let mut missing = diagnostics
+        .iter()
+        .filter(|d| {
+            d.resource_logical_id() == Some("myInstance2")
+                && d.rule_id == "F3003"
+                && d.message == "'DeviceName' is a required property"
+        })
+        .map(|d| {
+            assert_eq!(d.property_path.as_deref(), Some("Properties.BlockDeviceMappings.0"));
+            (d.location.as_ref().unwrap().start_line, d.condition_scenario.clone().unwrap())
+        })
+        .collect::<Vec<_>>();
+    missing.sort_by_key(|(line, _)| *line);
+    assert_eq!(
+        missing,
+        [
+            (39, HashMap::from([("isPrimaryAndProduction".into(), true)])),
+            (46, HashMap::from([("isPrimaryAndProduction".into(), false), ("isDevelopment".into(), true)])),
+        ]
+    );
+}
+
+#[test]
 fn opensearch_application_arn_references_require_strings() {
     let template = br#"
 Resources:
@@ -809,6 +835,31 @@ fn composition_f3017_any_of_no_match() {
 }
 
 #[test]
+fn codebuild_s3_source_and_artifact_locations_are_required() {
+    let invalid = validate_fixture("bad/schema_extension_rule_owners.yaml");
+    let mut paths: Vec<_> = diags_for(&invalid, "E3636")
+        .into_iter()
+        .filter(|finding| finding.resource_logical_id() == Some("ProjectMissingLocations"))
+        .map(|finding| {
+            assert_eq!(finding.severity, Severity::Error);
+            assert_eq!(finding.message, "'Location' is a required property");
+            finding.property_path.as_deref().unwrap()
+        })
+        .collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        [
+            "Properties.Artifacts",
+            "Properties.SecondaryArtifacts.0",
+            "Properties.SecondarySources.0",
+            "Properties.Source"
+        ]
+    );
+    assert!(diags_for(&validate_fixture("good/schema_valid_resources.yaml"), "E3636").is_empty());
+}
+
+#[test]
 fn ecs_log_driver_is_checked_only_when_the_service_exists() {
     let valid = validate_fixture("good/E3713_conditional_ec2_service.yaml");
     assert!(diags_for(&valid, "E3713").is_empty(), "EC2 accepts json-file: {valid:?}");
@@ -819,6 +870,28 @@ fn ecs_log_driver_is_checked_only_when_the_service_exists() {
         .map(|finding| (finding.resource_logical_id(), finding.property_path.as_deref()))
         .collect();
     assert_eq!(locations, [(Some("Task"), Some("Properties.ContainerDefinitions.0.LogConfiguration.LogDriver"))]);
+}
+
+#[test]
+fn public_extension_catalog_preserves_raw_fragments_and_their_order() {
+    let mut store = CompiledSchemaStore::new();
+    let bundled: std::collections::HashMap<_, _> =
+        store.type_names().map(|name| (name.to_ascii_lowercase(), name.to_string())).collect();
+    store.apply_overlay("AWS::Ecs::Service", &serde_json::json!({"properties":{"Extra":{"type":"string"}}})).unwrap();
+    let catalog: std::collections::BTreeMap<String, Vec<serde_json::Value>> =
+        serde_json::from_slice(&data_source::embedded::EXTENSIONS_BYTES).unwrap();
+    let extensions = store.extensions();
+    for (name, raw) in catalog {
+        let canonical = bundled.get(&name.to_ascii_lowercase()).unwrap_or(&name);
+        assert_eq!(extensions.get(canonical), Some(raw.as_slice()), "{canonical}");
+    }
+
+    let cloudfront = extensions.get("AWS::CloudFront::Distribution").unwrap();
+    assert!(cloudfront[0].get("if").is_some() && cloudfront[0].get("else").is_some());
+    let ecs = extensions.get("AWS::ECS::Service").unwrap();
+    assert!(ecs[0].get("if").is_some());
+    assert!(ecs[1..4].iter().all(|fragment| fragment.get("cfnGather").is_some()));
+    assert!(extensions.get("AWS::Ecs::Service").is_none());
 }
 
 #[test]

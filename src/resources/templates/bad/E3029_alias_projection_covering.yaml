@@ -33,3 +33,16 @@ Resources:
         - !Ref AWS::NoValue
         - DNSName: d111111abcdef8.cloudfront.net.
           HostedZoneId: Z2FDTNDATAQYW2
+  Group:
+    Type: AWS::Route53::RecordSetGroup
+    Properties:
+      HostedZoneName: example.com.
+      RecordSets:
+        - Name: www.example.com.
+          Type: !If [TypeFirst, A, !If [TypeSecond, A, !If [TypeThird, NS, A]]]
+          TTL: !Ref TtlValue
+          AliasTarget: !If
+            - AliasOff
+            - !Ref AWS::NoValue
+            - DNSName: d111111abcdef8.cloudfront.net.
+              HostedZoneId: Z2FDTNDATAQYW2

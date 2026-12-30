@@ -1957,27 +1957,19 @@
   },
   "bad/E3023_recordsetgroup_projection_covering.yaml": {
     "filePath": "bad/E3023_recordsetgroup_projection_covering.yaml",
-    "status": "ANALYSIS_INCOMPLETE",
+    "status": "OK",
     "metadata": {
       "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
         "errors": 2,
-        "warnings": 1,
+        "warnings": 0,
         "informational": 2,
         "debug": 0
       },
       "suppressed": 0,
       "strict": false,
-      "severityLevel": "DEBUG",
-      "budgetExhaustions": [
-        {
-          "kind": "schemaScenarioAssignments",
-          "description": "Checking resource schemas required more conditional value assignments than the supported limit.",
-          "limit": 256,
-          "analysisIncomplete": true
-        }
-      ]
+      "severityLevel": "DEBUG"
     },
     "diagnostics": [
       {
@@ -2017,27 +2009,6 @@
         "endColumn": 48,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
-      },
-      {
-        "ruleId": "W9052",
-        "severity": "WARN",
-        "message": "Deterministic validation budgets were exhausted; analysis may be incomplete and some findings may be omitted",
-        "source": "ENGINE",
-        "category": "Structure",
-        "ruleDescription": "Deterministic validation budgets were exhausted; see report metadata for completeness impact",
-        "phase": "LINT",
-        "context": {
-          "extra": {
-            "budgetExhaustions": [
-              {
-                "kind": "schemaScenarioAssignments",
-                "description": "Checking resource schemas required more conditional value assignments than the supported limit.",
-                "limit": 256,
-                "analysisIncomplete": true
-              }
-            ]
-          }
-        }
       },
       {
         "ruleId": "I9001",
@@ -2465,12 +2436,12 @@
     "filePath": "bad/E3029_alias_projection_covering.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 1,
+      "resourcesScanned": 2,
       "counts": {
         "fatal": 0,
-        "errors": 2,
+        "errors": 3,
         "warnings": 0,
-        "informational": 1,
+        "informational": 2,
         "debug": 0
       },
       "suppressed": 0,
@@ -2494,6 +2465,9 @@
         "startColumn": 7,
         "endLine": 30,
         "endColumn": 10,
+        "conditionScenario": {
+          "AliasOff": false
+        },
         "ruleDescription": "Validate Route53 record set aliases",
         "phase": "LINT"
       },
@@ -2517,6 +2491,28 @@
         "phase": "LINT"
       },
       {
+        "ruleId": "E3029",
+        "severity": "ERROR",
+        "message": "TTL must not be set when AliasTarget is specified",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "Group",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.0.TTL",
+        "category": "Resource",
+        "startLine": 43,
+        "startColumn": 11,
+        "endLine": 43,
+        "endColumn": 14,
+        "conditionScenario": {
+          "AliasOff": false
+        },
+        "ruleDescription": "Validate Route53 record set aliases",
+        "phase": "LINT"
+      },
+      {
         "ruleId": "I9001",
         "severity": "INFO",
         "message": "Property 'HostedZoneName' is create-only; updating it will cause resource replacement",
@@ -2533,6 +2529,28 @@
         "endLine": 27,
         "endColumn": 21,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'HostedZoneName' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "Group",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.HostedZoneName",
+        "category": "Best Practice",
+        "startLine": 39,
+        "startColumn": 7,
+        "endLine": 39,
+        "endColumn": 21,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
         "context": {
@@ -5973,12 +5991,12 @@
           "entityType": "Resource",
           "resourceType": "AWS::Lambda::Function"
         },
-        "propertyPath": "Properties.Environment.Variables",
+        "propertyPath": "Properties.Environment.Variables.AWS_ACCESS_KEY",
         "category": "Resource",
-        "startLine": 13,
-        "startColumn": 9,
-        "endLine": 13,
-        "endColumn": 18,
+        "startLine": 14,
+        "startColumn": 11,
+        "endLine": 14,
+        "endColumn": 25,
         "ruleDescription": "Validate Lambda environment variable names aren't reserved",
         "phase": "LINT"
       },
@@ -5992,12 +6010,12 @@
           "entityType": "Resource",
           "resourceType": "AWS::Lambda::Function"
         },
-        "propertyPath": "Properties.Environment.Variables",
+        "propertyPath": "Properties.Environment.Variables.AWS_LAMBDA_INITIALIZATION_TYPE",
         "category": "Resource",
-        "startLine": 13,
-        "startColumn": 9,
-        "endLine": 13,
-        "endColumn": 18,
+        "startLine": 15,
+        "startColumn": 11,
+        "endLine": 15,
+        "endColumn": 41,
         "ruleDescription": "Validate Lambda environment variable names aren't reserved",
         "phase": "LINT"
       }
@@ -6517,9 +6535,9 @@
     "metadata": {
       "resourcesScanned": 6,
       "counts": {
-        "fatal": 1,
+        "fatal": 0,
         "errors": 6,
-        "warnings": 0,
+        "warnings": 1,
         "informational": 29,
         "debug": 0
       },
@@ -6528,41 +6546,6 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
-      {
-        "ruleId": "F3030",
-        "severity": "FATAL",
-        "message": "'TCP' is not one of ['HTTP', 'HTTPS']",
-        "source": "SCHEMA",
-        "entity": {
-          "logicalId": "TcpHealthCheckWithProtocolVersion",
-          "entityType": "Resource",
-          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
-        },
-        "propertyPath": "Properties.HealthCheckProtocol",
-        "category": "Schema",
-        "startLine": 48,
-        "startColumn": 7,
-        "endLine": 48,
-        "endColumn": 26,
-        "ruleDescription": "Value does not match the required constant",
-        "phase": "SCHEMA",
-        "context": {
-          "actualValue": "TCP",
-          "extra": {
-            "allowed_values": [
-              "GENEVE",
-              "HTTP",
-              "HTTPS",
-              "QUIC",
-              "TCP",
-              "TCP_QUIC",
-              "TCP_UDP",
-              "TLS",
-              "UDP"
-            ]
-          }
-        }
-      },
       {
         "ruleId": "E3681",
         "severity": "ERROR",
@@ -6619,7 +6602,15 @@
         "endLine": 14,
         "endColumn": 11,
         "ruleDescription": "Validate load balancer target group protocol restrictions",
-        "phase": "SCHEMA"
+        "phase": "SCHEMA",
+        "context": {
+          "extra": {
+            "allowed_values": [
+              6081,
+              "6081"
+            ]
+          }
+        }
       },
       {
         "ruleId": "E3683",
@@ -6677,6 +6668,33 @@
         "endColumn": 22,
         "ruleDescription": "Validate load balancer target group health check protocol restrictions",
         "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "W3030",
+        "severity": "WARN",
+        "message": "'TCP' is not one of ['HTTP', 'HTTPS']",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "TcpHealthCheckWithProtocolVersion",
+          "entityType": "Resource",
+          "resourceType": "AWS::ElasticLoadBalancingV2::TargetGroup"
+        },
+        "propertyPath": "Properties.HealthCheckProtocol",
+        "category": "Schema",
+        "startLine": 48,
+        "startColumn": 7,
+        "endLine": 48,
+        "endColumn": 26,
+        "ruleDescription": "Value not in allowed enum",
+        "phase": "SCHEMA",
+        "context": {
+          "extra": {
+            "allowed_values": [
+              "HTTP",
+              "HTTPS"
+            ]
+          }
+        }
       },
       {
         "ruleId": "I9001",
@@ -7468,7 +7486,15 @@
         "endLine": 12,
         "endColumn": 17,
         "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA"
+        "phase": "SCHEMA",
+        "context": {
+          "extra": {
+            "allowed_values": [
+              -1,
+              "-1"
+            ]
+          }
+        }
       },
       {
         "ruleId": "E3688",
@@ -7488,7 +7514,15 @@
         "endColumn": 13,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA"
+        "phase": "SCHEMA",
+        "context": {
+          "extra": {
+            "allowed_values": [
+              -1,
+              "-1"
+            ]
+          }
+        }
       },
       {
         "ruleId": "E3688",
@@ -7507,7 +7541,15 @@
         "endLine": 29,
         "endColumn": 19,
         "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA"
+        "phase": "SCHEMA",
+        "context": {
+          "extra": {
+            "allowed_values": [
+              -1,
+              "-1"
+            ]
+          }
+        }
       },
       {
         "ruleId": "E3688",
@@ -7527,7 +7569,15 @@
         "endColumn": 15,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA"
+        "phase": "SCHEMA",
+        "context": {
+          "extra": {
+            "allowed_values": [
+              -1,
+              "-1"
+            ]
+          }
+        }
       },
       {
         "ruleId": "E9002",
@@ -8048,12 +8098,12 @@
     "filePath": "bad/E3696_lambda_log_levels_require_json.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 8,
+      "resourcesScanned": 9,
       "counts": {
         "fatal": 0,
-        "errors": 6,
+        "errors": 9,
         "warnings": 0,
-        "informational": 8,
+        "informational": 9,
         "debug": 0
       },
       "suppressed": 0,
@@ -8061,6 +8111,44 @@
       "severityLevel": "DEBUG"
     },
     "diagnostics": [
+      {
+        "ruleId": "E3663",
+        "severity": "ERROR",
+        "message": "Environment variable 'AWS_REGION' is a Lambda reserved key",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ServerlessApplicationText",
+          "entityType": "Resource",
+          "resourceType": "AWS::Serverless::Function"
+        },
+        "propertyPath": "Properties.Environment.Variables.AWS_REGION",
+        "category": "Resource",
+        "startLine": 83,
+        "startColumn": 21,
+        "endLine": 83,
+        "endColumn": 31,
+        "ruleDescription": "Validate Lambda environment variable names aren't reserved",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3677",
+        "severity": "ERROR",
+        "message": "Runtime 'java21' is not supported with InlineCode - use nodejs or python",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ServerlessInlineJava",
+          "entityType": "Resource",
+          "resourceType": "AWS::Serverless::Function"
+        },
+        "propertyPath": "Properties.Runtime",
+        "category": "Resource",
+        "startLine": 100,
+        "startColumn": 7,
+        "endLine": 100,
+        "endColumn": 14,
+        "ruleDescription": "Lambda ZipFile requires nodejs or python runtime",
+        "phase": "LINT"
+      },
       {
         "ruleId": "E3696",
         "severity": "ERROR",
@@ -8154,9 +8242,9 @@
         "propertyPath": "Properties.LoggingConfig.ApplicationLogLevel",
         "suggestedFix": "Set LoggingConfig.LogFormat to 'JSON' or remove ApplicationLogLevel",
         "category": "Resource",
-        "startLine": 83,
+        "startLine": 86,
         "startColumn": 9,
-        "endLine": 83,
+        "endLine": 86,
         "endColumn": 28,
         "ruleDescription": "Lambda log levels are not supported with text log format",
         "phase": "LINT"
@@ -8174,12 +8262,31 @@
         "propertyPath": "Properties.LoggingConfig.SystemLogLevel",
         "suggestedFix": "Set LoggingConfig.LogFormat to 'JSON' or remove SystemLogLevel",
         "category": "Resource",
-        "startLine": 92,
+        "startLine": 95,
         "startColumn": 9,
-        "endLine": 92,
+        "endLine": 95,
         "endColumn": 23,
         "ruleDescription": "Lambda log levels are not supported with text log format",
         "phase": "LINT"
+      },
+      {
+        "ruleId": "E3717",
+        "severity": "ERROR",
+        "message": "2000 exceeds maximum 1800 for a function without CapacityProviderConfig",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "ServerlessApplicationText",
+          "entityType": "Resource",
+          "resourceType": "AWS::Serverless::Function"
+        },
+        "propertyPath": "Properties.Timeout",
+        "category": "Resource",
+        "startLine": 81,
+        "startColumn": 7,
+        "endLine": 81,
+        "endColumn": 14,
+        "ruleDescription": "Lambda function Timeout may exceed 1800 seconds only with CapacityProviderConfig",
+        "phase": "SCHEMA"
       },
       {
         "ruleId": "I9040",
@@ -8334,9 +8441,29 @@
         "propertyPath": "Properties.Tags",
         "suggestedFix": "Add Tags to improve resource organization and cost tracking",
         "category": "Best Practice",
-        "startLine": 86,
+        "startLine": 89,
         "startColumn": 5,
-        "endLine": 86,
+        "endLine": 89,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ServerlessInlineJava' of type 'AWS::Serverless::Function' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ServerlessInlineJava",
+          "entityType": "Resource",
+          "resourceType": "AWS::Serverless::Function"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 98,
+        "startColumn": 5,
+        "endLine": 98,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"
@@ -21008,7 +21135,6 @@
         "ruleDescription": "Value not in allowed enum",
         "phase": "SCHEMA",
         "context": {
-          "actualValue": "BOGUS",
           "extra": {
             "allowed_values": [
               "managed",
@@ -25472,9 +25598,6 @@
         "ruleDescription": "Value not in allowed enum",
         "phase": "SCHEMA",
         "context": {
-          "actualValue": [
-            "whitelist"
-          ],
           "extra": {
             "allowed_values": [
               "blacklist",

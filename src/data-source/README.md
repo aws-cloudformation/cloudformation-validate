@@ -87,8 +87,9 @@ If a run fails after opening its PR, rerun only the failed jobs to reuse that ca
 After the PR merges, the hourly Data Sync Release workflow verifies that the merge contains the candidate and
 artifacts validated by CI. It matches the candidate, PR head, version and target against the successful
 provenance job in the originating tagged Data Sync run. Older runs use their original provenance artifact.
-The monitor dispatches Release from protected `main` with the reviewed merge commit as its source. If publication
-fails after tagging, the monitor can rerun the failed jobs from the original Release run.
+The monitor dispatches Release from protected `main` with the reviewed merge commit as its source. Recovery checks
+workflow parity with `main` before creating either missing tag. Once the numeric release tag and the Go module tag
+both point to the reviewed commit, the monitor can rerun failed publication jobs from that commit's Release run.
 
 `--cfn-lint-root` is required by `sync`. A local refresh applies the selected checkouts to the working tree.
 A clean numeric release tag records the package version. Other revisions append `+git.<commit>` to the declared
@@ -98,7 +99,9 @@ validation and production release validation both check those pins.
 
 GitHub workflow dispatches pass `--pinned-source-releases`. Each supplied checkout's numeric X.Y.Z package
 version must match the committed manifest and an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The workflow also
-verifies the resulting manifest against the selected release pins.
+verifies the resulting manifest against the selected release pins. Ignored files under the imported source trees
+(`src/` and `awscli/`) also count as local changes. The extractor imports Python source directly and disregards
+`__pycache__/*.pyc` and the cfn-lint installation’s package metadata.
 
 The local rule-source sync extracts each JSON-schema extension's declared resource path, rule ID, and `all_matches`
 setting. Ordinary fragments without an existing dedicated implementation are compiled at that exact target so nested
@@ -108,8 +111,12 @@ resource value.
 
 The maintenance generator checks each dedicated rule against `handwritten/dedicated_extension_digests.json`.
 Each SHA-256 covers the compact JSON array of that rule's complete entries, with object keys recursively sorted and
-entries sorted by their compact JSON. When a rule changes, compare its targets, cardinality and constraints with
-the dedicated implementation and its tests before updating the digest. Adding or removing an entry also requires review.
+entries sorted by their compact JSON. Each entry includes the hash of its upstream rule module with normalized
+line endings, so changes to preprocessing and resource-specific dispatch also require review. Only targets with
+a `cases` entry use the dedicated implementation. Each case identifies a corpus template, logical ID, and diagnostic
+property path. Workspace tests execute these cases against CEL and Rego independently, or against the schema
+validator for E3717. The SAM transform owns the image-package conflict for SAM functions. Review the current rule
+source and run the cases before accepting changed entries or a new digest.
 
 ### GetAtt provenance
 

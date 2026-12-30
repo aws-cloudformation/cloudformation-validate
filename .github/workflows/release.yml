@@ -1,6 +1,6 @@
 name: Release
 run-name: >-
-  Release ${{ inputs.tag }} from ${{ inputs.source-branch || inputs.ref }} by ${{ github.actor }}
+  Release ${{ inputs.tag }} from ${{ inputs.source-branch || inputs.ref }} by ${{ github.actor }} (ref ${{ inputs.ref }})
 
 on:
   workflow_dispatch:
@@ -192,7 +192,7 @@ jobs:
           echo "Verified $RELEASE_SOURCE_BRANCH at release source commit $source_commit."
 
       - name: Verify release workflows match main
-        if: steps.check-tags.outputs.release-tag-missing == 'true'
+        if: steps.check-tags.outputs.has-missing == 'true'
         env:
           WORKFLOW_SOURCE_SHA: ${{ github.sha }}
         run: |

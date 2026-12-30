@@ -108,13 +108,17 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
     if not resources_root.is_dir() or not schemas_root.is_dir():
         raise FileNotFoundError(f"{root}: expected cfn-lint resource rules and extension schemas")
     entries: list[dict[str, Any]] = []
+    rule_source_digests = {}
     for source in sorted(resources_root.rglob("*.py")):
-        tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        source_text = source.read_text(encoding="utf-8")
+        tree = ast.parse(source_text, filename=str(source))
         constants = module_constants(tree)
         for class_node in (node for node in tree.body if isinstance(node, ast.ClassDef)):
             rule_id = class_rule_id(class_node)
             if not rule_id:
                 continue
+            key = str(source.relative_to(resources_root)), rule_id
+            rule_source_digests[key] = hashlib.sha256(source_text.encode()).hexdigest()
             for call in extension_calls(class_node):
                 keyword_map = {keyword.arg: keyword.value for keyword in call.keywords if keyword.arg}
                 schema_details = keyword_map["schema_details"]
@@ -213,6 +217,7 @@ def extract(root: Path, data_document_suffixes: tuple[str, ...] = ()) -> list[di
     result = list(unique.values())
     result.sort(key=lambda entry: (entry["resourceType"], entry["targetPath"], entry["ruleId"], entry["filename"]))
     for entry in result:
+        entry["ruleSourceSha256"] = rule_source_digests[entry["source"], entry["ruleId"]]
         schema_path = schemas_root / entry["sourceDirectory"] / entry["filename"]
         entry["schema"] = json.loads(schema_path.read_text(encoding="utf-8"))
     return result

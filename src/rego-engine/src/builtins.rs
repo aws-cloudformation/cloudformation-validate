@@ -97,9 +97,21 @@ pub(crate) fn register_all(
     register_properties_scenarios(rego);
     register_list_member_scenarios(rego);
     register_list_member_field_scenarios(rego);
+    register_list_scenarios_projected(rego)?;
     register_list_member_pair_source_paths(rego);
     register_duplicate_object_field_value_scenario(rego);
     register_list_object_missing_required_field_scenarios(rego);
+    rego.add_extension(
+        "property_presence_scenarios".into(),
+        2,
+        Box::new(|params| {
+            let Some(model) = current_model() else { return Ok(Value::Undefined) };
+            let resource = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let worlds = model.property_presence_scenarios(resource, path);
+            Ok(json_to_value(&serde_json::json!(worlds)))
+        }),
+    )?;
     register_property_absence_scenarios(rego);
     register_dynamodb_scenario_analysis(rego);
     register_is_satisfiable(rego);
@@ -889,6 +901,30 @@ fn register_list_member_scenarios(rego: &mut regorus::Engine) {
             Ok(Value::from(results))
         }),
     );
+}
+
+fn register_list_scenarios_projected(rego: &mut regorus::Engine) -> anyhow::Result<()> {
+    rego.add_extension(
+        "list_scenarios_projected".into(),
+        3,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else { return Ok(Value::Undefined) };
+            let scenarios: Vec<_> = model
+                .resolve_list_scenarios_projected(
+                    params[0].as_string()?,
+                    params[1].as_string()?,
+                    params[2].as_string()?,
+                )
+                .into_iter()
+                .map(|(value, conditions)| {
+                    json_to_value(&serde_json::json!({
+                        "value": resolved_value_to_json(&value), "conditions": conditions,
+                    }))
+                })
+                .collect();
+            Ok(Value::from(scenarios))
+        }),
+    )
 }
 
 fn register_list_member_field_scenarios(rego: &mut regorus::Engine) {

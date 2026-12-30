@@ -21,6 +21,14 @@ pub(crate) struct SourceCheckoutRequest<'a> {
 
 pub(crate) const PYTHON_ENVIRONMENT_GUIDANCE: &str = "Activate one Python environment containing the selected cfn-lint checkout and, when supplied, the AWS CLI checkout. Create it with `python3 -m venv <venv>`, activate it, then run `python3 -m pip install <cfn-lint-root> [<aws-cli-root>]` before rerunning sync.";
 
+/// Import source directly. CPython looks for cached bytecode even with -B.
+/// A regular file as the cache prefix cannot contain any cached modules.
+pub(crate) fn source_python() -> std::io::Result<Command> {
+    let mut python = Command::new("python3");
+    python.env("PYTHONDONTWRITEBYTECODE", "1").env("PYTHONPYCACHEPREFIX", std::env::current_exe()?);
+    Ok(python)
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct CheckoutState {
     head: String,
@@ -137,8 +145,7 @@ fn validate_checkout_root(checkout: &Path, source_name: &str) -> anyhow::Result<
     Ok(checkout_root)
 }
 
-fn fingerprint_untracked_files(checkout: &Path, fingerprint: &mut DefaultHasher) -> anyhow::Result<()> {
-    let names = git_output_bytes(checkout, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+fn fingerprint_untracked_files(checkout: &Path, names: &[u8], fingerprint: &mut DefaultHasher) -> anyhow::Result<()> {
     let mut buffer = [0u8; 8192];
     for name in names.split(|byte| *byte == 0).filter(|name| !name.is_empty()) {
         #[cfg(unix)]
@@ -169,9 +176,33 @@ fn read_checkout_state(checkout_root: &Path) -> anyhow::Result<CheckoutState> {
     let tracked_diff = git_output_bytes(checkout_root, &["diff", "--binary", "HEAD", "--"])?;
     let mut fingerprint = DefaultHasher::new();
     tracked_diff.hash(&mut fingerprint);
-    let status = git_output(checkout_root, &["status", "--porcelain", "--untracked-files=all"])?;
+    let mut status = git_output(checkout_root, &["status", "--porcelain", "--untracked-files=all"])?;
     if status.lines().any(|line| line.starts_with("?? ")) {
-        fingerprint_untracked_files(checkout_root, &mut fingerprint)?;
+        let names = git_output_bytes(checkout_root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
+        fingerprint_untracked_files(checkout_root, &names, &mut fingerprint)?;
+    }
+    // These directories are added to sys.path and scanned for rule and service-model data.
+    // pip's package metadata is outside the imported packages. Python bytecode is read
+    // from a separate cache prefix, so ordinary __pycache__ entries cannot affect sync.
+    let ignored = git_output_bytes(
+        checkout_root,
+        &[
+            "ls-files",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "-z",
+            "--",
+            "src",
+            "awscli",
+            ":(exclude,glob)src/cfn_lint.egg-info/**",
+            ":(exclude,glob)**/__pycache__/*.pyc",
+        ],
+    )?;
+    if !ignored.is_empty() {
+        fingerprint_untracked_files(checkout_root, &ignored, &mut fingerprint)?;
+        let name = ignored.split(|byte| *byte == 0).next().unwrap_or_default();
+        status.push_str(&format!("!! {}\n", String::from_utf8_lossy(name)));
     }
     Ok(CheckoutState {
         head: git_output(checkout_root, &["rev-parse", "HEAD"])?.trim().to_string(),
@@ -255,8 +286,9 @@ fn require_exact_release_state(
     );
     anyhow::ensure!(
         state.is_clean(),
-        "{source_name} checkout {} has tracked or untracked changes; use a clean release checkout",
-        checkout_root.display()
+        "{source_name} checkout {} has tracked or untracked changes; use a clean release checkout:\n{}",
+        checkout_root.display(),
+        state.status.lines().next().unwrap_or_default()
     );
     Ok(())
 }
@@ -455,6 +487,36 @@ mod tests {
         let error = provenance.verify_unchanged().expect_err("the untracked source contents changed");
 
         assert!(error.to_string().contains("changed during synchronization"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn ignored_package_inputs_cannot_receive_clean_release_provenance() {
+        let checkout = temporary_repository("ignored-inputs");
+        fs::write(checkout.join(".git/info/exclude"), "*.json\n__pycache__/\nbuild/\n").unwrap();
+        fs::create_dir_all(checkout.join("src/cfnlint/__pycache__")).unwrap();
+        fs::create_dir_all(checkout.join("awscli/botocore/data")).unwrap();
+        fs::create_dir_all(checkout.join("build")).unwrap();
+        fs::write(checkout.join("build/test.json"), "{}").unwrap();
+        fs::write(checkout.join("src/cfnlint/__pycache__/module.cpython-313.pyc"), []).unwrap();
+        let request = || SourceCheckoutRequest {
+            checkout_root: &checkout,
+            release: "1.2.3",
+            source_url: "test",
+            display_name: "test",
+        };
+        resolve_source_checkout(request(), SourceCheckoutMode::Pinned).unwrap();
+        for relative in ["src/cfnlint/extra.json", "awscli/botocore/data/example.json"] {
+            let input = checkout.join(relative);
+            fs::write(&input, "{}").unwrap();
+            let error = resolve_source_checkout(request(), SourceCheckoutMode::Pinned).unwrap_err();
+            assert!(error.to_string().contains(relative), "{error}");
+            let manual = resolve_source_checkout(request(), SourceCheckoutMode::Manual).unwrap();
+            assert!(manual.recorded_source().ends_with(".dirty"));
+            fs::write(&input, "[]").unwrap();
+            assert!(manual.verify_unchanged().is_err());
+            fs::remove_file(input).unwrap();
+        }
         fs::remove_dir_all(checkout).unwrap();
     }
 

@@ -441,15 +441,12 @@ jobs:
             git fetch --no-tags origin "$branch_ref"
             branch_sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
             if [ "$branch_sha" != "$BASE_SHA" ]; then
-              if git merge-base --is-ancestor "$branch_sha" "$BASE_SHA"; then
-                echo "::error::Could not advance $RELEASE_BRANCH to $BASE_TAG."
-                exit 1
-              else
-                status=$?
-                if [ "$status" -ne 1 ]; then exit "$status"; fi
-                echo "$RELEASE_BRANCH contains commits outside $BASE_TAG. Skipping this candidate."
+              if git merge-base --is-ancestor "$BASE_SHA" "$branch_sha"; then
+                echo "$RELEASE_BRANCH is ahead of $BASE_TAG. Skipping this candidate."
                 exit 0
               fi
+              echo "::error::Could not advance $RELEASE_BRANCH at $branch_sha to $BASE_TAG at $BASE_SHA. Check branch divergence and push permissions."
+              exit 1
             fi
           fi
 

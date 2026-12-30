@@ -78,6 +78,9 @@ Resources:
       Runtime: python3.12
       Handler: index.handler
       CodeUri: s3://example-bucket/function.zip
+      Timeout: 2000
+      Environment:
+        Variables: {AWS_REGION: us-east-1}
       LoggingConfig:
         LogFormat: Text
         ApplicationLogLevel: INFO
@@ -90,3 +93,9 @@ Resources:
       LoggingConfig:
         LogFormat: Text
         SystemLogLevel: WARN
+  ServerlessInlineJava:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: example.Handler
+      Runtime: java21
+      InlineCode: 'class Handler {}'

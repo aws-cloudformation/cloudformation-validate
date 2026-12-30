@@ -84,7 +84,7 @@ build.fetch("jobs").each_value do |job|
     abort("expired build output: #{step.fetch("name")}") unless step.dig("with", "retention-days") == '${{ env.ARTIFACT_RETENTION_DAYS }}'
   end
 end
-%w[production generated package verify-data].each do |id|
+%w[production generated package verify-data stable].each do |id|
   step = steps.find { |entry| entry["id"] == id } || abort("Missing Data Sync step #{id}")
   File.binwrite(File.join(ARGV[1], "#{id}.sh"), step.fetch("run"))
 end
@@ -275,3 +275,93 @@ jq '.pr_number = "19"' "$TEST_ROOT/legacy.json" > "$TEST_ROOT/mismatched.json"
 mv "$TEST_ROOT/mismatched.json" "$TEST_ROOT/legacy.json"
 check_provenance failure "$legacy_job"
 echo 'Data Sync native and legacy provenance tests passed.'
+
+# The dispatch revision on main can be shared by releases with different source refs.
+ruby -ryaml - "$SYNC_WORKFLOW" "$TEST_ROOT" <<'RUBY'
+workflows, output = File.dirname(ARGV[0]), ARGV[1]
+monitor = YAML.load_file(File.join(workflows, "data-sync-release.yml"))
+script = monitor.fetch("jobs").fetch("dispatch-release").fetch("steps").last.fetch("run")
+selection = script[/^release_runs="\$\(\n.*?^\)"/m] || abort("Missing release history filter")
+File.write(File.join(output, "release-history.sh"), "set -euo pipefail\nrelease_history=$(cat)\n#{selection}\necho \"$release_runs\"\n")
+release = YAML.load_file(File.join(workflows, "release.yml"), aliases: true)
+title = release.fetch("run-name")
+tag_steps = release.fetch("jobs").fetch("version-and-tag").fetch("steps")
+parity = tag_steps.find { |step| step["name"] == "Verify release workflows match main" }
+push = tag_steps.find { |step| step["name"] == "Create and push release tags" }
+abort("every tag push must verify workflow parity") unless parity.fetch("if") == push.fetch("if")
+File.write(File.join(output, "workflow-parity.sh"), parity.fetch("run"))
+File.write(File.join(output, "check-tags.sh"), tag_steps.find { |step| step["id"] == "check-tags" }.fetch("run"))
+require "json"
+runs = {"101" => ENV.fetch("PR_HEAD_COMMIT"), "102" => ENV.fetch("artifact_source_commit")}.map do |id, source|
+  fields = {"inputs.tag" => ENV.fetch("release_version"), "inputs.source-branch || inputs.ref" => ENV.fetch("BASE_BRANCH"),
+            "inputs.ref" => source, "github.actor" => "maintainer"}
+  {id: id.to_i, display_title: title.gsub(/\$\{\{ (.*?) \}\}/) { fields.fetch($1) }, head_branch: "main",
+   head_sha: ENV.fetch("base_tag_commit"), status: "completed", conclusion: "failure"}
+end
+File.write(File.join(output, "release-runs.json"), JSON.generate(runs))
+RUBY
+export MERGE_COMMIT="$PR_HEAD_COMMIT"
+reviewed_run="$(jq -c '.[0]' "$TEST_ROOT/release-runs.json")"
+other_run="$(jq -c '.[1]' "$TEST_ROOT/release-runs.json")"
+legacy_run="$(jq '.id = 103 | .display_title |= split(" (ref ")[0]' <<< "$reviewed_run")"
+matched_runs="$(printf '%s\n' "$reviewed_run" "$other_run" "$legacy_run" | jq -s '[{workflow_runs: .}]' | bash "$TEST_ROOT/release-history.sh")"
+jq -e 'map(.id) == [101]' <<< "$matched_runs" >/dev/null
+
+# Use Git's actual fast-forward and ancestry checks on an isolated local origin.
+git init --bare --quiet "$TEST_ROOT/stable.git"
+git remote add origin "$TEST_ROOT/stable.git"
+git push --quiet origin "$BASE_SHA:refs/heads/main"
+git tag 1.2.4 "$BASE_SHA"
+export BASE_TAG=1.2.4 RELEASE_BRANCH=release/1.2 DATA_SYNC_BRANCH_PREFIX=automated/data-sync-
+cat > "$FAKE_BIN_DIR/gh" <<'EOF_GH'
+#!/usr/bin/env bash
+set -eu
+test "$1" = api
+printf '[[]]\n'
+EOF_GH
+export GITHUB_RUN_ID=123
+export PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH"
+set_release_branch() {
+    git --git-dir="$TEST_ROOT/stable.git" update-ref "refs/heads/$RELEASE_BRANCH" "$1"
+    : > "$GITHUB_OUTPUT"
+}
+set_release_branch "$(git rev-parse "$BASE_SHA^")"
+bash "$TEST_ROOT/stable.sh"
+grep -Fxq 'current=true' "$GITHUB_OUTPUT"
+test "$(git --git-dir="$TEST_ROOT/stable.git" rev-parse "refs/heads/$RELEASE_BRANCH")" = "$BASE_SHA"
+
+ahead="$(git -c user.name=Test -c user.email=test@example.invalid commit-tree "$BASE_SHA^{tree}" -p "$BASE_SHA" -m 'Pending reviewed patch')"
+diverged="$(git -c user.name=Test -c user.email=test@example.invalid commit-tree "$BASE_SHA^{tree}" -p "$BASE_SHA^" -m 'Independent branch')"
+git push --quiet origin "$ahead:refs/heads/fixture-ahead" "$diverged:refs/heads/fixture-diverged"
+set_release_branch "$ahead"
+bash "$TEST_ROOT/stable.sh" > "$TEST_ROOT/ahead.log" 2>&1
+test ! -s "$GITHUB_OUTPUT"
+grep -Fq 'is ahead of' "$TEST_ROOT/ahead.log"
+set_release_branch "$diverged"
+if bash "$TEST_ROOT/stable.sh" > "$TEST_ROOT/diverged.log" 2>&1; then
+    echo 'Expected divergent stable release history to fail.' >&2
+    exit 1
+fi
+test ! -s "$GITHUB_OUTPUT"
+grep -Fq '::error::Could not advance' "$TEST_ROOT/diverged.log"
+test "$(git --git-dir="$TEST_ROOT/stable.git" rev-parse "refs/heads/$RELEASE_BRANCH")" = "$diverged"
+echo 'Data Sync source-bound release history and stable branch ancestry tests passed.'
+
+export RELEASE_TAG="$BASE_TAG" GO_MODULE_TAG="src/bindings-go/go/v$BASE_TAG" WORKFLOW_SOURCE_SHA="$BASE_SHA"
+: > "$GITHUB_OUTPUT"
+bash "$TEST_ROOT/check-tags.sh"
+grep -Fxq 'release-tag-missing=false' "$GITHUB_OUTPUT"
+grep -Fxq 'go-tag-missing=true' "$GITHUB_OUTPUT"
+grep -Fxq 'has-missing=true' "$GITHUB_OUTPUT"
+bash "$TEST_ROOT/workflow-parity.sh"
+git --git-dir="$TEST_ROOT/stable.git" update-ref refs/heads/main "$BASE_SHA^"
+if bash "$TEST_ROOT/workflow-parity.sh" > "$TEST_ROOT/go-tag-recovery.log" 2>&1; then
+    echo 'Expected Go tag recovery to reject different workflows on main.' >&2
+    exit 1
+fi
+grep -Fq 'must contain the same workflow definitions' "$TEST_ROOT/go-tag-recovery.log"
+git tag "$GO_MODULE_TAG" "$BASE_SHA"
+: > "$GITHUB_OUTPUT"
+bash "$TEST_ROOT/check-tags.sh"
+grep -Fxq 'has-missing=false' "$GITHUB_OUTPUT"
+echo 'Go module tag recovery workflow checks passed.'

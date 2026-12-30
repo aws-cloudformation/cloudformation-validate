@@ -2230,7 +2230,7 @@ Resources:
     let reserved_diagnostics = validate_all_bytes(reserved_template);
     assert_rule_parity(&reserved_diagnostics, "E3663");
     assert_count(&reserved_diagnostics, "E3663", 1);
-    assert_fires_on_property(&reserved_diagnostics, "E3663", "Properties.Environment.Variables");
+    assert_fires_on_property(&reserved_diagnostics, "E3663", "Properties.Environment.Variables.AWS_REGION");
 }
 
 /// Issue #184: the instance class is valid for several standard RDS engines but

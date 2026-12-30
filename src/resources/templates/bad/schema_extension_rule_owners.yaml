@@ -8,6 +8,10 @@ Parameters:
     Type: String
   Image:
     Type: String
+  AmiId:
+    Type: AWS::EC2::Image::Id
+  TopicArn:
+    Type: String
 Resources:
   TopicSubscription:
     Type: AWS::SNS::Subscription
@@ -47,7 +51,7 @@ Resources:
       AllocatedStorage: 100
   Cache:
     Type: AWS::ElastiCache::CacheCluster
-    Properties: {Engine: redis, EngineVersion: '99.99', CacheNodeType: cache.t4g.micro, NumCacheNodes: 1}
+    Properties: {Engine: Memcached, EngineVersion: '99.99', CacheNodeType: cache.t4g.micro, NumCacheNodes: 1}
   Target:
     Type: AWS::ElasticLoadBalancingV2::TargetGroup
     Properties: {Protocol: GENEVE, Port: 6081}
@@ -68,6 +72,7 @@ Resources:
       ContainerDefinitions:
         - Name: app
           Image: !Ref Image
+          Essential: false
           LogConfiguration: {LogDriver: json-file}
   Service:
     Type: AWS::ECS::Service
@@ -98,7 +103,7 @@ Resources:
     Type: AWS::EC2::LaunchTemplate
     Properties:
       LaunchTemplateData:
-        BlockDeviceMappings: [{DeviceName: /dev/sdb, Ebs: {VolumeType: io1}}]
+        BlockDeviceMappings: [{DeviceName: /dev/sdc, VirtualName: ephemeral24}, {DeviceName: /dev/sdb, Ebs: {VolumeType: io1}}]
   Instance:
     Type: AWS::EC2::Instance
     Properties:
@@ -115,3 +120,57 @@ Resources:
   Gateway:
     Type: AWS::EC2::VPNGateway
     Properties: {Type: invalid}
+  ProjectMissingLocations:
+    Type: AWS::CodeBuild::Project
+    Properties:
+      ServiceRole: !Ref RoleArn
+      Environment: {Type: LINUX_CONTAINER, ComputeType: BUILD_GENERAL1_SMALL, Image: 'aws/codebuild/standard:7.0'}
+      Artifacts: {Type: S3}
+      Source: {Type: S3}
+      SecondaryArtifacts: [{Type: S3, ArtifactIdentifier: archive}]
+      SecondarySources: [{Type: S3, SourceIdentifier: archive}]
+  ServerlessClusterWithInsights:
+    Type: AWS::RDS::DBCluster
+    Properties:
+      Engine: aurora-mysql
+      EngineMode: serverless
+      PerformanceInsightsEnabled: true
+      PerformanceInsightsKmsKeyId: test-key
+      PerformanceInsightsRetentionPeriod: 7
+  SubscriptionQueue:
+    Type: AWS::SQS::Queue
+  SubscriptionWithQueueEndpoint:
+    Type: AWS::SNS::Subscription
+    Properties:
+      TopicArn: !Ref TopicArn
+      Protocol: lambda
+      Endpoint: !GetAtt SubscriptionQueue.Arn
+
+  KinesisStream:
+    Type: AWS::Kinesis::Stream
+    Properties: {ShardCount: 1}
+  StandaloneEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties: {GroupId: sg-12345678, IpProtocol: esp, FromPort: 500, ToPort: 500, CidrIp: 10.0.0.0/16}
+  LaunchConfig:
+    Type: AWS::AutoScaling::LaunchConfiguration
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: m5.large
+      BlockDeviceMappings: [{DeviceName: /dev/sdc, VirtualName: ephemeral24}]
+  SpotFleet:
+    Type: AWS::EC2::SpotFleet
+    Properties:
+      SpotFleetRequestConfigData:
+        IamFleetRole: !Ref RoleArn
+        TargetCapacity: 1
+        LaunchSpecifications:
+          - ImageId: !Ref AmiId
+            BlockDeviceMappings: [{DeviceName: /dev/sdc, VirtualName: ephemeral24}]
+  OpsWorksInstance:
+    Type: AWS::OpsWorks::Instance
+    Properties:
+      StackId: example
+      LayerIds: [example]
+      InstanceType: m5.large
+      BlockDeviceMappings: [{DeviceName: /dev/sdc, VirtualName: ephemeral24}]

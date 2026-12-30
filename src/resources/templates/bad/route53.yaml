@@ -178,6 +178,12 @@ Resources:
           ResourceRecords:
             - "mx1.example.com"
             - "65536 mx2.example.com"
+        - Name: "group-alias.example.com"
+          Type: "A"
+          TTL: "60"
+          AliasTarget:
+            DNSName: !Ref AliasTarget
+            HostedZoneId: !Ref CloudFrontStaticZoneId
   PoorlyConfiguredRoute53:
     Type: "AWS::Route53::RecordSetGroup"
     Properties:

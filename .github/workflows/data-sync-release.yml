@@ -102,7 +102,11 @@ jobs:
               | base64 --decode
           }
 
-          # Read both tag values from one advertisement, peeling annotated release tags.
+          tag_commit_for() {
+            awk -v ref="refs/tags/$1" '$2 == ref || $2 == ref "^{}" {sha=$1} END {print sha}'
+          }
+
+          # Read the latest production release and peel both patch tags from one advertisement.
           read_release_tags() {
             local tags
             tags="$(git ls-remote --sort=refname --tags "https://github.com/$GITHUB_REPOSITORY.git")"
@@ -111,7 +115,12 @@ jobs:
               echo '::error::No production release tag was found.'
               exit 1
             fi
-            tag_commit="$(awk -v ref="refs/tags/$release_version" '$2 == ref || $2 == ref "^{}" {sha=$1} END {print sha}' <<< "$tags")"
+            tag_commit="$(tag_commit_for "$release_version" <<< "$tags")"
+            go_tag_commit="$(tag_commit_for "src/bindings-go/go/v$release_version" <<< "$tags")"
+            if [ -n "$go_tag_commit" ] && [ "$go_tag_commit" != "${tag_commit:-$MERGE_COMMIT}" ]; then
+              echo "::error::Go module tag for $release_version points to $go_tag_commit, expected ${tag_commit:-$MERGE_COMMIT}."
+              exit 1
+            fi
           }
 
           release_intent="$(read_repository_file '.github/data-sync-release.json' "$MERGE_COMMIT")"
@@ -179,12 +188,15 @@ jobs:
             exit 1
           }
           if [ -n "$release_tag_commit" ]; then verify_tag_owner "$release_tag_commit"; fi
+          # For a dispatch on main, head_sha identifies the workflow revision.
+          # The title records the source ref passed to Release, including on reruns.
           release_runs="$(
             jq -c \
               --arg prefix "Release $release_version from $BASE_BRANCH by " \
+              --arg suffix " (ref $MERGE_COMMIT)" \
               --arg release_ref "$release_version" \
               '[.[] | .workflow_runs[]
-                | select(.display_title | startswith($prefix))
+                | select(.display_title | startswith($prefix) and endswith($suffix))
                 | select(.head_branch == "main" or .head_branch == $release_ref)]
                | sort_by(.created_at)' <<< "$release_history"
           )"
@@ -194,6 +206,10 @@ jobs:
             successful_release_run_url="$(jq -r '.html_url' <<< "$successful_release_run")"
             if [ -z "$release_tag_commit" ]; then
               echo "::error::Successful release run $successful_release_run_url did not create tag $release_version."
+              exit 1
+            fi
+            if [ -z "$go_tag_commit" ]; then
+              echo "::error::Go module tag for successful release $release_version is missing."
               exit 1
             fi
             echo "Release $release_version already completed successfully: $successful_release_run_url"
@@ -413,7 +429,7 @@ jobs:
             exit 0
           fi
 
-          if [ -n "$release_tag_commit" ] && [ -n "$latest_release_run" ]; then
+          if [ -n "$release_tag_commit" ] && [ -n "$go_tag_commit" ] && [ -n "$latest_release_run" ]; then
             # A retry uses the original workflow revision, source and successful jobs.
             run_id="$(jq -er '.id' <<< "$latest_release_run")"
             gh run rerun "$run_id" --failed --repo "$GITHUB_REPOSITORY"
@@ -431,6 +447,8 @@ jobs:
               echo "::error::$BASE_BRANCH is missing or diverged from $MERGE_COMMIT."
               exit 1
             fi
+          fi
+          if [ -z "$release_tag_commit" ] || [ -z "$go_tag_commit" ]; then
             workflows_tree() {
               gh api --method GET "repos/$GITHUB_REPOSITORY/contents/.github" -f ref="$1" \
                 | jq -er '.[] | select(.name == "workflows" and .type == "dir") | .sha'

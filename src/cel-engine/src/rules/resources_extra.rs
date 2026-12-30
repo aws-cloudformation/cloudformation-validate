@@ -1772,19 +1772,40 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::ECS::TaskDefinition") {
-        if let Some(serde_json::Value::Array(cdefs)) = resolve_concrete(m, name, "Properties.ContainerDefinitions")
-            && cdefs.len() > 1
-            && cdefs.iter().all(|c| c.get("Essential").and_then(|e| e.as_bool()) == Some(false))
-        {
-            out.push(make_resource_diagnostic(
-                "E3042",
-                "At least one container definition must have Essential set to true",
-                m,
-                name,
-                "",
-                None,
-            ));
+    if ctx.builtin_rule_active("E3042") {
+        const PATH: &str = "Properties.ContainerDefinitions";
+        for name in m.resources_of_type("AWS::ECS::TaskDefinition") {
+            for (value, conditions) in m.resolve_list_scenarios_projected(name, PATH, "Essential") {
+                let Some(conditions) = m.merge_provably_reachable_conditions(name, &HashMap::new(), &conditions) else {
+                    continue;
+                };
+                let containers = template_model::resolved_value_to_json(&value);
+                let Some(containers) = containers.as_array() else { continue };
+                // NoValue removes a container. An omitted Essential defaults to true.
+                if containers.iter().enumerate().all(|(index, container)| {
+                    container.is_null()
+                        || (container.get("Essential").is_some_and(|v| {
+                            v.as_bool() == Some(false) || matches!(v.as_str(), Some("false" | "False"))
+                        }) && !m.scenario_uses_unresolved_parameter(
+                            name,
+                            &format!("{PATH}.{index}.Essential"),
+                            &conditions,
+                        ))
+                }) {
+                    let source_path = scenario_source_path_or_effective(m, name, PATH, &conditions);
+                    let mut finding = make_resource_diagnostic_at_source(
+                        "E3042",
+                        "At least one essential container is required",
+                        m,
+                        name,
+                        PATH,
+                        &source_path,
+                        None,
+                    );
+                    finding.condition_scenario = (!conditions.is_empty()).then_some(conditions);
+                    out.push(finding);
+                }
+            }
         }
     }
 
@@ -2562,21 +2583,44 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::Lambda::Function") {
-        if let Some(serde_json::Value::Object(code)) = resolve_concrete(m, name, "Properties.Code")
-            && code.contains_key("ZipFile")
-            && let Some(serde_json::Value::String(rt)) = resolve_concrete(m, name, "Properties.Runtime")
-            && !rt.starts_with("nodejs")
-            && !rt.starts_with("python")
-        {
-            out.push(make_resource_diagnostic(
-                "E3677",
-                &format!("Runtime '{}' is not supported with Code.ZipFile - use nodejs or python", rt),
-                m,
-                name,
-                "",
-                None,
-            ));
+    for (resource_type, inline_property) in
+        [("AWS::Lambda::Function", "Code.ZipFile"), ("AWS::Serverless::Function", "InlineCode")]
+    {
+        let inline_path = format!("Properties.{inline_property}");
+        for name in m.resources_of_type(resource_type) {
+            if !m.has_property(name, &inline_path) {
+                continue;
+            }
+            let runtime_path = "Properties.Runtime";
+            for (value, runtime_world) in m.resolve_scenarios_json_shared(name, runtime_path).iter() {
+                let Some(runtime) = value.as_str() else { continue };
+                if runtime.starts_with("nodejs")
+                    || runtime.starts_with("python")
+                    || runtime.starts_with(UNRESOLVED_REF_PLACEHOLDER_PREFIX)
+                    || m.scenario_uses_unresolved_parameter(name, runtime_path, runtime_world)
+                    || m.scenario_uses_pseudo_parameter(name, runtime_path, runtime_world)
+                {
+                    continue;
+                }
+                for code_world in m.property_presence_scenarios(name, &inline_path) {
+                    if let Some(world) = m.merge_provably_reachable_conditions(name, runtime_world, &code_world) {
+                        let source = scenario_source_path_or_effective(m, name, runtime_path, &world);
+                        let mut diagnostic = make_resource_diagnostic_at_source(
+                            "E3677",
+                            &format!(
+                                "Runtime '{runtime}' is not supported with {inline_property} - use nodejs or python"
+                            ),
+                            m,
+                            name,
+                            runtime_path,
+                            &source,
+                            None,
+                        );
+                        diagnostic.condition_scenario = (!world.is_empty()).then_some(world);
+                        out.push(diagnostic);
+                    }
+                }
+            }
         }
     }
 
@@ -4123,19 +4167,31 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
-    for name in m.resources_of_type("AWS::Lambda::Function") {
-        if let Some(serde_json::Value::Object(env_vars)) = resolve_concrete(m, name, "Properties.Environment.Variables")
-        {
-            for key in env_vars.keys() {
-                if ctx.cached_data.lambda_reserved_environment_keys.contains(key) {
-                    out.push(make_resource_diagnostic(
+    for name in
+        m.resources_of_type("AWS::Lambda::Function").iter().chain(m.resources_of_type("AWS::Serverless::Function"))
+    {
+        if !m.has_property(name, "Properties.Environment.Variables") {
+            continue;
+        }
+        for key in &ctx.cached_data.lambda_reserved_environment_keys {
+            let path = format!("Properties.Environment.Variables.{key}");
+            if !m.has_property(name, &path) {
+                continue;
+            }
+            for conditions in m.property_presence_scenarios(name, &path) {
+                if let Some(world) = m.merge_provably_reachable_conditions(name, &conditions, &HashMap::new()) {
+                    let source = scenario_source_path_or_effective(m, name, &path, &world);
+                    let mut diagnostic = make_resource_diagnostic_at_source(
                         "E3663",
-                        &format!("Environment variable '{}' is a Lambda reserved key", key),
+                        &format!("Environment variable '{key}' is a Lambda reserved key"),
                         m,
                         name,
-                        "Properties.Environment.Variables",
+                        &path,
+                        &source,
                         None,
-                    ));
+                    );
+                    diagnostic.condition_scenario = (!world.is_empty()).then_some(world);
+                    out.push(diagnostic);
                 }
             }
         }
@@ -4742,25 +4798,44 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
         }
     }
 
+    for (resource_type, grouped) in [("AWS::Route53::RecordSet", false), ("AWS::Route53::RecordSetGroup", true)] {
+        for name in m.resources_of_type(resource_type) {
+            let records: BTreeSet<String> = if grouped {
+                m.resolve_list_member_scenarios_shared(name, "Properties.RecordSets")
+                    .iter()
+                    .map(|member| format!("Properties.RecordSets.{}", member.index))
+                    .collect()
+            } else {
+                BTreeSet::from(["Properties".to_owned()])
+            };
+            for record in records {
+                let ttl_path = format!("{record}.TTL");
+                let ttl_worlds = m.property_presence_scenarios(name, &ttl_path);
+                let alias_worlds = m.property_presence_scenarios(name, &format!("{record}.AliasTarget"));
+                for alias in &alias_worlds {
+                    for ttl in &ttl_worlds {
+                        if let Some(world) = m.merge_provably_reachable_conditions(name, alias, ttl) {
+                            let source = scenario_source_path_or_effective(m, name, &ttl_path, &world);
+                            let mut finding = make_resource_diagnostic_at_source(
+                                "E3029",
+                                "TTL must not be set when AliasTarget is specified",
+                                m,
+                                name,
+                                &ttl_path,
+                                &source,
+                                None,
+                            );
+                            finding.condition_scenario = (!world.is_empty()).then_some(world);
+                            out.push(finding);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Route53 RecordSet Alias validation
     for name in m.resources_of_type("AWS::Route53::RecordSet") {
-        let alias_ttl_scenarios = m.resolve_properties_scenarios_projected(name, &["AliasTarget", "TTL"]);
-        let has_alias_ttl_conflict = alias_ttl_scenarios.iter().any(|(properties, conditions)| {
-            scenario_is_reachable(m, name, conditions)
-                && scenario_has_effective_property(properties, "AliasTarget")
-                && scenario_has_effective_property(properties, "TTL")
-        });
-        if has_alias_ttl_conflict {
-            out.push(make_resource_diagnostic(
-                "E3029",
-                "TTL must not be set when AliasTarget is specified",
-                m,
-                name,
-                "Properties.TTL",
-                None,
-            ));
-        }
-
         let alias_type_scenarios = m.resolve_properties_scenarios_projected(name, &["AliasTarget", "Type"]);
         let invalid_alias_types: BTreeSet<String> = alias_type_scenarios
             .iter()
@@ -4920,38 +4995,6 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                         None,
                     ));
                 }
-            }
-        }
-    }
-
-    // Lambda Permission Principal/SourceArn consistency
-    for name in m.resources_of_type("AWS::Lambda::Permission") {
-        if let Some(serde_json::Value::String(principal)) = resolve_concrete(m, name, "Properties.Principal")
-            && let Some(target) = m.follow_ref(name, "Properties.SourceArn")
-            && let Some(target_res) = m.resources.get(target)
-        {
-            match principal.as_str() {
-                "sns.amazonaws.com" if target_res.resource_type != "AWS::SNS::Topic" => {
-                    out.push(make_resource_diagnostic(
-                                "W3664",
-                                &format!(
-                                    "SourceArn references '{}' (type '{}') but Principal 'sns.amazonaws.com' expects an SNS Topic",
-                                    target, target_res.resource_type
-                                ),
-                                m, name, "Properties.SourceArn", None,
-                            ));
-                }
-                "s3.amazonaws.com" if target_res.resource_type != "AWS::S3::Bucket" => {
-                    out.push(make_resource_diagnostic(
-                                "W3664",
-                                &format!(
-                                    "SourceArn references '{}' (type '{}') but Principal 's3.amazonaws.com' expects an S3 Bucket",
-                                    target, target_res.resource_type
-                                ),
-                                m, name, "Properties.SourceArn", None,
-                            ));
-                }
-                _ => {}
             }
         }
     }
@@ -5168,22 +5211,17 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     .collect::<Vec<_>>()
                     .join(".");
                 for name in m.resources_of_type(&rpp.resource_type) {
-                    if let Some(serde_json::Value::Array(specs)) = resolve_concrete(m, name, &outer_prefix) {
-                        for (si, spec) in specs.iter().enumerate() {
-                            let bdms_val = if middle_segments.is_empty() {
-                                spec.as_array()
-                            } else {
-                                navigate_json_path(spec, &middle_segments).and_then(|v| v.as_array())
-                            };
-                            if let Some(bdms) = bdms_val {
-                                check_bdm_virtualname_ignored(
-                                    &mut out,
-                                    m,
-                                    name,
-                                    bdms,
-                                    &format!("{}.{}.{}", outer_prefix, si, middle_segments),
-                                );
-                            }
+                    // Project only the mappings. A parameter in another field of
+                    // the launch specification cannot change the VirtualName rule.
+                    for spec in m.resolve_list_member_scenarios_shared(name, &outer_prefix).iter() {
+                        if m.merge_provably_reachable_conditions(name, &HashMap::new(), &spec.conditions).is_none() {
+                            continue;
+                        }
+                        let spec_json = template_model::resolved_value_to_json(&spec.value);
+                        if let Some(bdms) = navigate_json_path(&spec_json, &middle_segments).and_then(|v| v.as_array())
+                        {
+                            let path = format!("{outer_prefix}.{}.{middle_segments}", spec.index);
+                            check_bdm_virtualname_ignored(&mut out, m, name, bdms, &path);
                         }
                     }
                 }

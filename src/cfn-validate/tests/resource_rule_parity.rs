@@ -103,6 +103,250 @@ fn findings_from_all_engines(template: &str, rule_ids: &[&str]) -> [Vec<String>;
 }
 
 #[test]
+fn every_dedicated_extension_target_has_an_executable_owner() {
+    let contracts: serde_json::Value =
+        serde_json::from_str(include_str!("../../data-source/handwritten/dedicated_extension_digests.json")).unwrap();
+    let mut templates = std::collections::BTreeMap::new();
+    for (rule, contract) in contracts.as_object().unwrap() {
+        for (target, case) in contract["cases"].as_object().unwrap() {
+            let [template, resource, path]: [String; 3] = serde_json::from_value(case.clone()).unwrap();
+            templates.entry(template).or_insert_with(Vec::new).push((rule, target, resource, path));
+        }
+    }
+    let (rego, cel) = engines();
+    let validator = SchemaValidator::default();
+    for (template, cases) in templates {
+        let bytes = std::fs::read(resources::templates_dir().join(&template)).unwrap();
+        let model = std::sync::Arc::new(template_model::SemanticModel::from_bytes(&bytes).unwrap());
+        let config = ValidateConfig {
+            filters: FilterConfig::new(
+                RuleFilterConfig {
+                    ids: cases.iter().map(|(rule, ..)| (*rule).clone()).collect(),
+                    ..Default::default()
+                },
+                RuleFilterConfig::default(),
+            ),
+            ..Default::default()
+        };
+        let rego_findings = rego.evaluate_rules(&model, &config).unwrap();
+        let cel_findings = cel.evaluate_rules(&model, &config).unwrap();
+        let schema_findings = validator.validate(&model, None).diagnostics;
+        for (rule, target, resource, path) in cases {
+            let mut target_segments = target.split('/');
+            let resource_type = target_segments.next().unwrap();
+            // These gather rules report at the target of the specified reference, not at the caller.
+            let reference = match rule.as_str() {
+                "E3054" => Some("Properties.TaskDefinition"),
+                "E3505" => Some("Properties.EventSourceArn"),
+                "E3698" => Some("Properties.DeploymentId"),
+                "E3699" | "E3708" => Some("Properties.AuthorizerId"),
+                _ => None,
+            };
+            if let Some(reference) = reference {
+                assert!(
+                    model
+                        .resources_of_type(resource_type)
+                        .iter()
+                        .any(|name| model.follow_ref(name, reference) == Some(resource.as_str())),
+                    "{rule}: {target} -> {resource}"
+                );
+                assert!(target_segments.next().is_none());
+            } else {
+                assert_eq!(model.resources[&resource].resource_type, resource_type, "{template}: {rule}/{target}");
+                let mut actual = path.split('.').skip(1);
+                for segment in target_segments {
+                    let found = actual.next().unwrap_or("");
+                    assert!(
+                        segment == found || (segment == "*" && found.parse::<usize>().is_ok()),
+                        "{template}: {rule}/{target} -> {path}"
+                    );
+                }
+            }
+            let assert_owner = |owner: &str, diagnostics: &[Diagnostic]| {
+                assert!(
+                    diagnostics.iter().any(|d| d.rule_id == *rule
+                        && d.resource_logical_id() == Some(resource.as_str())
+                        && d.property_path.as_deref().unwrap_or("") == path),
+                    "{owner} must enforce {rule} for {target} at {template} {resource}.{path}"
+                );
+            };
+            if rule == "E3685" && resource_type == template_model::consts::SAM_FUNCTION_TYPE {
+                // SAM rejects this combination during transformation, before Lambda validation.
+                assert!(model.diagnostics.iter().any(|defect| {
+                    defect.rule_id == "E0001"
+                        && defect.resource_id.as_deref() == Some(resource.as_str())
+                        && defect.property_path.as_deref() == Some(path.as_str())
+                        && defect
+                            .message
+                            .ends_with("Runtime, Handler, Layers cannot be present when PackageType is of type `Image`")
+                }));
+            } else if rule == "E3717" {
+                assert_owner("schema validator", &schema_findings);
+            } else {
+                assert_owner("Rego", &rego_findings);
+                assert_owner("CEL", &cel_findings);
+            }
+        }
+    }
+}
+
+#[test]
+fn sam_lambda_constraints_follow_effective_values_and_runtime_overrides() {
+    let template = r#"
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  Runtime: {Type: String, Default: java21}
+  Value: {Type: String}
+  Stage: {Type: String}
+Conditions:
+  Enabled: !Equals [!Ref Stage, on]
+Globals:
+  Function:
+    Handler: index.handler
+    Runtime: python3.13
+Resources:
+  FromGlobal:
+    Type: AWS::Serverless::Function
+    Properties:
+      InlineCode: pass
+      Environment:
+        Variables:
+          AWS_REGION: !If [Enabled, !Ref Value, !Ref 'AWS::NoValue']
+  FromParameter:
+    Type: AWS::Serverless::Function
+    Properties: {InlineCode: code, Runtime: !Ref Runtime}
+  Alternate:
+    Type: AWS::Serverless::Function
+    Properties:
+      InlineCode: !If [Enabled, pass, !Ref 'AWS::NoValue']
+      Runtime: !If [Enabled, python3.13, java21]
+  InvalidBranch:
+    Type: AWS::Serverless::Function
+    Properties: {InlineCode: code, Runtime: !If [Enabled, java21, python3.13]}
+"#;
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        let run = |overrides| {
+            selected_diagnostics_with_config(
+                engine,
+                template,
+                &["E3663", "E3677"],
+                ValidateConfig { parameter_overrides: overrides, ..Default::default() },
+            )
+        };
+        let findings = run(HashMap::new());
+        assert_eq!(findings.len(), 2, "{}: {findings:?}", engine.engine_name());
+        for (rule, resource, path) in [
+            ("E3663", "FromGlobal", "Properties.Environment.Variables.AWS_REGION"),
+            ("E3677", "InvalidBranch", "Properties.Runtime"),
+        ] {
+            let finding = findings.iter().find(|d| d.rule_id == rule).unwrap();
+            assert_eq!(finding.resource_logical_id(), Some(resource));
+            assert_eq!(finding.property_path.as_deref(), Some(path));
+            assert_eq!(finding.condition_scenario, Some(HashMap::from([("Enabled".into(), true)])));
+        }
+        let overridden = run(HashMap::from([("Runtime".into(), "java21".into())]));
+        assert!(overridden.iter().any(|d| d.rule_id == "E3677" && d.resource_logical_id() == Some("FromParameter")));
+    }
+}
+
+#[test]
+fn sam_function_inherits_reserved_environment_keys_alongside_local_variables() {
+    let template = r#"Transform: AWS::Serverless-2016-10-31
+Globals:
+  Function:
+    Handler: index.handler
+    Runtime: python3.13
+    Environment:
+      Variables:
+        AWS_REGION: us-east-1
+Resources:
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      InlineCode: pass
+      Environment:
+        Variables: {APP_MODE: production}
+"#;
+    for engine in findings_from_all_engines(template, &["E3663"]) {
+        assert_eq!(engine.len(), 1, "{engine:?}");
+        assert!(engine[0].contains("|Function|Properties.Environment.Variables.AWS_REGION|"), "{engine:?}");
+        assert!(engine[0].contains("start_line: 8"), "{engine:?}");
+    }
+}
+
+#[test]
+fn ecs_requires_a_present_essential_container_in_each_reachable_task_definition() {
+    use serde_json::json;
+
+    let ty = "AWS::ECS::TaskDefinition";
+    let task = |definitions| json!({"Type": ty, "Properties": {"ContainerDefinitions": definitions}});
+    let absent = json!({"Ref": "AWS::NoValue"});
+    let bad = json!({"Name": "worker", "Image": {"Ref": "Image"}, "Essential": false});
+    let defaulted = json!({"Name": "main", "Image": {"Ref": "Image"}});
+    let conditional = json!({"Fn::If": ["Active", [defaulted], [bad]]});
+    let template = json!({
+        "Parameters": {"Image": {"Type": "String"}, "Enable": {"Type": "String"},
+            "Essential": {"Type": "String", "Default": "false"}},
+        "Conditions": {"Active": {"Fn::Equals": [{"Ref": "Enable"}, "yes"]}},
+        "Resources": {
+            "Absent": {"Type": ty},
+            "Empty": task(json!([])),
+            "False": task(json!([bad])),
+            "ImageCondition": task(json!([{
+                "Image": {"Fn::If":["Active", "first:1", "second:1"]}, "Essential": false
+            }])),
+            "Mixed": task(json!([bad, defaulted])),
+            "Strings": task(json!([{"Essential": "false"}, {"Essential": "False"}])),
+            "Conditional": task(conditional.clone()),
+            "Unreachable": {"Type": ty, "Condition": "Active", "Properties": {"ContainerDefinitions": conditional}},
+            "UnsetEssential": task(json!([{"Essential": {"Fn::If": ["Active", false, absent]}}])),
+            "OmittedContainer": task(json!([{"Fn::If": ["Active", defaulted, absent]}])),
+            "Parameter": task(json!([{"Essential": {"Ref": "Essential"}}]))
+        }
+    })
+    .to_string();
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let mut previous = None;
+    for engine in [&rego as &dyn ValidationEngine, &cel, &composite] {
+        let diagnostics = selected_diagnostics_with_config(engine, &template, &["E3042"], ValidateConfig::default());
+        let mut findings: Vec<_> = diagnostics
+            .iter()
+            .map(|d| {
+                assert_eq!(d.property_path.as_deref(), Some("Properties.ContainerDefinitions"));
+                assert_eq!(d.message, "At least one essential container is required");
+                assert_eq!(d.severity.as_str(), "ERROR");
+                assert!(d.location.is_some());
+                (d.resource_logical_id().unwrap(), d.condition_scenario.clone().unwrap_or_default())
+            })
+            .collect();
+        findings.sort_by_key(|(resource, _)| *resource);
+        let world = |active| HashMap::from([("Active".to_string(), active)]);
+        assert_eq!(
+            findings,
+            [
+                ("Conditional", world(false)),
+                ("Empty", HashMap::new()),
+                ("False", HashMap::new()),
+                ("ImageCondition", HashMap::new()),
+                ("OmittedContainer", world(false)),
+                ("Strings", HashMap::new()),
+                ("UnsetEssential", world(true)),
+            ]
+        );
+        let mut spans: Vec<_> =
+            diagnostics.iter().map(|d| (d.resource_logical_id().unwrap().to_string(), d.location.unwrap())).collect();
+        spans.sort_by(|left, right| left.0.cmp(&right.0));
+        if let Some(previous) = previous {
+            assert_eq!(spans, previous);
+        }
+        previous = Some(spans);
+    }
+}
+
+#[test]
 fn redundant_substitution_has_identical_intrinsic_path_and_span() {
     let template = "Resources:\n  Instance:\n    Type: AWS::EC2::Instance\n    Metadata:\n      Files:\n        /etc/awslogs/awslogs.conf:\n          content:\n            Fn::Sub: no-vars\n";
     let (rego, cel) = engines();
@@ -2603,6 +2847,18 @@ fn same_or_unresolved_launch_template_vpc_identities_stay_silent() {
 }
 
 #[test]
+fn lambda_permission_matches_the_principal_to_the_referenced_resource() {
+    let template = include_str!("../../resources/templates/bad/lambda_permission_principal.yaml");
+    let findings = findings_from_all_engines(template, &["W3664"]);
+    assert_eq!(findings[0], findings[1]);
+    assert_eq!(findings[1], findings[2]);
+    assert_eq!(findings[0].len(), 2, "{:?}", findings[0]);
+    for (finding, resource) in findings[0].iter().zip(["WrongBucketPrincipal", "WrongLogPrincipal"]) {
+        assert!(finding.starts_with(&format!("W3664|Warn|{resource}|Properties.Principal|")), "{finding}");
+    }
+}
+
+#[test]
 fn inverted_port_range_is_reported_on_every_rule_form() {
     let template = include_str!("../../resources/templates/bad/E9002_inverted_port_range_egress_and_standalone.yaml");
     let (rego, cel) = engines();
@@ -4671,16 +4927,36 @@ fn whole_properties_negated_constraints_are_enforced() {
 }
 
 #[test]
+fn alias_ttl_rule_reports_the_standalone_and_grouped_record() {
+    let template = include_str!("../../resources/templates/bad/route53.yaml");
+    let (rego, cel) = engines();
+    for engine in [&rego as &dyn ValidationEngine, &cel] {
+        let findings = selected_diagnostics_with_config(engine, template, &["E3029"], ValidateConfig::default());
+        let mut paths: Vec<_> =
+            findings.iter().map(|d| (d.resource_logical_id(), d.property_path.as_deref())).collect();
+        paths.sort_unstable();
+        assert_eq!(
+            paths,
+            [
+                (Some("MyAliasRecordSet"), Some("Properties.TTL")),
+                (Some("MyRecordSetGroup"), Some("Properties.RecordSets.8.TTL"))
+            ]
+        );
+    }
+}
+
+#[test]
 fn route53_alias_checks_ignore_unrelated_property_scenarios() {
     let template = include_str!("../../resources/templates/bad/E3029_alias_projection_covering.yaml");
     let (rego, cel) = engines();
-    let rego_findings = selected_findings_with_spans(&rego, template, &["E3029", "I9002"]);
-    let cel_findings = selected_findings_with_spans(&cel, template, &["E3029", "I9002"]);
+    let rego_findings = selected_findings_with_spans(&rego, template, &["E3029", "I9002", "W9052"]);
+    let cel_findings = selected_findings_with_spans(&cel, template, &["E3029", "I9002", "W9052"]);
 
     assert_eq!(rego_findings, cel_findings, "Route53 alias diagnostics must be identical, spans included");
-    assert_eq!(rego_findings.len(), 2, "both independent alias constraints must be reported: {rego_findings:?}");
-    assert!(rego_findings.iter().all(|finding| !finding.starts_with("I9002|")), "{rego_findings:?}");
-    assert!(rego_findings.iter().any(|finding| finding.contains("TTL must not be set when AliasTarget is specified")));
+    assert_eq!(rego_findings.len(), 3, "expected both standalone findings and the grouped TTL: {rego_findings:?}");
+    assert!(rego_findings.iter().all(|finding| finding.starts_with("E3029|")), "{rego_findings:?}");
+    assert!(rego_findings.iter().any(|finding| finding.contains("|Group|Properties.RecordSets.0.TTL|")));
+    assert!(rego_findings.iter().any(|finding| finding.contains("|Properties.TTL|")));
     assert!(rego_findings.iter().any(|finding| finding.contains("record type 'NS'")));
 }
 

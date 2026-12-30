@@ -7,7 +7,6 @@ use crate::schema::schema_dir;
 use crate::source_versions::CFN_LINT_SOURCE;
 use log::info;
 use std::path::Path;
-use std::process::Command;
 
 /// Data files emitted by the cfn-lint table extractor into the generated data
 /// directory. These originate as Python dicts inside cfn-lint rule code, so a
@@ -27,8 +26,7 @@ fn extract_cfn_lint_version(rule_source_dir: &Path) -> anyhow::Result<String> {
     let source_dir = rule_source_dir.join("src");
     anyhow::ensure!(source_dir.is_dir(), "cfn-lint source directory not found at {}", source_dir.display());
 
-    let output = Command::new("python3")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+    let output = crate::checkout::source_python()?
         .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts"))
         .arg("-c")
         .arg("import sys; from pathlib import Path; from sync_cfnlint_data import load_cfn_lint_checkout; print(load_cfn_lint_checkout(Path(sys.argv[1])))")
@@ -120,8 +118,7 @@ pub(crate) fn extract_cfnlint_tables(
     anyhow::ensure!(script.exists(), "cfn-lint table extractor not found at {}", script.display());
 
     info!("Extracting cfn-lint data tables via {}", script.display());
-    let output = Command::new("python3")
-        .env("PYTHONDONTWRITEBYTECODE", "1")
+    let output = crate::checkout::source_python()?
         .arg(&script)
         .arg("--cfn-lint-root")
         .arg(rule_source_dir)

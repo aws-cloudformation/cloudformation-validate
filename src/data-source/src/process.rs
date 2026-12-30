@@ -372,7 +372,7 @@ fn promote_property_patterns_to_case_insensitive(
 
 fn preserve_extension_rule_preprocessing(entry: &mut ExtensionManifestEntry) -> anyhow::Result<()> {
     let promoted = match entry.rule_id.as_str() {
-        "E3682" | "E3691" => {
+        "E3682" | "E3691" | "E3695" => {
             let exact = promote_property_constraints_to_case_insensitive(&mut entry.schema, "Engine")?;
             exact + promote_property_patterns_to_case_insensitive(&mut entry.schema, "Engine")?
         }
@@ -1431,10 +1431,14 @@ mod tests {
     }
 
     #[test]
-    fn extension_preprocessing_normalizes_every_engine_selector_form_for_both_rules() {
-        for rule_id in ["E3682", "E3691"] {
+    fn extension_preprocessing_normalizes_engine_selectors() {
+        for (rule_id, resource_type) in [
+            ("E3682", "AWS::RDS::DBInstance"),
+            ("E3691", "AWS::RDS::DBInstance"),
+            ("E3695", "AWS::ElastiCache::CacheCluster"),
+        ] {
             let mut entry = ExtensionManifestEntry {
-                resource_type: "AWS::RDS::DBInstance".to_string(),
+                resource_type: resource_type.to_string(),
                 target_path: Vec::new(),
                 rule_id: rule_id.to_string(),
                 all_matches: false,
