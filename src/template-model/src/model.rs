@@ -1659,6 +1659,40 @@ impl SemanticModel {
         shared
     }
 
+    /// Expands selected fields of each list member while collapsing fields used
+    /// only for presence checks. Conditions inside a presence-only value do not
+    /// affect whether its property exists.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn resolve_list_member_scenarios_projected_fields(
+        &self,
+        resource_id: &str,
+        list_path: &str,
+        value_field_names: &[&str],
+        presence_field_names: &[&str],
+    ) -> Vec<ListMemberScenario> {
+        let value_fields: BTreeSet<String> = value_field_names.iter().map(|name| (*name).to_string()).collect();
+        let presence_fields: BTreeSet<String> = presence_field_names.iter().map(|name| (*name).to_string()).collect();
+        let mut projected_scenarios = Vec::new();
+        for member in self.resolve_list_member_scenarios_shared(resource_id, list_path).iter() {
+            let projected = project_properties_value_with_presence(&member.value, &value_fields, &presence_fields);
+            let (scenarios, _) = self.collect_scenarios_with_budget_from(
+                &projected,
+                &member.conditions,
+                MAX_SCENARIO_COMBINATIONS,
+                MAX_TOTAL_SCENARIO_COMBINATIONS,
+            );
+            projected_scenarios.extend(scenarios.into_iter().map(|(value, conditions)| ListMemberScenario {
+                container_scenario: member.container_scenario,
+                container_conditions: member.container_conditions.clone(),
+                index: member.index,
+                value,
+                conditions,
+            }));
+        }
+        projected_scenarios
+    }
+
     /// Keeps the list and each member's chosen field together in a deployment scenario.
     /// Conditions on unrelated member fields cannot affect the returned assignments.
     #[doc(hidden)]
@@ -1669,8 +1703,21 @@ impl SemanticModel {
         list_path: &str,
         field_name: &str,
     ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
+        self.resolve_list_scenarios_projected_fields(resource_id, list_path, &[field_name])
+    }
+
+    /// Keeps the list and each member's selected fields together in a deployment
+    /// scenario without expanding unrelated sibling fields.
+    #[doc(hidden)]
+    #[must_use]
+    pub fn resolve_list_scenarios_projected_fields(
+        &self,
+        resource_id: &str,
+        list_path: &str,
+        field_names: &[&str],
+    ) -> Vec<(ResolvedValue, HashMap<String, bool>)> {
         let Some(list) = self.resolve_unexpanded(resource_id, list_path) else { return Vec::new() };
-        let fields = BTreeSet::from([field_name.to_string()]);
+        let fields = field_names.iter().map(|name| (*name).to_string()).collect();
         self.collect_scenarios_with_budget(
             &project_list_member_properties(&list, &fields),
             MAX_SCENARIO_COMBINATIONS,
@@ -3290,6 +3337,133 @@ fn project_properties_value(properties: &ResolvedValue, selection: &BTreeSet<Str
     }
 }
 
+fn projected_variants(variants: &[ResolvedValue], project: impl Fn(&ResolvedValue) -> ResolvedValue) -> ResolvedValue {
+    let mut projected = Vec::new();
+    for variant in variants {
+        let variant = project(variant);
+        if !projected.contains(&variant) {
+            projected.push(variant);
+        }
+    }
+    match projected.as_slice() {
+        [only] => only.clone(),
+        _ => ResolvedValue::Enum { variants: projected },
+    }
+}
+
+fn collapse_equivalent_resolved_value(value: &ResolvedValue) -> ResolvedValue {
+    match value {
+        ResolvedValue::Conditional { condition, if_true, if_false } => {
+            let if_true = collapse_equivalent_resolved_value(if_true);
+            let if_false = collapse_equivalent_resolved_value(if_false);
+            if if_true == if_false {
+                if_true
+            } else {
+                ResolvedValue::Conditional {
+                    condition: condition.clone(),
+                    if_true: Box::new(if_true),
+                    if_false: Box::new(if_false),
+                }
+            }
+        }
+        ResolvedValue::Enum { variants } => projected_variants(variants, collapse_equivalent_resolved_value),
+        ResolvedValue::List { items } => {
+            ResolvedValue::List { items: items.iter().map(collapse_equivalent_resolved_value).collect() }
+        }
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .map(|entry| MapEntry {
+                    key: entry.key.clone(),
+                    value: collapse_equivalent_resolved_value(&entry.value),
+                })
+                .collect(),
+        },
+        other => other.clone(),
+    }
+}
+
+fn project_presence_value(value: &ResolvedValue) -> ResolvedValue {
+    match value {
+        ResolvedValue::Conditional { condition, if_true, if_false } => {
+            let if_true = project_presence_value(if_true);
+            let if_false = project_presence_value(if_false);
+            if if_true == if_false {
+                if_true
+            } else {
+                ResolvedValue::Conditional {
+                    condition: condition.clone(),
+                    if_true: Box::new(if_true),
+                    if_false: Box::new(if_false),
+                }
+            }
+        }
+        ResolvedValue::Enum { variants } => projected_variants(variants, project_presence_value),
+        value if is_resolved_null(value) => ResolvedValue::Concrete { value: serde_json::Value::Null.into() },
+        _ => ResolvedValue::Concrete { value: serde_json::Value::Bool(true).into() },
+    }
+}
+
+fn project_properties_value_with_presence(
+    properties: &ResolvedValue,
+    value_fields: &BTreeSet<String>,
+    presence_fields: &BTreeSet<String>,
+) -> ResolvedValue {
+    match properties {
+        ResolvedValue::Conditional { condition, if_true, if_false } => {
+            let if_true = project_properties_value_with_presence(if_true, value_fields, presence_fields);
+            let if_false = project_properties_value_with_presence(if_false, value_fields, presence_fields);
+            if if_true == if_false {
+                if_true
+            } else {
+                ResolvedValue::Conditional {
+                    condition: condition.clone(),
+                    if_true: Box::new(if_true),
+                    if_false: Box::new(if_false),
+                }
+            }
+        }
+        ResolvedValue::Enum { variants } => projected_variants(variants, |variant| {
+            project_properties_value_with_presence(variant, value_fields, presence_fields)
+        }),
+        ResolvedValue::Map { entries } => ResolvedValue::Map {
+            entries: entries
+                .iter()
+                .filter(|entry| value_fields.contains(&entry.key) || presence_fields.contains(&entry.key))
+                .map(|entry| MapEntry {
+                    key: entry.key.clone(),
+                    value: if presence_fields.contains(&entry.key) {
+                        project_presence_value(&entry.value)
+                    } else {
+                        collapse_equivalent_resolved_value(&entry.value)
+                    },
+                })
+                .collect(),
+        },
+        ResolvedValue::Concrete { value } => match value.as_object() {
+            Some(object) => ResolvedValue::Concrete {
+                value: serde_json::Value::Object(
+                    object
+                        .iter()
+                        .filter(|(key, _)| value_fields.contains(*key) || presence_fields.contains(*key))
+                        .map(|(key, value)| {
+                            let value = if presence_fields.contains(key) {
+                                if value.is_null() { serde_json::Value::Null } else { serde_json::Value::Bool(true) }
+                            } else {
+                                value.clone()
+                            };
+                            (key.clone(), value)
+                        })
+                        .collect(),
+                )
+                .into(),
+            },
+            None => properties.clone(),
+        },
+        other => other.clone(),
+    }
+}
+
 fn parse_rules(rules_json: &Option<serde_json::Value>, arena: &Arena, rules_node: NodeRef) -> Vec<TemplateRule> {
     let Some(rules) = rules_json else {
         return Vec::new();
@@ -4584,6 +4758,48 @@ Resources:
         assert_eq!(combinations_after_first, 0, "member extraction must not materialize joint scenarios");
         assert!(Arc::ptr_eq(&first, &second), "repeated member queries must share their cached allocation");
         assert_eq!(model.scenario_combinations_used(), combinations_after_first);
+    }
+
+    #[test]
+    fn projected_member_presence_discards_nested_value_conditions() {
+        let input = br#"{
+            "Parameters": {"Mode": {"Type": "String"}},
+            "Conditions": {
+                "IncludeEbs": {"Fn::Equals": [{"Ref": "Mode"}, "include"]},
+                "LargeVolume": {"Fn::Equals": [{"Ref": "Mode"}, "large"]}
+            },
+            "Resources": {"R": {"Type": "T", "Properties": {"Mappings": [
+                {
+                    "Ebs": {"VolumeSize": {"Fn::If": ["LargeVolume", 16, 8]}},
+                    "VirtualName": {"Fn::If": ["LargeVolume", "ephemeral0", "ephemeral0"]}
+                },
+                {
+                    "Ebs": {"Fn::If": ["IncludeEbs", {"VolumeSize": 8}, {"Ref": "AWS::NoValue"}]},
+                    "VirtualName": "ephemeral1"
+                }
+            ]}}}
+        }"#;
+        let model = SemanticModel::from_bytes(input).unwrap();
+
+        let scenarios = model.resolve_list_member_scenarios_projected_fields(
+            "R",
+            "Properties.Mappings",
+            &["VirtualName"],
+            &["Ebs"],
+        );
+        let always_present: Vec<_> = scenarios.iter().filter(|scenario| scenario.index == 0).collect();
+        assert_eq!(always_present.len(), 1);
+        assert!(always_present[0].conditions.is_empty(), "nested Ebs values cannot affect Ebs presence");
+        assert_eq!(
+            resolved_value_to_json(&always_present[0].value),
+            serde_json::json!({"Ebs": true, "VirtualName": "ephemeral0"})
+        );
+
+        let conditional: Vec<_> = scenarios.iter().filter(|scenario| scenario.index == 1).collect();
+        assert_eq!(conditional.len(), 2);
+        assert!(conditional.iter().all(|scenario| scenario.conditions.len() == 1));
+        assert!(conditional.iter().all(|scenario| scenario.conditions.contains_key("IncludeEbs")));
+        assert!(conditional.iter().all(|scenario| !scenario.conditions.contains_key("LargeVolume")));
     }
 
     #[test]

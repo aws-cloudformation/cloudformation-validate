@@ -11835,6 +11835,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-apigateway.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Type": {
@@ -40334,6 +40335,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Type": {
@@ -42020,6 +42022,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "any_of": [
             {
@@ -42063,6 +42066,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "JobQueueType": {
@@ -42084,6 +42088,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "JobQueueType": {
@@ -42346,6 +42351,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-batch.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "required": [
             "FairsharePolicy",
@@ -54942,6 +54948,9 @@
           },
           "ModelId": {
             "type": "string"
+          },
+          "PromptCachingConfig": {
+            "ref_name": "PromptCachingConfiguration"
           }
         },
         "required": [
@@ -55234,6 +55243,9 @@
           "ModelId": {
             "type": "string"
           },
+          "PromptCachingConfig": {
+            "ref_name": "PromptCachingConfiguration"
+          },
           "Reasoning": {
             "ref_name": "ReasoningConfiguration"
           },
@@ -55252,6 +55264,26 @@
           "ModelId"
         ],
         "additional_properties": false
+      },
+      "PromptCachingConfiguration": {
+        "type": "object",
+        "properties": {
+          "Mode": {
+            "ref_name": "PromptCachingMode"
+          }
+        },
+        "required": [
+          "Mode"
+        ],
+        "additional_properties": false
+      },
+      "PromptCachingMode": {
+        "type": "string",
+        "enum": [
+          "MODEL_DEFAULT",
+          "SERVICE_MANAGED",
+          "DISABLED"
+        ]
       },
       "Provider": {
         "type": "string",
@@ -79457,6 +79489,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "required": [
                 "CachePolicyId"
@@ -79737,6 +79770,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "required": [
                 "CachePolicyId"
@@ -84603,6 +84637,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Period": {
@@ -84622,6 +84657,7 @@
             "Period": {
               "if_then_else": [
                 {
+                  "source": "direct",
                   "condition": {
                     "value_schema": {
                       "maximum": 60.0
@@ -88513,6 +88549,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -89060,6 +89097,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -94389,6 +94427,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "required": [
             "CustomDomainConfig"
@@ -94403,6 +94442,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "not": {
             "required": [
@@ -114151,6 +114191,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "not": {
                 "required": [
@@ -136032,6 +136073,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "LocalSecondaryIndexes": {
@@ -136760,6 +136802,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "LocalSecondaryIndexes": {
@@ -136785,6 +136828,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "BillingMode": {
@@ -137793,6 +137837,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "AccessGroupId": {
@@ -138001,6 +138046,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "Type": {
@@ -138089,6 +138135,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "Enabled": {
@@ -140386,6 +140433,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2-flowlog.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "LogDestinationType": {
@@ -140406,6 +140454,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "any_of": [
             {
@@ -140437,6 +140486,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "ResourceType": {
@@ -142098,6 +142148,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "VolumeType": {
@@ -142507,6 +142558,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "required": [
             "PrivateIpAddress"
@@ -142850,6 +142902,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TimeRanges": {
@@ -143492,6 +143545,7 @@
             },
             "if_then_else": [
               {
+                "source": "all_of",
                 "condition": {
                   "properties": {
                     "VolumeType": {
@@ -143520,6 +143574,7 @@
                 }
               },
               {
+                "source": "all_of",
                 "condition": {
                   "properties": {
                     "VolumeType": {
@@ -143548,6 +143603,7 @@
                 }
               },
               {
+                "source": "all_of",
                 "condition": {
                   "properties": {
                     "VolumeType": {
@@ -145302,6 +145358,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "AllocationId": {
@@ -145331,6 +145388,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "not": {
             "any_of": [
@@ -146836,6 +146894,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2/networkinterface",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Ipv6AddressCount": {
@@ -146864,6 +146923,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "required": [
             "PrivateIpAddress"
@@ -147133,6 +147193,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Strategy": {
@@ -147156,6 +147217,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Strategy": {
@@ -147927,6 +147989,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "IpProtocol": {
@@ -147944,6 +148007,7 @@
             "else_schema": {
               "if_then_else": [
                 {
+                  "source": "direct",
                   "condition": {
                     "properties": {
                       "IpProtocol": {
@@ -147972,6 +148036,7 @@
                   "then_schema": {
                     "if_then_else": [
                       {
+                        "source": "direct",
                         "condition": {
                           "properties": {
                             "FromPort": {
@@ -148008,6 +148073,7 @@
                   "else_schema": {
                     "if_then_else": [
                       {
+                        "source": "all_of",
                         "condition": {
                           "properties": {
                             "ToPort": {
@@ -148040,6 +148106,7 @@
                         }
                       },
                       {
+                        "source": "all_of",
                         "condition": {
                           "properties": {
                             "FromPort": {
@@ -148139,6 +148206,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "IpProtocol": {
@@ -148156,6 +148224,7 @@
             "else_schema": {
               "if_then_else": [
                 {
+                  "source": "direct",
                   "condition": {
                     "properties": {
                       "IpProtocol": {
@@ -148184,6 +148253,7 @@
                   "then_schema": {
                     "if_then_else": [
                       {
+                        "source": "direct",
                         "condition": {
                           "properties": {
                             "FromPort": {
@@ -148220,6 +148290,7 @@
                   "else_schema": {
                     "if_then_else": [
                       {
+                        "source": "all_of",
                         "condition": {
                           "properties": {
                             "ToPort": {
@@ -148252,6 +148323,7 @@
                         }
                       },
                       {
+                        "source": "all_of",
                         "condition": {
                           "properties": {
                             "FromPort": {
@@ -148413,6 +148485,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "IpProtocol": {
@@ -148430,6 +148503,7 @@
         "else_schema": {
           "if_then_else": [
             {
+              "source": "direct",
               "condition": {
                 "properties": {
                   "IpProtocol": {
@@ -148458,6 +148532,7 @@
               "then_schema": {
                 "if_then_else": [
                   {
+                    "source": "direct",
                     "condition": {
                       "properties": {
                         "FromPort": {
@@ -148494,6 +148569,7 @@
               "else_schema": {
                 "if_then_else": [
                   {
+                    "source": "all_of",
                     "condition": {
                       "properties": {
                         "ToPort": {
@@ -148526,6 +148602,7 @@
                     }
                   },
                   {
+                    "source": "all_of",
                     "condition": {
                       "properties": {
                         "FromPort": {
@@ -148656,6 +148733,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "IpProtocol": {
@@ -148673,6 +148751,7 @@
         "else_schema": {
           "if_then_else": [
             {
+              "source": "direct",
               "condition": {
                 "properties": {
                   "IpProtocol": {
@@ -148701,6 +148780,7 @@
               "then_schema": {
                 "if_then_else": [
                   {
+                    "source": "direct",
                     "condition": {
                       "properties": {
                         "FromPort": {
@@ -148737,6 +148817,7 @@
               "else_schema": {
                 "if_then_else": [
                   {
+                    "source": "all_of",
                     "condition": {
                       "properties": {
                         "ToPort": {
@@ -148769,6 +148850,7 @@
                     }
                   },
                   {
+                    "source": "all_of",
                     "condition": {
                       "properties": {
                         "FromPort": {
@@ -149173,6 +149255,7 @@
             },
             "if_then_else": [
               {
+                "source": "all_of",
                 "condition": {
                   "properties": {
                     "VolumeType": {
@@ -149201,6 +149284,7 @@
                 }
               },
               {
+                "source": "all_of",
                 "condition": {
                   "properties": {
                     "VolumeType": {
@@ -149229,6 +149313,7 @@
                 }
               },
               {
+                "source": "all_of",
                 "condition": {
                   "properties": {
                     "VolumeType": {
@@ -152182,6 +152267,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-transitgateway.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Blackhole": {
@@ -160757,6 +160843,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "LogDriver": {
@@ -168480,6 +168567,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -168507,6 +168595,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -168551,6 +168640,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -168591,6 +168681,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -171548,6 +171639,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -171568,6 +171660,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -171588,6 +171681,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -171608,6 +171702,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -171857,6 +171952,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "TargetGroups": {
@@ -171946,6 +172042,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -171969,6 +172066,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -171992,6 +172090,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -172017,6 +172116,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -172043,6 +172143,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -172163,6 +172264,7 @@
         ],
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Mode": {
@@ -172389,6 +172491,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Enabled": {
@@ -172654,6 +172757,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "all_of": [
             {
@@ -172685,6 +172789,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "DefaultActions": {
@@ -172846,6 +172951,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -172866,6 +172972,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -172886,6 +172993,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -172906,6 +173014,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -173101,6 +173210,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "TargetGroups": {
@@ -173769,6 +173879,7 @@
         ],
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Field": {
@@ -173803,6 +173914,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Field": {
@@ -173837,6 +173949,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Field": {
@@ -173871,6 +173984,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Field": {
@@ -173905,6 +174019,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Field": {
@@ -173939,6 +174054,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Field": {
@@ -173973,6 +174089,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "RegexValues": {
@@ -174090,6 +174207,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Enabled": {
@@ -174333,6 +174451,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Actions": {
@@ -174806,6 +174925,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174829,6 +174949,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174856,6 +174977,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174882,6 +175004,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174905,6 +175028,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174931,6 +175055,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174957,6 +175082,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -174980,6 +175106,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -175003,6 +175130,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -175026,6 +175154,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -175049,6 +175178,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -175072,6 +175202,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -175095,6 +175226,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Key": {
@@ -175621,6 +175753,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "all_of": [
             {
@@ -175702,6 +175835,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "all_of": [
             {
@@ -175746,6 +175880,7 @@
               "items": {
                 "if_then_else": [
                   {
+                    "source": "direct",
                     "condition": {
                       "properties": {
                         "Key": {
@@ -175777,6 +175912,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetGroupAttributes": {
@@ -175860,6 +175996,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Protocol": {
@@ -175893,6 +176030,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "any_of": [
             {
@@ -175943,6 +176081,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "all_of": [
             {
@@ -175976,6 +176115,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "ProtocolVersion": {
@@ -176002,6 +176142,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176026,6 +176167,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176053,6 +176195,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176080,6 +176223,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Protocol": {
@@ -176104,6 +176248,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Protocol": {
@@ -176126,6 +176271,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176154,6 +176300,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176182,6 +176329,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176210,6 +176358,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "TargetType": {
@@ -176223,6 +176372,7 @@
         "then_schema": {
           "if_then_else": [
             {
+              "source": "direct",
               "condition": {
                 "properties": {
                   "TargetType": {
@@ -176274,6 +176424,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Protocol": {
@@ -176287,6 +176438,7 @@
         "then_schema": {
           "if_then_else": [
             {
+              "source": "all_of",
               "condition": {
                 "properties": {
                   "Port": {
@@ -176321,6 +176473,7 @@
               }
             },
             {
+              "source": "all_of",
               "condition": {
                 "properties": {
                   "Protocol": {
@@ -176357,6 +176510,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "HealthCheckProtocol": {
@@ -176370,6 +176524,7 @@
         "then_schema": {
           "if_then_else": [
             {
+              "source": "all_of",
               "condition": {
                 "properties": {
                   "HealthCheckProtocol": {
@@ -176388,6 +176543,7 @@
                   "Matcher": {
                     "if_then_else": [
                       {
+                        "source": "direct",
                         "condition": {
                           "value_schema": {
                             "min_properties": 1
@@ -184966,6 +185122,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "FileSystemType": {
@@ -184992,6 +185149,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "FileSystemType": {
@@ -185017,6 +185175,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "FileSystemType": {
@@ -185043,6 +185202,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "FileSystemType": {
@@ -237405,6 +237565,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-lambda",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "FunctionVersion": {
@@ -237440,6 +237601,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "FunctionVersion": {
@@ -238512,6 +238674,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "ScalingConfig": {
@@ -238538,6 +238701,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "EventSourceArn": {
@@ -238561,6 +238725,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "EventSourceArn": {
@@ -238590,6 +238755,7 @@
       "StartingPosition": {
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "StartingPosition": {
@@ -239190,6 +239356,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "UpdateRuntimeOn": {
@@ -239208,6 +239375,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "UpdateRuntimeOn": {
@@ -239360,6 +239528,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "SubnetIds": {
@@ -239384,6 +239553,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "SecurityGroupIds": {
@@ -239452,6 +239622,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Code": {
@@ -241124,6 +241295,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "UpdateRuntimeOn": {
@@ -357245,6 +357417,7 @@
         "additional_properties": true,
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "EngineMode": {
@@ -357269,6 +357442,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "EngineMode": {
@@ -357293,6 +357467,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "absent": [
                 "EngineMode"
@@ -357320,6 +357495,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -357349,6 +357525,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -357486,6 +357663,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -357639,6 +357817,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -357746,6 +357925,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -357819,6 +357999,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -358118,6 +358299,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -358221,6 +358403,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -358317,6 +358500,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -358393,6 +358577,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -358431,6 +358616,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -358673,6 +358859,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Engine": {
@@ -358697,6 +358884,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "required": [
             "MasterUserPassword"
@@ -358723,6 +358911,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Engine": {
@@ -358781,6 +358970,7 @@
             "StorageType": {
               "if_then_else": [
                 {
+                  "source": "direct",
                   "condition": {
                     "type": "string"
                   },
@@ -358804,6 +358994,7 @@
           ],
           "if_then_else": [
             {
+              "source": "direct",
               "condition": {
                 "required": [
                   "ReplicationSourceIdentifier"
@@ -358827,6 +359018,7 @@
               }
             },
             {
+              "source": "all_of",
               "condition": {
                 "properties": {
                   "StorageType": {
@@ -358852,6 +359044,7 @@
               }
             },
             {
+              "source": "all_of",
               "condition": {
                 "absent": [
                   "StorageType"
@@ -358876,6 +359069,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Engine": {
@@ -358907,6 +359101,7 @@
             "StorageType": {
               "if_then_else": [
                 {
+                  "source": "direct",
                   "condition": {
                     "type": "string"
                   },
@@ -359767,6 +359962,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -359814,6 +360010,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -359953,6 +360150,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360098,6 +360296,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360174,6 +360373,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360250,6 +360450,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360326,6 +360527,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360379,6 +360581,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360432,6 +360635,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360576,6 +360780,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360685,6 +360890,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -360760,6 +360966,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361063,6 +361270,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361118,6 +361326,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361159,6 +361368,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361339,6 +361549,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361520,6 +361731,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361701,6 +361913,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361882,6 +362095,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "required": [
                 "DBClusterIdentifier"
@@ -361901,6 +362115,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -361938,6 +362153,7 @@
         },
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -362041,6 +362257,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -362135,6 +362352,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -362211,6 +362429,7 @@
             }
           },
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Engine": {
@@ -362455,6 +362674,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Engine": {
@@ -362521,6 +362741,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "all_of": [
             {
@@ -362574,6 +362795,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Engine": {
@@ -362860,6 +363082,7 @@
     "source_url": "https://github.com/aws-cloudformation/aws-cloudformation-rpdk.git",
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "EngineFamily": {
@@ -362890,6 +363113,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "EngineFamily": {
@@ -362921,6 +363145,7 @@
         }
       },
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Auth": {
@@ -373764,6 +373989,7 @@
         ],
         "if_then_else": [
           {
+            "source": "all_of",
             "condition": {
               "properties": {
                 "Type": {
@@ -378060,6 +378286,12 @@
       },
       "TargetNameServerMetricsEnabled": {
         "type": "boolean"
+      },
+      "UpdateIpAddresses": {
+        "type": "array",
+        "items": {
+          "ref_name": "UpdateIpAddress"
+        }
       }
     },
     "definitions": {
@@ -378107,6 +378339,22 @@
           "Value"
         ],
         "additional_properties": false
+      },
+      "UpdateIpAddress": {
+        "type": "object",
+        "properties": {
+          "IpId": {
+            "type": "string"
+          },
+          "Ipv6": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "IpId",
+          "Ipv6"
+        ],
+        "additional_properties": false
       }
     },
     "required": [
@@ -378120,6 +378368,9 @@
       "HostVPCId",
       "IpAddressCount",
       "ResolverEndpointId"
+    ],
+    "write_only_properties": [
+      "UpdateIpAddresses"
     ],
     "create_only_properties": [
       "Direction",
@@ -379614,6 +379865,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "SseAlgorithm": {
@@ -379887,6 +380139,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "Expiration": {
@@ -380044,6 +380297,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "Metrics": {
@@ -380165,6 +380419,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "SourceSelectionCriteria": {
@@ -380438,6 +380693,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "any_of": [
                 {
@@ -380624,6 +380880,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "required": [
                 "KMSMasterKeyID"
@@ -380860,6 +381117,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "RoutingRules": {
@@ -380943,6 +381201,7 @@
         "type": "object",
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "type": "object",
               "not": {
@@ -380979,6 +381238,7 @@
         "type": "object",
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "ObjectLockEnabled": {
@@ -381242,6 +381502,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "BucketLevel": {
@@ -382396,6 +382657,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "required": [
                 "KMSMasterKeyID"
@@ -382426,6 +382688,7 @@
         "additional_properties": false,
         "if_then_else": [
           {
+            "source": "direct",
             "condition": {
               "properties": {
                 "ServerSideEncryptionByDefault": {
@@ -427445,6 +427708,7 @@
     ],
     "if_then_else": [
       {
+        "source": "all_of",
         "condition": {
           "properties": {
             "Code": {

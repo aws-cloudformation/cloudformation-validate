@@ -96,6 +96,7 @@ pub(crate) fn register_all(
     register_json_top_level(rego);
     register_properties_scenarios(rego);
     register_list_member_scenarios(rego);
+    register_list_member_scenarios_projected(rego);
     register_list_member_field_scenarios(rego);
     register_list_scenarios_projected(rego)?;
     register_list_member_pair_source_paths(rego);
@@ -895,6 +896,50 @@ fn register_list_member_scenarios(rego: &mut regorus::Engine) {
                         "index": scenario.index,
                         "value": resolved_value_to_json(&scenario.value),
                         "conditions": &scenario.conditions,
+                    }))
+                })
+                .collect();
+            Ok(Value::from(results))
+        }),
+    );
+}
+
+fn register_list_member_scenarios_projected(rego: &mut regorus::Engine) {
+    let _ = rego.add_extension(
+        "list_member_scenarios_projected".into(),
+        4,
+        Box::new(move |params: Vec<Value>| {
+            let Some(model) = current_model() else {
+                return Ok(Value::Undefined);
+            };
+            let resource_id = params[0].as_string()?;
+            let path = params[1].as_string()?;
+            let requested_value_fields = params[2].as_array()?;
+            let requested_presence_fields = params[3].as_array()?;
+            let mut value_fields = HashSet::with_capacity(requested_value_fields.len());
+            for field in requested_value_fields.iter() {
+                value_fields.insert(field.as_string()?.to_string());
+            }
+            let mut presence_fields = HashSet::with_capacity(requested_presence_fields.len());
+            for field in requested_presence_fields.iter() {
+                presence_fields.insert(field.as_string()?.to_string());
+            }
+            let value_field_names: Vec<&str> = value_fields.iter().map(String::as_str).collect();
+            let presence_field_names: Vec<&str> = presence_fields.iter().map(String::as_str).collect();
+            let results: Vec<Value> = model
+                .resolve_list_member_scenarios_projected_fields(
+                    resource_id.as_ref(),
+                    path.as_ref(),
+                    &value_field_names,
+                    &presence_field_names,
+                )
+                .into_iter()
+                .map(|scenario| {
+                    json_to_value(&serde_json::json!({
+                        "container_scenario": scenario.container_scenario,
+                        "index": scenario.index,
+                        "value": resolved_value_to_json(&scenario.value),
+                        "conditions": scenario.conditions,
                     }))
                 })
                 .collect();

@@ -285,6 +285,17 @@ selection = script[/^release_runs="\$\(\n.*?^\)"/m] || abort("Missing release hi
 File.write(File.join(output, "release-history.sh"), "set -euo pipefail\nrelease_history=$(cat)\n#{selection}\necho \"$release_runs\"\n")
 release = YAML.load_file(File.join(workflows, "release.yml"), aliases: true)
 title = release.fetch("run-name")
+release_steps = release.fetch("jobs").fetch("release").fetch("steps")
+create_release = release_steps.find { |step| step["name"] == "Create GitHub Release" } || abort("Missing release creation step")
+verify_draft = release_steps.find { |step| step["name"] == "Verify draft GitHub release artifacts" } || abort("Missing draft release verification step")
+publish_release = release_steps.find { |step| step["name"] == "Publish the completed GitHub release" } || abort("Missing release publication step")
+unless release_steps.index(create_release) < release_steps.index(verify_draft) && release_steps.index(verify_draft) < release_steps.index(publish_release)
+  abort("draft assets must be verified after upload and before publication")
+end
+unless create_release.fetch("if") == verify_draft.fetch("if") && verify_draft.fetch("if") == publish_release.fetch("if")
+  abort("draft verification and publication must use the release creation guard")
+end
+File.write(File.join(output, "verify-draft-release.sh"), verify_draft.fetch("run"))
 tag_steps = release.fetch("jobs").fetch("version-and-tag").fetch("steps")
 parity = tag_steps.find { |step| step["name"] == "Verify release workflows match main" }
 push = tag_steps.find { |step| step["name"] == "Create and push release tags" }
@@ -365,3 +376,74 @@ git tag "$GO_MODULE_TAG" "$BASE_SHA"
 bash "$TEST_ROOT/check-tags.sh"
 grep -Fxq 'has-missing=false' "$GITHUB_OUTPUT"
 echo 'Go module tag recovery workflow checks passed.'
+
+release_workspace="$TEST_ROOT/release-workspace"
+remote_release="$TEST_ROOT/remote-release"
+mkdir -p "$release_workspace/release" "$remote_release"
+printf 'expected binary\n' > "$release_workspace/release/cfn-validate-1.2.4-linux-x86_64"
+printf 'expected signature\n' > "$release_workspace/release/cfn-validate-1.2.4-linux-x86_64.sig"
+cp "$release_workspace"/release/* "$remote_release/"
+cat > "$FAKE_BIN_DIR/gh" <<'EOF_GH'
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$1 $2" = 'release view' ]; then
+    if [ -n "${RELEASE_METADATA:-}" ]; then
+        printf '%s\n' "$RELEASE_METADATA"
+    else
+        printf '%s\n' '{"isDraft":true,"isPrerelease":false,"tagName":"1.2.4"}'
+    fi
+elif [ "$1 $2" = 'release download' ]; then
+    destination=''
+    while [ "$#" -gt 0 ]; do
+        if [ "$1" = '--dir' ]; then
+            destination="$2"
+            break
+        fi
+        shift
+    done
+    test -n "$destination"
+    cp "$TEST_ROOT"/remote-release/* "$destination/"
+else
+    echo "unexpected gh invocation: $*" >&2
+    exit 2
+fi
+EOF_GH
+chmod +x "$FAKE_BIN_DIR/gh"
+export GH_TOKEN=test RELEASE_TAG=1.2.4 RELEASE_KIND=production GITHUB_REPOSITORY=example/validator
+export RUNNER_TEMP="$TEST_ROOT" TEST_ROOT
+(
+    cd "$release_workspace"
+    PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/verify-draft-release.sh"
+)
+rm "$remote_release/cfn-validate-1.2.4-linux-x86_64.sig"
+if (cd "$release_workspace" && PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/verify-draft-release.sh") \
+    > "$TEST_ROOT/missing-release.log" 2>&1; then
+    echo 'Expected a missing draft asset to block publication.' >&2
+    exit 1
+fi
+grep -Fq 'Draft release artifact inventory does not match' "$TEST_ROOT/missing-release.log"
+cp "$release_workspace/release/cfn-validate-1.2.4-linux-x86_64.sig" "$remote_release/"
+export RELEASE_METADATA='{"isDraft":false,"isPrerelease":false,"tagName":"1.2.4"}'
+if (cd "$release_workspace" && PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/verify-draft-release.sh") \
+    > "$TEST_ROOT/published-release.log" 2>&1; then
+    echo 'Expected published metadata to block draft publication.' >&2
+    exit 1
+fi
+unset RELEASE_METADATA
+grep -Fq 'Draft GitHub release metadata does not match' "$TEST_ROOT/published-release.log"
+printf 'stale\n' > "$remote_release/stale-asset"
+if (cd "$release_workspace" && PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/verify-draft-release.sh") \
+    > "$TEST_ROOT/stale-release.log" 2>&1; then
+    echo 'Expected stale draft assets to block publication.' >&2
+    exit 1
+fi
+grep -Fq 'Draft release artifact inventory does not match' "$TEST_ROOT/stale-release.log"
+rm "$remote_release/stale-asset"
+printf 'unexpected binary\n' > "$remote_release/cfn-validate-1.2.4-linux-x86_64"
+if (cd "$release_workspace" && PATH="$FAKE_BIN_DIR:$ORIGINAL_PATH" bash "$TEST_ROOT/verify-draft-release.sh") \
+    > "$TEST_ROOT/mismatched-release.log" 2>&1; then
+    echo 'Expected mismatched draft assets to block publication.' >&2
+    exit 1
+fi
+grep -Fq 'differs from the assembled artifact' "$TEST_ROOT/mismatched-release.log"
+echo 'Draft release inventory verification tests passed.'

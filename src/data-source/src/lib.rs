@@ -28,6 +28,8 @@ pub mod regions;
 pub mod rule_data;
 #[cfg(feature = "maintenance")]
 pub mod schema;
+#[doc(hidden)]
+pub mod schema_compiler;
 #[cfg(feature = "maintenance")]
 pub mod source_versions;
 pub mod types;

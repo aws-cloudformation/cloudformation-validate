@@ -1,8 +1,8 @@
-use crate::compiled_schema::{
+use crate::extensions::{EXTENSION_MANIFEST_FILE, read_schema_extensions};
+use crate::schema_compiler::{
     CompiledSchema, RefSiblings, audit_conditionals, audit_resource_schema, compile_schema_with, keywords,
     unsupported_root_conditionals,
 };
-use crate::extensions::{EXTENSION_MANIFEST_FILE, read_schema_extensions};
 use anyhow::Context;
 use log::info;
 use serde_json::Value;
@@ -611,7 +611,7 @@ fn rewrite_refs(value: &mut serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::{apply_gather_semantic_corrections, supported_root_constraints};
-    use crate::compiled_schema::{RefSiblings, audit_conditionals, compile_schema_with};
+    use crate::schema_compiler::{RefSiblings, audit_conditionals, compile_schema_with};
     use serde_json::json;
 
     #[test]

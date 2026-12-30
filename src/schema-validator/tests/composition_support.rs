@@ -308,6 +308,109 @@ Resources:
 }
 
 #[test]
+fn one_of_schema_dependencies_are_decided_per_condition_scenario() {
+    let validator = validator(vec![(
+        "AWS::Test::DependencyComposition",
+        json!({
+            "properties": {
+                "Trigger": {},
+                "A": {},
+                "B": {}
+            },
+            "oneOf": [
+                {"dependencies": {"Trigger": {"required": ["A"]}}},
+                {"dependencies": {"Trigger": {"required": ["B"]}}}
+            ],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Mode: {Type: String}
+Conditions:
+  UseA: !Equals [!Ref Mode, a]
+Resources:
+  Valid:
+    Type: AWS::Test::DependencyComposition
+    Properties:
+      Trigger: present
+      A: !If [UseA, a, !Ref AWS::NoValue]
+      B: !If [UseA, !Ref AWS::NoValue, b]
+  Invalid:
+    Type: AWS::Test::DependencyComposition
+    Properties:
+      Trigger: present
+      A: !If [UseA, a, !Ref AWS::NoValue]
+      B: !If [UseA, b, !Ref AWS::NoValue]
+"#;
+
+    let diagnostics = validate(&validator, template);
+    let findings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3018").collect();
+
+    assert!(
+        findings.iter().all(|diagnostic| diagnostic.resource_logical_id() == Some("Invalid")),
+        "the valid resource satisfies exactly one dependency branch in each world: {diagnostics:?}"
+    );
+    assert_eq!(findings.len(), 2, "both invalid condition worlds must be identified: {diagnostics:?}");
+    let scenarios: Vec<_> = findings.iter().filter_map(|diagnostic| diagnostic.condition_scenario.as_ref()).collect();
+    assert!(scenarios.iter().any(|scenario| scenario.get("UseA") == Some(&true)), "missing UseA=true: {findings:?}");
+    assert!(scenarios.iter().any(|scenario| scenario.get("UseA") == Some(&false)), "missing UseA=false: {findings:?}");
+}
+
+#[test]
+fn one_of_schema_dependency_values_and_trigger_presence_follow_condition_scenarios() {
+    let validator = validator(vec![(
+        "AWS::Test::DependencyValues",
+        json!({
+            "properties": {
+                "Trigger": {},
+                "Choice": {"type": "string"}
+            },
+            "oneOf": [
+                {"dependencies": {"Trigger": {"properties": {"Choice": {"const": "A"}}}}},
+                {"dependencies": {"Trigger": {"properties": {"Choice": {"const": "B"}}}}}
+            ],
+            "additionalProperties": false
+        }),
+    )]);
+    let template = r#"
+Parameters:
+  Mode: {Type: String}
+Conditions:
+  UseA: !Equals [!Ref Mode, a]
+Resources:
+  ValidValue:
+    Type: AWS::Test::DependencyValues
+    Properties:
+      Trigger: present
+      Choice: !If [UseA, A, B]
+  InvalidValue:
+    Type: AWS::Test::DependencyValues
+    Properties:
+      Trigger: present
+      Choice: !If [UseA, A, C]
+  ConditionalTrigger:
+    Type: AWS::Test::DependencyValues
+    Properties:
+      Trigger: !If [UseA, present, !Ref AWS::NoValue]
+      Choice: A
+"#;
+
+    let diagnostics = validate(&validator, template);
+    let findings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "F3018").collect();
+
+    assert_eq!(findings.len(), 2, "each invalid dependency scenario must be reported: {diagnostics:?}");
+    for resource in ["ConditionalTrigger", "InvalidValue"] {
+        let finding = findings
+            .iter()
+            .find(|diagnostic| diagnostic.resource_logical_id() == Some(resource))
+            .unwrap_or_else(|| panic!("missing {resource}: {findings:?}"));
+        assert_eq!(finding.condition_scenario, Some(HashMap::from([("UseA".to_string(), false)])));
+    }
+    assert!(findings.iter().all(|diagnostic| diagnostic.resource_logical_id() != Some("ValidValue")));
+}
+
+#[test]
 fn min_properties_condition_counts_parameter_valued_members_and_omits_no_value() {
     let sv = validator(vec![(
         "AWS::S3::Bucket",

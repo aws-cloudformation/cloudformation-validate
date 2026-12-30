@@ -804,6 +804,24 @@ mod tests {
     }
 
     #[test]
+    fn bundled_conditionals_retain_their_owning_keywords() {
+        let store = CompiledSchemaStore::new();
+        let batch = store.get("AWS::Batch::ComputeEnvironment").expect("Batch schema is bundled");
+        assert!(
+            matches!(batch.if_then_else[0].source, Some(crate::compiled::ConditionalSource::AllOf)),
+            "the generated Batch requirement must retain its allOf origin"
+        );
+        let website = store
+            .get("AWS::S3::Bucket")
+            .and_then(|schema| schema.definitions.get("WebsiteConfiguration"))
+            .expect("S3 website definition is bundled");
+        assert!(
+            matches!(website.if_then_else[0].source, Some(crate::compiled::ConditionalSource::Direct)),
+            "the generated S3 website condition must retain its direct origin"
+        );
+    }
+
+    #[test]
     fn lifecycle_store_loads() {
         let store = CompiledSchemaStore::new();
         let lc = store.lifecycle();

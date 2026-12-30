@@ -1,8 +1,8 @@
 use crate::SyncStats;
 use crate::cfnlint_tables::GETATT_ADDITIONS_NAME;
 use crate::codegen_schema_validator::retain_supported_schemas;
-use crate::compiled_schema::keywords;
 use crate::extensions::{EXTENSION_MANIFEST_FILE, read_schema_extensions};
+use crate::schema_compiler::keywords;
 use crate::types::PRIMARY_IDENTIFIER_OVERRIDES;
 use log::{info, warn};
 use serde::{Deserialize, Serialize};
@@ -538,7 +538,7 @@ pub(crate) fn process_with_baseline(
     for (resource_type, reasons) in deferred {
         for reason in reasons {
             pruning_report.record(PrunedMapping {
-                source: "schema_compiler".into(),
+                source: "compiled_schema".into(),
                 resource_type: resource_type.clone(),
                 mapping: "schema constraint".into(),
                 reason,
@@ -1153,7 +1153,7 @@ fn generate_resource_lifecycle(raw_schemas: &HashMap<String, serde_json::Value>)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::compiled_schema::{RefSiblings, compile_schema_with};
+    use crate::schema_compiler::{RefSiblings, compile_schema_with};
     use serde_json::json;
 
     #[test]

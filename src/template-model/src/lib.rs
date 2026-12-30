@@ -72,7 +72,7 @@ pub use span::{SourceSpan, SpanProvider, UNKNOWN_SPAN, span_to_option};
 pub use template_section::{EntityType, TopLevelSection, entity_identity};
 pub use value_patterns::{
     AMI_ID_PATTERN, AVAILABILITY_ZONE_PATTERN, CAA_RECORD_PATTERN, IAM_ROLE_ARN_PATTERN, IAM_ROLE_NAME_PATTERN,
-    MX_RECORD_PATTERN, SECURITY_GROUP_NAME_PATTERN,
+    MX_RECORD_PATTERN, ROUTE53_ACM_VALIDATION_CNAME_PATTERN, ROUTE53_DOMAIN_NAME_PATTERN, SECURITY_GROUP_NAME_PATTERN,
 };
 
 pub(crate) use defect::{make_parse_defect, make_parse_defect_at, make_parse_defect_for_resource};

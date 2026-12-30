@@ -30513,7 +30513,8 @@
       "RniEnhancedMetricsEnabled": "boolean",
       "SecurityGroupIds": "array",
       "Tags": "array",
-      "TargetNameServerMetricsEnabled": "boolean"
+      "TargetNameServerMetricsEnabled": "boolean",
+      "UpdateIpAddresses": "array"
     },
     "AWS::Route53Resolver::ResolverQueryLoggingConfig": {
       "Arn": "string",

@@ -13096,7 +13096,7 @@
       "counts": {
         "fatal": 0,
         "errors": 0,
-        "warnings": 4,
+        "warnings": 5,
         "informational": 40,
         "debug": 0
       },
@@ -13182,6 +13182,28 @@
         "endColumn": 16,
         "ruleDescription": "Validate Lambda permission Principal matches SourceArn resource type",
         "phase": "SCHEMA"
+      },
+      {
+        "ruleId": "W3664",
+        "severity": "WARN",
+        "message": "SourceArn references 'Queue' (type 'AWS::SQS::Queue') but Principal 'sns.amazonaws.com' expects an SNS Topic",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "UnknownService",
+          "entityType": "Resource",
+          "resourceType": "AWS::Lambda::Permission"
+        },
+        "propertyPath": "Properties.SourceArn",
+        "category": "Best Practice",
+        "startLine": 60,
+        "startColumn": 7,
+        "endLine": 60,
+        "endColumn": 16,
+        "ruleDescription": "Validate Lambda permission Principal matches SourceArn resource type",
+        "phase": "SCHEMA",
+        "context": {
+          "resolutionSource": "GetAtt Queue.Arn"
+        }
       },
       {
         "ruleId": "I3011",

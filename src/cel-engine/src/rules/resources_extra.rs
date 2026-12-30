@@ -25,7 +25,10 @@ use template_model::resolved_value::resolved_value_at_path;
 use template_model::resolver::{RefKind, ResolvedValue};
 use template_model::route_table::duplicate_subnet_associations;
 use template_model::vpc_cidr::subnets_outside_vpc;
-use template_model::{CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, SourceSpan};
+use template_model::{
+    CAA_RECORD_PATTERN, MARKER_DYNAMIC, MARKER_PARAM_TYPE, MX_RECORD_PATTERN, ROUTE53_ACM_VALIDATION_CNAME_PATTERN,
+    ROUTE53_DOMAIN_NAME_PATTERN, SourceSpan,
+};
 use template_model::{ListMemberScenario, ScenarioStringIdentity, SemanticModel};
 use template_model::{hardcoded_az, region_enums, schedule_expression_errors};
 use validation_engine::{make_resource_diagnostic, make_resource_diagnostic_at_source};
@@ -50,6 +53,13 @@ static CAA_RECORD_RE: LazyLock<regex::Regex> =
 
 static MX_RECORD_RE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(MX_RECORD_PATTERN).expect("Invalid MX_RECORD_RE pattern"));
+
+static ROUTE53_DOMAIN_NAME_RE: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(ROUTE53_DOMAIN_NAME_PATTERN).expect("Invalid ROUTE53_DOMAIN_NAME_RE pattern"));
+
+static ROUTE53_ACM_VALIDATION_CNAME_RE: LazyLock<regex::Regex> = LazyLock::new(|| {
+    regex::Regex::new(ROUTE53_ACM_VALIDATION_CNAME_PATTERN).expect("Invalid ROUTE53_ACM_VALIDATION_CNAME_RE pattern")
+});
 
 /// Matches an ARN that already contains a 12-digit account-id segment
 /// (`:123456789012:`). A SourceArn with such a segment pins the calling account,
@@ -705,28 +715,36 @@ fn route53_record_value_message(record_type: &str, record: &str) -> Option<Strin
         "CAA" if !CAA_RECORD_RE.is_match(record) => {
             Some(format!("CAA record value '{}' must match format: flag tag 'value'", record))
         }
-        "CNAME" => {
-            let target = record.trim_ascii();
-            (target.is_empty() || target.contains(char::is_whitespace))
-                .then(|| "CNAME records require one target. Encode spaces in the target as \\040.".to_string())
+        "CNAME"
+            if !ROUTE53_DOMAIN_NAME_RE.is_match(record) && !ROUTE53_ACM_VALIDATION_CNAME_RE.is_match(record) =>
+        {
+            if record.is_empty() || record.contains(char::is_whitespace) {
+                Some("CNAME records require one target. Encode spaces in the target as \\040.".to_string())
+            } else {
+                Some("CNAME record value must use printable ASCII domain-name characters".to_string())
+            }
+        }
+        "NS" | "PTR" if !ROUTE53_DOMAIN_NAME_RE.is_match(record) => {
+            Some(format!("{record_type} record value must use printable ASCII domain-name characters"))
         }
         "MX" if !MX_RECORD_RE.is_match(record) => {
-            Some(format!("MX record value '{}' must match format: priority domain", record))
+            Some("MX record value must match format: priority domain using printable ASCII characters".to_string())
         }
         _ => None,
     }
 }
 
-fn route53_cname_multiple_record_source_paths(
+fn route53_multiple_record_source_paths(
     model: &SemanticModel,
     resource_id: &str,
+    record_type: &str,
     base_conditions: &HashMap<String, bool>,
     type_scenarios: &[(serde_json::Value, HashMap<String, bool>)],
     records_path: &str,
 ) -> BTreeSet<String> {
     let mut source_paths = BTreeSet::new();
-    for (record_type, type_conditions) in type_scenarios {
-        if record_type.as_str() != Some("CNAME") {
+    for (scenario_record_type, type_conditions) in type_scenarios {
+        if scenario_record_type.as_str() != Some(record_type) {
             continue;
         }
         let Some(base_and_type) =
@@ -788,18 +806,28 @@ fn push_route53_record_member_diagnostics(
         }
     }
 
-    for source_path in
-        route53_cname_multiple_record_source_paths(model, resource_id, base_conditions, type_scenarios, records_path)
-    {
-        diagnostics.push(make_resource_diagnostic_at_source(
-            "E3023",
-            "CNAME records must have at most 1 ResourceRecord",
+    for (record_type, message) in [
+        ("CNAME", "CNAME records must have at most 1 ResourceRecord"),
+        ("SOA", "SOA records must have at most 1 ResourceRecord"),
+    ] {
+        for source_path in route53_multiple_record_source_paths(
             model,
             resource_id,
+            record_type,
+            base_conditions,
+            type_scenarios,
             records_path,
-            &source_path,
-            None,
-        ));
+        ) {
+            diagnostics.push(make_resource_diagnostic_at_source(
+                "E3023",
+                message,
+                model,
+                resource_id,
+                records_path,
+                &source_path,
+                None,
+            ));
+        }
     }
 }
 
@@ -5211,17 +5239,45 @@ pub fn eval_extra_resources(ctx: &EvalContext) -> Vec<Diagnostic> {
                     .collect::<Vec<_>>()
                     .join(".");
                 for name in m.resources_of_type(&rpp.resource_type) {
-                    // Project only the mappings. A parameter in another field of
-                    // the launch specification cannot change the VirtualName rule.
                     for spec in m.resolve_list_member_scenarios_shared(name, &outer_prefix).iter() {
-                        if m.merge_provably_reachable_conditions(name, &HashMap::new(), &spec.conditions).is_none() {
-                            continue;
-                        }
-                        let spec_json = template_model::resolved_value_to_json(&spec.value);
-                        if let Some(bdms) = navigate_json_path(&spec_json, &middle_segments).and_then(|v| v.as_array())
+                        let path = format!("{outer_prefix}.{}.{middle_segments}", spec.index);
+                        for mapping in
+                            m.resolve_list_member_scenarios_projected_fields(name, &path, &[], &["Ebs", "VirtualName"])
                         {
-                            let path = format!("{outer_prefix}.{}.{middle_segments}", spec.index);
-                            check_bdm_virtualname_ignored(&mut out, m, name, bdms, &path);
+                            let Some(conditions) =
+                                m.merge_provably_reachable_conditions(name, &spec.conditions, &mapping.conditions)
+                            else {
+                                continue;
+                            };
+                            let mapping_json = template_model::resolved_value_to_json(&mapping.value);
+                            check_bdm_virtualname_ignored_warning(
+                                &mut out,
+                                m,
+                                name,
+                                mapping.index,
+                                &mapping_json,
+                                &path,
+                                Some(&conditions),
+                            );
+                        }
+                        for mapping in
+                            m.resolve_list_member_scenarios_projected_fields(name, &path, &["VirtualName"], &["Ebs"])
+                        {
+                            let Some(conditions) =
+                                m.merge_provably_reachable_conditions(name, &spec.conditions, &mapping.conditions)
+                            else {
+                                continue;
+                            };
+                            let mapping_json = template_model::resolved_value_to_json(&mapping.value);
+                            check_bdm_virtualname_format(
+                                &mut out,
+                                m,
+                                name,
+                                mapping.index,
+                                &mapping_json,
+                                &path,
+                                Some(&conditions),
+                            );
                         }
                     }
                 }
@@ -5420,36 +5476,87 @@ fn check_bdm_virtualname_ignored(
     bdms: &[serde_json::Value],
     base_path: &str,
 ) {
-    for (i, bdm) in bdms.iter().enumerate() {
-        let has_vname = bdm.get("VirtualName");
-        let has_ebs = bdm.get("Ebs").is_some();
-        if let Some(vname_val) = has_vname {
-            if has_ebs {
-                out.push(make_resource_diagnostic(
-                    "W3698",
-                    "VirtualName is ignored when Ebs is specified",
-                    m,
-                    name,
-                    &format!("{}.{}.VirtualName", base_path, i),
-                    None,
-                ));
-            } else if let Some(vname) = vname_val.as_str()
-                && !EPHEMERAL_RE.is_match(vname)
-            {
-                out.push(make_resource_diagnostic(
-                    "E3715",
-                    &format!(
-                        "'{}' is not a valid ephemeral device name. Expected format is 'ephemeralN' where N is 0-23",
-                        vname
-                    ),
-                    m,
-                    name,
-                    &format!("{}.{}.VirtualName", base_path, i),
-                    None,
-                ));
-            }
-        }
+    for (index, mapping) in bdms.iter().enumerate() {
+        check_bdm_virtualname_ignored_warning(out, m, name, index, mapping, base_path, None);
+        check_bdm_virtualname_format(out, m, name, index, mapping, base_path, None);
     }
+}
+
+fn bdm_diagnostic(
+    rule_id: &str,
+    message: &str,
+    model: &SemanticModel,
+    resource_id: &str,
+    property_path: &str,
+    conditions: Option<&HashMap<String, bool>>,
+) -> Diagnostic {
+    let Some(conditions) = conditions else {
+        return make_resource_diagnostic(rule_id, message, model, resource_id, property_path, None);
+    };
+    let source_path = property_path
+        .rsplit_once('.')
+        .map(|(parent, property)| {
+            let source_parent =
+                model.scenario_source_path(resource_id, parent, conditions).unwrap_or_else(|| parent.to_string());
+            format!("{source_parent}.{property}")
+        })
+        .unwrap_or_else(|| property_path.to_string());
+    let mut diagnostic =
+        make_resource_diagnostic_at_source(rule_id, message, model, resource_id, property_path, &source_path, None);
+    diagnostic.condition_scenario = (!conditions.is_empty()).then(|| conditions.clone());
+    diagnostic
+}
+
+fn check_bdm_virtualname_ignored_warning(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    name: &str,
+    index: usize,
+    mapping: &serde_json::Value,
+    base_path: &str,
+    conditions: Option<&HashMap<String, bool>>,
+) {
+    if mapping.get("VirtualName").is_none_or(serde_json::Value::is_null)
+        || mapping.get("Ebs").is_none_or(serde_json::Value::is_null)
+    {
+        return;
+    }
+    out.push(bdm_diagnostic(
+        "W3698",
+        "VirtualName is ignored when Ebs is specified",
+        m,
+        name,
+        &format!("{base_path}.{index}.VirtualName"),
+        conditions,
+    ));
+}
+
+fn check_bdm_virtualname_format(
+    out: &mut Vec<Diagnostic>,
+    m: &SemanticModel,
+    name: &str,
+    index: usize,
+    mapping: &serde_json::Value,
+    base_path: &str,
+    conditions: Option<&HashMap<String, bool>>,
+) {
+    if mapping.get("Ebs").is_some_and(|value| !value.is_null()) {
+        return;
+    }
+    let Some(virtual_name) = mapping.get("VirtualName").and_then(serde_json::Value::as_str) else { return };
+    if EPHEMERAL_RE.is_match(virtual_name) {
+        return;
+    }
+    out.push(bdm_diagnostic(
+        "E3715",
+        &format!(
+            "'{virtual_name}' is not a valid ephemeral device name. Expected format is 'ephemeralN' where N is 0-23"
+        ),
+        m,
+        name,
+        &format!("{base_path}.{index}.VirtualName"),
+        conditions,
+    ));
 }
 
 /// The inner `{ "<region>": ... }` map of an embedded enum document, reached by

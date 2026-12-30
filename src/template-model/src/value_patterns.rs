@@ -14,12 +14,18 @@ pub const IAM_ROLE_NAME_PATTERN: &str = r"^(/[!-~]+/)?[a-zA-Z0-9_+=,.@-]{1,64}$"
 /// accepts; the `+` requires at least one character.
 pub const SECURITY_GROUP_NAME_PATTERN: &str = r"^[a-zA-Z0-9 \._\-:/()#,@\[\]+=&;\{\}!\$\*]+$";
 
+/// Regex for the Route53 schema extension's domain-name value: one or more printable ASCII
+/// characters with no whitespace. Route53 record data uses escaped forms for bytes outside this set.
+pub const ROUTE53_DOMAIN_NAME_PATTERN: &str = r"^[!-~]+$";
+
+/// Route53 permits ACM DNS-validation targets as a separate CNAME form.
+pub const ROUTE53_ACM_VALIDATION_CNAME_PATTERN: &str = r"^.*\.acm-validations\.aws\.?$";
+
 /// Regex for a Route53 `MX` record value: a preference `0`–`65535`, a single whitespace, then the
 /// mail-exchange host. The bounded-preference alternation enforces the 16-bit range (an unbounded
-/// `\d+` would wrongly accept `70000`), and the single `\s` rejects the double-space form the
-/// service rejects.
+/// `\d+` would wrongly accept `70000`), and the host uses the Route53 printable-ASCII domain form.
 pub const MX_RECORD_PATTERN: &str =
-    r"^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\s\S+$";
+    r"^(0|[1-9][0-9]{0,3}|[1-5][0-9]{4}|6[0-4][0-9]{3}|65[0-4][0-9]{2}|655[0-2][0-9]|6553[0-5])\s[!-~]+$";
 
 /// Regex for a Route53 `CAA` record value: a flag `0` or `128`, a tag, and a quoted value, each
 /// separated by a single whitespace. The single `\s` (not `\s+`) matches the service's own

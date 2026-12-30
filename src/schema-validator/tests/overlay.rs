@@ -813,7 +813,7 @@ fn generated_diagnostic_ownership_metadata_is_rejected_from_overlays() {
             "properties": {
                 "Name": {
                     "type": "string",
-                    (data_source::compiled_schema::keywords::DIAGNOSTIC_RULE): {
+                    (data_source::schema_compiler::keywords::DIAGNOSTIC_RULE): {
                         "ruleId": "E3615",
                         "allMatches": false
                     }

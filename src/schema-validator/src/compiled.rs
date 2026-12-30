@@ -73,8 +73,9 @@ pub struct DiagnosticRule {
     pub all_matches: bool,
 }
 
-/// Overlay input retains its authored conditional keyword for subsequent merges.
-#[derive(Debug, Clone, Copy)]
+/// Overlay input and generated data retain the conditional keyword that owns an entry.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum ConditionalSource {
     Direct,
     AllOf,
@@ -82,7 +83,7 @@ pub(crate) enum ConditionalSource {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct IfThenElse {
-    #[serde(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) source: Option<ConditionalSource>,
     pub condition: ConditionSchema,
     #[serde(default, skip_serializing_if = "Option::is_none")]

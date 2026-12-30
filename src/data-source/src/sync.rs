@@ -86,13 +86,13 @@ fn main() -> anyhow::Result<()> {
         let pins = SourceVersions::read(&manifest.join("generated/data").join(SOURCE_VERSIONS_FILE))
             .map_err(anyhow::Error::msg)?;
         anyhow::ensure!(
-            pins.cfn_lint_version == cfn_lint_provenance.recorded_source(),
+            pins.cfn_lint_version == cfn_lint_provenance.release_source(),
             "pinned sync requires the recorded cfn-lint release {}; use a manual sync to update it",
             pins.cfn_lint_version
         );
         let matches_aws_cli_pin = match &catalog_step {
             CatalogStep::Generate { provenance, .. } => {
-                pins.aws_cli_version.as_deref() == Some(provenance.recorded_source())
+                pins.aws_cli_version.as_deref() == Some(provenance.release_source())
             }
             CatalogStep::Restore(preserved) => preserved.is_exact_release(),
         };

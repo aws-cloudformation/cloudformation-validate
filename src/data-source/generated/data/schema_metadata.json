@@ -90604,7 +90604,8 @@
         "RniEnhancedMetricsEnabled",
         "SecurityGroupIds",
         "Tags",
-        "TargetNameServerMetricsEnabled"
+        "TargetNameServerMetricsEnabled",
+        "UpdateIpAddresses"
       ],
       "required": [
         "Direction",
@@ -90628,7 +90629,8 @@
         "RniEnhancedMetricsEnabled": "boolean",
         "SecurityGroupIds": "array",
         "Tags": "array",
-        "TargetNameServerMetricsEnabled": "boolean"
+        "TargetNameServerMetricsEnabled": "boolean",
+        "UpdateIpAddresses": "array"
       },
       "property_enums": {
         "Direction": [

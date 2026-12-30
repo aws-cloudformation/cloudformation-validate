@@ -102,6 +102,320 @@ fn findings_from_all_engines(template: &str, rule_ids: &[&str]) -> [Vec<String>;
     ]
 }
 
+fn fixture(relative_path: &str) -> String {
+    std::fs::read_to_string(resources::templates_dir().join(relative_path)).expect("fixture must be readable")
+}
+
+#[test]
+fn spotfleet_virtual_name_requires_ebs_in_the_same_reachable_scenario() {
+    let template = r#"
+Parameters:
+  UseEbs: {Type: String, AllowedValues: ['true', 'false']}
+  VolumeMode: {Type: String}
+  OuterMode: {Type: String}
+Conditions:
+  AttachEbs: !Equals [!Ref UseEbs, 'true']
+  LargeVolume: !Equals [!Ref VolumeMode, large]
+  AlternateName: !Equals [!Ref VolumeMode, alternate]
+  SameInvalidName: !Equals [!Ref VolumeMode, same]
+  Outer: !Equals [!Ref OuterMode, enabled]
+  CreateFleet: !Equals [!Ref OuterMode, create]
+Resources:
+  Fleet:
+    Type: AWS::EC2::SpotFleet
+    Condition: CreateFleet
+    Properties:
+      SpotFleetRequestConfigData:
+        IamFleetRole: arn:aws:iam::123456789012:role/spot-fleet
+        TargetCapacity: 1
+        LaunchSpecifications:
+          - ImageId: ami-0123456789abcdef0
+            InstanceType: t3.micro
+            BlockDeviceMappings:
+              - DeviceName: /dev/sdb
+                Ebs: !If [AttachEbs, {VolumeSize: 8}, !Ref AWS::NoValue]
+                VirtualName: !If [AttachEbs, !Ref AWS::NoValue, ephemeral0]
+              - DeviceName: /dev/sdc
+                Ebs: {VolumeSize: 8}
+                VirtualName: ephemeral1
+              - DeviceName: /dev/sdd
+                Ebs: !If [AttachEbs, {VolumeSize: 8}, !Ref AWS::NoValue]
+                VirtualName: !If [AttachEbs, ephemeral2, !Ref AWS::NoValue]
+              - DeviceName: /dev/sde
+                VirtualName: !If [AttachEbs, invalid-ephemeral-name, !Ref AWS::NoValue]
+              - DeviceName: /dev/sdf
+                Ebs:
+                  VolumeSize: !If [LargeVolume, 16, 8]
+                VirtualName: ephemeral4
+              - DeviceName: /dev/sdg
+                Ebs: {VolumeSize: 8}
+                VirtualName: !If [AlternateName, ephemeral5, ephemeral6]
+              - DeviceName: /dev/sdh
+                VirtualName: !If [SameInvalidName, invalid-same-name, invalid-same-name]
+  OuterFleet:
+    Type: AWS::EC2::SpotFleet
+    Properties:
+      SpotFleetRequestConfigData:
+        IamFleetRole: arn:aws:iam::123456789012:role/spot-fleet
+        TargetCapacity: 1
+        LaunchSpecifications: !If
+          - Outer
+          - - ImageId: ami-0123456789abcdef0
+              InstanceType: t3.micro
+              BlockDeviceMappings:
+                - DeviceName: /dev/sdb
+                  Ebs: {VolumeSize: 8}
+                  VirtualName: outer-ephemeral
+          - - ImageId: ami-0123456789abcdef0
+              InstanceType: t3.micro
+              BlockDeviceMappings:
+                - DeviceName: /dev/sdb
+                  VirtualName: outer-invalid-name
+"#;
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let run = |engine: &dyn ValidationEngine| {
+        selected_diagnostics_with_config(engine, template, &["W3698", "E3715"], ValidateConfig::default())
+    };
+    let rego_diagnostics = run(&rego);
+    let cel_diagnostics = run(&cel);
+    let composite_diagnostics = run(&composite);
+    assert_eq!(
+        serde_json::to_value(&rego_diagnostics).unwrap(),
+        serde_json::to_value(&cel_diagnostics).unwrap(),
+        "conditional block-device findings must match in rule, scenario, span, path, severity, and message"
+    );
+    assert_eq!(
+        serde_json::to_value(&cel_diagnostics).unwrap(),
+        serde_json::to_value(&composite_diagnostics).unwrap(),
+        "Composite must track CEL for conditional block-device findings"
+    );
+    assert_eq!(rego_diagnostics.len(), 8, "expected four unconditional and four conditional findings");
+    let resource_world = HashMap::from([("CreateFleet".to_string(), true)]);
+    let conditional_world = HashMap::from([("AttachEbs".to_string(), true), ("CreateFleet".to_string(), true)]);
+    for (rule_id, path) in [
+        ("W3698", "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.2.VirtualName"),
+        ("E3715", "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.3.VirtualName"),
+    ] {
+        let finding = rego_diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.rule_id == rule_id && diagnostic.property_path.as_deref() == Some(path))
+            .unwrap_or_else(|| panic!("missing {rule_id} at {path}: {rego_diagnostics:?}"));
+        assert_eq!(finding.condition_scenario, Some(conditional_world.clone()));
+        assert!(finding.location.is_some());
+    }
+    for (rule_id, path, message) in [
+        (
+            "W3698",
+            "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.4.VirtualName",
+            "nested Ebs values do not control Ebs presence",
+        ),
+        (
+            "W3698",
+            "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.5.VirtualName",
+            "VirtualName value branches do not control VirtualName presence",
+        ),
+        (
+            "E3715",
+            "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.6.VirtualName",
+            "equal VirtualName value branches do not control the format violation",
+        ),
+    ] {
+        let finding = rego_diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.rule_id == rule_id && diagnostic.property_path.as_deref() == Some(path))
+            .unwrap_or_else(|| panic!("missing unconditional {rule_id} at {path}: {rego_diagnostics:?}"));
+        assert_eq!(finding.condition_scenario, Some(resource_world.clone()), "{message}");
+        assert!(finding.location.is_some());
+    }
+
+    for (rule_id, outer_value, source_value) in
+        [("W3698", true, "outer-ephemeral"), ("E3715", false, "outer-invalid-name")]
+    {
+        let path = "Properties.SpotFleetRequestConfigData.LaunchSpecifications.0.BlockDeviceMappings.0.VirtualName";
+        let finding = rego_diagnostics
+            .iter()
+            .find(|diagnostic| {
+                diagnostic.rule_id == rule_id
+                    && diagnostic.resource_logical_id() == Some("OuterFleet")
+                    && diagnostic.property_path.as_deref() == Some(path)
+            })
+            .unwrap_or_else(|| panic!("missing outer-branch {rule_id}: {rego_diagnostics:?}"));
+        assert_eq!(finding.condition_scenario, Some(HashMap::from([("Outer".to_string(), outer_value)])));
+        let (line_index, line) = template
+            .lines()
+            .enumerate()
+            .find(|(_, line)| line.contains(source_value))
+            .expect("the source line is present");
+        let expected_line = u32::try_from(line_index + 1).unwrap();
+        let expected_column =
+            u32::try_from(line.find("VirtualName").expect("the property key is present") + 1).unwrap();
+        let location = finding.location.expect("the finding has an exact source location");
+        assert_eq!(location.start_line, expected_line, "{rule_id} must point to the authored property line");
+        assert_eq!(location.start_column, expected_column, "{rule_id} must point to the VirtualName key");
+    }
+}
+
+#[test]
+fn schema_dependency_composition_is_decided_per_condition_world() {
+    let invalid = fixture("bad/F3018_conditional_required_novalue.yaml");
+    let valid = fixture("good/iam_valid.yaml");
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    let run = |engine: &dyn ValidationEngine, template: &str| {
+        selected_diagnostics_with_config(engine, template, &["F3018"], ValidateConfig::default())
+    };
+
+    let rego_diagnostics = run(&rego, &invalid);
+    let cel_diagnostics = run(&cel, &invalid);
+    let composite_diagnostics = run(&composite, &invalid);
+    assert_eq!(serde_json::to_value(&rego_diagnostics).unwrap(), serde_json::to_value(&cel_diagnostics).unwrap());
+    assert_eq!(serde_json::to_value(&cel_diagnostics).unwrap(), serde_json::to_value(&composite_diagnostics).unwrap());
+    let workload_diagnostics: Vec<_> = rego_diagnostics
+        .iter()
+        .filter(|diagnostic| {
+            matches!(diagnostic.resource_logical_id(), Some("ConditionalWorkloadProvider" | "InvalidWorkloadProvider"))
+        })
+        .collect();
+    assert_eq!(workload_diagnostics.len(), 2, "each invalid dependency world must be reported: {rego_diagnostics:?}");
+
+    let conditional = workload_diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.resource_logical_id() == Some("ConditionalWorkloadProvider"))
+        .expect("the ACCOUNT branch violates the dependency composition");
+    assert_eq!(conditional.property_path.as_deref(), Some("Properties"));
+    assert_eq!(conditional.condition_scenario, Some(HashMap::from([("UseInlineTemplate".to_string(), false)])));
+    let literal = workload_diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.resource_logical_id() == Some("InvalidWorkloadProvider"))
+        .expect("the literal ACCOUNT scope violates the dependency composition");
+    assert!(literal.condition_scenario.is_none());
+
+    for engine in [&rego as &dyn ValidationEngine, &cel, &composite] {
+        assert!(run(engine, &valid).is_empty(), "the ORGANIZATION control must satisfy one branch");
+    }
+}
+
+#[test]
+fn batch_capacity_unit_constraint_ignores_unrelated_dynamic_maximum() {
+    let template = r#"
+Parameters:
+  MaximumCapacity: {Type: Number}
+  CapacityUnit: {Type: String}
+Resources:
+  InvalidEnvironment:
+    Type: AWS::Batch::ServiceEnvironment
+    Properties:
+      ServiceEnvironmentType: SAGEMAKER_TRAINING
+      CapacityLimits:
+        - {CapacityUnit: !Ref CapacityUnit, MaxCapacity: !Ref MaximumCapacity}
+        - {CapacityUnit: NUM_INSTANCES, MaxCapacity: !Ref MaximumCapacity}
+        - {CapacityUnit: ml.m5.large, MaxCapacity: !Ref MaximumCapacity}
+  UndecidableEnvironment:
+    Type: AWS::Batch::ServiceEnvironment
+    Properties:
+      ServiceEnvironmentType: SAGEMAKER_TRAINING
+      CapacityLimits:
+        - {CapacityUnit: !Ref CapacityUnit, MaxCapacity: !Ref MaximumCapacity}
+        - {CapacityUnit: NUM_INSTANCES, MaxCapacity: !Ref MaximumCapacity}
+  ValidEnvironment:
+    Type: AWS::Batch::ServiceEnvironment
+    Properties:
+      ServiceEnvironmentType: SAGEMAKER_TRAINING
+      CapacityLimits:
+        - {CapacityUnit: NUM_INSTANCES, MaxCapacity: !Ref MaximumCapacity}
+"#;
+    for findings in findings_from_all_engines(template, &["F3002"]) {
+        assert_eq!(
+            findings.len(),
+            1,
+            "mixed capacity units must be rejected without flagging the single-family control: {findings:?}"
+        );
+        assert!(findings[0].contains("|InvalidEnvironment|Properties.CapacityLimits|"), "{findings:?}");
+    }
+}
+
+#[test]
+fn lambda_permission_known_principal_rejects_an_unmapped_resource_type() {
+    let template = fixture("bad/lambda_permission_principal.yaml");
+    for findings in findings_from_all_engines(&template, &["W3664"]) {
+        assert!(
+            findings.iter().any(|finding| {
+                finding.contains("|UnknownService|Properties.SourceArn|")
+                    && finding.contains("AWS::SQS::Queue")
+                    && finding.contains("sns.amazonaws.com")
+            }),
+            "a known SNS principal must reject a queue SourceArn: {findings:?}"
+        );
+    }
+
+    let returned_string_controls = r#"
+Resources:
+  Queue: {Type: AWS::SQS::Queue}
+  RuleArnParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: arn:aws:events:us-east-1:123456789012:rule/example
+  ArnProvider:
+    Type: Custom::ArnProvider
+    Properties:
+      ServiceToken: arn:aws:lambda:us-east-1:123456789012:function:provider
+  QueuePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt Queue.Arn
+      Principal: sns.amazonaws.com
+  ParameterPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt RuleArnParameter.Value
+      Principal: sns.amazonaws.com
+  CustomPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: consumer
+      SourceArn: !GetAtt ArnProvider.Arn
+      Principal: sns.amazonaws.com
+"#;
+    for findings in findings_from_all_engines(returned_string_controls, &["W3664"]) {
+        assert_eq!(findings.len(), 1, "arbitrary SSM and custom return values must stay conservative: {findings:?}");
+        assert!(
+            findings[0].contains("|QueuePermission|Properties.SourceArn|") && findings[0].contains("AWS::SQS::Queue"),
+            "{findings:?}"
+        );
+    }
+}
+
+#[test]
+fn tcp_and_udp_negative_ports_report_the_invalid_endpoint() {
+    let template = fixture("bad/E3688_minus_one_port_pairs.yaml");
+    let rego = RegoEngine::new(EngineConfig::default()).unwrap();
+    let cel = CelEngine::new(EngineConfig::default()).unwrap();
+    let composite = CompositeEngine::new(CompositeEngineConfig::default()).unwrap();
+    for engine in [&rego as &dyn ValidationEngine, &cel, &composite] {
+        let diagnostics =
+            selected_diagnostics_with_config(engine, &template, &["F3034", "E3688"], ValidateConfig::default());
+        let pair_findings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.rule_id == "E3688").collect();
+        assert_eq!(pair_findings.len(), 1, "TCP and UDP endpoints must not get contradictory pair guidance");
+        assert_eq!(pair_findings[0].resource_logical_id(), Some("StandaloneIcmpIngress"));
+        for diagnostic in diagnostics.iter().filter(|diagnostic| {
+            diagnostic.rule_id == "F3034" && diagnostic.message.contains("minimum TCP or UDP port of 0")
+        }) {
+            let serialized = serde_json::to_value(diagnostic).unwrap();
+            assert_eq!(serialized.pointer("/context/actualValue"), Some(&serde_json::json!(-1)));
+            assert_eq!(serialized.pointer("/context/extra/minimum"), Some(&serde_json::json!(0)));
+        }
+    }
+}
+
 #[test]
 fn every_dedicated_extension_target_has_an_executable_owner() {
     let contracts: serde_json::Value =
@@ -2666,29 +2980,20 @@ fn valid_target_group_restrictions_stay_silent_in_every_engine() {
 }
 
 #[test]
-fn incomplete_minus_one_port_pairs_fire_in_every_engine() {
+fn incomplete_icmp_minus_one_pair_fires_in_every_engine() {
     let template = include_str!("../../resources/templates/bad/E3688_minus_one_port_pairs.yaml");
     let findings = findings_from_all_engines(template, &["E3688"]);
     assert_eq!(findings[0], findings[1], "minus-one pair diagnostics must match between Rego and CEL");
     assert_eq!(findings[1], findings[2], "minus-one pair diagnostics must match in Composite");
-    assert_eq!(
-        findings[0].len(),
-        4,
-        "inline and standalone ingress and egress pairs must all be reported: {:?}",
+    assert_eq!(findings[0].len(), 1, "only the incomplete ICMP type/code pair must be reported: {:?}", findings[0]);
+    assert!(
+        findings[0].iter().any(|finding| {
+            finding.contains("|StandaloneIcmpIngress|Properties.ToPort|")
+                && finding.contains("8 is not one of [-1, '-1']")
+        }),
+        "missing the incomplete ICMP pair finding: {:?}",
         findings[0]
     );
-    for (resource, path) in [
-        ("Group", "Properties.SecurityGroupIngress.0."),
-        ("StandaloneIcmpIngress", "Properties."),
-        ("GroupWithInvalidEgress", "Properties.SecurityGroupEgress.0."),
-        ("StandaloneInvalidEgress", "Properties."),
-    ] {
-        assert!(
-            findings[0].iter().any(|finding| finding.contains(&format!("|{resource}|{path}"))),
-            "missing {resource} finding at {path}: {:?}",
-            findings[0]
-        );
-    }
 }
 
 #[test]
@@ -2852,9 +3157,15 @@ fn lambda_permission_matches_the_principal_to_the_referenced_resource() {
     let findings = findings_from_all_engines(template, &["W3664"]);
     assert_eq!(findings[0], findings[1]);
     assert_eq!(findings[1], findings[2]);
-    assert_eq!(findings[0].len(), 2, "{:?}", findings[0]);
-    for (finding, resource) in findings[0].iter().zip(["WrongBucketPrincipal", "WrongLogPrincipal"]) {
-        assert!(finding.starts_with(&format!("W3664|Warn|{resource}|Properties.Principal|")), "{finding}");
+    assert_eq!(findings[0].len(), 3, "{:?}", findings[0]);
+    for resource in ["WrongBucketPrincipal", "WrongLogPrincipal"] {
+        assert!(
+            findings[0]
+                .iter()
+                .any(|finding| finding.starts_with(&format!("W3664|Warn|{resource}|Properties.Principal|"))),
+            "missing {resource}: {:?}",
+            findings[0]
+        );
     }
 }
 
@@ -5029,6 +5340,42 @@ fn route53_recordset_group_checks_expand_members_independently() {
         finding.contains("|AddressGroup|Properties.RecordSets.0.ResourceRecords.1|")
             && finding.contains("not a valid IPv4 address")
     }));
+}
+
+#[test]
+fn route53_record_hostnames_and_soa_cardinality_match_the_extension_contract() {
+    let invalid = include_str!("../../resources/templates/bad/route53.yaml");
+    let valid = include_str!("../../resources/templates/good/route53_conditional_record_items.yaml");
+
+    let invalid_findings = findings_from_all_engines(invalid, &["E3023"]);
+    assert_eq!(invalid_findings[0], invalid_findings[1], "Rego and CEL must emit identical Route53 findings");
+    assert_eq!(invalid_findings[1], invalid_findings[2], "Composite must retain the same Route53 findings");
+    for findings in &invalid_findings {
+        for (resource, path) in [
+            ("MyUnicodeCNAMERecordSet", "Properties.ResourceRecords.0"),
+            ("MyNSRecordSet", "Properties.ResourceRecords.0"),
+            ("MyPTRRecordSet", "Properties.ResourceRecords.0"),
+            ("MyUnicodeMXRecordSet", "Properties.ResourceRecords.0"),
+            ("MySOARecordSet", "Properties.ResourceRecords"),
+            ("MyRecordSetGroup", "Properties.RecordSets.9.ResourceRecords.0"),
+            ("MyRecordSetGroup", "Properties.RecordSets.10.ResourceRecords.0"),
+            ("MyRecordSetGroup", "Properties.RecordSets.11.ResourceRecords.0"),
+            ("MyRecordSetGroup", "Properties.RecordSets.12.ResourceRecords.0"),
+            ("MyRecordSetGroup", "Properties.RecordSets.13.ResourceRecords"),
+        ] {
+            assert!(
+                findings.iter().any(|finding| finding.contains(&format!("|{resource}|{path}|"))),
+                "missing E3023 at {resource}.{path}: {findings:?}"
+            );
+        }
+    }
+
+    let valid_findings = findings_from_all_engines(valid, &["E3023"]);
+    assert_eq!(valid_findings[0], valid_findings[1]);
+    assert_eq!(valid_findings[1], valid_findings[2]);
+    for findings in &valid_findings {
+        assert!(findings.is_empty(), "valid Route53 record values must remain accepted: {findings:?}");
+    }
 }
 
 #[test]

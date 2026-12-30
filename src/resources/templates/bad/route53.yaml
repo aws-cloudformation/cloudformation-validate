@@ -111,6 +111,48 @@ Resources:
       ResourceRecords:
         - "127.0.0.1"
         - "10 my domain"
+  MyUnicodeCNAMERecordSet:
+    Type: "AWS::Route53::RecordSet"
+    Properties:
+      HostedZoneId: !Ref "MyHostedZone"
+      Name: "unicode-cname.example.com."
+      Type: "CNAME"
+      TTL: "300"
+      ResourceRecords: ["tést.example.com."]
+  MyNSRecordSet:
+    Type: "AWS::Route53::RecordSet"
+    Properties:
+      HostedZoneId: !Ref "MyHostedZone"
+      Name: "delegated.example.com."
+      Type: "NS"
+      TTL: "300"
+      ResourceRecords: ["bad host.example.com."]
+  MyPTRRecordSet:
+    Type: "AWS::Route53::RecordSet"
+    Properties:
+      HostedZoneId: !Ref "MyHostedZone"
+      Name: "pointer.example.com."
+      Type: "PTR"
+      TTL: "300"
+      ResourceRecords: ["bad host.example.com."]
+  MyUnicodeMXRecordSet:
+    Type: "AWS::Route53::RecordSet"
+    Properties:
+      HostedZoneId: !Ref "MyHostedZone"
+      Name: "unicode-mx.example.com."
+      Type: "MX"
+      TTL: "300"
+      ResourceRecords: ["10 tést.example.com."]
+  MySOARecordSet:
+    Type: "AWS::Route53::RecordSet"
+    Properties:
+      HostedZoneId: !Ref "MyHostedZone"
+      Name: "soa.example.com."
+      Type: "SOA"
+      TTL: "300"
+      ResourceRecords:
+        - "ns.example.com. hostmaster.example.com. 1 7200 900 1209600 86400"
+        - "ns2.example.com. hostmaster.example.com. 1 7200 900 1209600 86400"
   MyAliasRecordSet:
     Type: "AWS::Route53::RecordSet"
     Properties:
@@ -184,6 +226,28 @@ Resources:
           AliasTarget:
             DNSName: !Ref AliasTarget
             HostedZoneId: !Ref CloudFrontStaticZoneId
+        - Name: "unicode-cname.example.com."
+          Type: "CNAME"
+          TTL: "300"
+          ResourceRecords: ["tést.example.com."]
+        - Name: "delegated.example.com."
+          Type: "NS"
+          TTL: "300"
+          ResourceRecords: ["bad host.example.com."]
+        - Name: "pointer.example.com."
+          Type: "PTR"
+          TTL: "300"
+          ResourceRecords: ["bad host.example.com."]
+        - Name: "unicode-mx.example.com."
+          Type: "MX"
+          TTL: "300"
+          ResourceRecords: ["10 tést.example.com."]
+        - Name: "soa.example.com."
+          Type: "SOA"
+          TTL: "300"
+          ResourceRecords:
+            - "ns.example.com. hostmaster.example.com. 1 7200 900 1209600 86400"
+            - "ns2.example.com. hostmaster.example.com. 1 7200 900 1209600 86400"
   PoorlyConfiguredRoute53:
     Type: "AWS::Route53::RecordSetGroup"
     Properties:

@@ -424,6 +424,63 @@ jobs:
           files: release/*
           fail_on_unmatched_files: true
 
+      - name: Verify draft GitHub release artifacts
+        if: steps.check-github-release.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          release_metadata="$(gh release view "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --json isDraft,isPrerelease,tagName)"
+          expected_prerelease=false
+          if [ "$RELEASE_KIND" = 'beta' ]; then
+            expected_prerelease=true
+          fi
+          if ! jq -e \
+            --arg tag "$RELEASE_TAG" \
+            --argjson prerelease "$expected_prerelease" \
+            '.tagName == $tag and .isDraft == true and .isPrerelease == $prerelease' \
+            <<< "$release_metadata" >/dev/null; then
+            echo "::error::Draft GitHub release metadata does not match tag $RELEASE_TAG and release kind $RELEASE_KIND."
+            jq . <<< "$release_metadata"
+            exit 1
+          fi
+
+          download_directory="$(mktemp -d)"
+          verification_directory="$(mktemp -d)"
+          trap 'rm -rf "$download_directory" "$verification_directory"' EXIT
+          gh release download "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir "$download_directory"
+
+          assembled_paths=(release/*)
+          downloaded_paths=("$download_directory"/*)
+          if [ ${#assembled_paths[@]} -eq 0 ] || [ ${#downloaded_paths[@]} -eq 0 ]; then
+            echo "::error::Draft GitHub release $RELEASE_TAG must contain the assembled artifacts."
+            exit 1
+          fi
+          for path in "${assembled_paths[@]}"; do
+            basename "$path"
+          done | LC_ALL=C sort > "$verification_directory/expected-files"
+          for path in "${downloaded_paths[@]}"; do
+            basename "$path"
+          done | LC_ALL=C sort > "$verification_directory/downloaded-files"
+          if ! diff -u "$verification_directory/expected-files" "$verification_directory/downloaded-files"; then
+            echo '::error::Draft release artifact inventory does not match the assembled inventory.'
+            exit 1
+          fi
+          for path in "${assembled_paths[@]}"; do
+            asset_name="$(basename "$path")"
+            if ! cmp -s "$path" "$download_directory/$asset_name"; then
+              echo "::error::Draft release asset $asset_name differs from the assembled artifact."
+              exit 1
+            fi
+          done
+          echo 'Draft GitHub release metadata, inventory, and artifact bytes are valid.'
+
       - name: Publish the completed GitHub release
         if: steps.check-github-release.outputs.exists != 'true'
         env:

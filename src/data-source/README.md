@@ -98,8 +98,9 @@ cfn-lint and AWS CLI release tags so the resulting manifest contains reproducibl
 validation and production release validation both check those pins.
 
 GitHub workflow dispatches pass `--pinned-source-releases`. Each supplied checkout's numeric X.Y.Z package
-version must match the committed manifest and an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. The workflow also
-verifies the resulting manifest against the selected release pins. Ignored files under the imported source trees
+version must match the committed manifest and an X.Y.Z or vX.Y.Z tag at a clean `HEAD`. Sparse checkouts and tracked files
+hidden with index flags are rejected; every tracked source input must be materialized. The workflow also verifies the
+resulting manifest against the selected release pins. Ignored files under the imported source trees
 (`src/` and `awscli/`) also count as local changes. The extractor imports Python source directly and disregards
 `__pycache__/*.pyc` and the cfn-lint installation’s package metadata.
 

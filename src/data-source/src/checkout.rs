@@ -34,12 +34,13 @@ struct CheckoutState {
     head: String,
     status: String,
     tags: String,
+    masked_tracked_input: Option<String>,
     working_tree_fingerprint: u64,
 }
 
 impl CheckoutState {
     fn is_clean(&self) -> bool {
-        self.status.trim().is_empty()
+        self.status.trim().is_empty() && self.masked_tracked_input.is_none()
     }
 
     fn has_release_tag(&self, release: &str) -> bool {
@@ -72,10 +73,6 @@ impl SourceCheckoutProvenance {
 
     pub fn release_source(&self) -> &str {
         &self.release_source
-    }
-
-    pub fn recorded_source(&self) -> &str {
-        self.release_source()
     }
 
     pub(crate) fn verify_checkout_root(&self, checkout_root: &Path) -> anyhow::Result<()> {
@@ -172,10 +169,30 @@ fn fingerprint_untracked_files(checkout: &Path, names: &[u8], fingerprint: &mut 
     Ok(())
 }
 
+fn masked_tracked_inputs(checkout_root: &Path, fingerprint: &mut DefaultHasher) -> anyhow::Result<Option<String>> {
+    let entries = git_output_bytes(checkout_root, &["ls-files", "-v", "-z", "--", "src", "awscli"])?;
+    let mut first_masked = None;
+    for entry in entries.split(|byte| *byte == 0).filter(|entry| entry.len() > 2 && entry[1] == b' ') {
+        let marker = entry[0];
+        let reason = if marker == b'S' {
+            Some("is not materialized because the index marks it skip-worktree")
+        } else if marker.is_ascii_lowercase() {
+            Some("is hidden from status because the index marks it assume-unchanged")
+        } else {
+            None
+        };
+        let Some(reason) = reason else { continue };
+        entry.hash(fingerprint);
+        first_masked.get_or_insert_with(|| format!("{} {reason}", String::from_utf8_lossy(&entry[2..])));
+    }
+    Ok(first_masked)
+}
+
 fn read_checkout_state(checkout_root: &Path) -> anyhow::Result<CheckoutState> {
     let tracked_diff = git_output_bytes(checkout_root, &["diff", "--binary", "HEAD", "--"])?;
     let mut fingerprint = DefaultHasher::new();
     tracked_diff.hash(&mut fingerprint);
+    let masked_tracked_input = masked_tracked_inputs(checkout_root, &mut fingerprint)?;
     let mut status = git_output(checkout_root, &["status", "--porcelain", "--untracked-files=all"])?;
     if status.lines().any(|line| line.starts_with("?? ")) {
         let names = git_output_bytes(checkout_root, &["ls-files", "--others", "--exclude-standard", "-z"])?;
@@ -208,6 +225,7 @@ fn read_checkout_state(checkout_root: &Path) -> anyhow::Result<CheckoutState> {
         head: git_output(checkout_root, &["rev-parse", "HEAD"])?.trim().to_string(),
         status,
         tags: git_output(checkout_root, &["tag", "--points-at", "HEAD", "--list"])?,
+        masked_tracked_input,
         working_tree_fingerprint: fingerprint.finish(),
     })
 }
@@ -238,6 +256,13 @@ pub(crate) fn resolve_source_checkout(
     anyhow::ensure!(!request.source_url.trim().is_empty(), "{} source URL is blank", request.display_name);
     let checkout_root = validate_checkout_root(request.checkout_root, request.display_name)?;
     let state = read_checkout_state(&checkout_root)?;
+    anyhow::ensure!(
+        state.masked_tracked_input.is_none(),
+        "{} checkout {} cannot import every tracked source input: {}",
+        request.display_name,
+        checkout_root.display(),
+        state.masked_tracked_input.as_deref().unwrap_or_default()
+    );
 
     if mode == SourceCheckoutMode::Pinned {
         anyhow::ensure!(
@@ -285,7 +310,13 @@ fn require_exact_release_state(
         release
     );
     anyhow::ensure!(
-        state.is_clean(),
+        state.masked_tracked_input.is_none(),
+        "{source_name} checkout {} has a tracked input that is not safe for exact-release provenance: {}; use a complete checkout without sparse or hidden index entries",
+        checkout_root.display(),
+        state.masked_tracked_input.as_deref().unwrap_or_default()
+    );
+    anyhow::ensure!(
+        state.status.trim().is_empty(),
         "{source_name} checkout {} has tracked or untracked changes; use a clean release checkout:\n{}",
         checkout_root.display(),
         state.status.lines().next().unwrap_or_default()
@@ -376,7 +407,6 @@ mod tests {
         .expect("manual mode should recognize an exact clean release");
 
         assert_eq!(provenance.release_source(), "https://example.com/source@1.2.3");
-        assert_eq!(provenance.recorded_source(), provenance.release_source());
         fs::remove_dir_all(checkout).unwrap();
     }
 
@@ -397,7 +427,7 @@ mod tests {
         .expect("manual mode should accept and identify a dirty checkout");
 
         assert_eq!(
-            provenance.recorded_source(),
+            provenance.release_source(),
             format!("https://example.com/source@1.2.3+git.{}.dirty", provenance.state.head)
         );
         fs::remove_dir_all(checkout).unwrap();
@@ -493,6 +523,7 @@ mod tests {
     #[test]
     fn ignored_package_inputs_cannot_receive_clean_release_provenance() {
         let checkout = temporary_repository("ignored-inputs");
+        fs::create_dir_all(checkout.join(".git/info")).unwrap();
         fs::write(checkout.join(".git/info/exclude"), "*.json\n__pycache__/\nbuild/\n").unwrap();
         fs::create_dir_all(checkout.join("src/cfnlint/__pycache__")).unwrap();
         fs::create_dir_all(checkout.join("awscli/botocore/data")).unwrap();
@@ -512,7 +543,7 @@ mod tests {
             let error = resolve_source_checkout(request(), SourceCheckoutMode::Pinned).unwrap_err();
             assert!(error.to_string().contains(relative), "{error}");
             let manual = resolve_source_checkout(request(), SourceCheckoutMode::Manual).unwrap();
-            assert!(manual.recorded_source().ends_with(".dirty"));
+            assert!(manual.release_source().ends_with(".dirty"));
             fs::write(&input, "[]").unwrap();
             assert!(manual.verify_unchanged().is_err());
             fs::remove_file(input).unwrap();
@@ -557,7 +588,7 @@ mod tests {
         )
         .expect("binary diff output must not require UTF-8");
         assert_eq!(
-            provenance.recorded_source(),
+            provenance.release_source(),
             format!("https://example.com/source@1.2.3+git.{}.dirty", provenance.state.head)
         );
         fs::write(checkout.join("source.txt"), b"caf\xe8\n").unwrap();
@@ -586,10 +617,9 @@ mod tests {
 
         assert_eq!(provenance.release(), "1.2.3");
         assert_eq!(
-            provenance.recorded_source(),
+            provenance.release_source(),
             format!("https://example.com/source@1.2.3+git.{}", provenance.state.head)
         );
-        assert_eq!(provenance.recorded_source(), provenance.release_source());
         fs::remove_dir_all(checkout).unwrap();
     }
 
@@ -656,6 +686,67 @@ mod tests {
         let error = require_exact_release_checkout(&checkout, "1.2.3", "test source").unwrap_err();
 
         assert!(error.to_string().contains("has tracked or untracked changes"), "{error}");
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn pinned_checkout_rejects_assume_unchanged_inputs() {
+        let checkout = temporary_repository("assume-unchanged");
+        let run = |arguments: &[&str]| {
+            let status = Command::new("git").arg("-C").arg(&checkout).args(arguments).status().unwrap();
+            assert!(status.success(), "git command failed: {arguments:?}");
+        };
+        fs::create_dir_all(checkout.join("src")).unwrap();
+        fs::write(checkout.join("src/source.py"), "release\n").unwrap();
+        run(&["add", "src/source.py"]);
+        run(&["commit", "--quiet", "--amend", "--no-edit"]);
+        run(&["tag", "--force", "v1.2.3"]);
+        run(&["update-index", "--assume-unchanged", "src/source.py"]);
+        fs::write(checkout.join("src/source.py"), "locally masked\n").unwrap();
+        assert!(git_output(&checkout, &["status", "--porcelain", "--untracked-files=all"]).unwrap().is_empty());
+
+        let request = || SourceCheckoutRequest {
+            checkout_root: &checkout,
+            release: "1.2.3",
+            source_url: "test",
+            display_name: "test",
+        };
+        for mode in [SourceCheckoutMode::Manual, SourceCheckoutMode::Pinned] {
+            let error = resolve_source_checkout(request(), mode)
+                .expect_err("source synchronization must reject hidden imported inputs");
+            assert!(error.to_string().contains("assume-unchanged"), "{error}");
+        }
+        fs::remove_dir_all(checkout).unwrap();
+    }
+
+    #[test]
+    fn pinned_checkout_rejects_unmaterialized_tracked_files() {
+        let checkout = temporary_repository("sparse-release");
+        fs::create_dir_all(checkout.join("awscli/botocore/data/athena")).unwrap();
+        fs::write(checkout.join("awscli/botocore/data/athena/service-2.json"), "{}\n").unwrap();
+        let run = |arguments: &[&str]| {
+            let status = Command::new("git").arg("-C").arg(&checkout).args(arguments).status().unwrap();
+            assert!(status.success(), "git command failed: {arguments:?}");
+        };
+        run(&["add", "."]);
+        run(&["commit", "--quiet", "--amend", "--no-edit"]);
+        run(&["tag", "--force", "v1.2.3"]);
+        run(&["sparse-checkout", "init", "--no-cone"]);
+        run(&["sparse-checkout", "set", "/source.txt"]);
+        assert!(!checkout.join("awscli/botocore/data/athena/service-2.json").exists());
+        assert!(git_output(&checkout, &["status", "--porcelain", "--untracked-files=all"]).unwrap().is_empty());
+
+        let request = || SourceCheckoutRequest {
+            checkout_root: &checkout,
+            release: "1.2.3",
+            source_url: "test",
+            display_name: "test",
+        };
+        for mode in [SourceCheckoutMode::Manual, SourceCheckoutMode::Pinned] {
+            let error = resolve_source_checkout(request(), mode)
+                .expect_err("source synchronization must materialize every tracked imported input");
+            assert!(error.to_string().contains("not materialized"), "{error}");
+        }
         fs::remove_dir_all(checkout).unwrap();
     }
 

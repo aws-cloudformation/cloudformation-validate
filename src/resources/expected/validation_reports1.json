@@ -7331,7 +7331,7 @@
       "resourcesScanned": 5,
       "counts": {
         "fatal": 5,
-        "errors": 6,
+        "errors": 3,
         "warnings": 0,
         "informational": 21,
         "debug": 0
@@ -7362,7 +7362,7 @@
         "context": {
           "actualValue": -1,
           "extra": {
-            "minimum": -1.0
+            "minimum": 0
           }
         }
       },
@@ -7387,7 +7387,7 @@
         "context": {
           "actualValue": -1,
           "extra": {
-            "minimum": -1.0
+            "minimum": 0
           }
         }
       },
@@ -7413,7 +7413,7 @@
         "context": {
           "actualValue": -1,
           "extra": {
-            "minimum": -1.0
+            "minimum": 0
           }
         }
       },
@@ -7439,7 +7439,7 @@
         "context": {
           "actualValue": -1,
           "extra": {
-            "minimum": -1.0
+            "minimum": 0
           }
         }
       },
@@ -7465,34 +7465,7 @@
         "context": {
           "actualValue": -1,
           "extra": {
-            "minimum": -1.0
-          }
-        }
-      },
-      {
-        "ruleId": "E3688",
-        "severity": "ERROR",
-        "message": "443 is not one of [-1, '-1']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "Group",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupIngress.0.ToPort",
-        "category": "Resource",
-        "startLine": 12,
-        "startColumn": 11,
-        "endLine": 12,
-        "endColumn": 17,
-        "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA",
-        "context": {
-          "extra": {
-            "allowed_values": [
-              -1,
-              "-1"
-            ]
+            "minimum": 0
           }
         }
       },
@@ -7512,61 +7485,6 @@
         "startColumn": 7,
         "endLine": 20,
         "endColumn": 13,
-        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
-        "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA",
-        "context": {
-          "extra": {
-            "allowed_values": [
-              -1,
-              "-1"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "E3688",
-        "severity": "ERROR",
-        "message": "53 is not one of [-1, '-1']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "GroupWithInvalidEgress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroup"
-        },
-        "propertyPath": "Properties.SecurityGroupEgress.0.FromPort",
-        "category": "Resource",
-        "startLine": 29,
-        "startColumn": 11,
-        "endLine": 29,
-        "endColumn": 19,
-        "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
-        "phase": "SCHEMA",
-        "context": {
-          "extra": {
-            "allowed_values": [
-              -1,
-              "-1"
-            ]
-          }
-        }
-      },
-      {
-        "ruleId": "E3688",
-        "severity": "ERROR",
-        "message": "443 is not one of [-1, '-1']",
-        "source": "CFN_LINT",
-        "entity": {
-          "logicalId": "StandaloneInvalidEgress",
-          "entityType": "Resource",
-          "resourceType": "AWS::EC2::SecurityGroupEgress"
-        },
-        "propertyPath": "Properties.FromPort",
-        "category": "Resource",
-        "startLine": 37,
-        "startColumn": 7,
-        "endLine": 37,
-        "endColumn": 15,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-ec2.git",
         "ruleDescription": "Security group FromPort and ToPort must both be -1 for all ports",
         "phase": "SCHEMA",
@@ -16369,12 +16287,12 @@
     "filePath": "bad/F3018_conditional_required_novalue.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 1,
+      "resourcesScanned": 3,
       "counts": {
-        "fatal": 1,
+        "fatal": 3,
         "errors": 0,
         "warnings": 0,
-        "informational": 3,
+        "informational": 9,
         "debug": 0
       },
       "suppressed": 0,
@@ -16443,6 +16361,139 @@
         }
       },
       {
+        "ruleId": "F3018",
+        "severity": "FATAL",
+        "message": "Value is not valid under any of the 2 oneOf schemas for AWS::IAM::WorkloadIdentityProvider (0 branches matched; exactly one is required). Required property combinations: ['Scheme'] or ['Scheme', 'WorkloadIdentityDomain']. Branch failures: branch 1: at 'Properties.Scheme': 'NONE' at 'Scheme' does not satisfy the composition branch constraint (pattern '^SPIFFE$'): 'NONE' does not match pattern '^SPIFFE$', 'WorkloadIdentityDomain' is a required property, {'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'; branch 2: {'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'.",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "ConditionalWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties",
+        "category": "Schema",
+        "startLine": 17,
+        "startColumn": 5,
+        "endLine": 17,
+        "endColumn": 15,
+        "conditionScenario": {
+          "UseInlineTemplate": false
+        },
+        "ruleDescription": "Value not valid under oneOf",
+        "phase": "SCHEMA",
+        "context": {
+          "expectedConstraint": "exactly one oneOf branch",
+          "extra": {
+            "branchCount": 2,
+            "branchFailures": [
+              {
+                "branch": 1,
+                "reasons": [
+                  {
+                    "message": "'NONE' at 'Scheme' does not satisfy the composition branch constraint (pattern '^SPIFFE$'): 'NONE' does not match pattern '^SPIFFE$'",
+                    "propertyPath": "Properties.Scheme"
+                  },
+                  {
+                    "message": "'WorkloadIdentityDomain' is a required property",
+                    "propertyPath": "Properties"
+                  },
+                  {
+                    "message": "{'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              },
+              {
+                "branch": 2,
+                "reasons": [
+                  {
+                    "message": "{'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              }
+            ],
+            "compositionKind": "oneOf",
+            "matchCount": 0,
+            "matchOutcome": "zeroMatches",
+            "validPropertyCombinations": [
+              [
+                "Scheme"
+              ],
+              [
+                "Scheme",
+                "WorkloadIdentityDomain"
+              ]
+            ]
+          }
+        }
+      },
+      {
+        "ruleId": "F3018",
+        "severity": "FATAL",
+        "message": "Value is not valid under any of the 2 oneOf schemas for AWS::IAM::WorkloadIdentityProvider (0 branches matched; exactly one is required). Required property combinations: ['Scheme'] or ['Scheme', 'WorkloadIdentityDomain']. Branch failures: branch 1: at 'Properties.Scheme': 'NONE' at 'Scheme' does not satisfy the composition branch constraint (pattern '^SPIFFE$'): 'NONE' does not match pattern '^SPIFFE$', 'WorkloadIdentityDomain' is a required property, {'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'; branch 2: {'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'.",
+        "source": "SCHEMA",
+        "entity": {
+          "logicalId": "InvalidWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties",
+        "category": "Schema",
+        "startLine": 25,
+        "startColumn": 5,
+        "endLine": 25,
+        "endColumn": 15,
+        "ruleDescription": "Value not valid under oneOf",
+        "phase": "SCHEMA",
+        "context": {
+          "expectedConstraint": "exactly one oneOf branch",
+          "extra": {
+            "branchCount": 2,
+            "branchFailures": [
+              {
+                "branch": 1,
+                "reasons": [
+                  {
+                    "message": "'NONE' at 'Scheme' does not satisfy the composition branch constraint (pattern '^SPIFFE$'): 'NONE' does not match pattern '^SPIFFE$'",
+                    "propertyPath": "Properties.Scheme"
+                  },
+                  {
+                    "message": "'WorkloadIdentityDomain' is a required property",
+                    "propertyPath": "Properties"
+                  },
+                  {
+                    "message": "{'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              },
+              {
+                "branch": 2,
+                "reasons": [
+                  {
+                    "message": "{'PolicyDocument': {'Version': '2012-10-17', 'Statement': []}, 'ResourceScope': 'ACCOUNT', 'Scheme': 'NONE'} does not satisfy the composition branch constraint (the branch schema): Object does not satisfy the schema dependency triggered by 'PolicyDocument'",
+                    "propertyPath": "Properties"
+                  }
+                ]
+              }
+            ],
+            "compositionKind": "oneOf",
+            "matchCount": 0,
+            "matchOutcome": "zeroMatches",
+            "validPropertyCombinations": [
+              [
+                "Scheme"
+              ],
+              [
+                "Scheme",
+                "WorkloadIdentityDomain"
+              ]
+            ]
+          }
+        }
+      },
+      {
         "ruleId": "I9001",
         "severity": "INFO",
         "message": "Property 'StackSetName' is create-only; updating it will cause resource replacement",
@@ -16489,6 +16540,107 @@
         }
       },
       {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Scheme' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties.Scheme",
+        "category": "Best Practice",
+        "startLine": 18,
+        "startColumn": 7,
+        "endLine": 18,
+        "endColumn": 13,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "extra": {
+            "replacement_strategy": "create_then_delete"
+          }
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ResourceScope' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties.ResourceScope",
+        "category": "Best Practice",
+        "startLine": 22,
+        "startColumn": 7,
+        "endLine": 22,
+        "endColumn": 20,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Fn::If on condition 'UseInlineTemplate'",
+          "extra": {
+            "replacement_strategy": "create_then_delete"
+          }
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'Scheme' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "InvalidWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties.Scheme",
+        "category": "Best Practice",
+        "startLine": 26,
+        "startColumn": 7,
+        "endLine": 26,
+        "endColumn": 13,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "extra": {
+            "replacement_strategy": "create_then_delete"
+          }
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'ResourceScope' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "InvalidWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties.ResourceScope",
+        "category": "Best Practice",
+        "startLine": 30,
+        "startColumn": 7,
+        "endLine": 30,
+        "endColumn": 20,
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "extra": {
+            "replacement_strategy": "create_then_delete"
+          }
+        }
+      },
+      {
         "ruleId": "I9040",
         "severity": "INFO",
         "message": "Resource 'MissingTemplateSourceInOneWorld' of type 'AWS::CloudFormation::StackSet' supports Tags but none are configured",
@@ -16504,6 +16656,46 @@
         "startLine": 7,
         "startColumn": 5,
         "endLine": 7,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'ConditionalWorkloadProvider' of type 'AWS::IAM::WorkloadIdentityProvider' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "ConditionalWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 17,
+        "startColumn": 5,
+        "endLine": 17,
+        "endColumn": 15,
+        "ruleDescription": "Resource should have Tags",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "I9040",
+        "severity": "INFO",
+        "message": "Resource 'InvalidWorkloadProvider' of type 'AWS::IAM::WorkloadIdentityProvider' supports Tags but none are configured",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "InvalidWorkloadProvider",
+          "entityType": "Resource",
+          "resourceType": "AWS::IAM::WorkloadIdentityProvider"
+        },
+        "propertyPath": "Properties.Tags",
+        "suggestedFix": "Add Tags to improve resource organization and cost tracking",
+        "category": "Best Practice",
+        "startLine": 25,
+        "startColumn": 5,
+        "endLine": 25,
         "endColumn": 15,
         "ruleDescription": "Resource should have Tags",
         "phase": "LINT"

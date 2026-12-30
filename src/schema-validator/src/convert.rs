@@ -1,5 +1,5 @@
 //! Explicit conversion from the build-time compiled-schema types in
-//! [`data_source::compiled_schema`] to this crate's runtime types.
+//! [`data_source::schema_compiler`] to this crate's runtime types.
 //!
 //! Both families describe the same model but differ in map type: the build types
 //! use `BTreeMap` so `compiled_schemas.json` is deterministic, the runtime types
@@ -9,8 +9,10 @@
 //! replaces an earlier serialize/deserialize round trip that both hid drift and
 //! required panicking on a `pub` path.
 
-use crate::compiled::{CompiledSchema, ConditionSchema, DiagnosticRule, IfThenElse, PropSchema, PropType};
-use data_source::compiled_schema as build;
+use crate::compiled::{
+    CompiledSchema, ConditionSchema, ConditionalSource, DiagnosticRule, IfThenElse, PropSchema, PropType,
+};
+use data_source::schema_compiler as build;
 use std::collections::HashMap;
 
 fn props(source: std::collections::BTreeMap<String, build::PropSchema>) -> HashMap<String, PropSchema> {
@@ -67,9 +69,12 @@ impl From<build::ConditionSchema> for ConditionSchema {
 
 impl From<build::IfThenElse> for IfThenElse {
     fn from(source: build::IfThenElse) -> Self {
-        let build::IfThenElse { condition, then_schema, else_schema, diagnostic_rule } = source;
+        let build::IfThenElse { source, condition, then_schema, else_schema, diagnostic_rule } = source;
         IfThenElse {
-            source: None,
+            source: source.map(|source| match source {
+                build::ConditionalSource::Direct => ConditionalSource::Direct,
+                build::ConditionalSource::AllOf => ConditionalSource::AllOf,
+            }),
             condition: condition.into(),
             then_schema: then_schema.map(Into::into),
             else_schema: else_schema.map(Into::into),
@@ -294,6 +299,7 @@ mod tests {
         assert_eq!(compiled.one_of[0].required_or, vec!["First".to_string(), "Second".to_string()]);
         assert_eq!(compiled.one_of[0].required_xor, vec!["Left".to_string(), "Right".to_string()]);
         assert_eq!(compiled.if_then_else.len(), 1);
+        assert!(matches!(compiled.if_then_else[0].source, Some(ConditionalSource::AllOf)));
         assert_eq!(compiled.definitions["Config"].required, vec!["Inner".to_string()]);
         assert_eq!(
             compiled.definitions["Config"].required_or,

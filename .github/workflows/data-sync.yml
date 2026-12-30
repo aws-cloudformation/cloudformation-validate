@@ -377,17 +377,14 @@ jobs:
           RELEASE_BRANCH: ${{ needs.prepare.outputs.release-branch }}
         run: |
           set -euo pipefail
-          mapfile -t production_tags < <(
-            git tag --list \
-              | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
-              | sort -V
-          )
-          if [ ${#production_tags[@]} -eq 0 ]; then
+          verified_base_tag="$(
+            git tag --list --sort=version:refname \
+              | awk '/^[0-9]+\.[0-9]+\.[0-9]+$/ { latest = $0 } END { print latest }'
+          )"
+          if [ -z "$verified_base_tag" ]; then
             echo '::error::No production release tag matching MAJOR.MINOR.PATCH exists.'
             exit 1
           fi
-          latest_index=$((${#production_tags[@]} - 1))
-          verified_base_tag="${production_tags[$latest_index]}"
           verified_base_sha="$(git rev-parse "$verified_base_tag^{commit}")"
           verified_release_branch="release/${verified_base_tag%.*}"
           if [ "$BASE_TAG" != "$verified_base_tag" ]; then

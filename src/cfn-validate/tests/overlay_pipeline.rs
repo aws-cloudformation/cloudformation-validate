@@ -528,6 +528,76 @@ fn overlay_schema_metadata_reaches_both_rule_engines() {
     assert_eq!(rule_ids(&rego), rule_ids(&cel), "both engines must agree on overlay schema metadata");
 }
 
+const BATCH_UNMANAGED_WITHOUT_ROLE: &[u8] = br#"
+Resources:
+  Environment:
+    Type: AWS::Batch::ComputeEnvironment
+    Properties:
+      Type: UNMANAGED
+"#;
+
+const UNRELATED_BATCH_CONDITIONAL: &str = r#"{
+  "typeName": "AWS::Batch::ComputeEnvironment",
+  "if": false,
+  "then": {"required": ["Unrelated"]}
+}"#;
+
+#[test]
+fn unrelated_direct_conditional_preserves_bundled_requirements() {
+    let (rego, cel) = validate_on_both_engines(config_with(UNRELATED_BATCH_CONDITIONAL), BATCH_UNMANAGED_WITHOUT_ROLE);
+    for (engine, diagnostics) in [("rego", &rego), ("cel", &cel)] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3003"
+                    && diagnostic.resource_logical_id() == Some("Environment")
+                    && diagnostic.message.contains("'ServiceRole' is a required property")
+            }),
+            "{engine}: an unrelated overlay must not remove the bundled ServiceRole requirement: {diagnostics:?}"
+        );
+    }
+    assert_engine_parity(&rego, &cel);
+}
+
+const ECS_DUPLICATE_ENVIRONMENT_NAMES: &[u8] = br#"
+Resources:
+  Task:
+    Type: AWS::ECS::TaskDefinition
+    Properties:
+      ContainerDefinitions:
+        - Name: app
+          Image: public.ecr.aws/docker/library/busybox:latest
+          Memory: 128
+          Environment:
+            - {Name: DUPLICATE, Value: first}
+            - {Name: DUPLICATE, Value: second}
+"#;
+
+const ECS_ENVIRONMENT_NAME_UNIQUENESS: &str = r#"{
+  "typeName": "AWS::ECS::TaskDefinition",
+  "definitions": {
+    "ContainerDefinition": {
+      "properties": {"Environment": {"uniqueKeys": ["Name"]}}
+    }
+  }
+}"#;
+
+#[test]
+fn ecs_provider_correction_does_not_remove_caller_uniqueness() {
+    let (rego, cel) =
+        validate_on_both_engines(config_with(ECS_ENVIRONMENT_NAME_UNIQUENESS), ECS_DUPLICATE_ENVIRONMENT_NAMES);
+    for (engine, diagnostics) in [("rego", &rego), ("cel", &cel)] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic.rule_id == "F3002"
+                    && diagnostic.property_path.as_deref() == Some("Properties.ContainerDefinitions.0.Environment")
+                    && diagnostic.message == "Array items are not unique for keys ['Name']"
+            }),
+            "{engine}: the caller's uniqueKeys constraint must be enforced: {diagnostics:?}"
+        );
+    }
+    assert_engine_parity(&rego, &cel);
+}
+
 /// A DocDB cluster whose Port is surfaced through an Output GetAtt. The
 /// bundled data corrects Port's GetAtt return type from the provider-schema
 /// `integer` to the `string` CloudFormation actually returns.

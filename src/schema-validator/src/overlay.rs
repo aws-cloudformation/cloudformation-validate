@@ -111,7 +111,7 @@
 use crate::compiled::{
     CompiledSchema, ConditionSchema, ConditionalSource, IfThenElse, MAX_REF_CHAIN, PropSchema, SchemaDependencies,
 };
-use data_source::compiled_schema::{
+use data_source::schema_compiler::{
     compile_schema, is_supported_property_type, is_supported_resource_root_type,
     is_unrepresented_resource_root_keyword, keywords,
 };
@@ -126,7 +126,7 @@ use std::fmt;
 /// is not worth reporting. Published provider schemas routinely document a
 /// referenced property this way.
 ///
-/// Sourced from the shared vocabulary in `data_source::compiled_schema::keywords`.
+/// Sourced from the shared vocabulary in `data_source::schema_compiler::keywords`.
 const REF_ANNOTATION_KEYWORDS: &[&str] = keywords::REF_ANNOTATION_KEYWORDS;
 
 /// Validation keywords the compiled schema model has no field for, so nothing
@@ -134,7 +134,7 @@ const REF_ANNOTATION_KEYWORDS: &[&str] = keywords::REF_ANNOTATION_KEYWORDS;
 /// intent - rejected so embedders cannot accidentally rely on a constraint that
 /// nothing checks.
 ///
-/// Sourced from the shared vocabulary in `data_source::compiled_schema::keywords`.
+/// Sourced from the shared vocabulary in `data_source::schema_compiler::keywords`.
 const UNREPRESENTED_CONSTRAINT_KEYWORDS: &[&str] = keywords::UNREPRESENTED_VALIDATION_KEYWORDS;
 
 /// The set of fields the runtime evaluates when matching a composition branch.
@@ -315,7 +315,7 @@ impl Error for SchemaOverlayError {}
 /// function the build pipeline uses for bundled schemas; the result is converted
 /// into the runtime type field by field. The transform is shared but the input is
 /// not enriched the way the build pipeline enriches bundled schemas - see the
-/// `data_source::compiled_schema` module docs.
+/// `data_source::schema_compiler` module docs.
 pub(crate) fn compile(type_name: &str, raw: &Value) -> Result<CompiledSchema, SchemaOverlayError> {
     if type_name.trim().is_empty() {
         return Err(SchemaOverlayError::MissingTypeName);
@@ -1879,9 +1879,9 @@ fn replace_preserving<T>(base: &mut Vec<T>, mut overlay: Vec<T>, keep: impl Fn(&
     *base = overlay;
 }
 
-/// A direct conditional and one extracted from `allOf` are independent. Older
-/// bundled data combines them without recording their source. Keep diagnostic-owned
-/// entries in either case, and preserve the other keyword when its source is known.
+/// A direct conditional and one extracted from `allOf` are independent. Preserve
+/// source-less entries from older generated artifacts because replacing an
+/// unknown owner would silently discard an unrelated constraint.
 fn merge_conditionals(
     base: &mut Vec<IfThenElse>,
     overlay: Vec<IfThenElse>,
@@ -1894,7 +1894,7 @@ fn merge_conditionals(
                 || match conditional.source {
                     Some(ConditionalSource::Direct) => !direct_condition_present,
                     Some(ConditionalSource::AllOf) => !all_of_present,
-                    None => false,
+                    None => true,
                 }
         });
     }

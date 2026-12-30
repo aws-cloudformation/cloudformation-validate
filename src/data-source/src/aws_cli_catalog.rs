@@ -165,14 +165,14 @@ pub fn resolve_aws_cli_checkout(
         mode,
     )?;
     verify_aws_cli_environment(aws_cli_root)?;
-    info!("Resolved AWS CLI checkout provenance {}", provenance.recorded_source());
+    info!("Resolved AWS CLI checkout provenance {}", provenance.release_source());
     Ok(provenance)
 }
 
 #[deprecated(note = "use resolve_aws_cli_checkout with an explicit SourceCheckoutMode")]
 pub fn verify_aws_cli_checkout(aws_cli_root: &Path) -> anyhow::Result<String> {
     resolve_aws_cli_checkout(aws_cli_root, SourceCheckoutMode::Pinned)
-        .map(|provenance| provenance.recorded_source().to_string())
+        .map(|provenance| provenance.release_source().to_string())
 }
 
 /// Read the committed catalog and its recorded AWS CLI release before `sync`

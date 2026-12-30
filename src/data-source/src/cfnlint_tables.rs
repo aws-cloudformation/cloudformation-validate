@@ -82,14 +82,14 @@ pub fn resolve_cfn_lint_checkout(
         "cfn-lint imported version {imported_version} does not match {}",
         version_file.display()
     );
-    info!("Resolved cfn-lint checkout provenance {}", provenance.recorded_source());
+    info!("Resolved cfn-lint checkout provenance {}", provenance.release_source());
     Ok(provenance)
 }
 
 #[deprecated(note = "use resolve_cfn_lint_checkout with an explicit SourceCheckoutMode")]
 pub fn verify_cfn_lint_checkout(rule_source_dir: &Path) -> anyhow::Result<String> {
     resolve_cfn_lint_checkout(rule_source_dir, SourceCheckoutMode::Pinned)
-        .map(|provenance| provenance.recorded_source().to_string())
+        .map(|provenance| provenance.release_source().to_string())
 }
 
 /// Run `scripts/sync_cfnlint_data.py` to extract data tables embedded in
@@ -103,7 +103,7 @@ pub fn sync_cfnlint_tables(
     let provenance = resolve_cfn_lint_checkout(rule_source_dir, SourceCheckoutMode::Manual)?;
     let stats = extract_cfnlint_tables(provenance.root(), data_output_dir, upstream_dir)?;
     provenance.verify_unchanged()?;
-    Ok((stats, provenance.recorded_source().to_string()))
+    Ok((stats, provenance.release_source().to_string()))
 }
 
 pub(crate) fn extract_cfnlint_tables(

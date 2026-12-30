@@ -22312,12 +22312,12 @@
     "filePath": "bad/route53.yaml",
     "status": "OK",
     "metadata": {
-      "resourcesScanned": 11,
+      "resourcesScanned": 16,
       "counts": {
         "fatal": 0,
-        "errors": 36,
+        "errors": 46,
         "warnings": 1,
-        "informational": 11,
+        "informational": 16,
         "debug": 0
       },
       "suppressed": 0,
@@ -22632,7 +22632,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "MX record value '127.0.0.1' must match format: priority domain",
+        "message": "MX record value must match format: priority domain using printable ASCII characters",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyMXRecordSet",
@@ -22651,7 +22651,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "MX record value '10 my domain' must match format: priority domain",
+        "message": "MX record value must match format: priority domain using printable ASCII characters",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyMXRecordSet",
@@ -22670,6 +22670,101 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
+        "message": "CNAME record value must use printable ASCII domain-name characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyUnicodeCNAMERecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 121,
+        "startColumn": 25,
+        "endLine": 121,
+        "endColumn": 26,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "NS record value must use printable ASCII domain-name characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyNSRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 129,
+        "startColumn": 25,
+        "endLine": 129,
+        "endColumn": 26,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "PTR record value must use printable ASCII domain-name characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyPTRRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 137,
+        "startColumn": 25,
+        "endLine": 137,
+        "endColumn": 26,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "MX record value must match format: priority domain using printable ASCII characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyUnicodeMXRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 145,
+        "startColumn": 25,
+        "endLine": 145,
+        "endColumn": 26,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "SOA records must have at most 1 ResourceRecord",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MySOARecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.ResourceRecords",
+        "category": "Resource",
+        "startLine": 153,
+        "startColumn": 7,
+        "endLine": 153,
+        "endColumn": 22,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
         "message": "TXT record strings must be double-quoted and contain at most 255 bytes each. Encode non-printable and non-ASCII bytes with three-digit octal escapes.",
         "source": "CFN_LINT",
         "entity": {
@@ -22679,9 +22774,9 @@
         },
         "propertyPath": "Properties.RecordSets.0.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 135,
+        "startLine": 177,
         "startColumn": 15,
-        "endLine": 135,
+        "endLine": 177,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22698,9 +22793,9 @@
         },
         "propertyPath": "Properties.RecordSets.1.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 141,
+        "startLine": 183,
         "startColumn": 15,
-        "endLine": 141,
+        "endLine": 183,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22717,9 +22812,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 146,
+        "startLine": 188,
         "startColumn": 15,
-        "endLine": 146,
+        "endLine": 188,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22736,9 +22831,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 147,
+        "startLine": 189,
         "startColumn": 15,
-        "endLine": 147,
+        "endLine": 189,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22755,9 +22850,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.2",
         "category": "Resource",
-        "startLine": 148,
+        "startLine": 190,
         "startColumn": 15,
-        "endLine": 148,
+        "endLine": 190,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22774,9 +22869,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.3",
         "category": "Resource",
-        "startLine": 149,
+        "startLine": 191,
         "startColumn": 15,
-        "endLine": 149,
+        "endLine": 191,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22793,9 +22888,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.4",
         "category": "Resource",
-        "startLine": 150,
+        "startLine": 192,
         "startColumn": 15,
-        "endLine": 150,
+        "endLine": 192,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22812,9 +22907,9 @@
         },
         "propertyPath": "Properties.RecordSets.2.ResourceRecords.5",
         "category": "Resource",
-        "startLine": 151,
+        "startLine": 193,
         "startColumn": 15,
-        "endLine": 151,
+        "endLine": 193,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22831,9 +22926,9 @@
         },
         "propertyPath": "Properties.RecordSets.3.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 156,
+        "startLine": 198,
         "startColumn": 15,
-        "endLine": 156,
+        "endLine": 198,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22850,9 +22945,9 @@
         },
         "propertyPath": "Properties.RecordSets.4.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 161,
+        "startLine": 203,
         "startColumn": 15,
-        "endLine": 161,
+        "endLine": 203,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22869,9 +22964,9 @@
         },
         "propertyPath": "Properties.RecordSets.5.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 166,
+        "startLine": 208,
         "startColumn": 15,
-        "endLine": 166,
+        "endLine": 208,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22888,9 +22983,9 @@
         },
         "propertyPath": "Properties.RecordSets.5.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 167,
+        "startLine": 209,
         "startColumn": 15,
-        "endLine": 167,
+        "endLine": 209,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22907,9 +23002,9 @@
         },
         "propertyPath": "Properties.RecordSets.5.ResourceRecords.2",
         "category": "Resource",
-        "startLine": 168,
+        "startLine": 210,
         "startColumn": 15,
-        "endLine": 168,
+        "endLine": 210,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22926,9 +23021,9 @@
         },
         "propertyPath": "Properties.RecordSets.6.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 174,
+        "startLine": 216,
         "startColumn": 15,
-        "endLine": 174,
+        "endLine": 216,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22936,7 +23031,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "MX record value 'mx1.example.com' must match format: priority domain",
+        "message": "MX record value must match format: priority domain using printable ASCII characters",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyRecordSetGroup",
@@ -22945,9 +23040,9 @@
         },
         "propertyPath": "Properties.RecordSets.7.ResourceRecords.0",
         "category": "Resource",
-        "startLine": 179,
+        "startLine": 221,
         "startColumn": 15,
-        "endLine": 179,
+        "endLine": 221,
         "endColumn": 16,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
@@ -22955,7 +23050,7 @@
       {
         "ruleId": "E3023",
         "severity": "ERROR",
-        "message": "MX record value '65536 mx2.example.com' must match format: priority domain",
+        "message": "MX record value must match format: priority domain using printable ASCII characters",
         "source": "CFN_LINT",
         "entity": {
           "logicalId": "MyRecordSetGroup",
@@ -22964,10 +23059,105 @@
         },
         "propertyPath": "Properties.RecordSets.7.ResourceRecords.1",
         "category": "Resource",
-        "startLine": 180,
+        "startLine": 222,
         "startColumn": 15,
-        "endLine": 180,
+        "endLine": 222,
         "endColumn": 16,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "CNAME record value must use printable ASCII domain-name characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRecordSetGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.9.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 232,
+        "startColumn": 29,
+        "endLine": 232,
+        "endColumn": 30,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "NS record value must use printable ASCII domain-name characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRecordSetGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.10.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 236,
+        "startColumn": 29,
+        "endLine": 236,
+        "endColumn": 30,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "PTR record value must use printable ASCII domain-name characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRecordSetGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.11.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 240,
+        "startColumn": 29,
+        "endLine": 240,
+        "endColumn": 30,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "MX record value must match format: priority domain using printable ASCII characters",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRecordSetGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.12.ResourceRecords.0",
+        "category": "Resource",
+        "startLine": 244,
+        "startColumn": 29,
+        "endLine": 244,
+        "endColumn": 30,
+        "ruleDescription": "Validate Route53 RecordSets",
+        "phase": "LINT"
+      },
+      {
+        "ruleId": "E3023",
+        "severity": "ERROR",
+        "message": "SOA records must have at most 1 ResourceRecord",
+        "source": "CFN_LINT",
+        "entity": {
+          "logicalId": "MyRecordSetGroup",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSetGroup"
+        },
+        "propertyPath": "Properties.RecordSets.13.ResourceRecords",
+        "category": "Resource",
+        "startLine": 248,
+        "startColumn": 11,
+        "endLine": 248,
+        "endColumn": 26,
         "ruleDescription": "Validate Route53 RecordSets",
         "phase": "LINT"
       },
@@ -22983,9 +23173,9 @@
         },
         "propertyPath": "Properties.TTL",
         "category": "Resource",
-        "startLine": 121,
+        "startLine": 163,
         "startColumn": 7,
-        "endLine": 121,
+        "endLine": 163,
         "endColumn": 10,
         "ruleDescription": "Validate Route53 record set aliases",
         "phase": "LINT"
@@ -23002,9 +23192,9 @@
         },
         "propertyPath": "Properties.RecordSets.8.TTL",
         "category": "Resource",
-        "startLine": 183,
+        "startLine": 225,
         "startColumn": 11,
-        "endLine": 183,
+        "endLine": 225,
         "endColumn": 14,
         "ruleDescription": "Validate Route53 record set aliases",
         "phase": "LINT"
@@ -23226,15 +23416,135 @@
         "message": "Property 'HostedZoneId' is create-only; updating it will cause resource replacement",
         "source": "ENGINE",
         "entity": {
+          "logicalId": "MyUnicodeCNAMERecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.HostedZoneId",
+        "category": "Best Practice",
+        "startLine": 117,
+        "startColumn": 7,
+        "endLine": 117,
+        "endColumn": 19,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'MyHostedZone'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'HostedZoneId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MyNSRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.HostedZoneId",
+        "category": "Best Practice",
+        "startLine": 125,
+        "startColumn": 7,
+        "endLine": 125,
+        "endColumn": 19,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'MyHostedZone'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'HostedZoneId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MyPTRRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.HostedZoneId",
+        "category": "Best Practice",
+        "startLine": 133,
+        "startColumn": 7,
+        "endLine": 133,
+        "endColumn": 19,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'MyHostedZone'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'HostedZoneId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MyUnicodeMXRecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.HostedZoneId",
+        "category": "Best Practice",
+        "startLine": 141,
+        "startColumn": 7,
+        "endLine": 141,
+        "endColumn": 19,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'MyHostedZone'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'HostedZoneId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
+          "logicalId": "MySOARecordSet",
+          "entityType": "Resource",
+          "resourceType": "AWS::Route53::RecordSet"
+        },
+        "propertyPath": "Properties.HostedZoneId",
+        "category": "Best Practice",
+        "startLine": 149,
+        "startColumn": 7,
+        "endLine": 149,
+        "endColumn": 19,
+        "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
+        "ruleDescription": "Create-only property updated triggers resource replacement",
+        "phase": "SCHEMA",
+        "context": {
+          "lifecycle": "create-only",
+          "resolutionSource": "Ref to 'MyHostedZone'"
+        }
+      },
+      {
+        "ruleId": "I9001",
+        "severity": "INFO",
+        "message": "Property 'HostedZoneId' is create-only; updating it will cause resource replacement",
+        "source": "ENGINE",
+        "entity": {
           "logicalId": "MyAliasRecordSet",
           "entityType": "Resource",
           "resourceType": "AWS::Route53::RecordSet"
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 118,
+        "startLine": 160,
         "startColumn": 7,
-        "endLine": 118,
+        "endLine": 160,
         "endColumn": 19,
         "documentationUrl": "https://github.com/aws-cloudformation/aws-cloudformation-resource-providers-route53-recordset",
         "ruleDescription": "Create-only property updated triggers resource replacement",
@@ -23256,9 +23566,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 129,
+        "startLine": 171,
         "startColumn": 7,
-        "endLine": 129,
+        "endLine": 171,
         "endColumn": 19,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
@@ -23279,9 +23589,9 @@
         },
         "propertyPath": "Properties.HostedZoneId",
         "category": "Best Practice",
-        "startLine": 190,
+        "startLine": 254,
         "startColumn": 7,
-        "endLine": 190,
+        "endLine": 254,
         "endColumn": 19,
         "ruleDescription": "Create-only property updated triggers resource replacement",
         "phase": "SCHEMA",
